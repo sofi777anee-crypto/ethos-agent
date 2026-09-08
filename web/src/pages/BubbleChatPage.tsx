@@ -22,6 +22,7 @@ import { Button } from "@nous-research/ui/ui/components/button";
 import { cn } from "@/lib/utils";
 import { GatewayClient, type GatewayEvent } from "@/lib/gatewayClient";
 import { api, type SessionInfo } from "@/lib/api";
+import { copyTextToClipboard } from "@/lib/clipboard";
 import { ModelPickerDialog } from "@/components/ModelPickerDialog";
 
 type ToolActivity = {
@@ -107,7 +108,7 @@ function ToolStep({ tool }: { tool: ToolActivity }) {
   );
 }
 
-function Bubble({ message }: { message: Message }) {
+function Bubble({ message, onCopy }: { message: Message; onCopy: (content: string) => void }) {
   const isUser = message.role === "user";
   return (
     <article className={cn("flex gap-3", isUser && "flex-row-reverse")}>
@@ -119,7 +120,7 @@ function Bubble({ message }: { message: Message }) {
           {message.content ? <p className="whitespace-pre-wrap text-[0.95rem] leading-7">{message.content}</p> : message.status === "streaming" && <span className="inline-flex items-center gap-1 text-text-tertiary"><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:120ms]" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:240ms]" /></span>}
           {message.tools && message.tools.length > 0 && <div className="mt-4 space-y-2 border-t border-white/10 pt-3"><div className="mb-2 flex items-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary"><Sparkles className="h-3 w-3" /> Agent activity</div>{message.tools.map((tool) => <ToolStep key={tool.id} tool={tool} />)}</div>}
         </div>
-        <div className={cn("mt-1 flex items-center gap-2 text-[0.68rem] text-text-tertiary", isUser && "justify-end")}><span>{message.time}</span>{!isUser && <Copy className="h-3 w-3 cursor-pointer hover:text-midground" aria-label="Copy response" />}</div>
+        <div className={cn("mt-1 flex items-center gap-2 text-[0.68rem] text-text-tertiary", isUser && "justify-end")}><span>{message.time}</span>{!isUser && <button type="button" onClick={() => onCopy(message.content)} className="rounded p-1 hover:text-midground" aria-label="Copy response" title="Copy response"><Copy className="h-3 w-3" /></button>}</div>
       </div>
     </article>
   );
@@ -129,7 +130,9 @@ function DetailPanel({ messages, model, cwd, statusText, onClose }: { messages: 
   const tools = messages.flatMap((message) => message.tools ?? []);
   const running = tools.some((tool) => tool.status === "running");
   return (
-    <aside className="hidden w-[285px] shrink-0 border-s border-white/10 bg-black/10 xl:block">
+    <>
+      <button type="button" className="fixed inset-0 z-20 bg-black/50 xl:hidden" onClick={onClose} aria-label="Close task details" />
+      <aside className="fixed inset-y-0 right-0 z-30 w-[min(90vw,360px)] overflow-y-auto border-s border-white/10 bg-[#062222] shadow-2xl xl:static xl:z-auto xl:block xl:w-[285px] xl:shadow-none">
       <div className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><p className="text-xs font-medium text-midground">Task details</p><p className="mt-0.5 text-[0.68rem] text-text-tertiary">Live agent activity</p></div><Button ghost size="icon" className="h-7 w-7 xl:hidden" onClick={onClose} aria-label="Close details"><X className="h-4 w-4" /></Button></div>
       <div className="space-y-5 p-4">
         <div className={cn("rounded-xl border p-3", running ? "border-amber-300/15 bg-amber-300/[0.06]" : "border-emerald-300/15 bg-emerald-300/[0.06]")}><div className="flex items-center gap-2 text-xs text-emerald-200"><span className={cn("h-2 w-2 rounded-full", running ? "animate-pulse bg-amber-300" : "bg-emerald-300")} />{running ? "Working" : "Ready"}</div><p className="mt-2 text-sm leading-6 text-midground">{statusText || (running ? "Hermes is executing the task" : "Send a message to start a task")}</p></div>
@@ -137,7 +140,8 @@ function DetailPanel({ messages, model, cwd, statusText, onClose }: { messages: 
         {tools.length > 0 && <div><p className="mb-3 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary">Tools used</p><div className="space-y-2">{tools.slice(-6).map((tool) => <ToolStep key={tool.id} tool={tool} />)}</div></div>}
         <div className="flex items-center gap-2 border-t border-white/10 pt-4 text-[0.68rem] text-text-tertiary"><FileText className="h-3.5 w-3.5" /> Results stay in this session</div>
       </div>
-    </aside>
+      </aside>
+    </>
   );
 }
 
@@ -152,14 +156,23 @@ export default function BubbleChatPage() {
   const [error, setError] = useState<string | null>(null);
   const [statusText, setStatusText] = useState("");
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [actionsOpen, setActionsOpen] = useState(false);
   const [approval, setApproval] = useState<ApprovalRequest | null>(null);
   const [blockingPrompt, setBlockingPrompt] = useState<BlockingPrompt | null>(null);
   const [promptAnswer, setPromptAnswer] = useState("");
+  const [activeGateway, setActiveGateway] = useState<GatewayClient | null>(null);
   const gatewayRef = useRef<GatewayClient | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const assistantIdRef = useRef<string | null>(null);
   const canSend = draft.trim().length > 0 && connection === "ready" && !!sessionId;
+  const visibleMessages = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return messages;
+    return messages.filter((message) => message.content.toLowerCase().includes(query) || (message.tools ?? []).some((tool) => `${tool.name} ${tool.preview ?? ""} ${tool.result ?? ""}`.toLowerCase().includes(query)));
+  }, [messages, searchQuery]);
 
   const updateAssistant = useCallback((updater: (message: Message) => Message) => {
     const id = assistantIdRef.current;
@@ -170,6 +183,7 @@ export default function BubbleChatPage() {
   useEffect(() => {
     const gateway = new GatewayClient();
     gatewayRef.current = gateway;
+    setActiveGateway(gateway);
     let cancelled = false;
     const on = <P extends EventPayload>(type: string, handler: (event: GatewayEvent<P>) => void) => gateway.on<P>(type, (event) => { if (!cancelled && isEventForSession(event, sessionIdRef.current)) handler(event); });
     const sessionIdRef = { current: null as string | null };
@@ -231,7 +245,7 @@ export default function BubbleChatPage() {
       setMessages(history);
     }).catch((reason: unknown) => { if (!cancelled) { setConnection("error"); setError(reason instanceof Error ? reason.message : "Could not connect to Hermes"); } });
 
-    return () => { cancelled = true; offState(); offError(); offStart(); offDelta(); offComplete(); offStatus(); offReasoning(); offToolStart(); offToolComplete(); offBackground(); offInfo(); offApproval(); offClarify(); offSudo(); offSecret(); gateway.close(); gatewayRef.current = null; };
+    return () => { cancelled = true; offState(); offError(); offStart(); offDelta(); offComplete(); offStatus(); offReasoning(); offToolStart(); offToolComplete(); offBackground(); offInfo(); offApproval(); offClarify(); offSudo(); offSecret(); gateway.close(); gatewayRef.current = null; setActiveGateway(null); };
   }, [updateAssistant]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
@@ -302,14 +316,27 @@ export default function BubbleChatPage() {
     try { window.localStorage.removeItem("hermes.bubbles.session"); } catch { /* storage may be unavailable */ }
     window.location.reload();
   };
+  const copyText = async (content: string) => {
+    if (!content.trim()) return;
+    if (await copyTextToClipboard(content)) {
+      setStatusText("Response copied to clipboard");
+    } else {
+      setError("Could not copy the response");
+    }
+  };
+  const copyConversation = () => {
+    const transcript = messages.map((message) => `${message.role === "user" ? "You" : "Hermes"}: ${message.content}`).join("\n\n");
+    void copyText(transcript);
+    setActionsOpen(false);
+  };
 
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden rounded-xl border border-white/10 bg-[#062222] shadow-2xl">
       <SessionRail currentId={sessionId} onSelect={selectSession} onNew={createNewSession} />
       <section className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-6"><div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-300/10 text-emerald-200"><Sparkles className="h-4 w-4" /></div><div className="min-w-0"><button className="flex items-center gap-2 text-sm font-medium text-midground hover:text-white" onClick={() => setModelPickerOpen(true)}><span>Hermes workspace</span><ChevronDown className="h-3.5 w-3.5" /></button><p className="truncate text-[0.68rem] text-text-tertiary">{sessionMeta}</p></div></div><div className="flex items-center gap-1"><Button ghost size="icon" className="h-8 w-8" aria-label="Search"><Search className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setDetailsOpen((value) => !value)} aria-label="Toggle task details"><PanelRight className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" aria-label="More actions"><MoreHorizontal className="h-4 w-4" /></Button></div></header>
+        <header className="relative flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-6"><div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-300/10 text-emerald-200"><Sparkles className="h-4 w-4" /></div><div className="min-w-0"><button className="flex items-center gap-2 text-sm font-medium text-midground hover:text-white" onClick={() => setModelPickerOpen(true)}><span>Hermes workspace</span><ChevronDown className="h-3.5 w-3.5" /></button><p className="truncate text-[0.68rem] text-text-tertiary">{sessionMeta}</p></div></div><div className="flex items-center gap-1"><Button ghost size="icon" className="h-8 w-8" onClick={() => setSearchOpen((value) => !value)} aria-label="Search messages"><Search className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setDetailsOpen((value) => !value)} aria-label="Toggle task details"><PanelRight className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setActionsOpen((value) => !value)} aria-label="More actions"><MoreHorizontal className="h-4 w-4" /></Button></div>{searchOpen && <div className="absolute inset-x-4 top-full z-40 mt-2 flex items-center gap-2 rounded-xl border border-white/15 bg-[#062222] p-2 shadow-xl sm:inset-x-auto sm:right-6 sm:w-80"><Search className="ms-2 h-4 w-4 text-text-tertiary" /><input autoFocus value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") { setSearchQuery(""); setSearchOpen(false); } }} placeholder="Search this conversation…" className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm text-midground outline-none" /><span className="text-[0.65rem] text-text-tertiary">{searchQuery ? `${visibleMessages.length} found` : ""}</span></div>}{actionsOpen && <div className="absolute right-4 top-full z-40 mt-2 w-52 rounded-xl border border-white/15 bg-[#062222] p-1 shadow-xl"><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-white/[0.08] disabled:opacity-50" onClick={copyConversation} disabled={messages.length === 0}>Copy conversation</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-white/[0.08]" onClick={() => { setSearchQuery(""); setSearchOpen(false); setActionsOpen(false); }}>Clear search</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-red-200 hover:bg-red-300/[0.08]" onClick={createNewSession}>New conversation</button></div>}</header>
         {error && <div className="border-b border-red-300/20 bg-red-300/[0.06] px-4 py-2 text-xs text-red-100">{error}</div>}
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-12"><div className="mx-auto flex max-w-4xl flex-col gap-6">{messages.length === 0 && <div className="mx-auto mt-16 max-w-md text-center"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-300/10 text-emerald-200"><Sparkles className="h-7 w-7" /></div><h1 className="text-xl font-medium text-midground">How can Hermes help?</h1><p className="mt-2 text-sm leading-6 text-text-secondary">Ask a question, analyze files, or start a task. Hermes will show progress and results here.</p></div>}{messages.length > 0 && <div className="flex items-center justify-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary"><Clock3 className="h-3 w-3" /> Current session</div>}{messages.map((message) => <Bubble key={message.id} message={message} />)}<div ref={bottomRef} /></div></div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-12"><div className="mx-auto flex max-w-4xl flex-col gap-6">{messages.length === 0 && <div className="mx-auto mt-16 max-w-md text-center"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-300/10 text-emerald-200"><Sparkles className="h-7 w-7" /></div><h1 className="text-xl font-medium text-midground">How can Hermes help?</h1><p className="mt-2 text-sm leading-6 text-text-secondary">Ask a question, analyze files, or start a task. Hermes will show progress and results here.</p></div>}{messages.length > 0 && <div className="flex items-center justify-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary"><Clock3 className="h-3 w-3" /> {searchQuery ? `${visibleMessages.length} matching messages` : "Current session"}</div>}{visibleMessages.length === 0 && searchQuery && <p className="py-12 text-center text-sm text-text-tertiary">No messages match “{searchQuery}”.</p>}{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} />)}<div ref={bottomRef} /></div></div>
         {(approval || blockingPrompt) && <div className="border-t border-amber-300/20 bg-amber-300/[0.06] p-3 sm:p-5"><div className="mx-auto max-w-4xl rounded-xl border border-amber-300/20 bg-black/20 p-4"><div className="flex items-start gap-3"><div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-300/15 text-amber-200"><Sparkles className="h-4 w-4" /></div><div className="min-w-0 flex-1"><p className="text-sm font-medium text-amber-100">{approval ? "Approval required" : blockingPrompt?.kind === "sudo" ? "Authentication required" : blockingPrompt?.kind === "secret" ? "Secret required" : "Hermes needs your answer"}</p><p className="mt-1 text-xs leading-5 text-text-secondary">{approval?.description || blockingPrompt?.question}</p>{approval?.command && <pre className="mt-3 max-h-24 overflow-auto rounded-lg bg-black/20 p-2 text-[0.7rem] text-text-secondary">{approval.command}</pre>}{approval ? <div className="mt-4 flex flex-wrap gap-2">{approval.choices.map((choice) => <Button key={choice} size="sm" ghost={choice === "deny"} className={choice === "deny" ? "text-red-200" : ""} onClick={() => void respondToApproval(choice)}>{choice === "once" ? "Allow once" : choice === "session" ? "Allow for session" : choice === "always" ? "Always allow" : "Deny"}</Button>)}</div> : <div className="mt-4 flex gap-2"><input autoFocus type={blockingPrompt?.kind === "sudo" || blockingPrompt?.kind === "secret" ? "password" : "text"} value={promptAnswer} onChange={(event) => setPromptAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void respondToPrompt(); }} placeholder="Enter your response…" className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-sm text-midground outline-none focus:border-amber-200/50" /><Button size="sm" disabled={!promptAnswer.trim()} onClick={() => void respondToPrompt()}>Continue</Button></div>}</div></div></div></div>}
         <div className="border-t border-white/10 p-3 sm:p-5">
           <div className="mx-auto max-w-4xl rounded-2xl border border-white/15 bg-black/15 p-2 shadow-lg focus-within:border-emerald-200/40">
@@ -366,7 +393,7 @@ export default function BubbleChatPage() {
         </div>
       </section>
       {detailsOpen && <DetailPanel messages={messages} model={model} cwd={cwd} statusText={statusText} onClose={() => setDetailsOpen(false)} />}
-      {modelPickerOpen && gatewayRef.current && <ModelPickerDialog gw={gatewayRef.current} sessionId={sessionId ?? undefined} onSubmit={(command) => { void gatewayRef.current?.request("slash.exec", { session_id: sessionId, command: command.replace(/^\/+/, "") }); setModelPickerOpen(false); }} onClose={() => setModelPickerOpen(false)} />}
+      {modelPickerOpen && activeGateway && <ModelPickerDialog gw={activeGateway} sessionId={sessionId ?? undefined} onSubmit={(command) => { void activeGateway.request("slash.exec", { session_id: sessionId, command: command.replace(/^\/+/, "") }); setModelPickerOpen(false); }} onClose={() => setModelPickerOpen(false)} />}
     </div>
   );
 }
