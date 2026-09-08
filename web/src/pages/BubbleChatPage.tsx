@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUp,
+  CircleStop,
   Bot,
   Check,
   ChevronDown,
@@ -31,7 +32,7 @@ type ToolActivity = {
   preview?: string;
   result?: string;
   diff?: string;
-  status: "running" | "complete";
+  status: "running" | "complete" | "failed";
 };
 
 type Message = {
@@ -94,16 +95,17 @@ function SessionRail({ currentId, onSelect, onNew }: { currentId: string | null;
 
 function ToolStep({ tool }: { tool: ToolActivity }) {
   const done = tool.status === "complete";
+  const failed = tool.status === "failed";
   return (
-    <div className="rounded-lg border border-white/10 bg-black/10 px-3 py-2">
+    <div className={cn("rounded-lg border px-3 py-2", failed ? "border-red-300/25 bg-red-300/[0.06]" : "border-border bg-card/50")}>
       <div className="flex items-center gap-2 text-xs text-text-secondary">
-        {done ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" />}
+        {done ? <Check className="h-3.5 w-3.5 text-blue-300" /> : failed ? <X className="h-3.5 w-3.5 text-red-300" /> : <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" />}
         <span className="font-medium text-midground">{tool.name}</span>
-        <span className="ms-auto text-[0.65rem] text-text-tertiary">{done ? "Done" : "Running"}</span>
+        <span className="ms-auto text-[0.65rem] text-text-tertiary">{done ? "Done" : failed ? "Failed" : "Running"}</span>
       </div>
       {tool.preview && <p className="mt-1 line-clamp-2 text-[0.7rem] text-text-tertiary">{tool.preview}</p>}
-      {done && tool.result && <pre className="mt-2 max-h-24 overflow-auto whitespace-pre-wrap border-t border-white/10 pt-2 text-[0.68rem] text-text-secondary">{tool.result}</pre>}
-      {done && tool.diff && <details className="mt-2 border-t border-white/10 pt-2"><summary className="cursor-pointer text-[0.68rem] text-emerald-200">View file changes</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-[0.68rem] text-text-secondary">{tool.diff}</pre></details>}
+      {done && tool.result && <pre className="mt-2 max-h-24 overflow-auto whitespace-pre-wrap border-t border-border pt-2 text-[0.68rem] text-text-secondary">{tool.result}</pre>}
+      {done && tool.diff && <details className="mt-2 border-t border-border pt-2"><summary className="cursor-pointer text-[0.68rem] text-emerald-200">View file changes</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-[0.68rem] text-text-secondary">{tool.diff}</pre></details>}
     </div>
   );
 }
@@ -112,13 +114,13 @@ function Bubble({ message, onCopy }: { message: Message; onCopy: (content: strin
   const isUser = message.role === "user";
   return (
     <article className={cn("flex gap-3", isUser && "flex-row-reverse")}>
-      <div className={cn("mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border", isUser ? "border-midground/20 bg-midground/10 text-midground" : "border-emerald-300/20 bg-emerald-300/10 text-emerald-200")}>
+      <div className={cn("mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border", isUser ? "border-midground/20 bg-midground/10 text-midground" : "border-slate-300/20 bg-slate-300/10 text-slate-300")}>
         {isUser ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
       </div>
       <div className={cn("max-w-[min(760px,86%)]", isUser && "items-end")}>
-        <div className={cn("rounded-2xl border px-4 py-3 shadow-sm", isUser ? "rounded-tr-md border-midground/20 bg-midground/10 text-midground" : "rounded-tl-md border-white/10 bg-white/[0.045] text-midground")}>
+          <div className={cn("rounded-2xl border px-4 py-3 shadow-sm", isUser ? "rounded-tr-md border-midground/20 bg-midground/10 text-midground" : "rounded-tl-md border-border bg-card text-midground")}>
           {message.content ? <p className="whitespace-pre-wrap text-[0.95rem] leading-7">{message.content}</p> : message.status === "streaming" && <span className="inline-flex items-center gap-1 text-text-tertiary"><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:120ms]" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:240ms]" /></span>}
-          {message.tools && message.tools.length > 0 && <div className="mt-4 space-y-2 border-t border-white/10 pt-3"><div className="mb-2 flex items-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary"><Sparkles className="h-3 w-3" /> Agent activity</div>{message.tools.map((tool) => <ToolStep key={tool.id} tool={tool} />)}</div>}
+          {message.tools && message.tools.length > 0 && <div className="mt-4 space-y-2 border-t border-border pt-3"><div className="mb-2 flex items-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary"><Sparkles className="h-3 w-3" /> Agent activity</div>{message.tools.map((tool) => <ToolStep key={tool.id} tool={tool} />)}</div>}
         </div>
         <div className={cn("mt-1 flex items-center gap-2 text-[0.68rem] text-text-tertiary", isUser && "justify-end")}><span>{message.time}</span>{!isUser && <button type="button" onClick={() => onCopy(message.content)} className="rounded p-1 hover:text-midground" aria-label="Copy response" title="Copy response"><Copy className="h-3 w-3" /></button>}</div>
       </div>
@@ -132,13 +134,13 @@ function DetailPanel({ messages, model, cwd, statusText, onClose }: { messages: 
   return (
     <>
       <button type="button" className="fixed inset-0 z-20 bg-black/50 xl:hidden" onClick={onClose} aria-label="Close task details" />
-      <aside className="fixed inset-y-0 right-0 z-30 w-[min(90vw,360px)] overflow-y-auto border-s border-white/10 bg-[#062222] shadow-2xl xl:static xl:z-auto xl:block xl:w-[285px] xl:shadow-none">
-      <div className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><p className="text-xs font-medium text-midground">Task details</p><p className="mt-0.5 text-[0.68rem] text-text-tertiary">Live agent activity</p></div><Button ghost size="icon" className="h-7 w-7 xl:hidden" onClick={onClose} aria-label="Close details"><X className="h-4 w-4" /></Button></div>
+      <aside className="fixed inset-y-0 right-0 z-30 w-[min(90vw,360px)] overflow-y-auto border-s border-border bg-background shadow-2xl xl:static xl:z-auto xl:block xl:w-[285px] xl:shadow-none">
+      <div className="flex items-center justify-between border-b border-border px-4 py-3"><div><p className="text-xs font-medium text-midground">Task details</p><p className="mt-0.5 text-[0.68rem] text-text-tertiary">Live agent activity</p></div><Button ghost size="icon" className="h-7 w-7 xl:hidden" onClick={onClose} aria-label="Close details"><X className="h-4 w-4" /></Button></div>
       <div className="space-y-5 p-4">
-        <div className={cn("rounded-xl border p-3", running ? "border-amber-300/15 bg-amber-300/[0.06]" : "border-emerald-300/15 bg-emerald-300/[0.06]")}><div className="flex items-center gap-2 text-xs text-emerald-200"><span className={cn("h-2 w-2 rounded-full", running ? "animate-pulse bg-amber-300" : "bg-emerald-300")} />{running ? "Working" : "Ready"}</div><p className="mt-2 text-sm leading-6 text-midground">{statusText || (running ? "Hermes is executing the task" : "Send a message to start a task")}</p></div>
+        <div className={cn("rounded-xl border p-3", running ? "border-amber-300/25 bg-amber-300/[0.06]" : "border-blue-300/20 bg-blue-300/[0.06]")}><div className="flex items-center gap-2 text-xs text-blue-200"><span className={cn("h-2 w-2 rounded-full", running ? "animate-pulse bg-amber-300" : "bg-blue-300")} />{running ? "Working" : "Ready"}</div><p className="mt-2 text-sm leading-6 text-midground">{statusText || (running ? "Hermes is executing the task" : "Send a message to start a task")}</p></div>
         <div><p className="mb-3 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary">Session</p><div className="space-y-2 text-xs text-text-secondary"><div className="flex items-center gap-2"><Sparkles className="h-3.5 w-3.5" /> {model || "Default model"}</div><div className="flex items-center gap-2"><FolderOpen className="h-3.5 w-3.5" /> {cwd || "No workspace"}</div><div className="flex items-center gap-2"><Terminal className="h-3.5 w-3.5" /> {messages.length} messages</div></div></div>
         {tools.length > 0 && <div><p className="mb-3 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary">Tools used</p><div className="space-y-2">{tools.slice(-6).map((tool) => <ToolStep key={tool.id} tool={tool} />)}</div></div>}
-        <div className="flex items-center gap-2 border-t border-white/10 pt-4 text-[0.68rem] text-text-tertiary"><FileText className="h-3.5 w-3.5" /> Results stay in this session</div>
+        <div className="flex items-center gap-2 border-t border-border pt-4 text-[0.68rem] text-text-tertiary"><FileText className="h-3.5 w-3.5" /> Results stay in this session</div>
       </div>
       </aside>
     </>
@@ -167,6 +169,7 @@ export default function BubbleChatPage() {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const assistantIdRef = useRef<string | null>(null);
+  const autoStopTriggeredRef = useRef(false);
   const canSend = draft.trim().length > 0 && connection === "ready" && !!sessionId;
   const visibleMessages = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -183,7 +186,6 @@ export default function BubbleChatPage() {
   useEffect(() => {
     const gateway = new GatewayClient();
     gatewayRef.current = gateway;
-    setActiveGateway(gateway);
     let cancelled = false;
     const on = <P extends EventPayload>(type: string, handler: (event: GatewayEvent<P>) => void) => gateway.on<P>(type, (event) => { if (!cancelled && isEventForSession(event, sessionIdRef.current)) handler(event); });
     const sessionIdRef = { current: null as string | null };
@@ -200,7 +202,12 @@ export default function BubbleChatPage() {
     const offStatus = on<EventPayload>("status.update", (event) => setStatusText(textOf(event.payload?.text)));
     const offReasoning = on<EventPayload>("reasoning.available", () => setStatusText("Hermes finished analyzing and is preparing the response"));
     const offToolStart = on<EventPayload>("tool.start", (event) => updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: textOf(event.payload?.tool_id) || `tool-${Date.now()}`, name: textOf(event.payload?.name) || "Tool", preview: textOf(event.payload?.context || event.payload?.args_text), status: "running" }] })));
-    const offToolComplete = on<EventPayload>("tool.complete", (event) => updateAssistant((message) => ({ ...message, tools: (message.tools ?? []).map((tool) => tool.id === textOf(event.payload?.tool_id) ? { ...tool, status: "complete", result: textOf(event.payload?.summary || event.payload?.result_text || event.payload?.result), diff: textOf(event.payload?.inline_diff) || undefined } : tool) })));
+    const offToolComplete = on<EventPayload>("tool.complete", (event) => updateAssistant((message) => ({ ...message, tools: (message.tools ?? []).map((tool) => {
+      if (tool.id !== textOf(event.payload?.tool_id)) return tool;
+      const result = textOf(event.payload?.summary || event.payload?.result_text || event.payload?.result);
+      const failed = event.payload?.status === "error" || event.payload?.success === false || /\b(error|failed|exception|traceback)\b/i.test(result);
+      return { ...tool, status: failed ? "failed" : "complete", result, diff: textOf(event.payload?.inline_diff) || undefined };
+    }) })));
     const offBackground = on<EventPayload>("background.complete", (event) => setMessages((current) => [...current, { id: `background-${Date.now()}`, role: "system", content: textOf(event.payload?.text || event.payload?.summary) || "Background task completed", time: nowLabel(), status: "complete" }]));
     const offInfo = on<EventPayload>("session.info", (event) => { setModel(textOf(event.payload?.model)); setCwd(textOf(event.payload?.cwd)); });
     const offApproval = on<EventPayload>("approval.request", (event) => {
@@ -222,6 +229,8 @@ export default function BubbleChatPage() {
     const offSecret = on<EventPayload>("secret.request", makeBlockingPrompt("secret"));
 
     void gateway.connect().then(async () => {
+      if (cancelled) return;
+      setActiveGateway(gateway);
       let storedSessionId: string | null = null;
       try { storedSessionId = window.localStorage.getItem("hermes.bubbles.session"); } catch { /* storage may be unavailable */ }
       let response: SessionCreateResponse;
@@ -329,17 +338,39 @@ export default function BubbleChatPage() {
     void copyText(transcript);
     setActionsOpen(false);
   };
+  const turnRunning = messages.some((message) => message.status === "streaming" || (message.tools ?? []).some((tool) => tool.status === "running"));
+  const stopTurn = useCallback(async () => {
+    if (!gatewayRef.current || !sessionId || !turnRunning) return;
+    try {
+      await gatewayRef.current.request("session.interrupt", { session_id: sessionId });
+      setStatusText("Task stopped safely");
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : "Could not stop the task");
+    }
+  }, [sessionId, turnRunning]);
+  useEffect(() => {
+    if (!turnRunning) {
+      autoStopTriggeredRef.current = false;
+      return;
+    }
+    const failedTools = messages.flatMap((message) => message.tools ?? []).filter((tool) => tool.status === "failed").length;
+    if (failedTools >= 5 && !autoStopTriggeredRef.current) {
+      autoStopTriggeredRef.current = true;
+      setStatusText("Repeated tool failures detected; stopping safely");
+      void stopTurn();
+    }
+  }, [messages, stopTurn, turnRunning]);
 
   return (
-    <div className="flex min-h-0 flex-1 overflow-hidden rounded-xl border border-white/10 bg-[#062222] shadow-2xl">
+    <div className="flex min-h-0 flex-1 overflow-hidden rounded-xl border border-border bg-background shadow-2xl">
       <SessionRail currentId={sessionId} onSelect={selectSession} onNew={createNewSession} />
       <section className="flex min-w-0 flex-1 flex-col">
-        <header className="relative flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-6"><div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-300/10 text-emerald-200"><Sparkles className="h-4 w-4" /></div><div className="min-w-0"><button className="flex items-center gap-2 text-sm font-medium text-midground hover:text-white" onClick={() => setModelPickerOpen(true)}><span>Hermes workspace</span><ChevronDown className="h-3.5 w-3.5" /></button><p className="truncate text-[0.68rem] text-text-tertiary">{sessionMeta}</p></div></div><div className="flex items-center gap-1"><Button ghost size="icon" className="h-8 w-8" onClick={() => setSearchOpen((value) => !value)} aria-label="Search messages"><Search className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setDetailsOpen((value) => !value)} aria-label="Toggle task details"><PanelRight className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setActionsOpen((value) => !value)} aria-label="More actions"><MoreHorizontal className="h-4 w-4" /></Button></div>{searchOpen && <div className="absolute inset-x-4 top-full z-40 mt-2 flex items-center gap-2 rounded-xl border border-white/15 bg-[#062222] p-2 shadow-xl sm:inset-x-auto sm:right-6 sm:w-80"><Search className="ms-2 h-4 w-4 text-text-tertiary" /><input autoFocus value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") { setSearchQuery(""); setSearchOpen(false); } }} placeholder="Search this conversation…" className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm text-midground outline-none" /><span className="text-[0.65rem] text-text-tertiary">{searchQuery ? `${visibleMessages.length} found` : ""}</span></div>}{actionsOpen && <div className="absolute right-4 top-full z-40 mt-2 w-52 rounded-xl border border-white/15 bg-[#062222] p-1 shadow-xl"><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-white/[0.08] disabled:opacity-50" onClick={copyConversation} disabled={messages.length === 0}>Copy conversation</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-white/[0.08]" onClick={() => { setSearchQuery(""); setSearchOpen(false); setActionsOpen(false); }}>Clear search</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-red-200 hover:bg-red-300/[0.08]" onClick={createNewSession}>New conversation</button></div>}</header>
+        <header className="relative flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6"><div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-400/10 text-slate-300"><Sparkles className="h-4 w-4" /></div><div className="min-w-0"><button className="flex items-center gap-2 text-sm font-medium text-midground hover:text-foreground" onClick={() => setModelPickerOpen(true)}><span>Hermes workspace</span><ChevronDown className="h-3.5 w-3.5" /></button><p className="truncate text-[0.68rem] text-text-tertiary">{sessionMeta}</p></div></div><div className="flex items-center gap-1">{turnRunning && <Button ghost size="sm" className="h-8 gap-1.5 px-2 text-red-300 hover:bg-red-300/10" onClick={() => void stopTurn()} aria-label="Stop task"><CircleStop className="h-3.5 w-3.5" /><span className="hidden sm:inline">Stop</span></Button>}<Button ghost size="icon" className="h-8 w-8" onClick={() => setSearchOpen((value) => !value)} aria-label="Search messages"><Search className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setDetailsOpen((value) => !value)} aria-label="Toggle task details"><PanelRight className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setActionsOpen((value) => !value)} aria-label="More actions"><MoreHorizontal className="h-4 w-4" /></Button></div>{searchOpen && <div className="absolute inset-x-4 top-full z-40 mt-2 flex items-center gap-2 rounded-xl border border-border bg-card p-2 shadow-xl sm:inset-x-auto sm:right-6 sm:w-80"><Search className="ms-2 h-4 w-4 text-text-tertiary" /><input autoFocus value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") { setSearchQuery(""); setSearchOpen(false); } }} placeholder="Search this conversation…" className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm text-midground outline-none" /><span className="text-[0.65rem] text-text-tertiary">{searchQuery ? `${visibleMessages.length} found` : ""}</span></div>}{actionsOpen && <div className="absolute right-4 top-full z-40 mt-2 w-52 rounded-xl border border-border bg-card p-1 shadow-xl"><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-accent disabled:opacity-50" onClick={copyConversation} disabled={messages.length === 0}>Copy conversation</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-accent" onClick={() => { setSearchQuery(""); setSearchOpen(false); setActionsOpen(false); }}>Clear search</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-red-300 hover:bg-red-300/[0.08]" onClick={createNewSession}>New conversation</button></div>}</header>
         {error && <div className="border-b border-red-300/20 bg-red-300/[0.06] px-4 py-2 text-xs text-red-100">{error}</div>}
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-12"><div className="mx-auto flex max-w-4xl flex-col gap-6">{messages.length === 0 && <div className="mx-auto mt-16 max-w-md text-center"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-300/10 text-emerald-200"><Sparkles className="h-7 w-7" /></div><h1 className="text-xl font-medium text-midground">How can Hermes help?</h1><p className="mt-2 text-sm leading-6 text-text-secondary">Ask a question, analyze files, or start a task. Hermes will show progress and results here.</p></div>}{messages.length > 0 && <div className="flex items-center justify-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary"><Clock3 className="h-3 w-3" /> {searchQuery ? `${visibleMessages.length} matching messages` : "Current session"}</div>}{visibleMessages.length === 0 && searchQuery && <p className="py-12 text-center text-sm text-text-tertiary">No messages match “{searchQuery}”.</p>}{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} />)}<div ref={bottomRef} /></div></div>
-        {(approval || blockingPrompt) && <div className="border-t border-amber-300/20 bg-amber-300/[0.06] p-3 sm:p-5"><div className="mx-auto max-w-4xl rounded-xl border border-amber-300/20 bg-black/20 p-4"><div className="flex items-start gap-3"><div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-300/15 text-amber-200"><Sparkles className="h-4 w-4" /></div><div className="min-w-0 flex-1"><p className="text-sm font-medium text-amber-100">{approval ? "Approval required" : blockingPrompt?.kind === "sudo" ? "Authentication required" : blockingPrompt?.kind === "secret" ? "Secret required" : "Hermes needs your answer"}</p><p className="mt-1 text-xs leading-5 text-text-secondary">{approval?.description || blockingPrompt?.question}</p>{approval?.command && <pre className="mt-3 max-h-24 overflow-auto rounded-lg bg-black/20 p-2 text-[0.7rem] text-text-secondary">{approval.command}</pre>}{approval ? <div className="mt-4 flex flex-wrap gap-2">{approval.choices.map((choice) => <Button key={choice} size="sm" ghost={choice === "deny"} className={choice === "deny" ? "text-red-200" : ""} onClick={() => void respondToApproval(choice)}>{choice === "once" ? "Allow once" : choice === "session" ? "Allow for session" : choice === "always" ? "Always allow" : "Deny"}</Button>)}</div> : <div className="mt-4 flex gap-2"><input autoFocus type={blockingPrompt?.kind === "sudo" || blockingPrompt?.kind === "secret" ? "password" : "text"} value={promptAnswer} onChange={(event) => setPromptAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void respondToPrompt(); }} placeholder="Enter your response…" className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-sm text-midground outline-none focus:border-amber-200/50" /><Button size="sm" disabled={!promptAnswer.trim()} onClick={() => void respondToPrompt()}>Continue</Button></div>}</div></div></div></div>}
-        <div className="border-t border-white/10 p-3 sm:p-5">
-          <div className="mx-auto max-w-4xl rounded-2xl border border-white/15 bg-black/15 p-2 shadow-lg focus-within:border-emerald-200/40">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-12"><div className="mx-auto flex max-w-4xl flex-col gap-6">{messages.length === 0 && <div className="mx-auto mt-16 max-w-md text-center"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-400/10 text-slate-300"><Sparkles className="h-7 w-7" /></div><h1 className="text-xl font-medium text-midground">How can Hermes help?</h1><p className="mt-2 text-sm leading-6 text-text-secondary">Ask a question, analyze files, or start a task. Hermes will show progress and results here.</p></div>}{messages.length > 0 && <div className="flex items-center justify-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary"><Clock3 className="h-3 w-3" /> {searchQuery ? `${visibleMessages.length} matching messages` : "Current session"}</div>}{visibleMessages.length === 0 && searchQuery && <p className="py-12 text-center text-sm text-text-tertiary">No messages match “{searchQuery}”.</p>}{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} />)}<div ref={bottomRef} /></div></div>
+        {(approval || blockingPrompt) && <div className="border-t border-amber-300/20 bg-amber-300/[0.06] p-3 sm:p-5"><div className="mx-auto max-w-4xl rounded-xl border border-amber-300/20 bg-black/20 p-4"><div className="flex items-start gap-3"><div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-300/15 text-amber-200"><Sparkles className="h-4 w-4" /></div><div className="min-w-0 flex-1"><p className="text-sm font-medium text-amber-100">{approval ? "Approval required" : blockingPrompt?.kind === "sudo" ? "Authentication required" : blockingPrompt?.kind === "secret" ? "Secret required" : "Hermes needs your answer"}</p><p className="mt-1 text-xs leading-5 text-text-secondary">{approval?.description || blockingPrompt?.question}</p>{approval?.command && <pre className="mt-3 max-h-24 overflow-auto rounded-lg bg-black/20 p-2 text-[0.7rem] text-text-secondary">{approval.command}</pre>}{approval ? <div className="mt-4 flex flex-wrap gap-2">{approval.choices.map((choice) => <Button key={choice} size="sm" ghost={choice === "deny"} className={choice === "deny" ? "text-red-200" : ""} onClick={() => void respondToApproval(choice)}>{choice === "once" ? "Allow once" : choice === "session" ? "Allow for session" : choice === "always" ? "Always allow" : "Deny"}</Button>)}</div> : <div className="mt-4 flex gap-2"><input autoFocus type={blockingPrompt?.kind === "sudo" || blockingPrompt?.kind === "secret" ? "password" : "text"} value={promptAnswer} onChange={(event) => setPromptAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void respondToPrompt(); }} placeholder="Enter your response…" className="min-w-0 flex-1 rounded-lg border border-border bg-background/60 px-3 py-2 text-sm text-midground outline-none focus:border-amber-200/50" /><Button size="sm" disabled={!promptAnswer.trim()} onClick={() => void respondToPrompt()}>Continue</Button></div>}</div></div></div></div>}
+        <div className="border-t border-border p-3 sm:p-5">
+          <div className="mx-auto max-w-4xl rounded-2xl border border-border bg-card p-2 shadow-lg focus-within:border-blue-300/50">
             <textarea
               value={draft}
               onChange={(event) => setDraft(event.target.value)}

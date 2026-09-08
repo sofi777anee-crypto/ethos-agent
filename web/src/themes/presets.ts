@@ -40,18 +40,18 @@ const DEFAULT_LAYOUT: ThemeLayout = {
 
 export const defaultTheme: DashboardTheme = {
   name: "default",
-  label: "Hermes Teal",
-  description: "Classic dark teal — the canonical Hermes look",
+  label: "Hermes Dark",
+  description: "Neutral dark mode — calm contrast for long sessions",
   palette: {
-    background: { hex: "#041c1c", alpha: 1 },
-    midground: { hex: "#ffe6cb", alpha: 1 },
+    background: { hex: "#0f1117", alpha: 1 },
+    midground: { hex: "#f3f4f6", alpha: 1 },
     foreground: { hex: "#ffffff", alpha: 0 },
-    warmGlow: "rgba(255, 189, 56, 0.35)",
-    noiseOpacity: 1,
+    warmGlow: "rgba(148, 163, 184, 0.16)",
+    noiseOpacity: 0.35,
   },
   typography: DEFAULT_TYPOGRAPHY,
   layout: DEFAULT_LAYOUT,
-  terminalBackground: "#000000",
+  terminalBackground: "#0b0d12",
 };
 
 export const midnightTheme: DashboardTheme = {
@@ -184,27 +184,27 @@ export const roseTheme: DashboardTheme = {
   },
 };
 
-/** Light mode — vivid Nous-blue accents on a cream canvas. */
+/** Light mode — quiet slate accents on a warm-neutral canvas. */
 export const nousBlueTheme: DashboardTheme = {
   name: "nous-blue",
-  label: "Nous Blue",
-  description: "Light mode — vivid Nous-blue accents on cream canvas",
+  label: "Hermes Light",
+  description: "Neutral light mode — soft contrast and clear surfaces",
   palette: {
-    background: { hex: "#E8F2FD", alpha: 1 },
-    midground: { hex: "#0053FD", alpha: 1 },
-    foreground: { hex: "#170d02", alpha: 0 },
-    warmGlow: "rgba(0, 83, 253, 0.12)",
+    background: { hex: "#f7f7f8", alpha: 1 },
+    midground: { hex: "#1f2937", alpha: 1 },
+    foreground: { hex: "#111827", alpha: 0 },
+    warmGlow: "rgba(100, 116, 139, 0.12)",
     noiseOpacity: 0,
   },
   typography: DEFAULT_TYPOGRAPHY,
   layout: DEFAULT_LAYOUT,
-  terminalBackground: "#f5f8fc",
-  terminalForeground: "#170d02",
+  terminalBackground: "#ffffff",
+  terminalForeground: "#111827",
   seriesColors: {
-    inputTokenAccent: "#001934",
-    outputTokenAccent: "#0053fd",
+    inputTokenAccent: "#64748b",
+    outputTokenAccent: "#334155",
   },
-  swatchColors: ["#170d02", "#0053FD", "#E8F2FD"],
+  swatchColors: ["#111827", "#64748b", "#f7f7f8"],
 };
 
 /**
