@@ -32,7 +32,14 @@ type ToolActivity = {
   preview?: string;
   result?: string;
   diff?: string;
+  startedAt: number;
+  durationMs?: number;
   status: "running" | "complete" | "failed";
+};
+
+type UserFacingError = {
+  message: string;
+  technical?: string;
 };
 
 type Message = {
@@ -75,6 +82,51 @@ function textOf(value: unknown): string {
   try { return JSON.stringify(value, null, 2); } catch { return String(value); }
 }
 
+function friendlyError(value: unknown, fallback = "حدثت مشكلة أثناء تنفيذ الطلب."): UserFacingError {
+  const technical = value instanceof Error ? value.message : textOf(value);
+  const normalized = technical.toLowerCase();
+  let message = fallback;
+  if (normalized.includes("youtube") || normalized.includes("transcript") || normalized.includes("subtitles")) {
+    message = "تعذر الوصول إلى نص الفيديو من المصدر الحالي. يمكنك تجربة مصدر آخر أو لصق النص يدويًا.";
+  } else if (normalized.includes("exa") || normalized.includes("search") || normalized.includes("api_key")) {
+    message = "تعذر تنفيذ البحث الخارجي لأن خدمة البحث غير متاحة في بيئة التشغيل الحالية.";
+  } else if (normalized.includes("timeout") || normalized.includes("timed out")) {
+    message = "استغرق الطلب وقتًا أطول من المتوقع. تم إيقاف المحاولة ويمكنك إعادة الطلب لاحقًا.";
+  } else if (normalized.includes("permission") || normalized.includes("denied") || normalized.includes("forbidden")) {
+    message = "لا يملك الوكيل الإذن الكافي لتنفيذ هذه الخطوة. راجع الصلاحيات ثم أعد المحاولة.";
+  } else if (normalized.includes("connect") || normalized.includes("websocket") || normalized.includes("gateway")) {
+    message = "تعذر الاتصال بـ Hermes حاليًا. تحقق من تشغيل الخدمة ثم أعد المحاولة.";
+  } else if (normalized.includes("attach") || normalized.includes("file")) {
+    message = "تعذر قراءة الملف أو إرفاقه. تحقق من نوع الملف وحجمه ثم أعد المحاولة.";
+  } else if (normalized.includes("copy")) {
+    message = "تعذر نسخ النص إلى الحافظة. يمكنك تحديد النص ونسخه يدويًا.";
+  } else if (normalized.includes("interrupt") || normalized.includes("stop")) {
+    message = "تعذر إيقاف المهمة الآن. ستتوقف تلقائيًا عند انتهاء الخطوة الحالية.";
+  }
+  return { message, technical: technical && technical !== message ? technical : undefined };
+}
+
+function formatDuration(durationMs?: number): string {
+  if (durationMs == null) return "جارٍ الآن";
+  if (durationMs < 1000) return `${durationMs}ms`;
+  return `${(durationMs / 1000).toFixed(durationMs >= 10000 ? 0 : 1)}s`;
+}
+
+function toolResultFailed(payload: EventPayload, result: string): boolean {
+  if (payload.status === "error" || payload.success === false) return true;
+  try {
+    const parsed = JSON.parse(result) as Record<string, unknown>;
+    if (parsed && typeof parsed === "object") {
+      if ("success" in parsed && parsed.success === false) return true;
+      if ("exit_code" in parsed && typeof parsed.exit_code === "number") return parsed.exit_code !== 0;
+      if ("error" in parsed) return Boolean(parsed.error);
+    }
+    return false;
+  } catch {
+    return /\b(error|failed|exception|traceback)\b/i.test(result);
+  }
+}
+
 function isEventForSession(event: GatewayEvent, sessionId: string | null) {
   return !event.session_id || !sessionId || event.session_id === sessionId;
 }
@@ -97,15 +149,18 @@ function ToolStep({ tool }: { tool: ToolActivity }) {
   const done = tool.status === "complete";
   const failed = tool.status === "failed";
   return (
-    <div className={cn("rounded-lg border px-3 py-2", failed ? "border-red-300/25 bg-red-300/[0.06]" : "border-border bg-card/50")}>
+    <div className="relative ps-5">
+      <span className={cn("absolute start-0 top-3 h-2.5 w-2.5 rounded-full ring-4 ring-background", done ? "bg-blue-300" : failed ? "bg-red-300" : "animate-pulse bg-amber-300")} />
+      <div className={cn("rounded-lg border px-3 py-2", failed ? "border-red-300/25 bg-red-300/[0.06]" : "border-border bg-card/50")}>
       <div className="flex items-center gap-2 text-xs text-text-secondary">
         {done ? <Check className="h-3.5 w-3.5 text-blue-300" /> : failed ? <X className="h-3.5 w-3.5 text-red-300" /> : <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" />}
         <span className="font-medium text-midground">{tool.name}</span>
-        <span className="ms-auto text-[0.65rem] text-text-tertiary">{done ? "Done" : failed ? "Failed" : "Running"}</span>
+        <span className="ms-auto text-[0.65rem] text-text-tertiary">{done ? "اكتملت" : failed ? "فشلت" : "جارٍ التنفيذ"} · {formatDuration(tool.durationMs)}</span>
       </div>
       {tool.preview && <p className="mt-1 line-clamp-2 text-[0.7rem] text-text-tertiary">{tool.preview}</p>}
-      {done && tool.result && <pre className="mt-2 max-h-24 overflow-auto whitespace-pre-wrap border-t border-border pt-2 text-[0.68rem] text-text-secondary">{tool.result}</pre>}
+      {(done || failed) && tool.result && <details className="mt-2 border-t border-border pt-2"><summary className="cursor-pointer text-[0.68rem] text-text-secondary">عرض النتيجة</summary><pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap text-[0.68rem] text-text-secondary">{tool.result}</pre></details>}
       {done && tool.diff && <details className="mt-2 border-t border-border pt-2"><summary className="cursor-pointer text-[0.68rem] text-emerald-200">View file changes</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-[0.68rem] text-text-secondary">{tool.diff}</pre></details>}
+    </div>
     </div>
   );
 }
@@ -120,7 +175,7 @@ function Bubble({ message, onCopy }: { message: Message; onCopy: (content: strin
       <div className={cn("max-w-[min(760px,86%)]", isUser && "items-end")}>
           <div className={cn("rounded-2xl border px-4 py-3 shadow-sm", isUser ? "rounded-tr-md border-midground/20 bg-midground/10 text-midground" : "rounded-tl-md border-border bg-card text-midground")}>
           {message.content ? <p className="whitespace-pre-wrap text-[0.95rem] leading-7">{message.content}</p> : message.status === "streaming" && <span className="inline-flex items-center gap-1 text-text-tertiary"><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:120ms]" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:240ms]" /></span>}
-          {message.tools && message.tools.length > 0 && <div className="mt-4 space-y-2 border-t border-border pt-3"><div className="mb-2 flex items-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary"><Sparkles className="h-3 w-3" /> Agent activity</div>{message.tools.map((tool) => <ToolStep key={tool.id} tool={tool} />)}</div>}
+          {message.tools && message.tools.length > 0 && <div className="mt-4 space-y-2 border-t border-border pt-3"><div className="mb-2 flex items-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary"><Sparkles className="h-3 w-3" /> Timeline الوكيل</div><div className="relative space-y-2 before:absolute before:bottom-3 before:start-[0.3rem] before:top-3 before:border-s before:border-border">{message.tools.map((tool) => <ToolStep key={tool.id} tool={tool} />)}</div></div>}
         </div>
         <div className={cn("mt-1 flex items-center gap-2 text-[0.68rem] text-text-tertiary", isUser && "justify-end")}><span>{message.time}</span>{!isUser && <button type="button" onClick={() => onCopy(message.content)} className="rounded p-1 hover:text-midground" aria-label="Copy response" title="Copy response"><Copy className="h-3 w-3" /></button>}</div>
       </div>
@@ -139,7 +194,7 @@ function DetailPanel({ messages, model, cwd, statusText, onClose }: { messages: 
       <div className="space-y-5 p-4">
         <div className={cn("rounded-xl border p-3", running ? "border-amber-300/25 bg-amber-300/[0.06]" : "border-blue-300/20 bg-blue-300/[0.06]")}><div className="flex items-center gap-2 text-xs text-blue-200"><span className={cn("h-2 w-2 rounded-full", running ? "animate-pulse bg-amber-300" : "bg-blue-300")} />{running ? "Working" : "Ready"}</div><p className="mt-2 text-sm leading-6 text-midground">{statusText || (running ? "Hermes is executing the task" : "Send a message to start a task")}</p></div>
         <div><p className="mb-3 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary">Session</p><div className="space-y-2 text-xs text-text-secondary"><div className="flex items-center gap-2"><Sparkles className="h-3.5 w-3.5" /> {model || "Default model"}</div><div className="flex items-center gap-2"><FolderOpen className="h-3.5 w-3.5" /> {cwd || "No workspace"}</div><div className="flex items-center gap-2"><Terminal className="h-3.5 w-3.5" /> {messages.length} messages</div></div></div>
-        {tools.length > 0 && <div><p className="mb-3 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary">Tools used</p><div className="space-y-2">{tools.slice(-6).map((tool) => <ToolStep key={tool.id} tool={tool} />)}</div></div>}
+        {tools.length > 0 && <div><p className="mb-3 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary">Timeline الوكيل</p><div className="relative space-y-2 before:absolute before:bottom-3 before:start-[0.3rem] before:top-3 before:border-s before:border-border">{tools.slice(-8).map((tool) => <ToolStep key={tool.id} tool={tool} />)}</div></div>}
         <div className="flex items-center gap-2 border-t border-border pt-4 text-[0.68rem] text-text-tertiary"><FileText className="h-3.5 w-3.5" /> Results stay in this session</div>
       </div>
       </aside>
@@ -155,7 +210,7 @@ export default function BubbleChatPage() {
   const [model, setModel] = useState("");
   const [cwd, setCwd] = useState("");
   const [connection, setConnection] = useState<"connecting" | "ready" | "error">("connecting");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UserFacingError | null>(null);
   const [statusText, setStatusText] = useState("");
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -191,7 +246,7 @@ export default function BubbleChatPage() {
     const sessionIdRef = { current: null as string | null };
 
     const offState = gateway.onState((state) => { if (state === "open") setConnection("ready"); else if (state === "error") setConnection("error"); });
-    const offError = on<EventPayload>("error", (event) => setError(textOf(event.payload?.message) || "Gateway request failed"));
+    const offError = on<EventPayload>("error", (event) => setError(friendlyError(textOf(event.payload?.message), "تعذر تنفيذ خطوة الوكيل.")));
     const offStart = on<EventPayload>("message.start", () => {
       const id = `assistant-${Date.now()}`;
       assistantIdRef.current = id;
@@ -201,12 +256,12 @@ export default function BubbleChatPage() {
     const offComplete = on<EventPayload>("message.complete", (event) => { updateAssistant((message) => ({ ...message, content: textOf(event.payload?.text) || message.content, status: event.payload?.status === "error" ? "error" : "complete" })); assistantIdRef.current = null; });
     const offStatus = on<EventPayload>("status.update", (event) => setStatusText(textOf(event.payload?.text)));
     const offReasoning = on<EventPayload>("reasoning.available", () => setStatusText("Hermes finished analyzing and is preparing the response"));
-    const offToolStart = on<EventPayload>("tool.start", (event) => updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: textOf(event.payload?.tool_id) || `tool-${Date.now()}`, name: textOf(event.payload?.name) || "Tool", preview: textOf(event.payload?.context || event.payload?.args_text), status: "running" }] })));
+    const offToolStart = on<EventPayload>("tool.start", (event) => updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: textOf(event.payload?.tool_id) || `tool-${Date.now()}`, name: textOf(event.payload?.name) || "Tool", preview: textOf(event.payload?.context || event.payload?.args_text), startedAt: Date.now(), status: "running" }] })));
     const offToolComplete = on<EventPayload>("tool.complete", (event) => updateAssistant((message) => ({ ...message, tools: (message.tools ?? []).map((tool) => {
       if (tool.id !== textOf(event.payload?.tool_id)) return tool;
       const result = textOf(event.payload?.summary || event.payload?.result_text || event.payload?.result);
-      const failed = event.payload?.status === "error" || event.payload?.success === false || /\b(error|failed|exception|traceback)\b/i.test(result);
-      return { ...tool, status: failed ? "failed" : "complete", result, diff: textOf(event.payload?.inline_diff) || undefined };
+      const failed = toolResultFailed(event.payload ?? {}, result);
+      return { ...tool, status: failed ? "failed" : "complete", result, durationMs: Date.now() - tool.startedAt, diff: textOf(event.payload?.inline_diff) || undefined };
     }) })));
     const offBackground = on<EventPayload>("background.complete", (event) => setMessages((current) => [...current, { id: `background-${Date.now()}`, role: "system", content: textOf(event.payload?.text || event.payload?.summary) || "Background task completed", time: nowLabel(), status: "complete" }]));
     const offInfo = on<EventPayload>("session.info", (event) => { setModel(textOf(event.payload?.model)); setCwd(textOf(event.payload?.cwd)); });
@@ -252,7 +307,7 @@ export default function BubbleChatPage() {
       setCwd(response.info?.cwd || "");
       const history = (response.messages ?? []).filter((item) => item.role === "user" || item.role === "assistant").map((item, index) => ({ id: `history-${item.id ?? index}`, role: item.role as "user" | "assistant", content: textOf(item.content), time: "", status: "complete" as const }));
       setMessages(history);
-    }).catch((reason: unknown) => { if (!cancelled) { setConnection("error"); setError(reason instanceof Error ? reason.message : "Could not connect to Hermes"); } });
+    }).catch((reason: unknown) => { if (!cancelled) { setConnection("error"); setError(friendlyError(reason, "تعذر الاتصال بـ Hermes حاليًا.")); } });
 
     return () => { cancelled = true; offState(); offError(); offStart(); offDelta(); offComplete(); offStatus(); offReasoning(); offToolStart(); offToolComplete(); offBackground(); offInfo(); offApproval(); offClarify(); offSudo(); offSecret(); gateway.close(); gatewayRef.current = null; setActiveGateway(null); };
   }, [updateAssistant]);
@@ -276,7 +331,7 @@ export default function BubbleChatPage() {
       });
       if (result.ref_text) setDraft((current) => `${current}${current ? "\n" : ""}${result.ref_text}`);
     } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : "Could not attach file");
+      setError(friendlyError(reason, "تعذر إرفاق الملف."));
     }
   }
 
@@ -288,7 +343,7 @@ export default function BubbleChatPage() {
     setMessages((current) => [...current, { id: `user-${Date.now()}`, role: "user", content: text, time: nowLabel(), status: "complete" }]);
     setDraft("");
     try { await gateway.request("prompt.submit", { session_id: sessionId, text }); }
-    catch (reason: unknown) { setError(reason instanceof Error ? reason.message : "Could not send message"); }
+    catch (reason: unknown) { setError(friendlyError(reason, "تعذر إرسال الرسالة.")); }
   }
 
   async function respondToApproval(choice: string) {
@@ -298,7 +353,7 @@ export default function BubbleChatPage() {
       await gateway.request("approval.respond", { session_id: sessionId, request_id: approval.requestId, choice });
       setApproval(null);
     } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : "Could not record approval");
+      setError(friendlyError(reason, "تعذر تسجيل الموافقة."));
     }
   }
 
@@ -311,7 +366,7 @@ export default function BubbleChatPage() {
       setBlockingPrompt(null);
       setPromptAnswer("");
     } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : "Could not submit the response");
+      setError(friendlyError(reason, "تعذر إرسال الإجابة."));
     }
   }
 
@@ -330,7 +385,7 @@ export default function BubbleChatPage() {
     if (await copyTextToClipboard(content)) {
       setStatusText("Response copied to clipboard");
     } else {
-      setError("Could not copy the response");
+      setError(friendlyError("copy failed", "تعذر نسخ الرد."));
     }
   };
   const copyConversation = () => {
@@ -345,7 +400,7 @@ export default function BubbleChatPage() {
       await gatewayRef.current.request("session.interrupt", { session_id: sessionId });
       setStatusText("Task stopped safely");
     } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : "Could not stop the task");
+      setError(friendlyError(reason, "تعذر إيقاف المهمة."));
     }
   }, [sessionId, turnRunning]);
   useEffect(() => {
@@ -366,7 +421,7 @@ export default function BubbleChatPage() {
       <SessionRail currentId={sessionId} onSelect={selectSession} onNew={createNewSession} />
       <section className="flex min-w-0 flex-1 flex-col">
         <header className="relative flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6"><div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-400/10 text-slate-300"><Sparkles className="h-4 w-4" /></div><div className="min-w-0"><button className="flex items-center gap-2 text-sm font-medium text-midground hover:text-foreground" onClick={() => setModelPickerOpen(true)}><span>Hermes workspace</span><ChevronDown className="h-3.5 w-3.5" /></button><p className="truncate text-[0.68rem] text-text-tertiary">{sessionMeta}</p></div></div><div className="flex items-center gap-1">{turnRunning && <Button ghost size="sm" className="h-8 gap-1.5 px-2 text-red-300 hover:bg-red-300/10" onClick={() => void stopTurn()} aria-label="Stop task"><CircleStop className="h-3.5 w-3.5" /><span className="hidden sm:inline">Stop</span></Button>}<Button ghost size="icon" className="h-8 w-8" onClick={() => setSearchOpen((value) => !value)} aria-label="Search messages"><Search className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setDetailsOpen((value) => !value)} aria-label="Toggle task details"><PanelRight className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setActionsOpen((value) => !value)} aria-label="More actions"><MoreHorizontal className="h-4 w-4" /></Button></div>{searchOpen && <div className="absolute inset-x-4 top-full z-40 mt-2 flex items-center gap-2 rounded-xl border border-border bg-card p-2 shadow-xl sm:inset-x-auto sm:right-6 sm:w-80"><Search className="ms-2 h-4 w-4 text-text-tertiary" /><input autoFocus value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") { setSearchQuery(""); setSearchOpen(false); } }} placeholder="Search this conversation…" className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm text-midground outline-none" /><span className="text-[0.65rem] text-text-tertiary">{searchQuery ? `${visibleMessages.length} found` : ""}</span></div>}{actionsOpen && <div className="absolute right-4 top-full z-40 mt-2 w-52 rounded-xl border border-border bg-card p-1 shadow-xl"><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-accent disabled:opacity-50" onClick={copyConversation} disabled={messages.length === 0}>Copy conversation</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-accent" onClick={() => { setSearchQuery(""); setSearchOpen(false); setActionsOpen(false); }}>Clear search</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-red-300 hover:bg-red-300/[0.08]" onClick={createNewSession}>New conversation</button></div>}</header>
-        {error && <div className="border-b border-red-300/20 bg-red-300/[0.06] px-4 py-2 text-xs text-red-100">{error}</div>}
+        {error && <div className="border-b border-red-300/20 bg-red-300/[0.06] px-4 py-2 text-xs text-red-100"><div className="flex items-start justify-between gap-3"><span>{error.message}</span><button type="button" className="shrink-0 text-red-200 underline-offset-2 hover:underline" onClick={() => setError(null)}>إخفاء</button></div>{error.technical && <details className="mt-1"><summary className="cursor-pointer text-[0.68rem] text-red-200/80">عرض التفاصيل التقنية</summary><pre className="mt-2 max-h-24 overflow-auto whitespace-pre-wrap rounded bg-black/20 p-2 text-[0.68rem] text-red-100/80">{error.technical}</pre></details>}</div>}
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-12"><div className="mx-auto flex max-w-4xl flex-col gap-6">{messages.length === 0 && <div className="mx-auto mt-16 max-w-md text-center"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-400/10 text-slate-300"><Sparkles className="h-7 w-7" /></div><h1 className="text-xl font-medium text-midground">How can Hermes help?</h1><p className="mt-2 text-sm leading-6 text-text-secondary">Ask a question, analyze files, or start a task. Hermes will show progress and results here.</p></div>}{messages.length > 0 && <div className="flex items-center justify-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary"><Clock3 className="h-3 w-3" /> {searchQuery ? `${visibleMessages.length} matching messages` : "Current session"}</div>}{visibleMessages.length === 0 && searchQuery && <p className="py-12 text-center text-sm text-text-tertiary">No messages match “{searchQuery}”.</p>}{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} />)}<div ref={bottomRef} /></div></div>
         {(approval || blockingPrompt) && <div className="border-t border-amber-300/20 bg-amber-300/[0.06] p-3 sm:p-5"><div className="mx-auto max-w-4xl rounded-xl border border-amber-300/20 bg-black/20 p-4"><div className="flex items-start gap-3"><div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-300/15 text-amber-200"><Sparkles className="h-4 w-4" /></div><div className="min-w-0 flex-1"><p className="text-sm font-medium text-amber-100">{approval ? "Approval required" : blockingPrompt?.kind === "sudo" ? "Authentication required" : blockingPrompt?.kind === "secret" ? "Secret required" : "Hermes needs your answer"}</p><p className="mt-1 text-xs leading-5 text-text-secondary">{approval?.description || blockingPrompt?.question}</p>{approval?.command && <pre className="mt-3 max-h-24 overflow-auto rounded-lg bg-black/20 p-2 text-[0.7rem] text-text-secondary">{approval.command}</pre>}{approval ? <div className="mt-4 flex flex-wrap gap-2">{approval.choices.map((choice) => <Button key={choice} size="sm" ghost={choice === "deny"} className={choice === "deny" ? "text-red-200" : ""} onClick={() => void respondToApproval(choice)}>{choice === "once" ? "Allow once" : choice === "session" ? "Allow for session" : choice === "always" ? "Always allow" : "Deny"}</Button>)}</div> : <div className="mt-4 flex gap-2"><input autoFocus type={blockingPrompt?.kind === "sudo" || blockingPrompt?.kind === "secret" ? "password" : "text"} value={promptAnswer} onChange={(event) => setPromptAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void respondToPrompt(); }} placeholder="Enter your response…" className="min-w-0 flex-1 rounded-lg border border-border bg-background/60 px-3 py-2 text-sm text-midground outline-none focus:border-amber-200/50" /><Button size="sm" disabled={!promptAnswer.trim()} onClick={() => void respondToPrompt()}>Continue</Button></div>}</div></div></div></div>}
         <div className="border-t border-border p-3 sm:p-5">
