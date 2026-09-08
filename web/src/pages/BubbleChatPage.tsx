@@ -1,0 +1,372 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowUp,
+  Bot,
+  Check,
+  ChevronDown,
+  Clock3,
+  Copy,
+  FileText,
+  FolderOpen,
+  Loader2,
+  MoreHorizontal,
+  Paperclip,
+  PanelRight,
+  Search,
+  Sparkles,
+  Terminal,
+  User,
+  X,
+} from "lucide-react";
+import { Button } from "@nous-research/ui/ui/components/button";
+import { cn } from "@/lib/utils";
+import { GatewayClient, type GatewayEvent } from "@/lib/gatewayClient";
+import { api, type SessionInfo } from "@/lib/api";
+import { ModelPickerDialog } from "@/components/ModelPickerDialog";
+
+type ToolActivity = {
+  id: string;
+  name: string;
+  preview?: string;
+  result?: string;
+  diff?: string;
+  status: "running" | "complete";
+};
+
+type Message = {
+  id: string;
+  role: "user" | "assistant" | "system";
+  content: string;
+  time: string;
+  tools?: ToolActivity[];
+  status?: "streaming" | "complete" | "error";
+};
+
+type SessionCreateResponse = {
+  session_id?: string;
+  messages?: Array<{ role?: string; content?: unknown; id?: string | number }>;
+  info?: { model?: string; provider?: string; cwd?: string };
+};
+
+type EventPayload = Record<string, unknown>;
+
+type ApprovalRequest = {
+  requestId: string;
+  description: string;
+  command?: string;
+  choices: string[];
+};
+
+type BlockingPrompt = {
+  kind: "clarify" | "sudo" | "secret";
+  requestId: string;
+  question: string;
+};
+
+function nowLabel() {
+  return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function textOf(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value == null) return "";
+  try { return JSON.stringify(value, null, 2); } catch { return String(value); }
+}
+
+function isEventForSession(event: GatewayEvent, sessionId: string | null) {
+  return !event.session_id || !sessionId || event.session_id === sessionId;
+}
+
+function SessionRail({ currentId, onSelect, onNew }: { currentId: string | null; onSelect: (id: string) => void; onNew: () => void }) {
+  const [sessions, setSessions] = useState<SessionInfo[]>([]);
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    let active = true;
+    void api.getSessions(20, 0, { order: "recent" }).then((result) => { if (active) setSessions(result.sessions ?? []); }).catch(() => { if (active) setSessions([]); });
+    return () => { active = false; };
+  }, [currentId]);
+  return <aside className={cn("hidden shrink-0 border-e border-white/10 bg-black/10 transition-all lg:block", open ? "w-60" : "w-12")}>
+    <div className="flex items-center justify-between border-b border-white/10 p-3"><span className={cn("text-xs font-medium text-midground", !open && "sr-only")}>Conversations</span><Button ghost size="icon" className="h-7 w-7" onClick={() => setOpen((value) => !value)} aria-label="Toggle conversations"><PanelRight className="h-3.5 w-3.5" /></Button></div>
+    {open && <div className="space-y-2 p-2"><Button size="sm" className="w-full justify-start" onClick={onNew}><Sparkles className="me-2 h-3.5 w-3.5" /> New conversation</Button><div className="max-h-[calc(100vh-190px)] space-y-1 overflow-y-auto">{sessions.map((session) => <button key={session.id} onClick={() => onSelect(session.id)} className={cn("w-full rounded-lg px-3 py-2 text-start transition-colors hover:bg-white/[0.06]", currentId === session.id && "bg-emerald-300/10")}><p className="truncate text-xs text-midground">{session.title || session.preview || "Untitled conversation"}</p><p className="mt-1 text-[0.62rem] text-text-tertiary">{session.message_count} messages</p></button>)}{sessions.length === 0 && <p className="px-2 py-4 text-center text-[0.68rem] text-text-tertiary">No previous conversations</p>}</div></div>}
+  </aside>;
+}
+
+function ToolStep({ tool }: { tool: ToolActivity }) {
+  const done = tool.status === "complete";
+  return (
+    <div className="rounded-lg border border-white/10 bg-black/10 px-3 py-2">
+      <div className="flex items-center gap-2 text-xs text-text-secondary">
+        {done ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" />}
+        <span className="font-medium text-midground">{tool.name}</span>
+        <span className="ms-auto text-[0.65rem] text-text-tertiary">{done ? "Done" : "Running"}</span>
+      </div>
+      {tool.preview && <p className="mt-1 line-clamp-2 text-[0.7rem] text-text-tertiary">{tool.preview}</p>}
+      {done && tool.result && <pre className="mt-2 max-h-24 overflow-auto whitespace-pre-wrap border-t border-white/10 pt-2 text-[0.68rem] text-text-secondary">{tool.result}</pre>}
+      {done && tool.diff && <details className="mt-2 border-t border-white/10 pt-2"><summary className="cursor-pointer text-[0.68rem] text-emerald-200">View file changes</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-[0.68rem] text-text-secondary">{tool.diff}</pre></details>}
+    </div>
+  );
+}
+
+function Bubble({ message }: { message: Message }) {
+  const isUser = message.role === "user";
+  return (
+    <article className={cn("flex gap-3", isUser && "flex-row-reverse")}>
+      <div className={cn("mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border", isUser ? "border-midground/20 bg-midground/10 text-midground" : "border-emerald-300/20 bg-emerald-300/10 text-emerald-200")}>
+        {isUser ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
+      </div>
+      <div className={cn("max-w-[min(760px,86%)]", isUser && "items-end")}>
+        <div className={cn("rounded-2xl border px-4 py-3 shadow-sm", isUser ? "rounded-tr-md border-midground/20 bg-midground/10 text-midground" : "rounded-tl-md border-white/10 bg-white/[0.045] text-midground")}>
+          {message.content ? <p className="whitespace-pre-wrap text-[0.95rem] leading-7">{message.content}</p> : message.status === "streaming" && <span className="inline-flex items-center gap-1 text-text-tertiary"><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:120ms]" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:240ms]" /></span>}
+          {message.tools && message.tools.length > 0 && <div className="mt-4 space-y-2 border-t border-white/10 pt-3"><div className="mb-2 flex items-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary"><Sparkles className="h-3 w-3" /> Agent activity</div>{message.tools.map((tool) => <ToolStep key={tool.id} tool={tool} />)}</div>}
+        </div>
+        <div className={cn("mt-1 flex items-center gap-2 text-[0.68rem] text-text-tertiary", isUser && "justify-end")}><span>{message.time}</span>{!isUser && <Copy className="h-3 w-3 cursor-pointer hover:text-midground" aria-label="Copy response" />}</div>
+      </div>
+    </article>
+  );
+}
+
+function DetailPanel({ messages, model, cwd, statusText, onClose }: { messages: Message[]; model: string; cwd: string; statusText: string; onClose: () => void }) {
+  const tools = messages.flatMap((message) => message.tools ?? []);
+  const running = tools.some((tool) => tool.status === "running");
+  return (
+    <aside className="hidden w-[285px] shrink-0 border-s border-white/10 bg-black/10 xl:block">
+      <div className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><p className="text-xs font-medium text-midground">Task details</p><p className="mt-0.5 text-[0.68rem] text-text-tertiary">Live agent activity</p></div><Button ghost size="icon" className="h-7 w-7 xl:hidden" onClick={onClose} aria-label="Close details"><X className="h-4 w-4" /></Button></div>
+      <div className="space-y-5 p-4">
+        <div className={cn("rounded-xl border p-3", running ? "border-amber-300/15 bg-amber-300/[0.06]" : "border-emerald-300/15 bg-emerald-300/[0.06]")}><div className="flex items-center gap-2 text-xs text-emerald-200"><span className={cn("h-2 w-2 rounded-full", running ? "animate-pulse bg-amber-300" : "bg-emerald-300")} />{running ? "Working" : "Ready"}</div><p className="mt-2 text-sm leading-6 text-midground">{statusText || (running ? "Hermes is executing the task" : "Send a message to start a task")}</p></div>
+        <div><p className="mb-3 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary">Session</p><div className="space-y-2 text-xs text-text-secondary"><div className="flex items-center gap-2"><Sparkles className="h-3.5 w-3.5" /> {model || "Default model"}</div><div className="flex items-center gap-2"><FolderOpen className="h-3.5 w-3.5" /> {cwd || "No workspace"}</div><div className="flex items-center gap-2"><Terminal className="h-3.5 w-3.5" /> {messages.length} messages</div></div></div>
+        {tools.length > 0 && <div><p className="mb-3 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary">Tools used</p><div className="space-y-2">{tools.slice(-6).map((tool) => <ToolStep key={tool.id} tool={tool} />)}</div></div>}
+        <div className="flex items-center gap-2 border-t border-white/10 pt-4 text-[0.68rem] text-text-tertiary"><FileText className="h-3.5 w-3.5" /> Results stay in this session</div>
+      </div>
+    </aside>
+  );
+}
+
+export default function BubbleChatPage() {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [draft, setDraft] = useState("");
+  const [detailsOpen, setDetailsOpen] = useState(true);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [model, setModel] = useState("");
+  const [cwd, setCwd] = useState("");
+  const [connection, setConnection] = useState<"connecting" | "ready" | "error">("connecting");
+  const [error, setError] = useState<string | null>(null);
+  const [statusText, setStatusText] = useState("");
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const [approval, setApproval] = useState<ApprovalRequest | null>(null);
+  const [blockingPrompt, setBlockingPrompt] = useState<BlockingPrompt | null>(null);
+  const [promptAnswer, setPromptAnswer] = useState("");
+  const gatewayRef = useRef<GatewayClient | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const assistantIdRef = useRef<string | null>(null);
+  const canSend = draft.trim().length > 0 && connection === "ready" && !!sessionId;
+
+  const updateAssistant = useCallback((updater: (message: Message) => Message) => {
+    const id = assistantIdRef.current;
+    if (!id) return;
+    setMessages((current) => current.map((message) => message.id === id ? updater(message) : message));
+  }, []);
+
+  useEffect(() => {
+    const gateway = new GatewayClient();
+    gatewayRef.current = gateway;
+    let cancelled = false;
+    const on = <P extends EventPayload>(type: string, handler: (event: GatewayEvent<P>) => void) => gateway.on<P>(type, (event) => { if (!cancelled && isEventForSession(event, sessionIdRef.current)) handler(event); });
+    const sessionIdRef = { current: null as string | null };
+
+    const offState = gateway.onState((state) => { if (state === "open") setConnection("ready"); else if (state === "error") setConnection("error"); });
+    const offError = on<EventPayload>("error", (event) => setError(textOf(event.payload?.message) || "Gateway request failed"));
+    const offStart = on<EventPayload>("message.start", () => {
+      const id = `assistant-${Date.now()}`;
+      assistantIdRef.current = id;
+      setMessages((current) => [...current, { id, role: "assistant", content: "", time: nowLabel(), status: "streaming", tools: [] }]);
+    });
+    const offDelta = on<EventPayload>("message.delta", (event) => updateAssistant((message) => ({ ...message, content: message.content + textOf(event.payload?.text) })));
+    const offComplete = on<EventPayload>("message.complete", (event) => { updateAssistant((message) => ({ ...message, content: textOf(event.payload?.text) || message.content, status: event.payload?.status === "error" ? "error" : "complete" })); assistantIdRef.current = null; });
+    const offStatus = on<EventPayload>("status.update", (event) => setStatusText(textOf(event.payload?.text)));
+    const offReasoning = on<EventPayload>("reasoning.available", () => setStatusText("Hermes finished analyzing and is preparing the response"));
+    const offToolStart = on<EventPayload>("tool.start", (event) => updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: textOf(event.payload?.tool_id) || `tool-${Date.now()}`, name: textOf(event.payload?.name) || "Tool", preview: textOf(event.payload?.context || event.payload?.args_text), status: "running" }] })));
+    const offToolComplete = on<EventPayload>("tool.complete", (event) => updateAssistant((message) => ({ ...message, tools: (message.tools ?? []).map((tool) => tool.id === textOf(event.payload?.tool_id) ? { ...tool, status: "complete", result: textOf(event.payload?.summary || event.payload?.result_text || event.payload?.result), diff: textOf(event.payload?.inline_diff) || undefined } : tool) })));
+    const offBackground = on<EventPayload>("background.complete", (event) => setMessages((current) => [...current, { id: `background-${Date.now()}`, role: "system", content: textOf(event.payload?.text || event.payload?.summary) || "Background task completed", time: nowLabel(), status: "complete" }]));
+    const offInfo = on<EventPayload>("session.info", (event) => { setModel(textOf(event.payload?.model)); setCwd(textOf(event.payload?.cwd)); });
+    const offApproval = on<EventPayload>("approval.request", (event) => {
+      const payload = event.payload ?? {};
+      setApproval({
+        requestId: textOf(payload.request_id),
+        description: textOf(payload.description) || "Hermes needs your approval before continuing.",
+        command: textOf(payload.command) || undefined,
+        choices: Array.isArray(payload.choices) ? payload.choices.map(textOf) : ["once", "session", "always", "deny"],
+      });
+    });
+    const makeBlockingPrompt = (kind: BlockingPrompt["kind"]) => (event: GatewayEvent<EventPayload>) => {
+      const payload = event.payload ?? {};
+      setBlockingPrompt({ kind, requestId: textOf(payload.request_id), question: textOf(payload.question || payload.prompt || payload.message) || "Hermes needs additional information to continue." });
+      setPromptAnswer("");
+    };
+    const offClarify = on<EventPayload>("clarify.request", makeBlockingPrompt("clarify"));
+    const offSudo = on<EventPayload>("sudo.request", makeBlockingPrompt("sudo"));
+    const offSecret = on<EventPayload>("secret.request", makeBlockingPrompt("secret"));
+
+    void gateway.connect().then(async () => {
+      let storedSessionId: string | null = null;
+      try { storedSessionId = window.localStorage.getItem("hermes.bubbles.session"); } catch { /* storage may be unavailable */ }
+      let response: SessionCreateResponse;
+      if (storedSessionId) {
+        try {
+          response = await gateway.request<SessionCreateResponse>("session.resume", { session_id: storedSessionId, lazy: true, defer_history: false });
+        } catch {
+          response = await gateway.request<SessionCreateResponse>("session.create", { source: "web-bubbles", close_on_disconnect: true });
+        }
+      } else {
+        response = await gateway.request<SessionCreateResponse>("session.create", { source: "web-bubbles", close_on_disconnect: true });
+      }
+      if (cancelled) return;
+      const id = response.session_id || null;
+      sessionIdRef.current = id;
+      setSessionId(id);
+      try { if (id) window.localStorage.setItem("hermes.bubbles.session", id); } catch { /* storage may be unavailable */ }
+      setModel(response.info?.model || "");
+      setCwd(response.info?.cwd || "");
+      const history = (response.messages ?? []).filter((item) => item.role === "user" || item.role === "assistant").map((item, index) => ({ id: `history-${item.id ?? index}`, role: item.role as "user" | "assistant", content: textOf(item.content), time: "", status: "complete" as const }));
+      setMessages(history);
+    }).catch((reason: unknown) => { if (!cancelled) { setConnection("error"); setError(reason instanceof Error ? reason.message : "Could not connect to Hermes"); } });
+
+    return () => { cancelled = true; offState(); offError(); offStart(); offDelta(); offComplete(); offStatus(); offReasoning(); offToolStart(); offToolComplete(); offBackground(); offInfo(); offApproval(); offClarify(); offSudo(); offSecret(); gateway.close(); gatewayRef.current = null; };
+  }, [updateAssistant]);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
+
+  async function attachFile(file: File) {
+    const gateway = gatewayRef.current;
+    if (!gateway || !sessionId) return;
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(reader.error || new Error("Could not read file"));
+        reader.readAsDataURL(file);
+      });
+      const result = await gateway.request<{ ref_text?: string }>("file.attach", {
+        session_id: sessionId,
+        name: file.name,
+        data_url: dataUrl,
+      });
+      if (result.ref_text) setDraft((current) => `${current}${current ? "\n" : ""}${result.ref_text}`);
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : "Could not attach file");
+    }
+  }
+
+  async function sendMessage() {
+    const text = draft.trim();
+    const gateway = gatewayRef.current;
+    if (!text || !gateway || !sessionId) return;
+    setError(null);
+    setMessages((current) => [...current, { id: `user-${Date.now()}`, role: "user", content: text, time: nowLabel(), status: "complete" }]);
+    setDraft("");
+    try { await gateway.request("prompt.submit", { session_id: sessionId, text }); }
+    catch (reason: unknown) { setError(reason instanceof Error ? reason.message : "Could not send message"); }
+  }
+
+  async function respondToApproval(choice: string) {
+    const gateway = gatewayRef.current;
+    if (!gateway || !sessionId || !approval) return;
+    try {
+      await gateway.request("approval.respond", { session_id: sessionId, request_id: approval.requestId, choice });
+      setApproval(null);
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : "Could not record approval");
+    }
+  }
+
+  async function respondToPrompt() {
+    const gateway = gatewayRef.current;
+    if (!gateway || !sessionId || !blockingPrompt || !promptAnswer.trim()) return;
+    const key = blockingPrompt.kind === "clarify" ? "answer" : blockingPrompt.kind === "sudo" ? "password" : "value";
+    try {
+      await gateway.request(`${blockingPrompt.kind}.respond`, { session_id: sessionId, request_id: blockingPrompt.requestId, [key]: promptAnswer });
+      setBlockingPrompt(null);
+      setPromptAnswer("");
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : "Could not submit the response");
+    }
+  }
+
+  const sessionMeta = useMemo(() => connection === "ready" ? `${messages.length} messages · ${model || "Hermes Agent"}` : connection === "error" ? "Connection error" : "Connecting to Hermes…", [connection, messages.length, model]);
+
+  const selectSession = (id: string) => {
+    try { window.localStorage.setItem("hermes.bubbles.session", id); } catch { /* storage may be unavailable */ }
+    window.location.reload();
+  };
+  const createNewSession = () => {
+    try { window.localStorage.removeItem("hermes.bubbles.session"); } catch { /* storage may be unavailable */ }
+    window.location.reload();
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 overflow-hidden rounded-xl border border-white/10 bg-[#062222] shadow-2xl">
+      <SessionRail currentId={sessionId} onSelect={selectSession} onNew={createNewSession} />
+      <section className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-6"><div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-300/10 text-emerald-200"><Sparkles className="h-4 w-4" /></div><div className="min-w-0"><button className="flex items-center gap-2 text-sm font-medium text-midground hover:text-white" onClick={() => setModelPickerOpen(true)}><span>Hermes workspace</span><ChevronDown className="h-3.5 w-3.5" /></button><p className="truncate text-[0.68rem] text-text-tertiary">{sessionMeta}</p></div></div><div className="flex items-center gap-1"><Button ghost size="icon" className="h-8 w-8" aria-label="Search"><Search className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setDetailsOpen((value) => !value)} aria-label="Toggle task details"><PanelRight className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" aria-label="More actions"><MoreHorizontal className="h-4 w-4" /></Button></div></header>
+        {error && <div className="border-b border-red-300/20 bg-red-300/[0.06] px-4 py-2 text-xs text-red-100">{error}</div>}
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-12"><div className="mx-auto flex max-w-4xl flex-col gap-6">{messages.length === 0 && <div className="mx-auto mt-16 max-w-md text-center"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-300/10 text-emerald-200"><Sparkles className="h-7 w-7" /></div><h1 className="text-xl font-medium text-midground">How can Hermes help?</h1><p className="mt-2 text-sm leading-6 text-text-secondary">Ask a question, analyze files, or start a task. Hermes will show progress and results here.</p></div>}{messages.length > 0 && <div className="flex items-center justify-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary"><Clock3 className="h-3 w-3" /> Current session</div>}{messages.map((message) => <Bubble key={message.id} message={message} />)}<div ref={bottomRef} /></div></div>
+        {(approval || blockingPrompt) && <div className="border-t border-amber-300/20 bg-amber-300/[0.06] p-3 sm:p-5"><div className="mx-auto max-w-4xl rounded-xl border border-amber-300/20 bg-black/20 p-4"><div className="flex items-start gap-3"><div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-300/15 text-amber-200"><Sparkles className="h-4 w-4" /></div><div className="min-w-0 flex-1"><p className="text-sm font-medium text-amber-100">{approval ? "Approval required" : blockingPrompt?.kind === "sudo" ? "Authentication required" : blockingPrompt?.kind === "secret" ? "Secret required" : "Hermes needs your answer"}</p><p className="mt-1 text-xs leading-5 text-text-secondary">{approval?.description || blockingPrompt?.question}</p>{approval?.command && <pre className="mt-3 max-h-24 overflow-auto rounded-lg bg-black/20 p-2 text-[0.7rem] text-text-secondary">{approval.command}</pre>}{approval ? <div className="mt-4 flex flex-wrap gap-2">{approval.choices.map((choice) => <Button key={choice} size="sm" ghost={choice === "deny"} className={choice === "deny" ? "text-red-200" : ""} onClick={() => void respondToApproval(choice)}>{choice === "once" ? "Allow once" : choice === "session" ? "Allow for session" : choice === "always" ? "Always allow" : "Deny"}</Button>)}</div> : <div className="mt-4 flex gap-2"><input autoFocus type={blockingPrompt?.kind === "sudo" || blockingPrompt?.kind === "secret" ? "password" : "text"} value={promptAnswer} onChange={(event) => setPromptAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void respondToPrompt(); }} placeholder="Enter your response…" className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-sm text-midground outline-none focus:border-amber-200/50" /><Button size="sm" disabled={!promptAnswer.trim()} onClick={() => void respondToPrompt()}>Continue</Button></div>}</div></div></div></div>}
+        <div className="border-t border-white/10 p-3 sm:p-5">
+          <div className="mx-auto max-w-4xl rounded-2xl border border-white/15 bg-black/15 p-2 shadow-lg focus-within:border-emerald-200/40">
+            <textarea
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  void sendMessage();
+                }
+              }}
+              placeholder={connection === "ready" ? "Ask Hermes to do something…" : "Connecting…"}
+              disabled={!sessionId || connection !== "ready"}
+              rows={2}
+              className="w-full resize-none bg-transparent px-3 py-2 text-sm leading-6 text-midground outline-none placeholder:text-text-tertiary disabled:cursor-not-allowed disabled:opacity-60"
+            />
+            <div className="flex items-center justify-between px-1 pt-1">
+              <div className="flex items-center gap-1">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void attachFile(file);
+                    event.currentTarget.value = "";
+                  }}
+                />
+                <Button
+                  ghost
+                  size="icon"
+                  className="h-8 w-8"
+                  aria-label="Attach file"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={!sessionId || connection !== "ready"}
+                >
+                  <Paperclip className="h-4 w-4" />
+                </Button>
+                <span className="hidden text-[0.68rem] text-text-tertiary sm:inline">Enter to send · Shift+Enter for newline</span>
+              </div>
+              <Button
+                size="icon"
+                className="h-8 w-8 rounded-xl"
+                disabled={!canSend}
+                onClick={() => void sendMessage()}
+                aria-label="Send message"
+              >
+                <ArrowUp className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+          <p className="mt-2 text-center text-[0.65rem] text-text-tertiary">Hermes can make mistakes. Review important actions before approving important actions.</p>
+        </div>
+      </section>
+      {detailsOpen && <DetailPanel messages={messages} model={model} cwd={cwd} statusText={statusText} onClose={() => setDetailsOpen(false)} />}
+      {modelPickerOpen && gatewayRef.current && <ModelPickerDialog gw={gatewayRef.current} sessionId={sessionId ?? undefined} onSubmit={(command) => { void gatewayRef.current?.request("slash.exec", { session_id: sessionId, command: command.replace(/^\/+/, "") }); setModelPickerOpen(false); }} onClose={() => setModelPickerOpen(false)} />}
+    </div>
+  );
+}

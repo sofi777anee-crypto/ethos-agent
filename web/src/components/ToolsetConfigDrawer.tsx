@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ExternalLink, Loader2, Terminal, X } from "lucide-react";
+import { Check, Loader2, Terminal, X } from "lucide-react";
 import { api } from "@/lib/api";
 import type {
   ToolsetConfig,
@@ -9,8 +9,6 @@ import type {
 } from "@/lib/api";
 import { useToast } from "@nous-research/ui/hooks/use-toast";
 import { Button } from "@nous-research/ui/ui/components/button";
-import { Input } from "@nous-research/ui/ui/components/input";
-import { Label } from "@nous-research/ui/ui/components/label";
 import { Badge } from "@nous-research/ui/ui/components/badge";
 import { Switch } from "@nous-research/ui/ui/components/switch";
 import { Spinner } from "@nous-research/ui/ui/components/spinner";
@@ -42,11 +40,6 @@ export function ToolsetConfigDrawer({ toolset, profile, onClose, onChanged }: Pr
   const [toggling, setToggling] = useState(false);
   const [selecting, setSelecting] = useState<string | null>(null);
   const [activeProvider, setActiveProvider] = useState<string | null>(null);
-  // Per-env-var draft input values, keyed by env var name.
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [savingProvider, setSavingProvider] = useState<string | null>(null);
-  const [isSet, setIsSet] = useState<Record<string, boolean>>({});
-
   // Post-setup install log tail state.
   const [postSetupRunning, setPostSetupRunning] = useState(false);
   const [postSetupLog, setPostSetupLog] = useState<string[]>([]);
@@ -67,11 +60,6 @@ export function ToolsetConfigDrawer({ toolset, profile, onClose, onChanged }: Pr
       .then((cfg) => {
         setConfig(cfg);
         setActiveProvider(cfg.active_provider);
-        const seed: Record<string, boolean> = {};
-        for (const p of cfg.providers) {
-          for (const e of p.env_vars) seed[e.key] = e.is_set;
-        }
-        setIsSet(seed);
       })
       .catch(() => showToast("Failed to load toolset config", "error"))
       .finally(() => setLoading(false));
@@ -152,43 +140,6 @@ export function ToolsetConfigDrawer({ toolset, profile, onClose, onChanged }: Pr
       );
     } finally {
       setSelecting(null);
-    }
-  };
-
-  const handleSaveKeys = async (provider: ToolsetProvider) => {
-    const env: Record<string, string> = {};
-    for (const e of provider.env_vars) {
-      const v = drafts[e.key];
-      if (v && v.trim()) env[e.key] = v.trim();
-    }
-    if (Object.keys(env).length === 0) {
-      showToast("Enter at least one value to save", "error");
-      return;
-    }
-    setSavingProvider(provider.name);
-    try {
-      const res = await api.saveToolsetEnv(toolset.name, env, profile);
-      setIsSet((prev) => ({ ...prev, ...res.is_set }));
-      // Clear saved drafts so the inputs reset to the "saved" placeholder.
-      setDrafts((prev) => {
-        const next = { ...prev };
-        for (const k of res.saved) delete next[k];
-        return next;
-      });
-      showToast(
-        res.saved.length
-          ? `Saved ${res.saved.length} key${res.saved.length > 1 ? "s" : ""}`
-          : "Nothing to save",
-        "success",
-      );
-      onChanged();
-    } catch (e) {
-      showToast(
-        e instanceof Error ? e.message : "Failed to save keys",
-        "error",
-      );
-    } finally {
-      setSavingProvider(null);
     }
   };
 
@@ -329,67 +280,6 @@ export function ToolsetConfigDrawer({ toolset, profile, onClose, onChanged }: Pr
                     <p className="text-xs text-muted-foreground mt-1">
                       {provider.tag}
                     </p>
-                  )}
-
-                  {/* API key inputs */}
-                  {provider.env_vars.length > 0 && (
-                    <div className="mt-3 space-y-2.5">
-                      {provider.env_vars.map((ev) => (
-                        <div key={ev.key} className="space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <Label
-                              htmlFor={`env-${ev.key}`}
-                              className="text-xs font-mono"
-                            >
-                              {ev.key}
-                            </Label>
-                            {isSet[ev.key] && (
-                              <Badge tone="success" className="text-xs">
-                                Saved
-                              </Badge>
-                            )}
-                          </div>
-                          <Input
-                            id={`env-${ev.key}`}
-                            type="password"
-                            className="h-8 rounded-none text-xs font-mono"
-                            placeholder={
-                              isSet[ev.key]
-                                ? "•••••••• (saved — leave blank to keep)"
-                                : ev.prompt || ev.key
-                            }
-                            value={drafts[ev.key] ?? ""}
-                            onChange={(e) =>
-                              setDrafts((prev) => ({
-                                ...prev,
-                                [ev.key]: e.target.value,
-                              }))
-                            }
-                          />
-                          {ev.url && (
-                            <a
-                              href={ev.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-                            >
-                              <ExternalLink className="h-3 w-3" /> Get a key
-                            </a>
-                          )}
-                        </div>
-                      ))}
-                      <Button
-                        size="sm"
-                        onClick={() => void handleSaveKeys(provider)}
-                        disabled={savingProvider !== null}
-                      >
-                        {savingProvider === provider.name ? (
-                          <Loader2 className="h-3 w-3 animate-spin" />
-                        ) : (
-                          "Save keys"
-                        )}
-                      </Button>
-                    </div>
                   )}
 
                   {/* Post-setup install hook */}

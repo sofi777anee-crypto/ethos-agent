@@ -34,7 +34,6 @@ import {
   FileText,
   Globe,
   Heart,
-  KeyRound,
   Menu,
   MessageSquare,
   Package,
@@ -79,7 +78,6 @@ import type { SystemAction } from "@/contexts/system-actions-context";
 // every admin surface (and heavy deps like xterm) up front.
 const ConfigPage = lazy(() => import("@/pages/ConfigPage"));
 const DocsPage = lazy(() => import("@/pages/DocsPage"));
-const EnvPage = lazy(() => import("@/pages/EnvPage"));
 const FilesPage = lazy(() => import("@/pages/FilesPage"));
 const SessionsPage = lazy(() => import("@/pages/SessionsPage"));
 const LogsPage = lazy(() => import("@/pages/LogsPage"));
@@ -96,6 +94,7 @@ const ChannelsPage = lazy(() => import("@/pages/ChannelsPage"));
 const WebhooksPage = lazy(() => import("@/pages/WebhooksPage"));
 const SystemPage = lazy(() => import("@/pages/SystemPage"));
 const ChatPage = lazy(() => import("@/pages/ChatPage"));
+const BubbleChatPage = lazy(() => import("@/pages/BubbleChatPage"));
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { useI18n } from "@/i18n";
@@ -171,8 +170,8 @@ const BUILTIN_ROUTES_CORE: Record<string, ComponentType> = {
   "/profiles": ProfilesPage,
   "/profiles/new": ProfileBuilderPage,
   "/config": ConfigPage,
-  "/env": EnvPage,
   "/docs": DocsPage,
+  "/chat-bubbles": BubbleChatPage,
 };
 
 // Route placeholder for /chat.  The persistent ChatPage host (rendered
@@ -213,7 +212,6 @@ const BUILTIN_NAV_REST: NavItem[] = [
   { path: "/pairing", label: "Pairing", icon: ShieldCheck },
   { path: "/profiles", labelKey: "profiles", label: "Profiles", icon: Users },
   { path: "/config", labelKey: "config", label: "Config", icon: Settings },
-  { path: "/env", labelKey: "keys", label: "Keys", icon: KeyRound },
   { path: "/system", label: "System", icon: Wrench },
   {
     path: "/docs",
@@ -221,6 +219,7 @@ const BUILTIN_NAV_REST: NavItem[] = [
     label: "Documentation",
     icon: BookOpen,
   },
+  { path: "/chat-bubbles", label: "Bubble Chat", icon: Sparkles },
 ];
 
 const ICON_MAP: Record<string, ComponentType<{ className?: string }>> = {
@@ -230,7 +229,6 @@ const ICON_MAP: Record<string, ComponentType<{ className?: string }>> = {
   Cpu,
   FileText,
   FolderOpen,
-  KeyRound,
   MessageSquare,
   Package,
   Settings,
