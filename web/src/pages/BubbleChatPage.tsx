@@ -14,6 +14,7 @@ import {
   Eye,
   FileText,
   FolderOpen,
+  GripVertical,
   Loader2,
   Monitor,
   MoreHorizontal,
@@ -105,7 +106,8 @@ function extractPreviewPath(value: string): string | undefined {
 }
 
 function extractPreviewUrl(value: string): string | undefined {
-  return value.match(/https?:\/\/[^\s"'<>\\]+/i)?.[0]?.replace(/[),.;]+$/, "");
+  const normalized = value.replaceAll("\\/", "/");
+  return normalized.match(/https?:\/\/[^\s"'<>\\]+/i)?.[0]?.replace(/[),.;]+$/, "");
 }
 
 function inferChatSetup(text: string): ChatSetup | null {
@@ -351,10 +353,21 @@ function DetailPanel({ messages, model, cwd, statusText, onClose }: { messages: 
   );
 }
 
-function PreviewPanel({ preview, onClose }: { preview: PreviewState; onClose: () => void }) {
+function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: PreviewState; width: number; onWidthChange: (width: number) => void; onClose: () => void }) {
   const label = preview.kind === "browser" ? "Browser" : preview.kind === "file" ? "Files" : preview.kind === "terminal" ? "Terminal" : "Agent activity";
   const terminalHostRef = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<XtermTerminal | null>(null);
+  const resizingRef = useRef(false);
+  useEffect(() => {
+    const move = (event: PointerEvent) => {
+      if (!resizingRef.current) return;
+      onWidthChange(Math.max(320, Math.min(780, window.innerWidth - event.clientX)));
+    };
+    const end = () => { resizingRef.current = false; document.body.style.cursor = ""; document.body.style.userSelect = ""; };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", end); };
+  }, [onWidthChange]);
   useEffect(() => {
     if (preview.kind !== "terminal" || !terminalHostRef.current) return;
     const terminal = new XtermTerminal({ convertEol: true, disableStdin: true, cursorBlink: false, fontSize: 12, theme: { background: "#090b10", foreground: "#cbd5e1" } });
@@ -365,7 +378,8 @@ function PreviewPanel({ preview, onClose }: { preview: PreviewState; onClose: ()
   }, [preview.kind, preview.lines.join("\n")]);
   const browserUrl = preview.url && /^https?:\/\//i.test(preview.url) ? preview.url : null;
   return (
-    <aside className="hidden min-w-0 shrink-0 flex-col border-s border-border bg-[#101217] xl:flex xl:w-[min(38vw,440px)]">
+    <aside style={{ width }} className="relative hidden min-w-0 shrink-0 flex-col border-s border-border bg-[#101217] xl:flex">
+      <button type="button" aria-label="Resize preview" title="Drag to resize preview" onPointerDown={(event) => { resizingRef.current = true; event.currentTarget.setPointerCapture?.(event.pointerId); document.body.style.cursor = "col-resize"; document.body.style.userSelect = "none"; }} className="group absolute -start-2 top-0 z-10 flex h-full w-4 cursor-col-resize items-center justify-center bg-transparent"><span className="flex h-16 w-1 items-center justify-center rounded-full bg-white/20 opacity-0 transition group-hover:opacity-100 group-active:opacity-100"><GripVertical className="h-4 w-4 text-slate-300" /></span></button>
       <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
           <Monitor className="h-4 w-4 shrink-0 text-blue-300" />
@@ -406,6 +420,7 @@ export default function BubbleChatPage() {
   const [activeGateway, setActiveGateway] = useState<GatewayClient | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewWidth, setPreviewWidth] = useState(440);
   const gatewayRef = useRef<GatewayClient | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -476,7 +491,7 @@ export default function BubbleChatPage() {
       const context = textOf(event.payload?.context || event.payload?.args_text);
       const lower = `${name} ${context}`.toLowerCase();
       const kind = lower.includes("browser") || lower.includes("web") ? "browser" : lower.includes("file") || lower.includes("edit") || lower.includes("code") ? "file" : "terminal";
-      const candidateUrl = textOf(event.payload?.url || event.payload?.target_url || event.payload?.page_url).match(/https?:\/\/[^\s)]+/i)?.[0];
+      const candidateUrl = extractPreviewUrl(textOf(event.payload?.url || event.payload?.target_url || event.payload?.page_url) || JSON.stringify(event.payload ?? {}));
       setPreview({ kind, title: name, lines: [context || `Running ${name}…`], live: true, url: candidateUrl, filePath: extractPreviewPath(context) || extractPreviewPath(textOf(event.payload?.path || event.payload?.file)) });
       setPreviewOpen(true);
       updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: textOf(event.payload?.tool_id) || `tool-${Date.now()}`, name, preview: context, startedAt: Date.now(), status: "running" }] }))
@@ -484,7 +499,7 @@ export default function BubbleChatPage() {
     const offToolComplete = on<EventPayload>("tool.complete", (event) => {
       const result = textOf(event.payload?.summary || event.payload?.result_text || event.payload?.result);
       const failed = toolResultFailed(event.payload ?? {}, result);
-      const resultUrl = extractPreviewUrl(result);
+      const resultUrl = extractPreviewUrl(result) || extractPreviewUrl(JSON.stringify(event.payload ?? {}));
       setPreview((current) => current ? { ...current, kind: resultUrl ? "browser" : current.kind, url: resultUrl || current.url, lines: [...current.lines, result || (failed ? "Tool failed." : "Tool completed.")].slice(-PREVIEW_LINE_LIMIT), live: false } : current);
       updateAssistant((message) => ({ ...message, tools: (message.tools ?? []).map((tool) => {
         if (tool.id !== textOf(event.payload?.tool_id)) return tool;
@@ -791,7 +806,7 @@ export default function BubbleChatPage() {
           <p className="mt-2 text-center text-[0.65rem] text-text-tertiary">Hermes can make mistakes. Review important actions before approving important actions.</p>
         </div>
       </section>
-      {preview && previewOpen && <PreviewPanel preview={preview} onClose={() => setPreviewOpen(false)} />}
+      {preview && previewOpen && <PreviewPanel preview={preview} width={previewWidth} onWidthChange={setPreviewWidth} onClose={() => setPreviewOpen(false)} />}
       {detailsOpen && <DetailPanel messages={messages} model={model} cwd={cwd} statusText={statusText} onClose={() => setDetailsOpen(false)} />}
       {modelPickerOpen && activeGateway && <ModelPickerDialog gw={activeGateway} sessionId={sessionId ?? undefined} onSubmit={(command) => { void activeGateway.request("slash.exec", { session_id: sessionId, command: command.replace(/^\/+/, "") }); setModelPickerOpen(false); }} onClose={() => setModelPickerOpen(false)} />}
     </div>
