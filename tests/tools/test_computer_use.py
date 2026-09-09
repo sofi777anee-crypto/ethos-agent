@@ -58,6 +58,15 @@ class TestSchema:
         from tools.computer_use.schema import COMPUTER_USE_SCHEMA
         assert "max_elements" not in COMPUTER_USE_SCHEMA["parameters"]["properties"]
 
+    def test_sensitive_login_flow_requires_explicit_just_in_time_confirmation(self):
+        from tools.computer_use.schema import COMPUTER_USE_SCHEMA
+
+        description = COMPUTER_USE_SCHEMA["description"]
+        assert "do not refuse automatically" in description
+        assert "explicit, just-in-time confirmation" in description
+        assert "generic request to log in is not that confirmation" in description
+        assert "Never reveal secrets" in description
+
 
 class TestRegistration:
     def test_tool_registers_with_registry(self):
