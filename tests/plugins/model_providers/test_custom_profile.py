@@ -41,6 +41,10 @@ def custom_profile():
 class TestCustomReasoningWireShape:
     """``build_api_kwargs_extras`` produces the correct wire format."""
 
+    def test_custom_profile_accepts_standard_openai_api_key(self, custom_profile):
+        """Hosted custom OpenAI-compatible endpoints must not receive a placeholder key."""
+        assert "OPENAI_API_KEY" in custom_profile.env_vars
+
     def test_no_reasoning_config_emits_nothing(self, custom_profile):
         """Unset reasoning → omit everything so the endpoint's default applies."""
         eb, tl = custom_profile.build_api_kwargs_extras(
@@ -179,4 +183,3 @@ class TestCustomReasoningWithNumCtx:
         )
         assert eb == {"options": {"num_ctx": 8192}}
         assert tl == {}
-

@@ -49,6 +49,29 @@ def test_noauth_lmstudio_still_resolves(monkeypatch):
     assert resolved["api_key"]
 
 
+def test_manus_proxy_accepts_openai_api_key_for_custom_endpoint(monkeypatch):
+    """The hosted Manus OpenAI-compatible proxy must not receive a placeholder key."""
+    monkeypatch.setenv("OPENAI_API_KEY", "manus-test-key")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+
+    candidates = rp._host_gated_env_key_candidates(
+        "https://api.manus.im/api/llm-proxy/v1", ollama=False
+    )
+
+    assert candidates[0] == "manus-test-key"
+
+
+def test_openai_key_stays_gated_for_untrusted_custom_endpoint(monkeypatch):
+    """Adding Manus must not weaken the custom-endpoint credential leak guard."""
+    monkeypatch.setenv("OPENAI_API_KEY", "must-not-leak")
+
+    candidates = rp._host_gated_env_key_candidates(
+        "https://api.example.test/v1", ollama=False
+    )
+
+    assert "must-not-leak" not in candidates
+
+
 def _fake_invoke_jwt(ttl_seconds=3600):
     header = base64.urlsafe_b64encode(b'{"alg":"none","typ":"JWT"}').decode().rstrip("=")
     payload = base64.urlsafe_b64encode(

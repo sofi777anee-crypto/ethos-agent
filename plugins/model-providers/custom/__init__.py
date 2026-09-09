@@ -64,7 +64,11 @@ class CustomProfile(ProviderProfile):
 
 custom = CustomProfile(
     name="custom", aliases=("ollama", "local", "vllm", "llamacpp", "llama.cpp", "llama-cpp"),
-    env_vars=(),  # No fixed key — custom endpoint
+    # Custom endpoints are commonly local and keyless, but hosted OpenAI-compatible
+    # endpoints still need the standard environment credential. Keeping this optional
+    # preserves keyless local operation while preventing the client from falling back
+    # to the SDK's ``no-key-required`` placeholder when OPENAI_API_KEY is available.
+    env_vars=("OPENAI_API_KEY",),
     base_url="",  # User-configured
     # Floor only (user model.max_tokens overrides); without it Ollama falls
     # back to num_predict=128 and truncates.

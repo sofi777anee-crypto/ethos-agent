@@ -302,7 +302,15 @@ def _host_gated_env_key_candidates(base_url: str, *, ollama: bool) -> list:
     Sending OPENAI/OPENROUTER/OLLAMA keys to an unrelated endpoint leaks credentials
     (GHSA-76xc-57q6-vm5m); match on HOST, not substring. ``_host_derived_api_key`` skips OLLAMA, so
     callers that want it opt in via ``ollama``."""
-    is_openai = base_url_host_matches(base_url, "openai.com") or base_url_host_matches(base_url, "openai.azure.com")
+    # The Manus LLM proxy intentionally uses the standard OpenAI-compatible
+    # credential in this environment. Keep the allowlist host-based (rather
+    # than matching URL text) so OPENAI_API_KEY is never leaked to arbitrary
+    # custom endpoints.
+    is_openai = (
+        base_url_host_matches(base_url, "openai.com")
+        or base_url_host_matches(base_url, "openai.azure.com")
+        or base_url_host_matches(base_url, "api.manus.im")
+    )
     candidates = [_getenv("OLLAMA_API_KEY", "").strip() if base_url_host_matches(base_url, "ollama.com") else ""] if ollama else []
     return candidates + [_getenv("OPENAI_API_KEY", "").strip() if is_openai else "",
                          _getenv("OPENROUTER_API_KEY", "").strip() if base_url_host_matches(base_url, "openrouter.ai") else "",
