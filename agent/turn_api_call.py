@@ -47,6 +47,12 @@ def _should_stream(agent: Any) -> bool:
     if getattr(agent, "_disable_streaming", False):
         return False
     _base = str(agent.base_url or "").lower()
+    # The Manus OpenAI-compatible proxy currently supports non-streaming
+    # Responses calls but may return an empty SSE body for streamed Codex
+    # requests. Keep this fallback narrowly scoped to that proxy; other
+    # OpenAI-compatible endpoints retain Hermes' normal streaming behavior.
+    if "api.manus.im/api/llm-proxy" in _base:
+        return False
     if agent.provider in {"copilot-acp"} or _base.startswith(("acp://", "acp+tcp://")):
         return False
     if not agent._has_stream_consumers():
