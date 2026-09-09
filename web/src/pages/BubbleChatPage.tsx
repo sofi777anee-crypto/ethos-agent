@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Terminal as XtermTerminal } from "@xterm/xterm";
+import "@xterm/xterm/css/xterm.css";
 import {
   ArrowUp,
   CircleStop,
@@ -92,6 +94,7 @@ type PreviewState = {
   title: string;
   lines: string[];
   live: boolean;
+  url?: string;
 };
 
 function inferChatSetup(text: string): ChatSetup | null {
@@ -339,6 +342,17 @@ function DetailPanel({ messages, model, cwd, statusText, onClose }: { messages: 
 
 function PreviewPanel({ preview, onClose }: { preview: PreviewState; onClose: () => void }) {
   const label = preview.kind === "browser" ? "Browser" : preview.kind === "file" ? "Files" : preview.kind === "terminal" ? "Terminal" : "Agent activity";
+  const terminalHostRef = useRef<HTMLDivElement | null>(null);
+  const terminalRef = useRef<XtermTerminal | null>(null);
+  useEffect(() => {
+    if (preview.kind !== "terminal" || !terminalHostRef.current) return;
+    const terminal = new XtermTerminal({ convertEol: true, disableStdin: true, cursorBlink: false, fontSize: 12, theme: { background: "#090b10", foreground: "#cbd5e1" } });
+    terminal.open(terminalHostRef.current);
+    terminal.write(preview.lines.join("\r\n"));
+    terminalRef.current = terminal;
+    return () => { terminal.dispose(); terminalRef.current = null; };
+  }, [preview.kind, preview.lines.join("\n")]);
+  const browserUrl = preview.url && /^https?:\/\//i.test(preview.url) ? preview.url : null;
   return (
     <aside className="hidden min-w-0 shrink-0 flex-col border-s border-border bg-[#101217] xl:flex xl:w-[min(38vw,440px)]">
       <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
@@ -349,7 +363,7 @@ function PreviewPanel({ preview, onClose }: { preview: PreviewState; onClose: ()
         <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white">Hide</button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-3">
-        <pre className="min-h-full whitespace-pre-wrap break-words rounded-xl border border-white/10 bg-black/30 p-3 font-mono text-[0.7rem] leading-5 text-slate-300">{preview.lines.join("\n") || "Waiting for live output…"}</pre>
+        {preview.kind === "terminal" ? <div ref={terminalHostRef} className="min-h-full rounded-xl border border-white/10 bg-[#090b10] p-2" /> : preview.kind === "browser" && browserUrl ? <iframe title="Live browser preview" src={browserUrl} className="h-full min-h-[360px] w-full rounded-xl border border-white/10 bg-white" sandbox="allow-scripts allow-same-origin" /> : <pre className="min-h-full whitespace-pre-wrap break-words rounded-xl border border-white/10 bg-black/30 p-3 font-mono text-[0.7rem] leading-5 text-slate-300">{preview.lines.join("\n") || "Waiting for live output…"}</pre>}
       </div>
       <div className="flex items-center justify-between border-t border-white/10 px-3 py-2 text-[0.65rem] text-slate-500"><span>{preview.live ? "Updating live" : "Latest output"}</span><button type="button" onClick={() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" })} className="rounded px-2 py-1 hover:bg-white/10 hover:text-slate-200">Jump to live</button></div>
     </aside>
@@ -451,7 +465,8 @@ export default function BubbleChatPage() {
       const context = textOf(event.payload?.context || event.payload?.args_text);
       const lower = `${name} ${context}`.toLowerCase();
       const kind = lower.includes("browser") || lower.includes("web") ? "browser" : lower.includes("file") || lower.includes("edit") || lower.includes("code") ? "file" : "terminal";
-      setPreview({ kind, title: name, lines: [context || `Running ${name}…`], live: true });
+      const candidateUrl = textOf(event.payload?.url || event.payload?.target_url || event.payload?.page_url).match(/https?:\/\/[^\s)]+/i)?.[0];
+      setPreview({ kind, title: name, lines: [context || `Running ${name}…`], live: true, url: candidateUrl });
       setPreviewOpen(true);
       updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: textOf(event.payload?.tool_id) || `tool-${Date.now()}`, name, preview: context, startedAt: Date.now(), status: "running" }] }))
     });
