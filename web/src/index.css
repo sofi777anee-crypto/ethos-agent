@@ -318,28 +318,35 @@ html[dir="rtl"] {
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  background: color-mix(in srgb, var(--midground-base) 5%, var(--background-base));
   transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
 }
 
 .hermes-composer-frame::before,
 .hermes-composer-frame::after {
   position: absolute;
-  z-index: -1;
+  z-index: 0;
   content: '';
   opacity: 0;
   pointer-events: none;
-  filter: blur(26px);
+  filter: blur(22px);
   transition: opacity 240ms ease;
 }
 
 .hermes-composer-frame::before {
-  inset: -3rem 38% -3rem -8rem;
-  background: radial-gradient(circle, rgb(96 165 250 / 48%), transparent 68%);
+  inset: -80%;
+  background: conic-gradient(from 20deg, transparent 0deg, rgb(56 189 248 / 72%) 75deg, transparent 135deg, rgb(167 139 250 / 70%) 220deg, transparent 290deg);
 }
 
 .hermes-composer-frame::after {
-  inset: -3rem -8rem -3rem 38%;
-  background: radial-gradient(circle, rgb(167 139 250 / 38%), transparent 68%);
+  inset: 0;
+  background: radial-gradient(ellipse at 18% 50%, rgb(56 189 248 / 24%), transparent 45%), radial-gradient(ellipse at 84% 50%, rgb(192 132 252 / 22%), transparent 48%);
+}
+
+.hermes-composer-frame > textarea,
+.hermes-composer-frame > div {
+  position: relative;
+  z-index: 1;
 }
 
 .hermes-composer-frame.is-active {
@@ -351,11 +358,11 @@ html[dir="rtl"] {
 .hermes-composer-frame.is-active::before,
 .hermes-composer-frame.is-active::after {
   opacity: 1;
-  animation: hermes-composer-drift 5s ease-in-out infinite alternate;
+  animation: hermes-composer-drift 5s linear infinite;
 }
 
 .hermes-composer-frame.is-active::after {
-  animation-delay: -2.5s;
+  animation: hermes-composer-pulse 3.4s ease-in-out infinite alternate;
 }
 
 .hermes-session-rail,
@@ -406,8 +413,13 @@ html[dir="rtl"] {
 }
 
 @keyframes hermes-composer-drift {
-  from { transform: translate3d(-8%, 3%, 0) scale(0.96); }
-  to { transform: translate3d(8%, -3%, 0) scale(1.08); }
+  from { transform: rotate(0deg) scale(0.95); }
+  to { transform: rotate(360deg) scale(1.05); }
+}
+
+@keyframes hermes-composer-pulse {
+  from { opacity: 0.55; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1.08); }
 }
 
 .hermes-agent-mark,
