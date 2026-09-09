@@ -314,6 +314,56 @@ html[dir="rtl"] {
   transform: translateY(-1px);
 }
 
+.hermes-agent-mark,
+.hermes-welcome-orb {
+  background: linear-gradient(145deg, #334155 0%, #1e293b 48%, #172554 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%), 0 10px 30px rgb(15 23 42 / 35%);
+}
+
+.hermes-bubble-transcript {
+  scrollbar-color: rgb(100 116 139 / 35%) transparent;
+}
+
+.hermes-bubble-welcome {
+  animation: hermes-welcome-in 420ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.hermes-prompt-card {
+  display: flex;
+  min-height: 4.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1px solid rgb(148 163 184 / 14%);
+  border-radius: 1rem;
+  padding: 0.8rem 0.95rem;
+  text-align: start;
+  color: var(--midground);
+  background: rgb(148 163 184 / 5%);
+  font-size: 0.78rem;
+  line-height: 1.35;
+  transition: transform 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+
+.hermes-prompt-card:hover {
+  border-color: rgb(147 197 253 / 34%);
+  background: rgb(147 197 253 / 8%);
+  transform: translateY(-2px);
+}
+
+.hermes-prompt-card:active {
+  transform: scale(0.98);
+}
+
+@keyframes hermes-welcome-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hermes-bubble-welcome { animation: none; }
+  .hermes-prompt-card { transition: none; }
+}
+
 @media (max-width: 1100px) {
   .hermes-bubble-shell > aside:last-child {
     width: 16rem;
