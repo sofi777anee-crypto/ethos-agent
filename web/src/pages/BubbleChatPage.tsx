@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Clock3,
   Copy,
+  Download,
   FileText,
   FolderOpen,
   Loader2,
@@ -22,7 +23,7 @@ import {
 import { Button } from "@nous-research/ui/ui/components/button";
 import { cn } from "@/lib/utils";
 import { GatewayClient, type GatewayEvent } from "@/lib/gatewayClient";
-import { api, type SessionInfo } from "@/lib/api";
+import { api, authedFetch, type SessionInfo } from "@/lib/api";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { ModelPickerDialog } from "@/components/ModelPickerDialog";
 
@@ -106,6 +107,37 @@ function friendlyError(value: unknown, fallback = "حدثت مشكلة أثنا�
   return { message, technical: technical && technical !== message ? technical : undefined };
 }
 
+function downloadablePaths(content: string): string[] {
+  const matches = content.match(/(?:\/[A-Za-z0-9._~:@%+\-]+)+(?:\.(?:zip|tar|gz|tgz|pdf|docx?|xlsx?|pptx?|csv|json|md|txt|png|jpe?g|webp|mp3|mp4))(?:\b|$)/gi) ?? [];
+  return [...new Set(matches)];
+}
+
+function downloadHref(filePath: string): string {
+  return `/api/files/download?path=${encodeURIComponent(filePath)}`;
+}
+
+function isPreviewablePath(filePath: string): boolean {
+  return /\.(?:pdf|png|jpe?g|webp|gif|svg|mp3|mp4|wav)$/i.test(filePath);
+}
+
+async function openManagedFile(filePath: string, preview: boolean): Promise<void> {
+  const response = await authedFetch(`/api/files/download?path=${encodeURIComponent(filePath)}`);
+  if (!response.ok) throw new Error(`File download failed (${response.status})`);
+  const objectUrl = URL.createObjectURL(await response.blob());
+  if (preview) {
+    const previewWindow = window.open(objectUrl, "_blank", "noopener,noreferrer");
+    if (!previewWindow) window.location.assign(objectUrl);
+  } else {
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = filePath.split("/").pop() || "download";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+}
+
 function formatDuration(durationMs?: number): string {
   if (durationMs == null) return "جارٍ الآن";
   if (durationMs < 1000) return `${durationMs}ms`;
@@ -174,7 +206,15 @@ function Bubble({ message, onCopy }: { message: Message; onCopy: (content: strin
       </div>
       <div className={cn("max-w-[min(760px,86%)]", isUser && "items-end")}>
           <div className={cn("rounded-2xl border px-4 py-3 shadow-sm", isUser ? "rounded-tr-md border-midground/20 bg-midground/10 text-midground" : "rounded-tl-md border-border bg-card text-midground")}>
-          {message.content ? <p className="whitespace-pre-wrap text-[0.95rem] leading-7">{message.content}</p> : message.status === "streaming" && <span className="inline-flex items-center gap-1 text-text-tertiary"><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:120ms]" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:240ms]" /></span>}
+          {message.content ? <>
+            <p className="whitespace-pre-wrap text-[0.95rem] leading-7">{message.content}</p>
+            {!isUser && downloadablePaths(message.content).length > 0 && <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3">
+              {downloadablePaths(message.content).map((filePath) => <a key={filePath} href={downloadHref(filePath)} onClick={(event) => { event.preventDefault(); void openManagedFile(filePath, isPreviewablePath(filePath)); }} className="inline-flex items-center gap-2 rounded-xl border border-blue-300/25 bg-blue-300/[0.08] px-3 py-2 text-xs text-blue-100 transition hover:border-blue-200/50 hover:bg-blue-300/[0.16]" title={`${isPreviewablePath(filePath) ? "Preview" : "Download"} ${filePath.split('/').pop() || filePath}`}>
+                <Download className="h-3.5 w-3.5" />
+                <span className="max-w-[18rem] truncate">{isPreviewablePath(filePath) ? "فتح ومعاينة الملف" : "رابط تحميل الملف"} · {filePath.split('/').pop() || filePath}</span>
+              </a>)}
+            </div>}
+          </> : message.status === "streaming" && <span className="inline-flex items-center gap-1 text-text-tertiary"><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:120ms]" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:240ms]" /></span>}
           {message.tools && message.tools.length > 0 && <div className="mt-4 space-y-2 border-t border-border pt-3"><div className="mb-2 flex items-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary"><Sparkles className="h-3 w-3" /> Timeline الوكيل</div><div className="relative space-y-2 before:absolute before:bottom-3 before:start-[0.3rem] before:top-3 before:border-s before:border-border">{message.tools.map((tool) => <ToolStep key={tool.id} tool={tool} />)}</div></div>}
         </div>
         <div className={cn("mt-1 flex items-center gap-2 text-[0.68rem] text-text-tertiary", isUser && "justify-end")}><span>{message.time}</span>{!isUser && <button type="button" onClick={() => onCopy(message.content)} className="rounded p-1 hover:text-midground" aria-label="Copy response" title="Copy response"><Copy className="h-3 w-3" /></button>}</div>
