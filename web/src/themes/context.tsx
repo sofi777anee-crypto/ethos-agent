@@ -409,10 +409,11 @@ function applyTheme(theme: DashboardTheme) {
 // ---------------------------------------------------------------------------
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
+  const DEFAULT_THEME_NAME = "nous-blue";
   /** Name of the currently active theme (built-in id or user YAML name). */
   const [themeName, setThemeName] = useState<string>(() => {
-    if (typeof window === "undefined") return "default";
-    const stored = window.localStorage.getItem(STORAGE_KEY) ?? "default";
+    if (typeof window === "undefined") return DEFAULT_THEME_NAME;
+    const stored = window.localStorage.getItem(STORAGE_KEY) ?? DEFAULT_THEME_NAME;
     const migrated = migrateThemeName(stored);
     // Write the migrated name back so future reads converge on the new
     // key and we eventually retire the alias entry.
@@ -496,7 +497,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
           if (Object.keys(defs).length > 0) setUserThemeDefs(defs);
         }
         if (resp.active) {
-          const migratedActive = migrateThemeName(resp.active);
+          const hasExplicitLocalTheme = Boolean(window.localStorage.getItem(STORAGE_KEY));
+          const serverTheme = !hasExplicitLocalTheme && resp.active === "default"
+            ? DEFAULT_THEME_NAME
+            : resp.active;
+          const migratedActive = migrateThemeName(serverTheme);
           if (migratedActive !== themeName) {
             setThemeName(migratedActive);
             window.localStorage.setItem(STORAGE_KEY, migratedActive);
