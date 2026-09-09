@@ -231,9 +231,9 @@ function SessionRail({ currentId, onSelect, onNew }: { currentId: string | null;
     void api.getSessions(20, 0, { order: "recent" }).then((result) => { if (active) setSessions(result.sessions ?? []); }).catch(() => { if (active) setSessions([]); });
     return () => { active = false; };
   }, [currentId]);
-  return <aside className={cn("hidden shrink-0 border-e border-white/10 bg-black/10 transition-all lg:block", open ? "w-60" : "w-12")}>
-    <div className="flex items-center justify-between border-b border-white/10 p-3"><span className={cn("text-xs font-medium text-midground", !open && "sr-only")}>Conversations</span><Button ghost size="icon" className="h-7 w-7" onClick={() => setOpen((value) => !value)} aria-label="Toggle conversations"><PanelRight className="h-3.5 w-3.5" /></Button></div>
-    {open && <div className="space-y-2 p-2"><Button size="sm" className="w-full justify-start" onClick={onNew}><Sparkles className="me-2 h-3.5 w-3.5" /> New conversation</Button><div className="max-h-[calc(100vh-190px)] space-y-1 overflow-y-auto">{sessions.map((session) => <button key={session.id} onClick={() => onSelect(session.id)} className={cn("w-full rounded-lg px-3 py-2 text-start transition-colors hover:bg-white/[0.06]", currentId === session.id && "bg-emerald-300/10")}><p className="truncate text-xs text-midground">{session.title || session.preview || "Untitled conversation"}</p><p className="mt-1 text-[0.62rem] text-text-tertiary">{session.message_count} messages</p></button>)}{sessions.length === 0 && <p className="px-2 py-4 text-center text-[0.68rem] text-text-tertiary">No previous conversations</p>}</div></div>}
+  return <aside className={cn("hermes-session-rail hidden shrink-0 border-e border-white/10 bg-black/10 transition-all lg:block", open ? "w-60" : "w-12")}>
+    <div className="hermes-rail-header flex items-center justify-between border-b border-white/10 p-3"><span className={cn("text-xs font-medium text-midground", !open && "sr-only")}>Conversations</span><Button ghost size="icon" className="h-7 w-7" onClick={() => setOpen((value) => !value)} aria-label="Toggle conversations"><PanelRight className="h-3.5 w-3.5" /></Button></div>
+    {open && <div className="space-y-2 p-2"><Button size="sm" className="hermes-new-chat-button w-full justify-start" onClick={onNew}><Sparkles className="me-2 h-3.5 w-3.5" /> New conversation</Button><div className="hermes-session-list max-h-[calc(100vh-190px)] space-y-1 overflow-y-auto">{sessions.map((session) => <button key={session.id} onClick={() => onSelect(session.id)} className={cn("hermes-session-item w-full rounded-lg px-3 py-2 text-start transition-colors", currentId === session.id && "is-current")}><p className="truncate text-xs text-midground">{session.title || session.preview || "Untitled conversation"}</p><p className="mt-1 text-[0.62rem] text-text-tertiary">{session.message_count} messages</p></button>)}{sessions.length === 0 && <p className="px-2 py-4 text-center text-[0.68rem] text-text-tertiary">No previous conversations</p>}</div></div>}
   </aside>;
 }
 
@@ -318,6 +318,7 @@ export default function BubbleChatPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [actionsOpen, setActionsOpen] = useState(false);
   const [toast, setToast] = useState("");
+  const [composerFocused, setComposerFocused] = useState(false);
   const [approval, setApproval] = useState<ApprovalRequest | null>(null);
   const [blockingPrompt, setBlockingPrompt] = useState<BlockingPrompt | null>(null);
   const [promptAnswer, setPromptAnswer] = useState("");
@@ -534,7 +535,7 @@ export default function BubbleChatPage() {
         {toast && <div className="pointer-events-none fixed bottom-24 start-1/2 z-50 -translate-x-1/2 rounded-full border border-emerald-300/25 bg-slate-950/90 px-4 py-2 text-xs text-emerald-100 shadow-xl">{toast}</div>}
         {(approval || blockingPrompt) && <div className="border-t border-amber-300/20 bg-amber-300/[0.06] p-3 sm:p-5"><div className="mx-auto max-w-4xl rounded-xl border border-amber-300/20 bg-black/20 p-4"><div className="flex items-start gap-3"><div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-300/15 text-amber-200"><Sparkles className="h-4 w-4" /></div><div className="min-w-0 flex-1"><p className="text-sm font-medium text-amber-100">{approval ? "Approval required" : blockingPrompt?.kind === "sudo" ? "Authentication required" : blockingPrompt?.kind === "secret" ? "Secret required" : "Hermes needs your answer"}</p><p className="mt-1 text-xs leading-5 text-text-secondary">{approval?.description || blockingPrompt?.question}</p>{approval?.command && <pre className="mt-3 max-h-24 overflow-auto rounded-lg bg-black/20 p-2 text-[0.7rem] text-text-secondary">{approval.command}</pre>}{approval ? <div className="mt-4 flex flex-wrap gap-2">{approval.choices.map((choice) => <Button key={choice} size="sm" ghost={choice === "deny"} className={choice === "deny" ? "text-red-200" : ""} onClick={() => void respondToApproval(choice)}>{choice === "once" ? "Allow once" : choice === "session" ? "Allow for session" : choice === "always" ? "Always allow" : "Deny"}</Button>)}</div> : <div className="mt-4 flex gap-2"><input autoFocus type={blockingPrompt?.kind === "sudo" || blockingPrompt?.kind === "secret" ? "password" : "text"} value={promptAnswer} onChange={(event) => setPromptAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void respondToPrompt(); }} placeholder="Enter your response…" className="min-w-0 flex-1 rounded-lg border border-border bg-background/60 px-3 py-2 text-sm text-midground outline-none focus:border-amber-200/50" /><Button size="sm" disabled={!promptAnswer.trim()} onClick={() => void respondToPrompt()}>Continue</Button></div>}</div></div></div></div>}
         <div className="hermes-bubble-composer border-t border-border p-3 sm:p-5">
-          <div className="mx-auto max-w-4xl rounded-2xl border border-border bg-card p-2 shadow-lg focus-within:border-blue-300/50">
+          <div className={cn("hermes-composer-frame mx-auto max-w-4xl rounded-2xl border border-border bg-card p-2 shadow-lg", (composerFocused || draft.trim()) && "is-active")}>
             <textarea
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
@@ -544,6 +545,8 @@ export default function BubbleChatPage() {
                   void sendMessage();
                 }
               }}
+              onFocus={() => setComposerFocused(true)}
+              onBlur={() => setComposerFocused(false)}
               placeholder={connection === "ready" ? "Ask Hermes to do something…" : "Connecting…"}
               disabled={!sessionId || connection !== "ready"}
               rows={2}

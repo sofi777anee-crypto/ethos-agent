@@ -314,6 +314,102 @@ html[dir="rtl"] {
   transform: translateY(-1px);
 }
 
+.hermes-composer-frame {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.hermes-composer-frame::before,
+.hermes-composer-frame::after {
+  position: absolute;
+  z-index: -1;
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+  filter: blur(26px);
+  transition: opacity 240ms ease;
+}
+
+.hermes-composer-frame::before {
+  inset: -3rem 38% -3rem -8rem;
+  background: radial-gradient(circle, rgb(96 165 250 / 48%), transparent 68%);
+}
+
+.hermes-composer-frame::after {
+  inset: -3rem -8rem -3rem 38%;
+  background: radial-gradient(circle, rgb(167 139 250 / 38%), transparent 68%);
+}
+
+.hermes-composer-frame.is-active {
+  border-color: rgb(129 140 248 / 48%);
+  box-shadow: 0 0 0 1px rgb(96 165 250 / 12%), 0 0 34px rgb(96 165 250 / 11%), 0 18px 38px rgb(2 6 23 / 28%);
+  transform: translateY(-1px);
+}
+
+.hermes-composer-frame.is-active::before,
+.hermes-composer-frame.is-active::after {
+  opacity: 1;
+  animation: hermes-composer-drift 5s ease-in-out infinite alternate;
+}
+
+.hermes-composer-frame.is-active::after {
+  animation-delay: -2.5s;
+}
+
+.hermes-session-rail,
+.hermes-bubble-shell > aside:last-child {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 3%);
+}
+
+.hermes-rail-header {
+  background: rgb(255 255 255 / 2%);
+}
+
+.hermes-new-chat-button {
+  border: 1px solid rgb(147 197 253 / 16%);
+  border-radius: 0.85rem;
+  background: linear-gradient(135deg, rgb(96 165 250 / 15%), rgb(129 140 248 / 10%));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 8%);
+}
+
+.hermes-new-chat-button:hover {
+  border-color: rgb(147 197 253 / 32%);
+  background: linear-gradient(135deg, rgb(96 165 250 / 22%), rgb(129 140 248 / 16%));
+}
+
+.hermes-session-item {
+  position: relative;
+  border: 1px solid transparent;
+}
+
+.hermes-session-item:hover {
+  border-color: rgb(148 163 184 / 12%);
+  background: rgb(148 163 184 / 6%);
+}
+
+.hermes-session-item.is-current {
+  border-color: rgb(96 165 250 / 22%);
+  background: linear-gradient(90deg, rgb(96 165 250 / 12%), rgb(129 140 248 / 5%));
+}
+
+.hermes-session-item.is-current::before {
+  position: absolute;
+  inset-block: 0.6rem;
+  inset-inline-start: 0.15rem;
+  width: 2px;
+  border-radius: 999px;
+  background: #93c5fd;
+  content: '';
+  box-shadow: 0 0 10px rgb(147 197 253 / 80%);
+}
+
+@keyframes hermes-composer-drift {
+  from { transform: translate3d(-8%, 3%, 0) scale(0.96); }
+  to { transform: translate3d(8%, -3%, 0) scale(1.08); }
+}
+
 .hermes-agent-mark,
 .hermes-welcome-orb {
   background: linear-gradient(145deg, #334155 0%, #1e293b 48%, #172554 100%);
@@ -361,7 +457,10 @@ html[dir="rtl"] {
 
 @media (prefers-reduced-motion: reduce) {
   .hermes-bubble-welcome { animation: none; }
-  .hermes-prompt-card { transition: none; }
+  .hermes-prompt-card,
+  .hermes-composer-frame,
+  .hermes-composer-frame::before,
+  .hermes-composer-frame::after { transition: none; animation: none; }
 }
 
 @media (max-width: 1100px) {
