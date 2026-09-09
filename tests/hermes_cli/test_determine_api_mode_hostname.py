@@ -17,6 +17,14 @@ class TestOpenAIHostHardening:
         assert determine_api_mode("", "https://api.openai.com/v1") == "codex_responses"
 
 
+class TestManusProxyRouting:
+    def test_manus_proxy_uses_chat_completions(self):
+        assert determine_api_mode("openai-api", "https://api.manus.im/api/llm-proxy/v1") == "chat_completions"
+
+    def test_manus_lookalike_path_does_not_match(self):
+        assert determine_api_mode("openai-api", "https://proxy.example.test/api/llm-proxy/v1") == "codex_responses"
+
+
 class TestAnthropicHostHardening:
 
 

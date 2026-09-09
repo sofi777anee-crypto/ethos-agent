@@ -296,6 +296,13 @@ def host_mandated_api_mode(base_url: str = "") -> Optional[str]:
         return "anthropic_messages"
     if hostname == "api.anthropic.com" or url_lower.endswith("/anthropic"):
         return "anthropic_messages"
+    # Manus exposes an OpenAI-compatible Chat Completions endpoint. It can be
+    # selected through the ``openai-api`` overlay, whose normal transport is
+    # Codex Responses for official OpenAI. Override stale/provider-derived
+    # modes for this exact host so Bubble Chat and CLI sessions use the
+    # supported /chat/completions path.
+    if hostname == "api.manus.im" and "/api/llm-proxy" in url_lower:
+        return "chat_completions"
     # Official OpenAI host family (canonical + us./eu. data-residency hosts) mandates Responses;
     # the shared predicate keeps this in lockstep with catalog filtering and listing authority.
     if is_official_openai_host(base_url) or hostname in _RESPONSES_NATIVE_HOSTS:
