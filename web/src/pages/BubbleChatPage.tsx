@@ -74,6 +74,15 @@ type BlockingPrompt = {
   question: string;
 };
 
+type ChatSetupKind = "integration" | "schedule";
+
+type ChatSetup = {
+  kind: ChatSetupKind;
+  service: string;
+  task: string;
+  timing: string;
+};
+
 function nowLabel() {
   return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
@@ -319,6 +328,7 @@ export default function BubbleChatPage() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [chatSetup, setChatSetup] = useState<ChatSetup | null>(null);
   const [toast, setToast] = useState("");
   const [composerFocused, setComposerFocused] = useState(false);
   const [approval, setApproval] = useState<ApprovalRequest | null>(null);
@@ -418,6 +428,15 @@ export default function BubbleChatPage() {
   }, [updateAssistant]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
+
+  function applyChatSetup() {
+    if (!chatSetup) return;
+    const text = chatSetup.kind === "integration"
+      ? `Help me connect Hermes to ${chatSetup.service || "Telegram"}. Ask me for any credentials or permissions you need, and do not finalize the connection without my approval.`
+      : `Create a scheduled task${chatSetup.task ? ` to ${chatSetup.task}` : ""}${chatSetup.timing ? `, running ${chatSetup.timing}` : ""}. Show me the final schedule and ask for approval before activating it.`;
+    setDraft(text);
+    setChatSetup(null);
+  }
 
   async function attachFile(file: File) {
     const gateway = gatewayRef.current;
@@ -536,6 +555,7 @@ export default function BubbleChatPage() {
 	        <div className="hermes-bubble-transcript min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-12"><div className="mx-auto flex max-w-4xl flex-col gap-6">{messages.length === 0 && <div className="hermes-bubble-welcome mx-auto mt-10 w-full max-w-2xl"><div className="flex flex-col items-center text-center"><div className="hermes-welcome-orb mb-5 flex h-16 w-16 items-center justify-center rounded-3xl text-slate-100"><Sparkles className="h-7 w-7" /></div><p className="mb-2 text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-blue-200/80">Your agent workspace</p><h1 className="text-3xl font-semibold tracking-tight text-midground sm:text-4xl">What are we building today?</h1><p className="mt-3 max-w-lg text-sm leading-7 text-text-secondary">Ask Hermes to research, write code, inspect files, or run a task. You will see every important step as it happens.</p></div><div className="mt-8 grid gap-2 sm:grid-cols-3"><button type="button" className="hermes-prompt-card" onClick={() => setDraft("Inspect this repository and summarize the architecture")}> <span className="text-lg">⌘</span><span>Understand a codebase</span></button><button type="button" className="hermes-prompt-card" onClick={() => setDraft("Help me plan and implement a feature")}> <span className="text-lg">✦</span><span>Plan a feature</span></button><button type="button" className="hermes-prompt-card" onClick={() => setDraft("Analyze the files in my workspace")}> <span className="text-lg">↗</span><span>Analyze files</span></button></div></div>}{messages.length > 0 && <div className="flex items-center justify-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary"><Clock3 className="h-3 w-3" /> {searchQuery ? `${visibleMessages.length} matching messages` : "Current session"}</div>}{visibleMessages.length === 0 && searchQuery && <p className="py-12 text-center text-sm text-text-tertiary">No messages match “{searchQuery}”.</p>}{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} />)}<div ref={bottomRef} /></div></div>
         {toast && <div className="pointer-events-none fixed bottom-24 start-1/2 z-50 -translate-x-1/2 rounded-full border border-emerald-300/25 bg-slate-950/90 px-4 py-2 text-xs text-emerald-100 shadow-xl">{toast}</div>}
         {(approval || blockingPrompt) && <div className="hermes-action-dock border-t border-amber-300/20 bg-amber-300/[0.06] p-3 sm:p-5"><div className="hermes-action-card mx-auto max-w-4xl rounded-xl border border-amber-300/20 bg-black/20 p-4"><div className="flex items-start gap-3"><div className="hermes-state-glyph is-waiting mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-300/15 text-amber-200"><Sparkles className="h-4 w-4" /></div><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-medium text-amber-100">{approval ? "Approval required" : blockingPrompt?.kind === "sudo" ? "Authentication required" : blockingPrompt?.kind === "secret" ? "Secret required" : "Hermes needs your answer"}</p><span className="hermes-state-badge is-waiting">Waiting for you</span></div><p className="mt-1 text-xs leading-5 text-text-secondary">{approval?.description || blockingPrompt?.question}</p>{approval?.command && <pre className="mt-3 max-h-24 overflow-auto rounded-lg bg-black/20 p-2 text-[0.7rem] text-text-secondary">{approval.command}</pre>}{approval ? <div className="mt-4 flex flex-wrap gap-2">{approval.choices.map((choice) => <Button key={choice} size="sm" ghost={choice === "deny"} className={choice === "deny" ? "text-red-200" : ""} onClick={() => void respondToApproval(choice)}>{choice === "once" ? "Allow once" : choice === "session" ? "Allow for session" : choice === "always" ? "Always allow" : "Deny"}</Button>)}</div> : <div className="mt-4 flex gap-2"><input autoFocus type={blockingPrompt?.kind === "sudo" || blockingPrompt?.kind === "secret" ? "password" : "text"} value={promptAnswer} onChange={(event) => setPromptAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void respondToPrompt(); }} placeholder="Enter your response…" className="min-w-0 flex-1 rounded-lg border border-border bg-background/60 px-3 py-2 text-sm text-midground outline-none focus:border-amber-200/50" /><Button size="sm" disabled={!promptAnswer.trim()} onClick={() => void respondToPrompt()}>Continue</Button></div>}</div></div></div></div>}
+        {chatSetup && <div className="hermes-chat-setup border-t border-blue-300/20 bg-blue-300/[0.04] p-3 sm:p-5"><div className="mx-auto max-w-4xl rounded-2xl border border-blue-300/20 bg-card/70 p-4 shadow-lg"><div className="flex items-start justify-between gap-3"><div><p className="text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-blue-200/80">Conversation setup</p><h2 className="mt-1 text-sm font-semibold text-midground">{chatSetup.kind === "integration" ? "Connect an integration" : "Create a scheduled task"}</h2><p className="mt-1 text-xs leading-5 text-text-secondary">Hermes will turn these details into a request you can review before sending.</p></div><button type="button" className="rounded-lg p-1.5 text-text-tertiary hover:bg-accent hover:text-midground" onClick={() => setChatSetup(null)} aria-label="Close setup"><X className="h-4 w-4" /></button></div>{chatSetup.kind === "integration" ? <label className="mt-4 block text-xs text-text-secondary">Service<input value={chatSetup.service} onChange={(event) => setChatSetup((current) => current && { ...current, service: event.target.value })} placeholder="Telegram, Slack, Discord…" className="mt-1.5 w-full rounded-xl border border-border bg-background/60 px-3 py-2.5 text-sm text-midground outline-none focus:border-blue-300/50" /></label> : <div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="block text-xs text-text-secondary">What should Hermes do?<input value={chatSetup.task} onChange={(event) => setChatSetup((current) => current && { ...current, task: event.target.value })} placeholder="send me a daily summary" className="mt-1.5 w-full rounded-xl border border-border bg-background/60 px-3 py-2.5 text-sm text-midground outline-none focus:border-blue-300/50" /></label><label className="block text-xs text-text-secondary">When should it run?<input value={chatSetup.timing} onChange={(event) => setChatSetup((current) => current && { ...current, timing: event.target.value })} placeholder="every day at 9:00 AM" className="mt-1.5 w-full rounded-xl border border-border bg-background/60 px-3 py-2.5 text-sm text-midground outline-none focus:border-blue-300/50" /></label></div>}<div className="mt-4 flex flex-wrap justify-end gap-2"><Button type="button" ghost onClick={() => setChatSetup(null)}>Cancel</Button><Button type="button" onClick={applyChatSetup}>Add to message</Button></div></div></div>}
         <div className="hermes-bubble-composer border-t border-border p-3 sm:p-5">
           <div className={cn("hermes-composer-frame mx-auto max-w-4xl rounded-2xl border border-border p-2 shadow-lg", (composerFocused || draft.trim()) && "is-active")}>
             <textarea
@@ -555,9 +575,9 @@ export default function BubbleChatPage() {
               className="w-full resize-none bg-transparent px-3 py-2 text-sm leading-6 text-midground outline-none placeholder:text-text-tertiary disabled:cursor-not-allowed disabled:opacity-60"
             />
             <div className="hermes-chat-shortcuts flex flex-wrap items-center gap-1.5 px-1 pb-1 pt-1">
-              <button type="button" className="hermes-chat-shortcut" onClick={() => setDraft("Help me connect Hermes to Telegram")}>Connect Telegram</button>
-              <button type="button" className="hermes-chat-shortcut" onClick={() => setDraft("Create a scheduled task for me")}>Schedule a task</button>
-              <button type="button" className="hermes-chat-shortcut" onClick={() => setDraft("Help me connect Hermes to an external service")}>Connect a service</button>
+              <button type="button" className="hermes-chat-shortcut" onClick={() => setChatSetup({ kind: "integration", service: "Telegram", task: "", timing: "" })}>Connect Telegram</button>
+              <button type="button" className="hermes-chat-shortcut" onClick={() => setChatSetup({ kind: "schedule", service: "", task: "", timing: "" })}>Schedule a task</button>
+              <button type="button" className="hermes-chat-shortcut" onClick={() => setChatSetup({ kind: "integration", service: "", task: "", timing: "" })}>Connect a service</button>
             </div>
             <div className="flex items-center justify-between px-1 pt-1">
               <div className="flex items-center gap-1">
