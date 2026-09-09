@@ -668,3 +668,82 @@ html[dir="rtl"] {
   .hermes-action-card .flex.gap-2 input,
   .hermes-action-card .flex.gap-2 button { width: 100%; }
 }
+
+.hermes-model-card,
+.hermes-model-settings-card,
+.hermes-model-analytics-card {
+  border-color: rgb(148 163 184 / 14%);
+  background: linear-gradient(145deg, rgb(148 163 184 / 5%), rgb(15 23 42 / 10%));
+  box-shadow: 0 14px 30px rgb(2 6 23 / 10%), inset 0 1px 0 rgb(255 255 255 / 4%);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.hermes-model-card:hover,
+.hermes-model-settings-card:hover,
+.hermes-model-analytics-card:hover {
+  border-color: rgb(147 197 253 / 25%);
+  box-shadow: 0 18px 36px rgb(2 6 23 / 15%), inset 0 1px 0 rgb(255 255 255 / 6%);
+}
+
+.hermes-model-card.is-main {
+  border-color: rgb(96 165 250 / 34%);
+  background: linear-gradient(145deg, rgb(96 165 250 / 10%), rgb(129 140 248 / 5%));
+}
+
+.hermes-model-card-header {
+  background: linear-gradient(90deg, rgb(255 255 255 / 2%), transparent);
+}
+
+.hermes-model-card-title {
+  letter-spacing: -0.01em;
+}
+
+.hermes-model-slot {
+  border-radius: 0.85rem;
+  border-color: rgb(148 163 184 / 14%);
+  background: rgb(148 163 184 / 5%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%);
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.hermes-model-slot:hover {
+  border-color: rgb(147 197 253 / 24%);
+  background: rgb(96 165 250 / 8%);
+}
+
+.hermes-model-slot.is-main {
+  border-color: rgb(96 165 250 / 22%);
+  background: linear-gradient(90deg, rgb(96 165 250 / 10%), rgb(129 140 248 / 4%));
+}
+
+.hermes-model-picker {
+  overflow: hidden;
+  border-radius: 1.15rem;
+  background: linear-gradient(145deg, rgb(30 41 59 / 97%), rgb(15 23 42 / 98%));
+  box-shadow: 0 28px 80px rgb(2 6 23 / 45%), 0 0 0 1px rgb(147 197 253 / 6%);
+}
+
+.hermes-model-picker-header {
+  background: linear-gradient(90deg, rgb(96 165 250 / 9%), transparent 65%);
+}
+
+.hermes-model-picker-search {
+  background: rgb(2 6 23 / 14%);
+}
+
+.hermes-model-picker-columns > * {
+  scrollbar-color: rgb(100 116 139 / 38%) transparent;
+}
+
+.hermes-model-picker-footer {
+  background: rgb(2 6 23 / 15%);
+}
+
+@media (max-width: 640px) {
+  .hermes-model-picker { max-height: 92vh; border-radius: 0.95rem; }
+  .hermes-model-picker-columns { grid-template-columns: 1fr; grid-template-rows: minmax(7rem, 30%) 1fr; }
+  .hermes-model-picker-columns > :first-child { border-right: 0; border-bottom: 1px solid var(--border); }
+  .hermes-model-picker-footer { align-items: stretch; }
+  .hermes-model-picker-footer > div:last-child { width: 100%; margin-left: 0; }
+  .hermes-model-picker-footer > div:last-child > button { flex: 1; }
+}
