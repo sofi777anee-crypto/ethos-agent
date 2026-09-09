@@ -251,3 +251,71 @@ code { font-size: 0.875rem; }
 html[dir="rtl"] {
   direction: rtl;
 }
+
+/* Bubble Chat polish: a calm, cool-neutral workspace instead of a flat
+   utility panel. Scoped to the chat shell so the rest of the dashboard keeps
+   its existing information density and interaction geometry. */
+.hermes-bubble-shell {
+  isolation: isolate;
+  border-radius: 1.5rem;
+  border-color: color-mix(in srgb, #94a3b8 22%, transparent);
+  background:
+    radial-gradient(circle at 18% 0%, color-mix(in srgb, #93c5fd 9%, transparent), transparent 34%),
+    radial-gradient(circle at 88% 12%, color-mix(in srgb, #c4b5fd 8%, transparent), transparent 30%),
+    var(--background-base);
+  box-shadow: 0 24px 70px color-mix(in srgb, #020617 45%, transparent);
+}
+
+.hermes-bubble-header,
+.hermes-bubble-shell > section > header {
+  min-height: 4.5rem;
+  background: color-mix(in srgb, var(--background-base) 74%, #1e293b 26%);
+  border-color: color-mix(in srgb, #94a3b8 18%, transparent);
+  backdrop-filter: blur(18px);
+}
+
+.hermes-bubble-shell > section {
+  background: color-mix(in srgb, var(--background-base) 88%, #172033 12%);
+}
+
+.hermes-bubble-shell > section > div.min-h-0 {
+  background:
+    radial-gradient(circle at 50% 0%, color-mix(in srgb, #64748b 8%, transparent), transparent 42%),
+    transparent;
+}
+
+.hermes-bubble-shell > aside:first-child {
+  width: 15.5rem;
+  background: color-mix(in srgb, var(--background-base) 72%, #172033 28%);
+  border-color: color-mix(in srgb, #94a3b8 16%, transparent);
+}
+
+.hermes-bubble-shell > aside:last-child {
+  width: 18rem;
+  background: color-mix(in srgb, var(--background-base) 78%, #172033 22%);
+  border-color: color-mix(in srgb, #94a3b8 16%, transparent);
+}
+
+.hermes-bubble-composer {
+  padding-top: 1.25rem;
+  padding-bottom: 1.35rem;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--background-base) 78%, transparent), var(--background-base));
+}
+
+.hermes-bubble-composer > div {
+  border-color: color-mix(in srgb, #94a3b8 24%, transparent);
+  background: color-mix(in srgb, var(--midground-base) 5%, var(--background-base));
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.hermes-bubble-composer > div:focus-within {
+  border-color: color-mix(in srgb, #93c5fd 60%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, #93c5fd 10%, transparent), 0 14px 32px color-mix(in srgb, #020617 28%, transparent);
+  transform: translateY(-1px);
+}
+
+@media (max-width: 1100px) {
+  .hermes-bubble-shell > aside:last-child {
+    width: 16rem;
+  }
+}
