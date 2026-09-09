@@ -183,8 +183,8 @@ function FileOutputCard({ filePath }: { filePath: string }) {
   };
 
   return <div className="hermes-file-output-card group flex items-center gap-3 rounded-2xl border border-blue-300/20 bg-blue-300/[0.06] p-3">
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-300/15 text-blue-200"><FileText className="h-5 w-5" /></div>
-    <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-midground" title={filePath}>{name}</p><p className="mt-1 text-[0.68rem] text-text-tertiary">{fileKind(filePath, meta.mimeType)} · {formatFileSize(meta.size)}</p>{error && <p className="mt-1 text-[0.68rem] text-red-200">{error}</p>}</div>
+    <div className="hermes-file-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-300/15 text-blue-200"><FileText className="h-5 w-5" /></div>
+    <div className="min-w-0 flex-1"><button type="button" className="hermes-file-name max-w-full truncate text-start text-sm font-medium text-midground" title={filePath} onClick={() => void handleFile(previewable ? "preview" : "download")} disabled={busy !== null}>{name}</button><p className="mt-1 text-[0.68rem] text-text-tertiary">{fileKind(filePath, meta.mimeType)} · {formatFileSize(meta.size)}</p>{error && <p className="mt-1 text-[0.68rem] text-red-200">{error}</p>}</div>
     <div className="flex shrink-0 items-center gap-1">{previewable && <button type="button" onClick={() => void handleFile("preview")} disabled={busy !== null} className="rounded-lg p-2 text-blue-200 hover:bg-blue-300/15 disabled:opacity-50" title="فتح ومعاينة الملف" aria-label={`Preview ${name}`}>{busy === "preview" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}</button>}<button type="button" onClick={() => void handleFile("download")} disabled={busy !== null} className="rounded-lg p-2 text-blue-200 hover:bg-blue-300/15 disabled:opacity-50" title="رابط تحميل الملف" aria-label={`Download ${name}`}>{busy === "download" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}</button></div>
   </div>;
 }

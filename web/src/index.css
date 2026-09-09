@@ -562,3 +562,49 @@ html[dir="rtl"] {
     width: 16rem;
   }
 }
+
+.hermes-file-output-card {
+  transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
+}
+
+.hermes-file-output-card:hover {
+  border-color: rgb(147 197 253 / 38%);
+  background: linear-gradient(90deg, rgb(96 165 250 / 12%), rgb(129 140 248 / 7%));
+  transform: translateY(-1px);
+}
+
+.hermes-file-icon {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 8%), 0 5px 14px rgb(2 6 23 / 14%);
+}
+
+.hermes-file-name {
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 0.2em;
+  transition: color 160ms ease, text-decoration-color 160ms ease;
+}
+
+.hermes-file-name:hover {
+  color: #bfdbfe;
+  text-decoration-color: rgb(191 219 254 / 70%);
+}
+
+@media (max-width: 640px) {
+  .hermes-bubble-shell { border-radius: 0.85rem; }
+  .hermes-bubble-header { min-height: 4.25rem; padding-inline: 0.75rem; }
+  .hermes-agent-mark { height: 2.25rem; width: 2.25rem; border-radius: 0.75rem; }
+  .hermes-bubble-header .text-sm { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hermes-bubble-transcript { padding: 1rem 0.75rem; }
+  .hermes-bubble-transcript > div { gap: 1rem; }
+  .hermes-message-row { gap: 0.5rem; }
+  .hermes-message-avatar { height: 1.75rem; width: 1.75rem; }
+  .hermes-message-card { padding: 0.75rem; }
+  .hermes-message-column { max-width: calc(100% - 2.25rem); }
+  .hermes-file-output-card { align-items: flex-start; gap: 0.65rem; padding: 0.65rem; }
+  .hermes-file-output-card .hermes-file-icon { height: 2.25rem; width: 2.25rem; }
+  .hermes-file-output-card > .flex:last-child { width: 100%; justify-content: flex-end; }
+  .hermes-bubble-composer { padding: 0.65rem; }
+  .hermes-composer-frame { border-radius: 1rem; }
+  .hermes-composer-frame textarea { min-height: 3.25rem; }
+  .hermes-prompt-card { min-height: 3.5rem; }
+}
