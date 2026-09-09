@@ -27,6 +27,7 @@ import {
   Clock,
   Code,
   Cpu,
+  ChevronDown,
   Database,
   Download,
   Eye,
@@ -366,6 +367,19 @@ function buildRoutes(
 }
 
 const SIDEBAR_COLLAPSED_KEY = "hermes-sidebar-collapsed";
+const ADMIN_NAV_PATHS = new Set([
+  "/logs",
+  "/cron",
+  "/skills",
+  "/plugins",
+  "/mcp",
+  "/channels",
+  "/webhooks",
+  "/pairing",
+  "/profiles",
+  "/config",
+  "/system",
+]);
 
 export default function App() {
   const { t } = useI18n();
@@ -373,6 +387,13 @@ export default function App() {
   const { manifests, loading: pluginsLoading } = usePlugins();
   const { theme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [adminNavOpen, setAdminNavOpen] = useState(() => {
+    try {
+      return localStorage.getItem("hermes-admin-nav-open") === "true";
+    } catch {
+      return false;
+    }
+  });
   const closeMobile = useCallback(() => setMobileOpen(false), []);
 
   const [collapsed, setCollapsed] = useState(() => {
@@ -467,6 +488,26 @@ export default function App() {
     () => partitionSidebarNav(builtinNav, manifests),
     [builtinNav, manifests],
   );
+  const workspaceNavItems = useMemo(
+    () => sidebarNav.coreItems.filter((item) => !ADMIN_NAV_PATHS.has(item.path)),
+    [sidebarNav.coreItems],
+  );
+  const adminNavItems = useMemo(
+    () => sidebarNav.coreItems.filter((item) => ADMIN_NAV_PATHS.has(item.path)),
+    [sidebarNav.coreItems],
+  );
+  const adminRouteActive = adminNavItems.some(
+    (item) => normalizedPath === item.path || normalizedPath.startsWith(`${item.path}/`),
+  );
+  const toggleAdminNav = useCallback(() => {
+    setAdminNavOpen((previous) => {
+      const next = !previous;
+      try {
+        localStorage.setItem("hermes-admin-nav-open", String(next));
+      } catch { /* localStorage may be unavailable */ }
+      return next;
+    });
+  }, []);
   const routes = useMemo(
     () => buildRoutes(builtinRoutes, manifests),
     [builtinRoutes, manifests],
@@ -650,7 +691,7 @@ export default function App() {
               aria-label={t.app.navigation}
             >
               <ul className="flex flex-col">
-                {sidebarNav.coreItems.map((item) => (
+                {workspaceNavItems.map((item) => (
                   <SidebarNavLink
                     closeMobile={closeMobile}
                     collapsed={isDesktopCollapsed}
@@ -660,6 +701,40 @@ export default function App() {
                     tooltipWarmRef={tooltipWarmRef}
                   />
                 ))}
+
+                {adminNavItems.length > 0 && (
+                  <li className="mt-2 border-t border-current/10 pt-2">
+                    <button
+                      type="button"
+                      onClick={toggleAdminNav}
+                      aria-expanded={adminNavOpen}
+                      className={cn(
+                        "group/admin flex w-full items-center gap-3 px-5 py-2.5",
+                        "font-sans text-display text-sm uppercase tracking-[0.12em]",
+                        "hermes-sidebar-admin-trigger text-text-tertiary transition-colors hover:text-midground",
+                        isDesktopCollapsed && "lg:justify-center lg:px-0",
+                      )}
+                    >
+                      <Settings className="h-3.5 w-3.5 shrink-0" />
+                      <span className={cn("truncate lg:transition-opacity", isDesktopCollapsed ? "lg:hidden" : "")}>Administration</span>
+                      <ChevronDown className={cn("ml-auto h-3.5 w-3.5 transition-transform", isDesktopCollapsed && "lg:hidden", (adminNavOpen || adminRouteActive) && "rotate-180")} />
+                    </button>
+                    {(adminNavOpen || adminRouteActive) && (
+                      <ul className="flex flex-col border-l border-current/10 ml-4 lg:ml-3">
+                        {adminNavItems.map((item) => (
+                          <SidebarNavLink
+                            closeMobile={closeMobile}
+                            collapsed={isDesktopCollapsed}
+                            item={item}
+                            key={item.path}
+                            t={t}
+                            tooltipWarmRef={tooltipWarmRef}
+                          />
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                )}
               </ul>
 
               {sidebarNav.pluginItems.length > 0 && (

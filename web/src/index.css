@@ -768,6 +768,14 @@ html[dir="rtl"] {
   background: rgb(148 163 184 / 5%);
 }
 
+.hermes-sidebar-admin-trigger {
+  border-radius: 0.7rem;
+}
+
+.hermes-sidebar-admin-trigger:hover {
+  background: rgb(148 163 184 / 6%);
+}
+
 .hermes-file-row {
   transition: background-color 150ms ease, border-color 150ms ease;
 }
