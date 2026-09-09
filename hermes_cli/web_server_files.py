@@ -3,6 +3,7 @@
 
 import mimetypes
 import os
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from fastapi import HTTPException, Request

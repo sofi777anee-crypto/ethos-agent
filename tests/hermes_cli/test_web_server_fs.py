@@ -45,6 +45,17 @@ def test_fs_list_sorts_and_hides_noise(client, tmp_path):
     assert all(entry["name"] not in {".git", "node_modules"} for entry in entries)
 
 
+def test_fs_list_accepts_local_file_uri(client, tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "readme.txt").write_text("hello")
+
+    response = client.get("/api/fs/list", params={"path": root.as_uri()})
+
+    assert response.status_code == 200
+    assert [entry["name"] for entry in response.json()["entries"]] == ["readme.txt"]
+
+
 def test_fs_read_data_url_rejects_over_cap(client, tmp_path, monkeypatch):
     monkeypatch.setattr(web_server, "_FS_DATA_URL_MAX_BYTES", 3)
     target = tmp_path / "image.png"
@@ -75,6 +86,32 @@ def test_fs_download_rejects_sensitive_files(client, tmp_path):
     response = client.get("/api/fs/download", params={"path": str(target)})
 
     assert response.status_code == 403
+
+
+@pytest.mark.parametrize("endpoint", ["/api/fs/read-text", "/api/fs/read-data-url"])
+def test_fs_read_endpoints_reject_sensitive_files(client, tmp_path, endpoint):
+    target = tmp_path / "auth.json"
+    target.write_text('{"api_key": "secret"}')
+
+    response = client.get(endpoint, params={"path": str(target)})
+
+    assert response.status_code == 403
+
+
+def test_fs_list_hides_sensitive_files_and_directories(client, tmp_path):
+    (tmp_path / "safe.txt").write_text("safe")
+    (tmp_path / ".env").write_text("SECRET=1")
+    (tmp_path / "auth.json").write_text("{}")
+    tokens = tmp_path / "mcp-tokens"
+    tokens.mkdir()
+    (tokens / "server.json").write_text("secret")
+
+    response = client.get("/api/fs/list", params={"path": str(tmp_path)})
+
+    assert response.status_code == 200
+    names = {entry["name"] for entry in response.json()["entries"]}
+    assert "safe.txt" in names
+    assert not names.intersection({".env", "auth.json", "mcp-tokens"})
 
 
 def test_fs_endpoints_require_auth(tmp_path):
