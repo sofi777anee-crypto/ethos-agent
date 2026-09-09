@@ -449,6 +449,10 @@ html[dir="rtl"] {
   background: rgb(226 232 240 / 9%);
 }
 
+.hermes-message-avatar.is-system {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 8%), 0 5px 16px rgb(16 185 129 / 12%);
+}
+
 .hermes-message-column {
   display: flex;
   min-width: 0;
@@ -467,6 +471,10 @@ html[dir="rtl"] {
 
 .hermes-message-card.is-user {
   background: linear-gradient(145deg, rgb(226 232 240 / 12%), rgb(148 163 184 / 6%));
+}
+
+.hermes-message-card.is-system {
+  background: linear-gradient(145deg, rgb(16 185 129 / 8%), rgb(30 41 59 / 12%));
 }
 
 .hermes-live-pill {
@@ -589,6 +597,54 @@ html[dir="rtl"] {
   text-decoration-color: rgb(191 219 254 / 70%);
 }
 
+.hermes-action-dock {
+  position: relative;
+  background: linear-gradient(180deg, rgb(251 191 36 / 7%), rgb(15 23 42 / 12%));
+}
+
+.hermes-action-card {
+  box-shadow: 0 14px 30px rgb(2 6 23 / 18%), inset 0 1px 0 rgb(255 255 255 / 5%);
+}
+
+.hermes-state-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.hermes-state-glyph.is-error {
+  height: 1rem;
+  width: 1rem;
+  color: rgb(254 202 202 / 95%);
+  background: rgb(248 113 113 / 18%);
+}
+
+.hermes-state-glyph.is-waiting {
+  box-shadow: 0 0 0 4px rgb(251 191 36 / 7%), 0 0 16px rgb(251 191 36 / 30%);
+}
+
+.hermes-state-badge {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 0.18rem 0.48rem;
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hermes-state-badge.is-waiting {
+  border-color: rgb(251 191 36 / 25%);
+  color: rgb(253 230 138 / 90%);
+  background: rgb(251 191 36 / 9%);
+}
+
+.hermes-error-banner {
+  background: linear-gradient(90deg, rgb(248 113 113 / 9%), rgb(15 23 42 / 8%));
+}
+
 @media (max-width: 640px) {
   .hermes-bubble-shell { border-radius: 0.85rem; }
   .hermes-bubble-header { min-height: 4.25rem; padding-inline: 0.75rem; }
@@ -607,4 +663,8 @@ html[dir="rtl"] {
   .hermes-composer-frame { border-radius: 1rem; }
   .hermes-composer-frame textarea { min-height: 3.25rem; }
   .hermes-prompt-card { min-height: 3.5rem; }
+  .hermes-action-card { padding: 0.8rem; }
+  .hermes-action-card .flex.gap-2 { flex-direction: column; }
+  .hermes-action-card .flex.gap-2 input,
+  .hermes-action-card .flex.gap-2 button { width: 100%; }
 }
