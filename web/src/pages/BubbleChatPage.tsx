@@ -554,6 +554,11 @@ export default function BubbleChatPage() {
               rows={2}
               className="w-full resize-none bg-transparent px-3 py-2 text-sm leading-6 text-midground outline-none placeholder:text-text-tertiary disabled:cursor-not-allowed disabled:opacity-60"
             />
+            <div className="hermes-chat-shortcuts flex flex-wrap items-center gap-1.5 px-1 pb-1 pt-1">
+              <button type="button" className="hermes-chat-shortcut" onClick={() => setDraft("Help me connect Hermes to Telegram")}>Connect Telegram</button>
+              <button type="button" className="hermes-chat-shortcut" onClick={() => setDraft("Create a scheduled task for me")}>Schedule a task</button>
+              <button type="button" className="hermes-chat-shortcut" onClick={() => setDraft("Help me connect Hermes to an external service")}>Connect a service</button>
+            </div>
             <div className="flex items-center justify-between px-1 pt-1">
               <div className="flex items-center gap-1">
                 <input
