@@ -2492,12 +2492,28 @@ def get_systemd_linger_status() -> tuple[bool | None, str]:
     if not shutil.which("loginctl"):
         return None, "loginctl not found"
 
-    username = os.getenv("USER") or os.getenv("LOGNAME")
-    if not username:
-        try:
-            import pwd
-            username = pwd.getpwuid(os.getuid()).pw_name  # windows-footgun: ok — POSIX loginctl helper, never invoked on Windows
-        except Exception:
+    # Environment variables are inherited from the launcher and can describe a
+    # different account (the dashboard's detached child is one such case).  A
+    # mismatched USER made us query ``loginctl show-user root`` while the child
+    # actually ran as ubuntu, so a correctly enabled user linger was ignored.
+    # Resolve the effective uid first and only trust an environment name when
+    # it maps back to that uid.
+    try:
+        import pwd
+        uid = os.getuid()
+        username = pwd.getpwuid(uid).pw_name
+        for candidate in (os.getenv("USER"), os.getenv("LOGNAME")):
+            if not candidate:
+                continue
+            try:
+                if pwd.getpwnam(candidate).pw_uid == uid:
+                    username = candidate
+                    break
+            except (KeyError, TypeError, ValueError):
+                continue
+    except Exception:
+        username = os.getenv("USER") or os.getenv("LOGNAME")
+        if not username:
             return None, "could not determine current user"
 
     try:
@@ -2509,6 +2525,15 @@ def get_systemd_linger_status() -> tuple[bool | None, str]:
         return None, str(e)
 
     if result.returncode != 0:
+        # In minimal containers systemd-logind may not expose a user object over
+        # D-Bus even though enable-linger has created the authoritative marker.
+        # Treat that marker as enabled so the dashboard does not reject a valid
+        # headless setup merely because the user has no active login session.
+        try:
+            if Path("/var/lib/systemd/linger").joinpath(username).is_file():
+                return True, ""
+        except OSError:
+            pass
         return None, _completed_process_detail(result) or "loginctl query failed"
 
     value = (result.stdout or "").strip().lower()

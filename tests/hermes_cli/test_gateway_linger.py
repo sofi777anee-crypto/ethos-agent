@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 import hermes_cli.gateway as gateway
+import pwd
 
 
 class TestEnsureLingerEnabled:
@@ -100,3 +101,42 @@ def test_systemd_install_calls_linger_helper(monkeypatch, tmp_path, capsys):
     ]
     assert helper_calls == [True]
     assert "User service installed and enabled" in out
+
+
+def test_linger_status_uses_effective_uid_when_user_env_is_stale(monkeypatch):
+    monkeypatch.setattr(gateway, "is_linux", lambda: True)
+    monkeypatch.setattr(gateway, "is_termux", lambda: False)
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/loginctl")
+    monkeypatch.setattr(gateway.os, "getuid", lambda: 1000)
+    monkeypatch.setattr(gateway.os, "getenv", lambda name: {"USER": "root", "LOGNAME": "root"}.get(name))
+    monkeypatch.setattr(pwd, "getpwuid", lambda uid: type("Pw", (), {"pw_name": "ubuntu"})())
+    monkeypatch.setattr(pwd, "getpwnam", lambda name: type("Pw", (), {"pw_uid": 0})())
+
+    calls = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        return SimpleNamespace(returncode=0, stdout="yes\n", stderr="")
+
+    monkeypatch.setattr(gateway.subprocess, "run", fake_run)
+
+    assert gateway.get_systemd_linger_status() == (True, "")
+    assert calls == [["loginctl", "show-user", "ubuntu", "--property=Linger", "--value"]]
+
+
+def test_linger_status_accepts_marker_when_logind_has_no_user_object(monkeypatch, tmp_path):
+    monkeypatch.setattr(gateway, "is_linux", lambda: True)
+    monkeypatch.setattr(gateway, "is_termux", lambda: False)
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/loginctl")
+    monkeypatch.setattr(gateway.os, "getuid", lambda: 1000)
+    monkeypatch.setattr(gateway.os, "getenv", lambda name: None)
+    monkeypatch.setattr(pwd, "getpwuid", lambda uid: type("Pw", (), {"pw_name": "ubuntu"})())
+    monkeypatch.setattr(gateway, "Path", lambda value: tmp_path if value == "/var/lib/systemd/linger" else __import__("pathlib").Path(value))
+    (tmp_path / "ubuntu").touch()
+    monkeypatch.setattr(
+        gateway.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout="", stderr="no user"),
+    )
+
+    assert gateway.get_systemd_linger_status() == (True, "")
