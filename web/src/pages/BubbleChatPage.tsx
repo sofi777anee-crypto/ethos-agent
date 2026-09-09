@@ -95,7 +95,14 @@ type PreviewState = {
   lines: string[];
   live: boolean;
   url?: string;
+  filePath?: string;
 };
+
+const PREVIEW_LINE_LIMIT = 120;
+
+function extractPreviewPath(value: string): string | undefined {
+  return value.match(/(?:^|\s)((?:\.?\.?\/|\/|[A-Za-z]:\\)[^\s`"']+)/)?.[1];
+}
 
 function inferChatSetup(text: string): ChatSetup | null {
   const normalized = text.trim().toLowerCase();
@@ -348,7 +355,7 @@ function PreviewPanel({ preview, onClose }: { preview: PreviewState; onClose: ()
     if (preview.kind !== "terminal" || !terminalHostRef.current) return;
     const terminal = new XtermTerminal({ convertEol: true, disableStdin: true, cursorBlink: false, fontSize: 12, theme: { background: "#090b10", foreground: "#cbd5e1" } });
     terminal.open(terminalHostRef.current);
-    terminal.write(preview.lines.join("\r\n"));
+      terminal.write(preview.lines.slice(-PREVIEW_LINE_LIMIT).join("\r\n"));
     terminalRef.current = terminal;
     return () => { terminal.dispose(); terminalRef.current = null; };
   }, [preview.kind, preview.lines.join("\n")]);
@@ -358,7 +365,7 @@ function PreviewPanel({ preview, onClose }: { preview: PreviewState; onClose: ()
       <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
           <Monitor className="h-4 w-4 shrink-0 text-blue-300" />
-          <div className="min-w-0"><p className="truncate text-xs font-semibold text-slate-100">{preview.title}</p><p className="text-[0.65rem] text-slate-400">{label} · {preview.live ? "Live" : "Completed"}</p></div>
+          <div className="min-w-0"><p className="truncate text-xs font-semibold text-slate-100">{preview.filePath || preview.title}</p><p className="truncate text-[0.65rem] text-slate-400">{label} · {preview.live ? "Live" : "Completed"}{preview.filePath && preview.title !== preview.filePath ? ` · ${preview.title}` : ""}</p></div>
         </div>
         <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white">Hide</button>
       </div>
@@ -454,11 +461,11 @@ export default function BubbleChatPage() {
     const offStatus = on<EventPayload>("status.update", (event) => {
       const text = textOf(event.payload?.text);
       setStatusText(text);
-      if (text) setPreview((current) => current ? { ...current, lines: [...current.lines, text].slice(-80), live: true } : current);
+      if (text) setPreview((current) => current ? { ...current, lines: [...current.lines, text].slice(-PREVIEW_LINE_LIMIT), live: true } : current);
     });
     const offReasoning = on<EventPayload>("reasoning.available", () => {
       setStatusText("Hermes finished analyzing and is preparing the response");
-      setPreview((current) => current ? { ...current, lines: [...current.lines, "Hermes finished analyzing and is preparing the response"].slice(-80) } : current);
+      setPreview((current) => current ? { ...current, lines: [...current.lines, "Hermes finished analyzing and is preparing the response"].slice(-PREVIEW_LINE_LIMIT) } : current);
     });
     const offToolStart = on<EventPayload>("tool.start", (event) => {
       const name = textOf(event.payload?.name) || "Tool";
@@ -466,14 +473,14 @@ export default function BubbleChatPage() {
       const lower = `${name} ${context}`.toLowerCase();
       const kind = lower.includes("browser") || lower.includes("web") ? "browser" : lower.includes("file") || lower.includes("edit") || lower.includes("code") ? "file" : "terminal";
       const candidateUrl = textOf(event.payload?.url || event.payload?.target_url || event.payload?.page_url).match(/https?:\/\/[^\s)]+/i)?.[0];
-      setPreview({ kind, title: name, lines: [context || `Running ${name}…`], live: true, url: candidateUrl });
+      setPreview({ kind, title: name, lines: [context || `Running ${name}…`], live: true, url: candidateUrl, filePath: extractPreviewPath(context) || extractPreviewPath(textOf(event.payload?.path || event.payload?.file)) });
       setPreviewOpen(true);
       updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: textOf(event.payload?.tool_id) || `tool-${Date.now()}`, name, preview: context, startedAt: Date.now(), status: "running" }] }))
     });
     const offToolComplete = on<EventPayload>("tool.complete", (event) => {
       const result = textOf(event.payload?.summary || event.payload?.result_text || event.payload?.result);
       const failed = toolResultFailed(event.payload ?? {}, result);
-      setPreview((current) => current ? { ...current, lines: [...current.lines, result || (failed ? "Tool failed." : "Tool completed.")].slice(-80), live: false } : current);
+      setPreview((current) => current ? { ...current, lines: [...current.lines, result || (failed ? "Tool failed." : "Tool completed.")].slice(-PREVIEW_LINE_LIMIT), live: false } : current);
       updateAssistant((message) => ({ ...message, tools: (message.tools ?? []).map((tool) => {
         if (tool.id !== textOf(event.payload?.tool_id)) return tool;
         return { ...tool, status: failed ? "failed" : "complete", result, durationMs: Date.now() - tool.startedAt, diff: textOf(event.payload?.inline_diff) || undefined };
