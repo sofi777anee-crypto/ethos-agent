@@ -261,7 +261,7 @@ export default function FilesPage() {
   };
 
   return (
-    <div className="flex min-w-0 max-w-full flex-col gap-4">
+    <div className="hermes-files-page flex min-w-0 max-w-full flex-col gap-4">
       <Toast toast={toast} />
       <PluginSlot name="files:top" />
       <input
@@ -272,7 +272,7 @@ export default function FilesPage() {
         onChange={(event) => void uploadFiles(event.currentTarget.files)}
       />
 
-      <div className="flex min-w-0 flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+      <div className="hermes-files-toolbar flex min-w-0 flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         {canChangePath ? (
           <form
             className="flex min-w-0 flex-1 items-center gap-2"
@@ -332,7 +332,7 @@ export default function FilesPage() {
         onDrop={handleDrop}
         disabled={!canUpload}
         aria-label="Upload files"
-        className={`flex min-h-20 w-full min-w-0 items-center justify-between gap-4 border border-dashed px-4 py-3 text-left transition ${
+        className={`hermes-files-dropzone flex min-h-20 w-full min-w-0 items-center justify-between gap-4 border border-dashed px-4 py-3 text-left transition ${
           draggingFiles
             ? "border-primary bg-primary/10 text-foreground"
             : "border-border bg-background/20 text-text-secondary hover:border-text-tertiary hover:bg-background/35"
@@ -356,7 +356,7 @@ export default function FilesPage() {
         </span>
       </button>
 
-      <Card className="min-w-0 max-w-full overflow-hidden">
+      <Card className="hermes-files-card min-w-0 max-w-full overflow-hidden">
         <CardContent className="overflow-x-auto p-0">
           {error && (
             <div className="border-b border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">
@@ -364,7 +364,7 @@ export default function FilesPage() {
             </div>
           )}
 
-          <div className="grid min-w-[42rem] grid-cols-[minmax(12rem,1fr)_7rem_10rem_5.5rem] items-center gap-3 border-b border-border px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] text-text-tertiary">
+          <div className="hermes-files-table-header grid min-w-[42rem] grid-cols-[minmax(12rem,1fr)_7rem_10rem_5.5rem] items-center gap-3 border-b border-border px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] text-text-tertiary">
             <span>Name</span>
             <span>Size</span>
             <span>Modified</span>
@@ -398,7 +398,7 @@ export default function FilesPage() {
             listing?.entries.map((entry) => (
               <div
                 key={entry.path}
-                className="grid min-w-[42rem] grid-cols-[minmax(12rem,1fr)_7rem_10rem_5.5rem] items-center gap-3 border-b border-border/60 px-4 py-2 text-sm last:border-b-0 hover:bg-background/35"
+                className="hermes-file-row group grid min-w-[42rem] grid-cols-[minmax(12rem,1fr)_7rem_10rem_5.5rem] items-center gap-3 border-b border-border/60 px-4 py-2 text-sm last:border-b-0 hover:bg-background/35"
               >
                 <button
                   type="button"

@@ -739,6 +739,52 @@ html[dir="rtl"] {
   background: rgb(2 6 23 / 15%);
 }
 
+.hermes-files-toolbar {
+  padding: 0.8rem;
+  border: 1px solid rgb(148 163 184 / 12%);
+  border-radius: 1rem;
+  background: linear-gradient(145deg, rgb(148 163 184 / 5%), rgb(15 23 42 / 8%));
+}
+
+.hermes-files-dropzone {
+  border-radius: 1rem;
+  background: linear-gradient(100deg, rgb(96 165 250 / 5%), rgb(129 140 248 / 3%));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%);
+}
+
+.hermes-files-dropzone:hover,
+.hermes-files-dropzone:focus-visible {
+  border-color: rgb(147 197 253 / 42%);
+  background: linear-gradient(100deg, rgb(96 165 250 / 10%), rgb(129 140 248 / 7%));
+}
+
+.hermes-files-card {
+  border-color: rgb(148 163 184 / 14%);
+  background: linear-gradient(145deg, rgb(148 163 184 / 4%), rgb(15 23 42 / 8%));
+  box-shadow: 0 16px 34px rgb(2 6 23 / 12%), inset 0 1px 0 rgb(255 255 255 / 4%);
+}
+
+.hermes-files-table-header {
+  background: rgb(148 163 184 / 5%);
+}
+
+.hermes-file-row {
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.hermes-file-row:hover {
+  background: linear-gradient(90deg, rgb(96 165 250 / 8%), rgb(129 140 248 / 3%));
+}
+
+.hermes-file-row > button:first-child {
+  transition: color 150ms ease, transform 150ms ease;
+}
+
+.hermes-file-row > button:first-child:hover {
+  color: #bfdbfe;
+  transform: translateX(2px);
+}
+
 @media (max-width: 640px) {
   .hermes-model-picker { max-height: 92vh; border-radius: 0.95rem; }
   .hermes-model-picker-columns { grid-template-columns: 1fr; grid-template-rows: minmax(7rem, 30%) 1fr; }
@@ -746,4 +792,8 @@ html[dir="rtl"] {
   .hermes-model-picker-footer { align-items: stretch; }
   .hermes-model-picker-footer > div:last-child { width: 100%; margin-left: 0; }
   .hermes-model-picker-footer > div:last-child > button { flex: 1; }
+  .hermes-files-toolbar { padding: 0.65rem; border-radius: 0.85rem; }
+  .hermes-files-dropzone { min-height: 5rem; padding: 0.75rem; }
+  .hermes-files-dropzone > span:last-child { display: none; }
+  .hermes-files-card { border-radius: 0.9rem; }
 }
