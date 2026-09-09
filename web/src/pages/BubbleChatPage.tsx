@@ -8,6 +8,7 @@ import {
   Clock3,
   Copy,
   Download,
+  Eye,
   FileText,
   FolderOpen,
   Loader2,
@@ -108,16 +109,31 @@ function friendlyError(value: unknown, fallback = "حدثت مشكلة أثنا�
 }
 
 function downloadablePaths(content: string): string[] {
-  const matches = content.match(/(?:\/[A-Za-z0-9._~:@%+\-]+)+(?:\.(?:zip|tar|gz|tgz|pdf|docx?|xlsx?|pptx?|csv|json|md|txt|png|jpe?g|webp|mp3|mp4))(?:\b|$)/gi) ?? [];
+  const extensions = "zip|tar|gz|tgz|pdf|docx?|xlsx?|pptx?|csv|json|md|txt|png|jpe?g|webp|mp3|mp4";
+  const absolute = content.match(new RegExp(`(?:\\/[A-Za-z0-9._~:@%+\\-]+)+(?:\\.(?:${extensions}))(?:\\b|$)`, "gi")) ?? [];
+  const named = content.match(new RegExp(`(?<![\\w/-])[A-Za-z0-9][A-Za-z0-9._-]*\\.(?:${extensions})(?:\\b|$)`, "gi")) ?? [];
+  const matches = [...absolute, ...named];
   return [...new Set(matches)];
-}
-
-function downloadHref(filePath: string): string {
-  return `/api/files/download?path=${encodeURIComponent(filePath)}`;
 }
 
 function isPreviewablePath(filePath: string): boolean {
   return /\.(?:pdf|png|jpe?g|webp|gif|svg|mp3|mp4|wav)$/i.test(filePath);
+}
+
+function formatFileSize(bytes: number | null): string {
+  if (bytes == null || !Number.isFinite(bytes)) return "الحجم غير متاح";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+}
+
+function fileKind(filePath: string, mimeType: string): string {
+  if (mimeType.startsWith("image/")) return "صورة";
+  if (mimeType === "application/pdf") return "PDF";
+  if (mimeType.startsWith("audio/")) return "صوت";
+  if (mimeType.startsWith("video/")) return "فيديو";
+  return filePath.split(".").pop()?.toUpperCase() || "ملف";
 }
 
 async function openManagedFile(filePath: string, preview: boolean): Promise<void> {
@@ -136,6 +152,41 @@ async function openManagedFile(filePath: string, preview: boolean): Promise<void
     link.remove();
   }
   window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+}
+
+function FileOutputCard({ filePath }: { filePath: string }) {
+  const [meta, setMeta] = useState<{ size: number | null; mimeType: string }>({ size: null, mimeType: "" });
+  const [busy, setBusy] = useState<"preview" | "download" | null>(null);
+  const [error, setError] = useState("");
+  const previewable = isPreviewablePath(filePath);
+  const name = filePath.split("/").pop() || filePath;
+
+  useEffect(() => {
+    let active = true;
+    void authedFetch(`/api/files/download?path=${encodeURIComponent(filePath)}`, { method: "HEAD" }).then((response) => {
+      if (!active || !response.ok) return;
+      setMeta({ size: Number(response.headers.get("content-length")) || null, mimeType: response.headers.get("content-type") || "" });
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [filePath]);
+
+  const handleFile = async (mode: "preview" | "download") => {
+    setBusy(mode);
+    setError("");
+    try {
+      await openManagedFile(filePath, mode === "preview");
+    } catch {
+      setError("تعذر الوصول إلى الملف");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return <div className="hermes-file-output-card group flex items-center gap-3 rounded-2xl border border-blue-300/20 bg-blue-300/[0.06] p-3">
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-300/15 text-blue-200"><FileText className="h-5 w-5" /></div>
+    <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-midground" title={filePath}>{name}</p><p className="mt-1 text-[0.68rem] text-text-tertiary">{fileKind(filePath, meta.mimeType)} · {formatFileSize(meta.size)}</p>{error && <p className="mt-1 text-[0.68rem] text-red-200">{error}</p>}</div>
+    <div className="flex shrink-0 items-center gap-1">{previewable && <button type="button" onClick={() => void handleFile("preview")} disabled={busy !== null} className="rounded-lg p-2 text-blue-200 hover:bg-blue-300/15 disabled:opacity-50" title="فتح ومعاينة الملف" aria-label={`Preview ${name}`}>{busy === "preview" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}</button>}<button type="button" onClick={() => void handleFile("download")} disabled={busy !== null} className="rounded-lg p-2 text-blue-200 hover:bg-blue-300/15 disabled:opacity-50" title="رابط تحميل الملف" aria-label={`Download ${name}`}>{busy === "download" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}</button></div>
+  </div>;
 }
 
 function formatDuration(durationMs?: number): string {
@@ -219,11 +270,8 @@ function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (conte
           <div className={cn("rounded-2xl border px-4 py-3 shadow-sm", isUser ? "rounded-tr-md border-midground/20 bg-midground/10 text-midground" : "rounded-tl-md border-border bg-card text-midground")}>
           {message.content ? <>
             {isUser ? <p className="whitespace-pre-wrap text-[0.95rem] leading-7">{message.content}</p> : <AssistantContent content={message.content} />}
-            {!isUser && downloadablePaths(message.content).length > 0 && <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3">
-              {downloadablePaths(message.content).map((filePath) => <a key={filePath} href={downloadHref(filePath)} onClick={(event) => { event.preventDefault(); void openManagedFile(filePath, isPreviewablePath(filePath)); }} className="inline-flex items-center gap-2 rounded-xl border border-blue-300/25 bg-blue-300/[0.08] px-3 py-2 text-xs text-blue-100 transition hover:border-blue-200/50 hover:bg-blue-300/[0.16]" title={`${isPreviewablePath(filePath) ? "Preview" : "Download"} ${filePath.split('/').pop() || filePath}`}>
-                <Download className="h-3.5 w-3.5" />
-                <span className="max-w-[18rem] truncate">{isPreviewablePath(filePath) ? "فتح ومعاينة الملف" : "رابط تحميل الملف"} · {filePath.split('/').pop() || filePath}</span>
-              </a>)}
+            {!isUser && downloadablePaths(message.content).length > 0 && <div className="mt-3 grid gap-2 border-t border-border pt-3">
+              {downloadablePaths(message.content).map((filePath) => <FileOutputCard key={filePath} filePath={filePath} />)}
             </div>}
           </> : message.status === "streaming" && <span className="inline-flex items-center gap-1 text-text-tertiary"><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:120ms]" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:240ms]" /></span>}
           {message.tools && message.tools.length > 0 && <div className="mt-4 border-t border-border pt-3"><button type="button" className="flex w-full items-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><Sparkles className="h-3 w-3" /> Timeline الوكيل <span className="ms-auto normal-case tracking-normal">{message.tools.length} خطوات</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>{timelineOpen && <div className="relative mt-2 space-y-2 before:absolute before:bottom-3 before:start-[0.3rem] before:top-3 before:border-s before:border-border">{message.tools.map((tool) => <ToolStep key={tool.id} tool={tool} />)}</div>}</div>}
@@ -480,7 +528,7 @@ export default function BubbleChatPage() {
     <div className="hermes-bubble-shell flex min-h-0 flex-1 overflow-hidden rounded-xl border border-border bg-background shadow-2xl">
       <SessionRail currentId={sessionId} onSelect={selectSession} onNew={createNewSession} />
       <section className="flex min-w-0 flex-1 flex-col">
-        <header className="relative flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6"><div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-400/10 text-slate-300"><Sparkles className="h-4 w-4" /></div><div className="min-w-0"><button className="flex items-center gap-2 text-sm font-medium text-midground hover:text-foreground" onClick={() => setModelPickerOpen(true)}><span>Hermes workspace</span><ChevronDown className="h-3.5 w-3.5" /></button><p className="truncate text-[0.68rem] text-text-tertiary"><span className={cn("me-1.5 inline-block h-1.5 w-1.5 rounded-full", connection === "ready" ? "bg-emerald-300" : connection === "error" ? "bg-red-300" : "animate-pulse bg-amber-300")} />{sessionMeta}</p></div></div><div className="flex items-center gap-1">{turnRunning && <Button ghost size="sm" className="h-8 gap-1.5 px-2 text-red-300 hover:bg-red-300/10" onClick={() => void stopTurn()} aria-label="Stop task"><CircleStop className="h-3.5 w-3.5" /><span className="hidden sm:inline">Stop</span></Button>}<Button ghost size="icon" className="h-8 w-8" onClick={() => setSearchOpen((value) => !value)} aria-label="Search messages"><Search className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setDetailsOpen((value) => !value)} aria-label="Toggle task details"><PanelRight className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setActionsOpen((value) => !value)} aria-label="More actions"><MoreHorizontal className="h-4 w-4" /></Button></div>{searchOpen && <div className="absolute inset-x-4 top-full z-40 mt-2 flex items-center gap-2 rounded-xl border border-border bg-card p-2 shadow-xl sm:inset-x-auto sm:right-6 sm:w-80"><Search className="ms-2 h-4 w-4 text-text-tertiary" /><input autoFocus value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") { setSearchQuery(""); setSearchOpen(false); } }} placeholder="Search this conversation…" className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm text-midground outline-none" /><span className="text-[0.65rem] text-text-tertiary">{searchQuery ? `${visibleMessages.length} found` : ""}</span></div>}{actionsOpen && <div className="absolute right-4 top-full z-40 mt-2 w-52 rounded-xl border border-border bg-card p-1 shadow-xl"><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-accent disabled:opacity-50" onClick={copyConversation} disabled={messages.length === 0}>Copy conversation</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-accent" onClick={() => { setSearchQuery(""); setSearchOpen(false); setActionsOpen(false); }}>Clear search</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-red-300 hover:bg-red-300/[0.08]" onClick={createNewSession}>New conversation</button></div>}</header>
+        <header className="relative flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6"><div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-400/10 text-slate-300"><Sparkles className="h-4 w-4" /></div><div className="min-w-0"><button className="flex items-center gap-2 text-sm font-medium text-midground hover:text-foreground" onClick={() => setModelPickerOpen(true)}><span>Hermes workspace</span><ChevronDown className="h-3.5 w-3.5" /></button><p className="truncate text-[0.68rem] text-text-tertiary"><span className={cn("me-1.5 inline-block h-1.5 w-1.5 rounded-full", connection === "ready" ? "bg-emerald-300" : connection === "error" ? "bg-red-300" : "animate-pulse bg-amber-300")} />{sessionMeta}</p></div></div><div className="flex items-center gap-1">{turnRunning && <Button ghost size="sm" className="h-8 gap-1.5 px-2 text-red-300 hover:bg-red-300/10" onClick={() => void stopTurn()} aria-label="Stop task"><CircleStop className="h-3.5 w-3.5" /><span className="hidden sm:inline">Stop</span></Button>}<Button ghost size="icon" className="h-8 w-8" onClick={() => setSearchOpen((value) => !value)} aria-label="Search messages"><Search className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setDetailsOpen((value) => !value)} aria-label="Toggle task details"><PanelRight className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setActionsOpen((value) => !value)} aria-label="More actions"><MoreHorizontal className="h-4 w-4" /></Button></div>{searchOpen && <div className="absolute inset-x-4 top-full z-40 mt-2 flex items-center gap-2 rounded-xl border border-border bg-card p-2 shadow-xl sm:inset-x-auto sm:right-6 sm:w-80"><Search className="ms-2 h-4 w-4 text-text-tertiary" /><input autoFocus value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") { setSearchQuery(""); setSearchOpen(false); } }} placeholder="Search this conversation…" className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm text-midground outline-none" /><span className="text-[0.65rem] text-text-tertiary">{searchQuery ? `${visibleMessages.length} found` : ""}</span></div>}{actionsOpen && <div className="absolute right-4 top-full z-40 mt-2 w-52 rounded-xl border border-border bg-card p-1 shadow-xl"><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-accent disabled:opacity-50" onClick={copyConversation} disabled={messages.length === 0}>Copy conversation</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-accent" onClick={() => { setSearchQuery(""); setSearchOpen(false); setActionsOpen(false); }}>Clear search</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-accent" onClick={() => { setActionsOpen(false); window.location.assign("/files"); }}>فتح مدير الملفات</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-red-300 hover:bg-red-300/[0.08]" onClick={createNewSession}>New conversation</button></div>}</header>
         {error && <div className="border-b border-red-300/20 bg-red-300/[0.06] px-4 py-2 text-xs text-red-100"><div className="flex items-start justify-between gap-3"><span>{error.message}</span><button type="button" className="shrink-0 text-red-200 underline-offset-2 hover:underline" onClick={() => setError(null)}>إخفاء</button></div>{error.technical && <details className="mt-1"><summary className="cursor-pointer text-[0.68rem] text-red-200/80">عرض التفاصيل التقنية</summary><pre className="mt-2 max-h-24 overflow-auto whitespace-pre-wrap rounded bg-black/20 p-2 text-[0.68rem] text-red-100/80">{error.technical}</pre></details>}</div>}
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-12"><div className="mx-auto flex max-w-4xl flex-col gap-6">{messages.length === 0 && <div className="mx-auto mt-16 max-w-md text-center"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-400/10 text-slate-300"><Sparkles className="h-7 w-7" /></div><h1 className="text-xl font-medium text-midground">How can Hermes help?</h1><p className="mt-2 text-sm leading-6 text-text-secondary">Ask a question, analyze files, or start a task. Hermes will show progress and results here.</p></div>}{messages.length > 0 && <div className="flex items-center justify-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary"><Clock3 className="h-3 w-3" /> {searchQuery ? `${visibleMessages.length} matching messages` : "Current session"}</div>}{visibleMessages.length === 0 && searchQuery && <p className="py-12 text-center text-sm text-text-tertiary">No messages match “{searchQuery}”.</p>}{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} />)}<div ref={bottomRef} /></div></div>
         {toast && <div className="pointer-events-none fixed bottom-24 start-1/2 z-50 -translate-x-1/2 rounded-full border border-emerald-300/25 bg-slate-950/90 px-4 py-2 text-xs text-emerald-100 shadow-xl">{toast}</div>}
