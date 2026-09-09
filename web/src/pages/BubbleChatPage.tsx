@@ -241,9 +241,9 @@ function ToolStep({ tool }: { tool: ToolActivity }) {
   const done = tool.status === "complete";
   const failed = tool.status === "failed";
   return (
-    <div className="relative ps-5">
-      <span className={cn("absolute start-0 top-3 h-2.5 w-2.5 rounded-full ring-4 ring-background", done ? "bg-blue-300" : failed ? "bg-red-300" : "animate-pulse bg-amber-300")} />
-      <div className={cn("rounded-lg border px-3 py-2", failed ? "border-red-300/25 bg-red-300/[0.06]" : "border-border bg-card/50")}>
+    <div className={cn("hermes-tool-step relative ps-6", done && "is-complete", failed && "is-failed", !done && !failed && "is-running")}>
+      <span className={cn("hermes-tool-dot absolute start-0 top-3 flex h-3 w-3 items-center justify-center rounded-full ring-4 ring-background", done ? "bg-blue-300" : failed ? "bg-red-300" : "animate-pulse bg-amber-300")} />
+      <div className={cn("hermes-tool-card rounded-xl border px-3 py-2.5", failed ? "border-red-300/25 bg-red-300/[0.06]" : "border-border bg-card/50")}>
       <div className="flex items-center gap-2 text-xs text-text-secondary">
         {done ? <Check className="h-3.5 w-3.5 text-blue-300" /> : failed ? <X className="h-3.5 w-3.5 text-red-300" /> : <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" />}
         <span className="font-medium text-midground">{tool.name}</span>
@@ -262,12 +262,13 @@ function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (conte
   const [timelineOpen, setTimelineOpen] = useState(message.status === "streaming");
   const hasFailedTool = (message.tools ?? []).some((tool) => tool.status === "failed");
   return (
-    <article className={cn("flex gap-3", isUser && "flex-row-reverse")}>
-      <div className={cn("mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border", isUser ? "border-midground/20 bg-midground/10 text-midground" : "border-slate-300/20 bg-slate-300/10 text-slate-300")}>
+    <article className={cn("hermes-message-row flex gap-3", isUser && "is-user flex-row-reverse")}>
+      <div className={cn("hermes-message-avatar mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border", isUser ? "is-user border-midground/20 bg-midground/10 text-midground" : "is-agent border-slate-300/20 bg-slate-300/10 text-slate-300")}>
         {isUser ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
       </div>
-      <div className={cn("max-w-[min(760px,86%)]", isUser && "items-end")}>
-          <div className={cn("rounded-2xl border px-4 py-3 shadow-sm", isUser ? "rounded-tr-md border-midground/20 bg-midground/10 text-midground" : "rounded-tl-md border-border bg-card text-midground")}>
+      <div className={cn("hermes-message-column max-w-[min(760px,86%)]", isUser && "items-end")}>
+          <div className={cn("hermes-message-card rounded-2xl border px-4 py-3 shadow-sm", isUser ? "is-user rounded-tr-md border-midground/20 bg-midground/10 text-midground" : "is-agent rounded-tl-md border-border bg-card text-midground")}>
+          <div className="mb-2 flex items-center gap-2 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-text-tertiary"><span>{isUser ? "You" : "Hermes"}</span>{!isUser && message.status === "streaming" && <span className="hermes-live-pill">Working</span>}</div>
           {message.content ? <>
             {isUser ? <p className="whitespace-pre-wrap text-[0.95rem] leading-7">{message.content}</p> : <AssistantContent content={message.content} />}
             {!isUser && downloadablePaths(message.content).length > 0 && <div className="mt-3 grid gap-2 border-t border-border pt-3">
