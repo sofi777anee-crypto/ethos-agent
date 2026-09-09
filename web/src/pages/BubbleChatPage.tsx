@@ -104,6 +104,10 @@ function extractPreviewPath(value: string): string | undefined {
   return value.match(/(?:^|\s)((?:\.?\.?\/|\/|[A-Za-z]:\\)[^\s`"']+)/)?.[1];
 }
 
+function extractPreviewUrl(value: string): string | undefined {
+  return value.match(/https?:\/\/[^\s"'<>\\]+/i)?.[0]?.replace(/[),.;]+$/, "");
+}
+
 function inferChatSetup(text: string): ChatSetup | null {
   const normalized = text.trim().toLowerCase();
   if (!normalized) return null;
@@ -480,7 +484,8 @@ export default function BubbleChatPage() {
     const offToolComplete = on<EventPayload>("tool.complete", (event) => {
       const result = textOf(event.payload?.summary || event.payload?.result_text || event.payload?.result);
       const failed = toolResultFailed(event.payload ?? {}, result);
-      setPreview((current) => current ? { ...current, lines: [...current.lines, result || (failed ? "Tool failed." : "Tool completed.")].slice(-PREVIEW_LINE_LIMIT), live: false } : current);
+      const resultUrl = extractPreviewUrl(result);
+      setPreview((current) => current ? { ...current, kind: resultUrl ? "browser" : current.kind, url: resultUrl || current.url, lines: [...current.lines, result || (failed ? "Tool failed." : "Tool completed.")].slice(-PREVIEW_LINE_LIMIT), live: false } : current);
       updateAssistant((message) => ({ ...message, tools: (message.tools ?? []).map((tool) => {
         if (tool.id !== textOf(event.payload?.tool_id)) return tool;
         return { ...tool, status: failed ? "failed" : "complete", result, durationMs: Date.now() - tool.startedAt, diff: textOf(event.payload?.inline_diff) || undefined };
