@@ -13,6 +13,7 @@ import {
   FileText,
   FolderOpen,
   Loader2,
+  Monitor,
   MoreHorizontal,
   Paperclip,
   PanelRight,
@@ -84,6 +85,13 @@ type ChatSetup = {
   timing: string;
   botToken?: string;
   telegramUserId?: string;
+};
+
+type PreviewState = {
+  kind: "status" | "terminal" | "browser" | "file";
+  title: string;
+  lines: string[];
+  live: boolean;
 };
 
 function inferChatSetup(text: string): ChatSetup | null {
@@ -329,6 +337,25 @@ function DetailPanel({ messages, model, cwd, statusText, onClose }: { messages: 
   );
 }
 
+function PreviewPanel({ preview, onClose }: { preview: PreviewState; onClose: () => void }) {
+  const label = preview.kind === "browser" ? "Browser" : preview.kind === "file" ? "Files" : preview.kind === "terminal" ? "Terminal" : "Agent activity";
+  return (
+    <aside className="hidden min-w-0 shrink-0 flex-col border-s border-border bg-[#101217] xl:flex xl:w-[min(38vw,440px)]">
+      <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <Monitor className="h-4 w-4 shrink-0 text-blue-300" />
+          <div className="min-w-0"><p className="truncate text-xs font-semibold text-slate-100">{preview.title}</p><p className="text-[0.65rem] text-slate-400">{label} · {preview.live ? "Live" : "Completed"}</p></div>
+        </div>
+        <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white">Hide</button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto p-3">
+        <pre className="min-h-full whitespace-pre-wrap break-words rounded-xl border border-white/10 bg-black/30 p-3 font-mono text-[0.7rem] leading-5 text-slate-300">{preview.lines.join("\n") || "Waiting for live output…"}</pre>
+      </div>
+      <div className="flex items-center justify-between border-t border-white/10 px-3 py-2 text-[0.65rem] text-slate-500"><span>{preview.live ? "Updating live" : "Latest output"}</span><button type="button" onClick={() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" })} className="rounded px-2 py-1 hover:bg-white/10 hover:text-slate-200">Jump to live</button></div>
+    </aside>
+  );
+}
+
 export default function BubbleChatPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
@@ -352,6 +379,8 @@ export default function BubbleChatPage() {
   const [blockingPrompt, setBlockingPrompt] = useState<BlockingPrompt | null>(null);
   const [promptAnswer, setPromptAnswer] = useState("");
   const [activeGateway, setActiveGateway] = useState<GatewayClient | null>(null);
+  const [preview, setPreview] = useState<PreviewState | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const gatewayRef = useRef<GatewayClient | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -378,23 +407,63 @@ export default function BubbleChatPage() {
     const sessionIdRef = { current: null as string | null };
 
     const offState = gateway.onState((state) => { if (state === "open") setConnection("ready"); else if (state === "error") setConnection("error"); });
-    const offError = on<EventPayload>("error", (event) => setError(friendlyError(textOf(event.payload?.message), "تعذر تنفيذ خطوة الوكيل.")));
+    const offError = on<EventPayload>("error", (event) => {
+      const failure = friendlyError(textOf(event.payload?.message), "تعذر تنفيذ خطوة الوكيل.");
+      setError(failure);
+      updateAssistant((message) => ({
+        ...message,
+        content: message.content || failure.message,
+        status: "error",
+      }));
+      assistantIdRef.current = null;
+      setStatusText("");
+    });
     const offStart = on<EventPayload>("message.start", () => {
       const id = `assistant-${Date.now()}`;
       assistantIdRef.current = id;
       setMessages((current) => [...current, { id, role: "assistant", content: "", time: nowLabel(), status: "streaming", tools: [] }]);
+      setStatusText("Hermes is working…");
+      setPreview({ kind: "status", title: "Hermes is working", lines: ["Preparing response…"], live: true });
+      setPreviewOpen(true);
     });
     const offDelta = on<EventPayload>("message.delta", (event) => updateAssistant((message) => ({ ...message, content: message.content + textOf(event.payload?.text) })));
-    const offComplete = on<EventPayload>("message.complete", (event) => { updateAssistant((message) => ({ ...message, content: textOf(event.payload?.text) || message.content, status: event.payload?.status === "error" ? "error" : "complete" })); assistantIdRef.current = null; });
-    const offStatus = on<EventPayload>("status.update", (event) => setStatusText(textOf(event.payload?.text)));
-    const offReasoning = on<EventPayload>("reasoning.available", () => setStatusText("Hermes finished analyzing and is preparing the response"));
-    const offToolStart = on<EventPayload>("tool.start", (event) => updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: textOf(event.payload?.tool_id) || `tool-${Date.now()}`, name: textOf(event.payload?.name) || "Tool", preview: textOf(event.payload?.context || event.payload?.args_text), startedAt: Date.now(), status: "running" }] })));
-    const offToolComplete = on<EventPayload>("tool.complete", (event) => updateAssistant((message) => ({ ...message, tools: (message.tools ?? []).map((tool) => {
-      if (tool.id !== textOf(event.payload?.tool_id)) return tool;
+    const offComplete = on<EventPayload>("message.complete", (event) => {
+      updateAssistant((message) => ({
+        ...message,
+        content: textOf(event.payload?.text) || message.content || (event.payload?.status === "error" ? "تعذر إكمال الرد." : ""),
+        status: event.payload?.status === "error" ? "error" : "complete",
+      }));
+      assistantIdRef.current = null;
+      setStatusText("");
+      setPreview((current) => current ? { ...current, live: false, lines: [...current.lines, "Response completed."] } : current);
+    });
+    const offStatus = on<EventPayload>("status.update", (event) => {
+      const text = textOf(event.payload?.text);
+      setStatusText(text);
+      if (text) setPreview((current) => current ? { ...current, lines: [...current.lines, text].slice(-80), live: true } : current);
+    });
+    const offReasoning = on<EventPayload>("reasoning.available", () => {
+      setStatusText("Hermes finished analyzing and is preparing the response");
+      setPreview((current) => current ? { ...current, lines: [...current.lines, "Hermes finished analyzing and is preparing the response"].slice(-80) } : current);
+    });
+    const offToolStart = on<EventPayload>("tool.start", (event) => {
+      const name = textOf(event.payload?.name) || "Tool";
+      const context = textOf(event.payload?.context || event.payload?.args_text);
+      const lower = `${name} ${context}`.toLowerCase();
+      const kind = lower.includes("browser") || lower.includes("web") ? "browser" : lower.includes("file") || lower.includes("edit") || lower.includes("code") ? "file" : "terminal";
+      setPreview({ kind, title: name, lines: [context || `Running ${name}…`], live: true });
+      setPreviewOpen(true);
+      updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: textOf(event.payload?.tool_id) || `tool-${Date.now()}`, name, preview: context, startedAt: Date.now(), status: "running" }] }))
+    });
+    const offToolComplete = on<EventPayload>("tool.complete", (event) => {
       const result = textOf(event.payload?.summary || event.payload?.result_text || event.payload?.result);
       const failed = toolResultFailed(event.payload ?? {}, result);
-      return { ...tool, status: failed ? "failed" : "complete", result, durationMs: Date.now() - tool.startedAt, diff: textOf(event.payload?.inline_diff) || undefined };
-    }) })));
+      setPreview((current) => current ? { ...current, lines: [...current.lines, result || (failed ? "Tool failed." : "Tool completed.")].slice(-80), live: false } : current);
+      updateAssistant((message) => ({ ...message, tools: (message.tools ?? []).map((tool) => {
+        if (tool.id !== textOf(event.payload?.tool_id)) return tool;
+        return { ...tool, status: failed ? "failed" : "complete", result, durationMs: Date.now() - tool.startedAt, diff: textOf(event.payload?.inline_diff) || undefined };
+      }) }));
+    });
     const offBackground = on<EventPayload>("background.complete", (event) => setMessages((current) => [...current, { id: `background-${Date.now()}`, role: "system", content: textOf(event.payload?.text || event.payload?.summary) || "Background task completed", time: nowLabel(), status: "complete" }]));
     const offInfo = on<EventPayload>("session.info", (event) => { setModel(textOf(event.payload?.model)); setCwd(textOf(event.payload?.cwd)); });
     const offApproval = on<EventPayload>("approval.request", (event) => {
@@ -600,6 +669,12 @@ export default function BubbleChatPage() {
     if (!gatewayRef.current || !sessionId || !turnRunning) return;
     try {
       await gatewayRef.current.request("session.interrupt", { session_id: sessionId });
+      updateAssistant((message) => ({
+        ...message,
+        content: message.content || "تم إيقاف المهمة بواسطة المستخدم.",
+        status: "error",
+        tools: (message.tools ?? []).map((tool) => tool.status === "running" ? { ...tool, status: "failed", result: "تم إيقاف المهمة." } : tool),
+      }));
       setStatusText("Task stopped safely");
     } catch (reason: unknown) {
       setError(friendlyError(reason, "تعذر إيقاف المهمة."));
@@ -622,7 +697,7 @@ export default function BubbleChatPage() {
 	    <div className="hermes-bubble-shell flex min-h-0 flex-1 overflow-hidden rounded-xl border border-border bg-background shadow-2xl">
 	      <SessionRail currentId={sessionId} onSelect={selectSession} onNew={createNewSession} />
 	      <section className="flex min-w-0 flex-1 flex-col">
-	        <header className="hermes-bubble-header relative flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6"><div className="flex min-w-0 items-center gap-3"><div className="hermes-agent-mark flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-slate-100"><Sparkles className="h-4 w-4" /></div><div className="min-w-0"><button className="flex items-center gap-2 text-sm font-semibold tracking-tight text-midground hover:text-foreground" onClick={() => setModelPickerOpen(true)}><span>Hermes workspace</span><ChevronDown className="h-3.5 w-3.5 text-text-tertiary" /></button><div className="mt-1 flex min-w-0 items-center gap-2 text-[0.68rem] text-text-tertiary"><span className={cn("inline-block h-1.5 w-1.5 shrink-0 rounded-full", connection === "ready" ? "bg-emerald-300 shadow-[0_0_10px_rgba(110,231,183,0.8)]" : connection === "error" ? "bg-red-300" : "animate-pulse bg-amber-300")} /><span className="truncate">{sessionMeta}</span></div></div></div><div className="flex items-center gap-1">{turnRunning && <Button ghost size="sm" className="h-8 gap-1.5 px-2 text-red-300 hover:bg-red-300/10" onClick={() => void stopTurn()} aria-label="Stop task"><CircleStop className="h-3.5 w-3.5" /><span className="hidden sm:inline">Stop</span></Button>}<Button ghost size="icon" className="h-8 w-8" onClick={() => setSearchOpen((value) => !value)} aria-label="Search messages"><Search className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setDetailsOpen((value) => !value)} aria-label="Toggle task details"><PanelRight className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setActionsOpen((value) => !value)} aria-label="More actions"><MoreHorizontal className="h-4 w-4" /></Button></div>{searchOpen && <div className="absolute inset-x-4 top-full z-40 mt-2 flex items-center gap-2 rounded-xl border border-border bg-card p-2 shadow-xl sm:inset-x-auto sm:right-6 sm:w-80"><Search className="ms-2 h-4 w-4 text-text-tertiary" /><input autoFocus value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") { setSearchQuery(""); setSearchOpen(false); } }} placeholder="Search this conversation…" className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm text-midground outline-none" /><span className="text-[0.65rem] text-text-tertiary">{searchQuery ? `${visibleMessages.length} found` : ""}</span></div>}{actionsOpen && <div className="absolute right-4 top-full z-40 mt-2 w-52 rounded-xl border border-border bg-card p-1 shadow-xl"><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-accent disabled:opacity-50" onClick={copyConversation} disabled={messages.length === 0}>Copy conversation</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-accent" onClick={() => { setSearchQuery(""); setSearchOpen(false); setActionsOpen(false); }}>Clear search</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-accent" onClick={() => { setActionsOpen(false); window.location.assign("/files"); }}>فتح مدير الملفات</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-red-300 hover:bg-red-300/[0.08]" onClick={createNewSession}>New conversation</button></div>}</header>
+	        <header className="hermes-bubble-header relative flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6"><div className="flex min-w-0 items-center gap-3"><div className="hermes-agent-mark flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-slate-100"><Sparkles className="h-4 w-4" /></div><div className="min-w-0"><button className="flex items-center gap-2 text-sm font-semibold tracking-tight text-midground hover:text-foreground" onClick={() => setModelPickerOpen(true)}><span>Hermes workspace</span><ChevronDown className="h-3.5 w-3.5 text-text-tertiary" /></button><div className="mt-1 flex min-w-0 items-center gap-2 text-[0.68rem] text-text-tertiary"><span className={cn("inline-block h-1.5 w-1.5 shrink-0 rounded-full", connection === "ready" ? "bg-emerald-300 shadow-[0_0_10px_rgba(110,231,183,0.8)]" : connection === "error" ? "bg-red-300" : "animate-pulse bg-amber-300")} /><span className="truncate">{sessionMeta}</span></div></div></div><div className="flex items-center gap-1">{preview && <Button ghost size="sm" className="h-8 gap-1.5 px-2" onClick={() => setPreviewOpen((value) => !value)} aria-label="Toggle live preview"><Monitor className="h-3.5 w-3.5" /><span className="hidden sm:inline">Preview</span></Button>}{turnRunning && <Button ghost size="sm" className="h-8 gap-1.5 px-2 text-red-300 hover:bg-red-300/10" onClick={() => void stopTurn()} aria-label="Stop task"><CircleStop className="h-3.5 w-3.5" /><span className="hidden sm:inline">Stop</span></Button>}<Button ghost size="icon" className="h-8 w-8" onClick={() => setSearchOpen((value) => !value)} aria-label="Search messages"><Search className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setDetailsOpen((value) => !value)} aria-label="Toggle task details"><PanelRight className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setActionsOpen((value) => !value)} aria-label="More actions"><MoreHorizontal className="h-4 w-4" /></Button></div>{searchOpen && <div className="absolute inset-x-4 top-full z-40 mt-2 flex items-center gap-2 rounded-xl border border-border bg-card p-2 shadow-xl sm:inset-x-auto sm:right-6 sm:w-80"><Search className="ms-2 h-4 w-4 text-text-tertiary" /><input autoFocus value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") { setSearchQuery(""); setSearchOpen(false); } }} placeholder="Search this conversation…" className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm text-midground outline-none" /><span className="text-[0.65rem] text-text-tertiary">{searchQuery ? `${visibleMessages.length} found` : ""}</span></div>}{actionsOpen && <div className="absolute right-4 top-full z-40 mt-2 w-52 rounded-xl border border-border bg-card p-1 shadow-xl"><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-accent disabled:opacity-50" onClick={copyConversation} disabled={messages.length === 0}>Copy conversation</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-accent" onClick={() => { setSearchQuery(""); setSearchOpen(false); setActionsOpen(false); }}>Clear search</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-accent" onClick={() => { setActionsOpen(false); window.location.assign("/files"); }}>فتح مدير الملفات</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-red-300 hover:bg-red-300/[0.08]" onClick={createNewSession}>New conversation</button></div>}</header>
         {error && <div className="hermes-error-banner border-b border-red-300/20 bg-red-300/[0.06] px-4 py-2 text-xs text-red-100"><div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-start gap-2"><span className="hermes-state-glyph is-error mt-0.5">!</span><span>{error.message}</span></div><button type="button" className="shrink-0 text-red-200 underline-offset-2 hover:underline" onClick={() => setError(null)}>إخفاء</button></div>{error.technical && <details className="mt-1 ps-7"><summary className="cursor-pointer text-[0.68rem] text-red-200/80">عرض التفاصيل التقنية</summary><pre className="mt-2 max-h-24 overflow-auto whitespace-pre-wrap rounded bg-black/20 p-2 text-[0.68rem] text-red-100/80">{error.technical}</pre></details>}</div>}
 	        <div className="hermes-bubble-transcript min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-12"><div className="mx-auto flex max-w-4xl flex-col gap-6">{messages.length === 0 && <div className="hermes-bubble-welcome mx-auto mt-10 w-full max-w-2xl"><div className="flex flex-col items-center text-center"><div className="hermes-welcome-orb mb-5 flex h-16 w-16 items-center justify-center rounded-3xl text-slate-100"><Sparkles className="h-7 w-7" /></div><p className="mb-2 text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-blue-200/80">Your agent workspace</p><h1 className="text-3xl font-semibold tracking-tight text-midground sm:text-4xl">What are we building today?</h1><p className="mt-3 max-w-lg text-sm leading-7 text-text-secondary">Ask Hermes to research, write code, inspect files, or run a task. You will see every important step as it happens.</p></div><div className="mt-8 grid gap-2 sm:grid-cols-3"><button type="button" className="hermes-prompt-card" onClick={() => setDraft("Inspect this repository and summarize the architecture")}> <span className="text-lg">⌘</span><span>Understand a codebase</span></button><button type="button" className="hermes-prompt-card" onClick={() => setDraft("Help me plan and implement a feature")}> <span className="text-lg">✦</span><span>Plan a feature</span></button><button type="button" className="hermes-prompt-card" onClick={() => setDraft("Analyze the files in my workspace")}> <span className="text-lg">↗</span><span>Analyze files</span></button></div></div>}{messages.length > 0 && <div className="flex items-center justify-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary"><Clock3 className="h-3 w-3" /> {searchQuery ? `${visibleMessages.length} matching messages` : "Current session"}</div>}{visibleMessages.length === 0 && searchQuery && <p className="py-12 text-center text-sm text-text-tertiary">No messages match “{searchQuery}”.</p>}{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} />)}<div ref={bottomRef} /></div></div>
         {toast && <div className="pointer-events-none fixed bottom-24 start-1/2 z-50 -translate-x-1/2 rounded-full border border-emerald-300/25 bg-slate-950/90 px-4 py-2 text-xs text-emerald-100 shadow-xl">{toast}</div>}
@@ -689,6 +764,7 @@ export default function BubbleChatPage() {
           <p className="mt-2 text-center text-[0.65rem] text-text-tertiary">Hermes can make mistakes. Review important actions before approving important actions.</p>
         </div>
       </section>
+      {preview && previewOpen && <PreviewPanel preview={preview} onClose={() => setPreviewOpen(false)} />}
       {detailsOpen && <DetailPanel messages={messages} model={model} cwd={cwd} statusText={statusText} onClose={() => setDetailsOpen(false)} />}
       {modelPickerOpen && activeGateway && <ModelPickerDialog gw={activeGateway} sessionId={sessionId ?? undefined} onSubmit={(command) => { void activeGateway.request("slash.exec", { session_id: sessionId, command: command.replace(/^\/+/, "") }); setModelPickerOpen(false); }} onClose={() => setModelPickerOpen(false)} />}
     </div>
