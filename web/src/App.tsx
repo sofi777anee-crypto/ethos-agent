@@ -124,7 +124,7 @@ function RouteFallback({ label = "Loading…" }: { label?: string }) {
 }
 
 function RootRedirect() {
-  return <Navigate to="/sessions" replace />;
+  return <Navigate to="/chat-bubbles" replace />;
 }
 
 function UnknownRouteFallback({ pluginsLoading }: { pluginsLoading: boolean }) {
@@ -134,13 +134,6 @@ function UnknownRouteFallback({ pluginsLoading }: { pluginsLoading: boolean }) {
   }
   return <Navigate to="/sessions" replace />;
 }
-
-const CHAT_NAV_ITEM: NavItem = {
-  path: "/chat",
-  labelKey: "chat",
-  label: "Chat",
-  icon: Terminal,
-};
 
 /**
  * Built-in routes except /chat.  Chat is rendered persistently (outside
@@ -180,7 +173,7 @@ const BUILTIN_ROUTES_CORE: Record<string, ComponentType> = {
 // element just claims the path so the `*` catch-all redirect doesn't
 // fire when the user navigates to /chat.
 function ChatRouteSink() {
-  return null;
+  return <Navigate to="/chat-bubbles" replace />;
 }
 
 const BUILTIN_NAV_REST: NavItem[] = [
@@ -476,13 +469,14 @@ export default function App() {
   );
 
   const builtinNav = useMemo(() => {
-    const base = embeddedChat
-      ? [CHAT_NAV_ITEM, ...BUILTIN_NAV_REST]
-      : BUILTIN_NAV_REST;
+    // Keep the embedded TUI route internally for compatibility, but do not
+    // expose it in the user-facing navigation. Bubble Chat is the supported,
+    // simple ChatGPT-style experience for regular users.
+    const base = BUILTIN_NAV_REST;
     return showTokenAnalytics
       ? base
       : base.filter((n) => n.path !== "/analytics");
-  }, [embeddedChat, showTokenAnalytics]);
+  }, [showTokenAnalytics]);
 
   const sidebarNav = useMemo(
     () => partitionSidebarNav(builtinNav, manifests),
