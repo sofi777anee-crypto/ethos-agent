@@ -512,13 +512,14 @@ export default function BubbleChatPage() {
     try {
       const value = await navigator.clipboard.readText();
       if (!value) {
-        setError({ message: "الحافظة فارغة." });
-        return;
+        throw new Error("clipboard-empty");
       }
       setChatSetup((current) => current && { ...current, [field]: value.trim() });
       setError(null);
     } catch {
-      setError({ message: "تعذر الوصول إلى الحافظة. استخدم Ctrl+V أو Cmd+V داخل الحقل بعد النقر عليه." });
+      const placeholder = field === "botToken" ? "توكن البوت من @BotFather" : "مثال: 123456789";
+      document.querySelector<HTMLInputElement>(`input[placeholder="${placeholder}"]`)?.focus();
+      setError({ message: "اضغط Ctrl+V أو Cmd+V الآن للصق القيمة داخل الحقل المحدد. المتصفح لا يسمح باللصق التلقائي دون إجراء لوحة المفاتيح." });
     }
   }
 
