@@ -1058,3 +1058,10 @@ html[dir="rtl"] {
 .ethos-global-actions button { padding:.4rem .7rem; border:1px solid rgb(15 23 42 / 10%); border-radius:999px; color:#526174; background:#fff; font-size:.68rem; }
 .ethos-global-actions button:hover { color:#172033; background:#f5f7fa; }
 @media (max-width:640px) { .ethos-global-topbar{padding-inline:.8rem}.ethos-global-status{display:none} }
+
+/* Let App.tsx's collapsed state win over the shared sidebar width. */
+#app-sidebar[class~="lg:w-14"] { width:3.5rem !important; }
+#app-sidebar[class~="lg:w-14"] > div:first-child { padding-inline:0; justify-content:center; }
+#app-sidebar[class~="lg:w-14"] nav { padding-inline:.35rem; }
+#app-sidebar[class~="lg:w-14"] nav a,
+#app-sidebar[class~="lg:w-14"] nav button { justify-content:center; padding-inline:0; }
