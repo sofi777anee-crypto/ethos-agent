@@ -313,21 +313,47 @@ function ToolStep({ tool }: { tool: ToolActivity }) {
   const failed = tool.status === "failed";
   const isTodo = /(^|\.)todo(?:_|\.|$)/i.test(tool.name) || /agent todo/i.test(tool.name);
   const displayName = isTodo && done ? "Agent todo completed" : tool.name;
+  const stateLabel = failed ? "Failed" : done ? "Completed" : "Running";
+  const StateIcon = failed ? X : done ? Check : Loader2;
   return (
-    <div className={cn("hermes-tool-step relative ps-6", done && "is-complete", failed && "is-failed", !done && !failed && "is-running")}>
-      <span className={cn("hermes-tool-dot absolute start-0 top-3 flex h-3 w-3 items-center justify-center rounded-full ring-4 ring-background", done ? "bg-blue-300" : failed ? "bg-red-300" : "animate-pulse bg-amber-300")} />
-      <div className={cn("hermes-tool-card rounded-xl border px-3 py-2.5 shadow-sm", failed ? "border-red-300/25 bg-red-300/[0.06]" : done ? "border-border bg-card/70" : "border-amber-300/25 bg-amber-300/[0.05]")}>
-      <div className="flex items-center gap-2 text-xs text-text-secondary">
-        {done ? <Check className="h-3.5 w-3.5 text-blue-300" /> : failed ? <X className="h-3.5 w-3.5 text-red-300" /> : <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" />}
-        <span className="font-medium text-midground">{displayName}</span>
-        <span className="ms-auto text-[0.65rem] text-text-tertiary">{done ? "اكتملت" : failed ? "فشلت" : "جارٍ التنفيذ"} · {formatDuration(tool.durationMs)}</span>
-      </div>
-      {tool.preview && <p className="mt-1 line-clamp-2 text-[0.7rem] text-text-tertiary">{tool.preview}</p>}
-      {(done || failed) && tool.result && <details className="mt-2 border-t border-border pt-2"><summary className="cursor-pointer text-[0.68rem] text-text-secondary">عرض النتيجة</summary><pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap text-[0.68rem] text-text-secondary">{tool.result}</pre></details>}
-      {done && tool.diff && <details className="mt-2 border-t border-border pt-2"><summary className="cursor-pointer text-[0.68rem] text-emerald-200">View file changes</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-[0.68rem] text-text-secondary">{tool.diff}</pre></details>}
-    </div>
+    <div className={cn("hermes-tool-step", done && "is-complete", failed && "is-failed", !done && !failed && "is-running")}>
+      <details className="hermes-tool-card group rounded-xl border bg-black/10" open={!done && !failed}>
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 px-3 py-2 text-xs text-text-secondary [&::-webkit-details-marker]:hidden">
+          <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md border", failed ? "border-red-300/25 bg-red-300/[0.08] text-red-200" : done ? "border-slate-300/15 bg-slate-300/[0.06] text-text-secondary" : "border-amber-300/25 bg-amber-300/[0.08] text-amber-200")}>
+            <Terminal className="h-3.5 w-3.5" />
+          </span>
+          <span className="min-w-0 flex-1 truncate font-medium text-midground">{tool.preview || displayName}</span>
+          <span className={cn("shrink-0 text-[0.68rem]", failed ? "text-text-tertiary" : done ? "text-text-tertiary" : "text-amber-200")}>
+            {stateLabel}
+          </span>
+          <StateIcon className={cn("h-3.5 w-3.5 shrink-0", failed ? "text-red-200" : done ? "text-text-tertiary" : "animate-spin text-amber-200")} />
+        </summary>
+        <div className="border-t border-white/10 px-3 pb-3 pt-2">
+          <p className="text-[0.68rem] text-text-tertiary">{displayName} · {formatDuration(tool.durationMs)}</p>
+          {(done || failed) && tool.result && <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap rounded-lg bg-black/20 p-2 text-[0.68rem] text-text-secondary">{tool.result}</pre>}
+          {done && tool.diff && <details className="mt-2 border-t border-border pt-2"><summary className="cursor-pointer text-[0.68rem] text-emerald-200">View file changes</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-[0.68rem] text-text-secondary">{tool.diff}</pre></details>}
+        </div>
+      </details>
     </div>
   );
+}
+
+function stepExplanation(tools: ToolActivity[]): string {
+  const labels = tools.map((tool) => tool.preview || tool.name).filter(Boolean).slice(0, 3);
+  if (labels.length === 0) return "اكتملت هذه المجموعة من الخطوات.";
+  const compact = labels.map((label) => label.replace(/\s+/g, " ").trim()).join("، ");
+  return `تم إنجاز ${labels.length} ${labels.length === 1 ? "خطوة" : "خطوات"}: ${compact}`;
+}
+
+function ToolActivityTimeline({ tools }: { tools: ToolActivity[] }) {
+  const groups: ToolActivity[][] = [];
+  for (let index = 0; index < tools.length; index += 3) groups.push(tools.slice(index, index + 3));
+  return <div className="space-y-2">
+    {groups.map((group, groupIndex) => <div key={`${group[0]?.id ?? groupIndex}-group`} className="space-y-2">
+      {group.map((tool) => <ToolStep key={tool.id} tool={tool} />)}
+      {groupIndex < groups.length - 1 && <div className="hermes-step-explanation flex items-start gap-2 rounded-lg border border-blue-300/10 bg-blue-300/[0.04] px-3 py-2 text-[0.7rem] leading-5 text-text-secondary"><Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-200" /><span>{stepExplanation(group)}</span></div>}
+    </div>)}
+  </div>;
 }
 
 function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (content: string) => void; onRetry: () => void }) {
@@ -352,17 +378,16 @@ function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (conte
       <div className={cn("hermes-message-column max-w-[min(760px,86%)]", isUser && "items-end")}>
           <div className={cn("hermes-message-card rounded-2xl border px-4 py-3 shadow-sm", isUser ? "is-user rounded-tr-md border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system rounded-tl-md border-emerald-300/20 bg-emerald-300/[0.06] text-midground" : "is-agent rounded-tl-md border-border bg-card text-midground")}>
           <div className="mb-2 flex items-center gap-2 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-text-tertiary"><span>{isUser ? "You" : isSystem ? "Workspace update" : "Ethos"}</span>{!isUser && !isSystem && message.status === "streaming" && <span className="hermes-live-pill">Working</span>}</div>
-          {message.content ? <>
+          {message.tools && message.tools.length > 0 && <div className="hermes-tool-activity mt-4 border-t border-border pt-3">
+            <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "Agent activity"}</span><span className="ms-auto">{message.tools.length} steps</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
+            {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} /></div>}
+          </div>}
+          {message.content ? <div className={cn(message.tools && message.tools.length > 0 && "mt-4 border-t border-border pt-4")}>
             {isUser ? <p className="whitespace-pre-wrap text-[0.95rem] leading-7">{message.content}</p> : <AssistantContent content={message.content} />}
             {!isUser && downloadablePaths(message.content).length > 0 && <div className="mt-3 grid gap-2 border-t border-border pt-3">
               {downloadablePaths(message.content).map((filePath) => <FileOutputCard key={filePath} filePath={filePath} />)}
             </div>}
-          </> : message.status === "streaming" && <span className="inline-flex items-center gap-1 text-text-tertiary"><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:120ms]" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:240ms]" /></span>}
-          {message.tools && message.tools.length > 0 && <div className="mt-4 border-t border-border pt-3">
-            <div className="flex items-center gap-2 text-[0.68rem] text-text-tertiary"><Sparkles className="h-3 w-3" /><span>{toolSummary || `${message.tools.length} خطوات`}</span></div>
-            <button type="button" className="mt-2 flex w-full items-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>Agent steps</span><span className="ms-auto normal-case tracking-normal">{message.tools.length} خطوات</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
-            {timelineOpen && <div className="relative mt-2 space-y-2 before:absolute before:bottom-3 before:start-[0.3rem] before:top-3 before:border-s before:border-border">{message.tools.map((tool) => <ToolStep key={tool.id} tool={tool} />)}</div>}
-          </div>}
+          </div> : message.status === "streaming" && <span className="inline-flex items-center gap-1 text-text-tertiary"><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:120ms]" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:240ms]" /></span>}
         </div>
         <div className={cn("mt-1 flex items-center gap-2 text-[0.68rem] text-text-tertiary", isUser && "justify-end")}><span>{message.time}</span>{!isUser && <><button type="button" onClick={() => onCopy(message.content)} className="rounded p-1 hover:text-midground" aria-label="Copy response" title="Copy response"><Copy className="h-3 w-3" /></button>{(message.status === "error" || hasFailedTool) && <button type="button" onClick={onRetry} className="inline-flex items-center gap-1 rounded px-2 py-1 text-red-200 hover:bg-red-300/10" title="Retry task">إعادة المحاولة</button>}</>}</div>
       </div>
@@ -381,7 +406,7 @@ function DetailPanel({ messages, model, cwd, statusText, onClose }: { messages: 
       <div className="space-y-5 p-4">
         <div className={cn("rounded-xl border p-3", running ? "border-amber-300/25 bg-amber-300/[0.06]" : "border-blue-300/20 bg-blue-300/[0.06]")}><div className="flex items-center gap-2 text-xs text-blue-200"><span className={cn("h-2 w-2 rounded-full", running ? "animate-pulse bg-amber-300" : "bg-blue-300")} />{running ? "Working" : "Ready"}</div><p className="mt-2 text-sm leading-6 text-midground">{statusText || (running ? "Ethos is executing the task" : "Send a message to start a task")}</p></div>
         <div><p className="mb-3 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary">Session</p><div className="space-y-2 text-xs text-text-secondary"><div className="flex items-center gap-2"><Sparkles className="h-3.5 w-3.5" /> {model || "Default model"}</div><div className="flex items-center gap-2"><FolderOpen className="h-3.5 w-3.5" /> {cwd || "No workspace"}</div><div className="flex items-center gap-2"><Terminal className="h-3.5 w-3.5" /> {messages.length} messages</div></div></div>
-        {tools.length > 0 && <div><p className="mb-3 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary">Timeline الوكيل</p><div className="relative space-y-2 before:absolute before:bottom-3 before:start-[0.3rem] before:top-3 before:border-s before:border-border">{tools.slice(-8).map((tool) => <ToolStep key={tool.id} tool={tool} />)}</div></div>}
+        {tools.length > 0 && <div><p className="mb-3 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary">Timeline الوكيل</p><ToolActivityTimeline tools={tools.slice(-8)} /></div>}
         <div className="flex items-center gap-2 border-t border-border pt-4 text-[0.68rem] text-text-tertiary"><FileText className="h-3.5 w-3.5" /> Results stay in this session</div>
       </div>
       </aside>

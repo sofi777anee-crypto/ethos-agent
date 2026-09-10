@@ -516,8 +516,54 @@ html[dir="rtl"] {
 }
 
 .hermes-tool-card {
+  overflow: hidden;
+  border-color: rgb(148 163 184 / 14%);
+  background: rgb(2 6 23 / 12%);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%);
   transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
+}
+
+.hermes-tool-card:hover {
+  border-color: rgb(148 163 184 / 27%);
+  background: rgb(148 163 184 / 6%);
+}
+
+.hermes-tool-card > summary {
+  user-select: none;
+}
+
+.hermes-tool-card > summary:focus-visible {
+  outline: 2px solid rgb(147 197 253 / 60%);
+  outline-offset: -2px;
+}
+
+.hermes-tool-step.is-complete .hermes-tool-card,
+.hermes-tool-step.is-failed .hermes-tool-card {
+  border-color: rgb(148 163 184 / 14%);
+  background: rgb(2 6 23 / 10%);
+}
+
+.hermes-tool-step.is-running .hermes-tool-card {
+  border-color: rgb(251 191 36 / 28%);
+  background: linear-gradient(90deg, rgb(251 191 36 / 8%), rgb(148 163 184 / 4%));
+}
+
+.hermes-tool-activity {
+  max-width: 100%;
+}
+
+.hermes-tool-activity > button {
+  min-height: 1.75rem;
+  border-radius: 0.45rem;
+  padding-inline: 0.35rem;
+}
+
+.hermes-tool-activity > button:hover {
+  background: rgb(148 163 184 / 6%);
+}
+
+.hermes-step-explanation {
+  border-inline-start: 2px solid rgb(147 197 253 / 30%);
 }
 
 .hermes-tool-step.is-running .hermes-tool-card {
