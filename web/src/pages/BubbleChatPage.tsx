@@ -14,11 +14,13 @@ import {
   FolderOpen,
   GripVertical,
   Loader2,
+  Maximize2,
   Monitor,
   Paperclip,
   PanelRight,
   Sparkles,
   Terminal,
+  Minimize2,
   User,
   X,
 } from "lucide-react";
@@ -490,6 +492,7 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
   const [browserFrameFailed, setBrowserFrameFailed] = useState(false);
   const [browserImageSrc, setBrowserImageSrc] = useState<string | null>(null);
   const [browserTabs, setBrowserTabs] = useState<BrowserTab[]>([]);
+  const [previewExpanded, setPreviewExpanded] = useState(false);
   useEffect(() => {
     const move = (event: PointerEvent) => {
       if (!resizingRef.current) return;
@@ -556,14 +559,17 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
     return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [browserScreenshotUrl, preview.lines.length]);
   return (
-    <aside style={{ width }} className="fixed inset-y-0 end-0 z-40 hidden min-w-0 shrink-0 flex-col border-s border-gray-200 bg-white shadow-[-8px_0_24px_rgba(15,23,42,0.08)] xl:flex">
-      <button type="button" aria-label="Resize preview" title="Drag to resize preview" onPointerDown={(event) => { resizingRef.current = true; event.currentTarget.setPointerCapture?.(event.pointerId); document.body.style.cursor = "col-resize"; document.body.style.userSelect = "none"; }} className="group absolute -start-2 top-0 z-10 flex h-full w-4 cursor-col-resize items-center justify-center bg-transparent"><span className="flex h-16 w-1 items-center justify-center rounded-full bg-gray-300 opacity-0 transition group-hover:opacity-100 group-active:opacity-100"><GripVertical className="h-4 w-4 text-gray-500" /></span></button>
+    <aside style={previewExpanded ? undefined : { width }} className={cn("fixed inset-y-0 end-0 z-40 hidden min-w-0 shrink-0 flex-col border-s border-gray-200 bg-white shadow-[-8px_0_24px_rgba(15,23,42,0.08)] xl:flex", previewExpanded && "start-0 w-full") }>
+      {!previewExpanded && <button type="button" aria-label="Resize preview" title="Drag to resize preview" onPointerDown={(event) => { resizingRef.current = true; event.currentTarget.setPointerCapture?.(event.pointerId); document.body.style.cursor = "col-resize"; document.body.style.userSelect = "none"; }} className="group absolute -start-2 top-0 z-10 flex h-full w-4 cursor-col-resize items-center justify-center bg-transparent"><span className="flex h-16 w-1 items-center justify-center rounded-full bg-gray-300 opacity-0 transition group-hover:opacity-100 group-active:opacity-100"><GripVertical className="h-4 w-4 text-gray-500" /></span></button>}
       <div className="flex items-center justify-between gap-3 border-b border-gray-200 bg-white px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
           <Monitor className="h-4 w-4 shrink-0 text-gray-600" />
           <div className="min-w-0"><p className="truncate text-sm font-semibold text-gray-900">{preview.filePath || preview.title}</p><p className="truncate text-[0.68rem] text-gray-500">{label} · {preview.live ? "Live" : "Completed"}{preview.filePath && preview.title !== preview.filePath ? ` · ${preview.title}` : ""}</p></div>
         </div>
-        <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-900">Hide</button>
+        <div className="flex shrink-0 items-center gap-1">
+          <button type="button" onClick={() => setPreviewExpanded((current) => !current)} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900" aria-label={previewExpanded ? "Restore preview" : "Expand preview"} title={previewExpanded ? "Restore preview" : "Expand preview"}>{previewExpanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</button>
+          <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-900">Hide</button>
+        </div>
       </div>
       {preview.kind === "browser" && <div className="flex shrink-0 items-end gap-1 overflow-x-auto border-b border-gray-200 bg-gray-100 px-3 pt-2" role="tablist" aria-label="Browser tabs">
         <div className="flex min-w-[132px] max-w-[190px] items-center gap-2 rounded-t-lg border border-b-0 border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-800 shadow-sm" role="tab" aria-selected="false">
