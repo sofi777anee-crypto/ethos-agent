@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Ethos Browser Operator",
+  "version": "0.1.0",
+  "description": "Connects a local Chromium browser to Ethos with explicit authorization and user takeover.",
+  "permissions": ["tabs", "storage", "scripting", "debugger"],
+  "host_permissions": ["http://127.0.0.1:8765/*", "http://localhost:8765/*", "<all_urls>"],
+  "background": {"service_worker": "background.js", "type": "module"},
+  "action": {"default_title": "Ethos Browser Operator", "default_popup": "popup.html"},
+  "options_page": "options.html"
+}

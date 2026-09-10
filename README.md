@@ -251,6 +251,8 @@ scripts/run_tests.sh
 
 To attach Hermes to an already-running Chromium-family browser and its existing tabs and sessions, see the [real browser via CDP guide](docs/real-browser-cdp.md).
 
+For explicit browser authorization, a dedicated task tab, and manual user takeover, see the [Ethos Browser Operator guide](browser_operator/README.md).
+
 ---
 
 ## Community
