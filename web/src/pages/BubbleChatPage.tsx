@@ -495,6 +495,8 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
   const [browserTabs, setBrowserTabs] = useState<BrowserTab[]>([]);
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [manualControlOpen, setManualControlOpen] = useState(false);
+  const [operatorConnected, setOperatorConnected] = useState(false);
+  const [operatorBusy, setOperatorBusy] = useState(false);
   useEffect(() => {
     const move = (event: PointerEvent) => {
       if (!resizingRef.current) return;
@@ -549,6 +551,20 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
     return () => { cancelled = true; window.clearInterval(interval); };
   }, [preview.kind]);
   useEffect(() => {
+    if (preview.kind !== "browser") { setOperatorConnected(false); return; }
+    let cancelled = false;
+    const check = async () => {
+      try {
+        const response = await authedFetch("/api/browser-operator/status");
+        const payload = await response.json() as { connected?: boolean };
+        if (!cancelled) setOperatorConnected(Boolean(payload.connected));
+      } catch { if (!cancelled) setOperatorConnected(false); }
+    };
+    void check();
+    const interval = window.setInterval(check, 2000);
+    return () => { cancelled = true; window.clearInterval(interval); };
+  }, [preview.kind]);
+  useEffect(() => {
     if (!browserScreenshotUrl) { setBrowserImageSrc(null); return; }
     let cancelled = false;
     let objectUrl: string | null = null;
@@ -560,6 +576,19 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
       .catch(() => { if (!cancelled) setBrowserImageSrc(null); });
     return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [browserScreenshotUrl, preview.lines.length]);
+  const sendOperatorCommand = async (path: string, nextManual: boolean) => {
+    setOperatorBusy(true);
+    try {
+      const response = await authedFetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: browserUrl }) });
+      if (!response.ok) throw new Error("Browser Operator bridge is unavailable");
+      setManualControlOpen(nextManual);
+    } catch { setManualControlOpen(false); }
+    finally { setOperatorBusy(false); }
+  };
+  const authorizeOperator = async () => {
+    setOperatorBusy(true);
+    try { const response = await authedFetch("/api/browser-operator/authorize", { method: "POST" }); if (!response.ok) throw new Error("unavailable"); } catch { /* status polling explains unavailable state */ } finally { setOperatorBusy(false); }
+  };
   return (
     <aside style={previewExpanded ? undefined : { width }} className={cn("fixed inset-y-0 end-0 z-40 hidden min-w-0 shrink-0 flex-col border-s border-gray-200 bg-white shadow-[-8px_0_24px_rgba(15,23,42,0.08)] xl:flex", previewExpanded && "start-0 w-full") }>
       {!previewExpanded && <button type="button" aria-label="Resize preview" title="Drag to resize preview" onPointerDown={(event) => { resizingRef.current = true; event.currentTarget.setPointerCapture?.(event.pointerId); document.body.style.cursor = "col-resize"; document.body.style.userSelect = "none"; }} className="group absolute -start-2 top-0 z-10 flex h-full w-4 cursor-col-resize items-center justify-center bg-transparent"><span className="flex h-16 w-1 items-center justify-center rounded-full bg-gray-300 opacity-0 transition group-hover:opacity-100 group-active:opacity-100"><GripVertical className="h-4 w-4 text-gray-500" /></span></button>}
@@ -570,11 +599,11 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <button type="button" onClick={() => setPreviewExpanded((current) => !current)} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900" aria-label={previewExpanded ? "Restore preview" : "Expand preview"} title={previewExpanded ? "Restore preview" : "Expand preview"}>{previewExpanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</button>
-          {browserUrl && <a href={browserUrl} target="_blank" rel="noreferrer" onClick={() => setManualControlOpen(true)} className={cn("inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium", manualControlOpen ? "bg-amber-50 text-amber-700" : "text-gray-500 hover:bg-gray-100 hover:text-gray-900")} aria-label="Open browser for manual control" title="Open browser for manual control"><MousePointer2 className="h-3.5 w-3.5" />{manualControlOpen ? "Manual control open" : "Manual control"}</a>}
+          {browserUrl && <>{!operatorConnected && <button type="button" onClick={authorizeOperator} disabled={operatorBusy} className="rounded-lg px-2 py-1.5 text-xs font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-900" title="Authorize the Ethos browser extension">Authorize browser</button>}<button type="button" onClick={() => void sendOperatorCommand(manualControlOpen ? "/api/browser-operator/return-control" : "/api/browser-operator/takeover", !manualControlOpen)} disabled={operatorBusy || !operatorConnected} className={cn("inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium", manualControlOpen ? "bg-amber-50 text-amber-700" : "text-gray-500 hover:bg-gray-100 hover:text-gray-900", (!operatorConnected || operatorBusy) && "cursor-not-allowed opacity-50")} aria-label={manualControlOpen ? "Return control to Ethos" : "Take over browser manually"} title={operatorConnected ? (manualControlOpen ? "Return control to Ethos" : "Take over browser manually") : "Load the Ethos Browser Operator extension and connect it first"}><MousePointer2 className="h-3.5 w-3.5" />{manualControlOpen ? "Return control" : "Take over"}</button></>}
           <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-900">Hide</button>
         </div>
       </div>
-      {manualControlOpen && browserUrl && <div className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800"><span className="flex min-w-0 items-center gap-2"><MousePointer2 className="h-3.5 w-3.5 shrink-0" />تحكم يدوي مفتوح في تبويب المتصفح. يمكنك تسجيل الدخول والتفاعل مع الصفحة هناك.</span><button type="button" onClick={() => setManualControlOpen(false)} className="shrink-0 rounded-md bg-white px-2 py-1 font-medium text-amber-800 shadow-sm hover:bg-amber-100">عودة للمعاينة</button></div>}
+      {manualControlOpen && browserUrl && <div className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800"><span className="flex min-w-0 items-center gap-2"><MousePointer2 className="h-3.5 w-3.5 shrink-0" />تحكم يدوي مفعل عبر Browser Operator. يمكنك التفاعل مع التبويب الحقيقي الآن.</span><button type="button" onClick={() => void sendOperatorCommand("/api/browser-operator/return-control", false)} disabled={operatorBusy} className="shrink-0 rounded-md bg-white px-2 py-1 font-medium text-amber-800 shadow-sm hover:bg-amber-100">عودة للتحكم الآلي</button></div>}
       {preview.kind === "browser" && <div className="flex shrink-0 items-end gap-1 overflow-x-auto border-b border-gray-200 bg-gray-100 px-3 pt-2" role="tablist" aria-label="Browser tabs">
         <div className="flex min-w-[132px] max-w-[190px] items-center gap-2 rounded-t-lg border border-b-0 border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-800 shadow-sm" role="tab" aria-selected="false">
           <Monitor className="h-3.5 w-3.5 shrink-0 text-gray-500" />

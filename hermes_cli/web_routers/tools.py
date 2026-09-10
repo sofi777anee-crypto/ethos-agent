@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Body, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from hermes_cli.web_deps import late
@@ -77,6 +77,45 @@ async def get_browser_tabs() -> Dict[str, Any]:
         return {"tabs": tabs, "connected": True}
     except (OSError, ValueError, urllib.error.URLError):
         return {"tabs": [], "connected": False}
+
+
+async def _browser_operator_send(message: Dict[str, Any]) -> Dict[str, Any]:
+    """Relay one command to the loopback Browser Operator extension."""
+    try:
+        import websockets
+        from hermes_cli.config import get_hermes_home
+
+        token_path = get_hermes_home().expanduser() / "browser-operator-token"
+        token = token_path.read_text(encoding="utf-8").strip() if token_path.exists() else ""
+        url = "ws://127.0.0.1:8765/ws" + (f"?token={token}" if token else "")
+        async with websockets.connect(url, open_timeout=2, close_timeout=2) as client:
+            await client.send(json.dumps({"type": "dashboard.hello"}))
+            await client.recv()  # bridge.ready
+            await client.send(json.dumps(message))
+        return {"ok": True, "message": message}
+    except Exception as exc:
+        return {"ok": False, "error": f"Browser Operator bridge unavailable: {exc}"}
+
+
+@router.get("/api/browser-operator/status")
+async def browser_operator_status() -> Dict[str, Any]:
+    result = await _browser_operator_send({"type": "operator.status"})
+    return {"connected": bool(result.get("ok")), "bridge": result}
+
+
+@router.post("/api/browser-operator/authorize")
+async def browser_operator_authorize() -> Dict[str, Any]:
+    return await _browser_operator_send({"type": "operator.authorize"})
+
+
+@router.post("/api/browser-operator/takeover")
+async def browser_operator_takeover(payload: Dict[str, Any] = Body(default_factory=dict)) -> Dict[str, Any]:
+    return await _browser_operator_send({"type": "task.takeover", **payload})
+
+
+@router.post("/api/browser-operator/return-control")
+async def browser_operator_return_control(payload: Dict[str, Any] = Body(default_factory=dict)) -> Dict[str, Any]:
+    return await _browser_operator_send({"type": "task.return_control", **payload})
 
 load_config = late("load_config", "hermes_cli.config")
 save_config = late("save_config", "hermes_cli.config")
