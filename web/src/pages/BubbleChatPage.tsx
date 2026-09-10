@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Terminal as XtermTerminal } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import {
   ArrowUp,
@@ -96,10 +97,29 @@ type PreviewState = {
   lines: string[];
   live: boolean;
   url?: string;
+  screenshotUrl?: string;
   filePath?: string;
 };
 
 const PREVIEW_LINE_LIMIT = 120;
+const ANSI_RESET = "\x1b[0m";
+
+function colorizePreviewLine(line: string): string {
+  const trimmed = line.trim();
+  if (!trimmed) return line;
+  if (/^(error|failed|fatal|traceback|exception)\b/i.test(trimmed) || /\"error\"\s*:/i.test(trimmed)) return `\x1b[91m${line}${ANSI_RESET}`;
+  if (/^(warning|warn)\b/i.test(trimmed)) return `\x1b[93m${line}${ANSI_RESET}`;
+  if (/^---/.test(trimmed) || /^(output|result|files?)\s*:/i.test(trimmed)) return `\x1b[96m${line}${ANSI_RESET}`;
+  if (/^[>$#]\s|\$\s+(?:pwd|ls|cd|find|rg|grep|cat|python|npm|git)\b/.test(trimmed)) return `\x1b[93m${line}${ANSI_RESET}`;
+  if (/^d[rwx-]{9}\s/.test(trimmed)) return `\x1b[94m${line}${ANSI_RESET}`;
+  if (/^[-lrwx][rwx-]{9}\s/.test(trimmed)) return `\x1b[37m${line}${ANSI_RESET}`;
+  if (/^\s*(?:https?:\/\/|\/home\/|\.\.?(?:\/|$))/.test(trimmed)) return `\x1b[92m${line}${ANSI_RESET}`;
+  return line;
+}
+
+function colorizePreviewOutput(lines: string[]): string {
+  return lines.map(colorizePreviewLine).join("\r\n");
+}
 
 function extractPreviewPath(value: string): string | undefined {
   return value.match(/(?:^|\s)((?:\.?\.?\/|\/|[A-Za-z]:\\)[^\s`"']+)/)?.[1];
@@ -108,6 +128,12 @@ function extractPreviewPath(value: string): string | undefined {
 function extractPreviewUrl(value: string): string | undefined {
   const normalized = value.replaceAll("\\/", "/");
   return normalized.match(/https?:\/\/[^\s"'<>\\]+/i)?.[0]?.replace(/[),.;]+$/, "");
+}
+
+function extractScreenshotUrl(value: string): string | undefined {
+  const normalized = value.replaceAll("\\/", "/");
+  const match = normalized.match(/(?:screenshot_path|screenshotPath)\s*[":=]+\s*["']?((?:\/|[A-Za-z]:\\)[^"'\s,}]+\.(?:png|jpe?g|webp))/i);
+  return match?.[1] ? `/api/browser/screenshot?path=${encodeURIComponent(match[1])}` : undefined;
 }
 
 function inferChatSetup(text: string): ChatSetup | null {
@@ -356,8 +382,11 @@ function DetailPanel({ messages, model, cwd, statusText, onClose }: { messages: 
 function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: PreviewState; width: number; onWidthChange: (width: number) => void; onClose: () => void }) {
   const label = preview.kind === "browser" ? "Browser" : preview.kind === "file" ? "Files" : preview.kind === "terminal" ? "Terminal" : "Agent activity";
   const terminalHostRef = useRef<HTMLDivElement | null>(null);
+  const previewScrollRef = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<XtermTerminal | null>(null);
   const resizingRef = useRef(false);
+  const [browserFrameFailed, setBrowserFrameFailed] = useState(false);
+  const [browserImageSrc, setBrowserImageSrc] = useState<string | null>(null);
   useEffect(() => {
     const move = (event: PointerEvent) => {
       if (!resizingRef.current) return;
@@ -370,27 +399,57 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
   }, [onWidthChange]);
   useEffect(() => {
     if (preview.kind !== "terminal" || !terminalHostRef.current) return;
-    const terminal = new XtermTerminal({ convertEol: true, disableStdin: true, cursorBlink: false, fontSize: 12, theme: { background: "#090b10", foreground: "#cbd5e1" } });
+    const fit = new FitAddon();
+    const terminal = new XtermTerminal({ convertEol: true, disableStdin: true, cursorBlink: false, fontSize: 12, scrollback: PREVIEW_LINE_LIMIT, theme: { background: "#ffffff", foreground: "#1f2937", black: "#111827", red: "#dc2626", green: "#15803d", yellow: "#a16207", blue: "#2563eb", magenta: "#9333ea", cyan: "#0e7490", white: "#6b7280", brightBlack: "#4b5563", brightRed: "#b91c1c", brightGreen: "#166534", brightYellow: "#854d0e", brightBlue: "#1d4ed8", brightMagenta: "#7e22ce", brightCyan: "#155e75", brightWhite: "#111827" } });
+    terminal.loadAddon(fit);
     terminal.open(terminalHostRef.current);
-      terminal.write(preview.lines.slice(-PREVIEW_LINE_LIMIT).join("\r\n"));
+    const fitTerminal = () => { if (terminalHostRef.current?.clientWidth) fit.fit(); };
+    fitTerminal();
+    terminal.write(colorizePreviewOutput(preview.lines.slice(-PREVIEW_LINE_LIMIT)));
+    terminal.scrollToBottom();
+    const resizeObserver = new ResizeObserver(fitTerminal);
+    resizeObserver.observe(terminalHostRef.current);
     terminalRef.current = terminal;
-    return () => { terminal.dispose(); terminalRef.current = null; };
+    return () => { resizeObserver.disconnect(); terminal.dispose(); terminalRef.current = null; };
   }, [preview.kind, preview.lines.join("\n")]);
+  useEffect(() => {
+    if (preview.live) previewScrollRef.current?.scrollTo({ top: previewScrollRef.current.scrollHeight, behavior: "auto" });
+    terminalRef.current?.scrollToBottom();
+  }, [preview.live, preview.lines.join("\n")]);
+  const jumpToLive = () => {
+    previewScrollRef.current?.scrollTo({ top: previewScrollRef.current.scrollHeight, behavior: "smooth" });
+    terminalRef.current?.scrollToBottom();
+  };
   const browserUrl = preview.url && /^https?:\/\//i.test(preview.url) ? preview.url : null;
+  const browserScreenshotUrl = preview.screenshotUrl;
+  const browserCanEmbed = browserUrl ? (() => { try { const parsed = new URL(browserUrl); return parsed.origin === window.location.origin || ["localhost", "127.0.0.1"].includes(parsed.hostname); } catch { return false; } })() : false;
+  useEffect(() => { setBrowserFrameFailed(false); }, [browserUrl]);
+  useEffect(() => {
+    if (!browserScreenshotUrl) { setBrowserImageSrc(null); return; }
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    const screenshotHeaders: HeadersInit = {};
+    if (window.__HERMES_SESSION_TOKEN__) screenshotHeaders["X-Hermes-Session-Token"] = window.__HERMES_SESSION_TOKEN__;
+    void fetch(`${browserScreenshotUrl}&t=${encodeURIComponent(preview.lines.length)}`, { credentials: "include", headers: screenshotHeaders })
+      .then((response) => { if (!response.ok) throw new Error(`Screenshot request failed: ${response.status}`); return response.blob(); })
+      .then((blob) => { if (!cancelled) { objectUrl = URL.createObjectURL(blob); setBrowserImageSrc(objectUrl); } })
+      .catch(() => { if (!cancelled) setBrowserImageSrc(null); });
+    return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [browserScreenshotUrl, preview.lines.length]);
   return (
-    <aside style={{ width }} className="relative hidden min-w-0 shrink-0 flex-col border-s border-border bg-[#101217] xl:flex">
-      <button type="button" aria-label="Resize preview" title="Drag to resize preview" onPointerDown={(event) => { resizingRef.current = true; event.currentTarget.setPointerCapture?.(event.pointerId); document.body.style.cursor = "col-resize"; document.body.style.userSelect = "none"; }} className="group absolute -start-2 top-0 z-10 flex h-full w-4 cursor-col-resize items-center justify-center bg-transparent"><span className="flex h-16 w-1 items-center justify-center rounded-full bg-white/20 opacity-0 transition group-hover:opacity-100 group-active:opacity-100"><GripVertical className="h-4 w-4 text-slate-300" /></span></button>
-      <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
+    <aside style={{ width }} className="fixed inset-y-0 end-0 z-40 hidden min-w-0 shrink-0 flex-col border-s border-gray-200 bg-white shadow-[-8px_0_24px_rgba(15,23,42,0.08)] xl:flex">
+      <button type="button" aria-label="Resize preview" title="Drag to resize preview" onPointerDown={(event) => { resizingRef.current = true; event.currentTarget.setPointerCapture?.(event.pointerId); document.body.style.cursor = "col-resize"; document.body.style.userSelect = "none"; }} className="group absolute -start-2 top-0 z-10 flex h-full w-4 cursor-col-resize items-center justify-center bg-transparent"><span className="flex h-16 w-1 items-center justify-center rounded-full bg-gray-300 opacity-0 transition group-hover:opacity-100 group-active:opacity-100"><GripVertical className="h-4 w-4 text-gray-500" /></span></button>
+      <div className="flex items-center justify-between gap-3 border-b border-gray-200 bg-white px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
-          <Monitor className="h-4 w-4 shrink-0 text-blue-300" />
-          <div className="min-w-0"><p className="truncate text-xs font-semibold text-slate-100">{preview.filePath || preview.title}</p><p className="truncate text-[0.65rem] text-slate-400">{label} · {preview.live ? "Live" : "Completed"}{preview.filePath && preview.title !== preview.filePath ? ` · ${preview.title}` : ""}</p></div>
+          <Monitor className="h-4 w-4 shrink-0 text-gray-600" />
+          <div className="min-w-0"><p className="truncate text-sm font-semibold text-gray-900">{preview.filePath || preview.title}</p><p className="truncate text-[0.68rem] text-gray-500">{label} · {preview.live ? "Live" : "Completed"}{preview.filePath && preview.title !== preview.filePath ? ` · ${preview.title}` : ""}</p></div>
         </div>
-        <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white">Hide</button>
+        <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-900">Hide</button>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto p-3">
-        {preview.kind === "terminal" ? <div ref={terminalHostRef} className="min-h-full rounded-xl border border-white/10 bg-[#090b10] p-2" /> : preview.kind === "browser" && browserUrl ? <iframe title="Live browser preview" src={browserUrl} className="h-full min-h-[360px] w-full rounded-xl border border-white/10 bg-white" sandbox="allow-scripts allow-same-origin" /> : <pre className="min-h-full whitespace-pre-wrap break-words rounded-xl border border-white/10 bg-black/30 p-3 font-mono text-[0.7rem] leading-5 text-slate-300">{preview.lines.join("\n") || "Waiting for live output…"}</pre>}
+      <div ref={previewScrollRef} className="min-h-0 flex-1 overflow-hidden bg-white p-3">
+        {preview.kind === "terminal" ? <div ref={terminalHostRef} className="h-full min-h-0 rounded-lg border border-gray-200 bg-white p-2" /> : preview.kind === "browser" && browserScreenshotUrl && browserImageSrc ? <div className="flex h-full min-h-0 flex-col rounded-lg border border-gray-200 bg-gray-50 p-2"><img src={browserImageSrc} alt="Live browser preview" className="min-h-0 flex-1 rounded-md border border-gray-200 bg-white object-contain" /><div className="flex shrink-0 items-center justify-between gap-2 px-2 pt-2 text-xs text-gray-500"><span>Browser screenshot · {preview.live ? "Live" : "Completed"}</span>{browserUrl && <a href={browserUrl} target="_blank" rel="noreferrer" className="font-medium text-gray-700 underline underline-offset-2">Open page</a>}</div></div> : preview.kind === "browser" && browserUrl && browserCanEmbed && !browserFrameFailed ? <iframe title="Live browser preview" src={browserUrl} onError={() => setBrowserFrameFailed(true)} className="h-full min-h-0 w-full rounded-lg border border-gray-200 bg-white" sandbox="allow-scripts allow-same-origin" /> : preview.kind === "browser" && browserUrl ? <div className="flex h-full min-h-0 flex-col items-center justify-center rounded-lg border border-gray-200 bg-gray-50 p-6 text-center"><Monitor className="mb-3 h-8 w-8 text-gray-400" /><p className="text-sm font-semibold text-gray-800">الموقع لا يسمح بالعرض داخل لوحة مضمّنة</p><p className="mt-2 max-w-sm text-xs leading-5 text-gray-500">التصفح والتحليل نجحا، لكن سياسة الموقع تمنع تضمينه داخل لوحة أخرى.</p><a href={browserUrl} target="_blank" rel="noreferrer" className="mt-4 rounded-lg bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700">فتح الموقع في تبويب جديد</a><pre className="mt-5 max-h-40 w-full overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 text-start font-mono text-[0.7rem] leading-5 text-gray-700">{preview.lines.join("\n")}</pre></div> : <pre className="h-full min-h-0 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 font-mono text-[0.72rem] leading-5 text-gray-700">{preview.lines.join("\n") || "Waiting for live output…"}</pre>}
       </div>
-      <div className="flex items-center justify-between border-t border-white/10 px-3 py-2 text-[0.65rem] text-slate-500"><span>{preview.live ? "Updating live" : "Latest output"}</span><button type="button" onClick={() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" })} className="rounded px-2 py-1 hover:bg-white/10 hover:text-slate-200">Jump to live</button></div>
+      <div className="flex items-center justify-between border-t border-gray-200 bg-white px-3 py-2 text-[0.68rem] text-gray-500"><span>{preview.live ? "Updating live" : "Latest output"}</span><button type="button" onClick={jumpToLive} className="rounded px-2 py-1 hover:bg-gray-100 hover:text-gray-900">Jump to live</button></div>
     </aside>
   );
 }
@@ -499,8 +558,10 @@ export default function BubbleChatPage() {
     const offToolComplete = on<EventPayload>("tool.complete", (event) => {
       const result = textOf(event.payload?.summary || event.payload?.result_text || event.payload?.result);
       const failed = toolResultFailed(event.payload ?? {}, result);
-      const resultUrl = extractPreviewUrl(result) || extractPreviewUrl(JSON.stringify(event.payload ?? {}));
-      setPreview((current) => current ? { ...current, kind: resultUrl ? "browser" : current.kind, url: resultUrl || current.url, lines: [...current.lines, result || (failed ? "Tool failed." : "Tool completed.")].slice(-PREVIEW_LINE_LIMIT), live: false } : current);
+      const resultPayload = JSON.stringify(event.payload ?? {});
+      const resultUrl = extractPreviewUrl(result) || extractPreviewUrl(resultPayload);
+      const screenshotUrl = extractScreenshotUrl(result) || extractScreenshotUrl(resultPayload);
+      setPreview((current) => current ? { ...current, kind: resultUrl || screenshotUrl ? "browser" : current.kind, url: resultUrl || current.url, screenshotUrl: screenshotUrl || current.screenshotUrl, lines: [...current.lines, result || (failed ? "Tool failed." : "Tool completed.")].slice(-PREVIEW_LINE_LIMIT), live: false } : current);
       updateAssistant((message) => ({ ...message, tools: (message.tools ?? []).map((tool) => {
         if (tool.id !== textOf(event.payload?.tool_id)) return tool;
         return { ...tool, status: failed ? "failed" : "complete", result, durationMs: Date.now() - tool.startedAt, diff: textOf(event.payload?.inline_diff) || undefined };
@@ -736,7 +797,7 @@ export default function BubbleChatPage() {
   }, [messages, stopTurn, turnRunning]);
 
 	  return (
-	    <div className="hermes-bubble-shell flex min-h-0 flex-1 overflow-hidden rounded-xl border border-border bg-background shadow-2xl">
+    <div style={previewOpen ? { paddingInlineEnd: previewWidth } : undefined} className="hermes-bubble-shell flex min-h-0 flex-1 overflow-hidden rounded-xl border border-border bg-background shadow-2xl transition-[padding] duration-150">
 	      <SessionRail currentId={sessionId} onSelect={selectSession} onNew={createNewSession} />
 	      <section className="flex min-w-0 flex-1 flex-col">
 	        <header className="hermes-bubble-header relative flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6"><div className="flex min-w-0 items-center gap-3"><div className="hermes-agent-mark flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-slate-100"><Sparkles className="h-4 w-4" /></div><div className="min-w-0"><button className="flex items-center gap-2 text-sm font-semibold tracking-tight text-midground hover:text-foreground" onClick={() => setModelPickerOpen(true)}><span>Hermes workspace</span><ChevronDown className="h-3.5 w-3.5 text-text-tertiary" /></button><div className="mt-1 flex min-w-0 items-center gap-2 text-[0.68rem] text-text-tertiary"><span className={cn("inline-block h-1.5 w-1.5 shrink-0 rounded-full", connection === "ready" ? "bg-emerald-300 shadow-[0_0_10px_rgba(110,231,183,0.8)]" : connection === "error" ? "bg-red-300" : "animate-pulse bg-amber-300")} /><span className="truncate">{sessionMeta}</span></div></div></div><div className="flex items-center gap-1">{preview && <Button ghost size="sm" className="h-8 gap-1.5 px-2" onClick={() => setPreviewOpen((value) => !value)} aria-label="Toggle live preview"><Monitor className="h-3.5 w-3.5" /><span className="hidden sm:inline">Preview</span></Button>}{turnRunning && <Button ghost size="sm" className="h-8 gap-1.5 px-2 text-red-300 hover:bg-red-300/10" onClick={() => void stopTurn()} aria-label="Stop task"><CircleStop className="h-3.5 w-3.5" /><span className="hidden sm:inline">Stop</span></Button>}<Button ghost size="icon" className="h-8 w-8" onClick={() => setSearchOpen((value) => !value)} aria-label="Search messages"><Search className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setDetailsOpen((value) => !value)} aria-label="Toggle task details"><PanelRight className="h-4 w-4" /></Button><Button ghost size="icon" className="h-8 w-8" onClick={() => setActionsOpen((value) => !value)} aria-label="More actions"><MoreHorizontal className="h-4 w-4" /></Button></div>{searchOpen && <div className="absolute inset-x-4 top-full z-40 mt-2 flex items-center gap-2 rounded-xl border border-border bg-card p-2 shadow-xl sm:inset-x-auto sm:right-6 sm:w-80"><Search className="ms-2 h-4 w-4 text-text-tertiary" /><input autoFocus value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") { setSearchQuery(""); setSearchOpen(false); } }} placeholder="Search this conversation…" className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm text-midground outline-none" /><span className="text-[0.65rem] text-text-tertiary">{searchQuery ? `${visibleMessages.length} found` : ""}</span></div>}{actionsOpen && <div className="absolute right-4 top-full z-40 mt-2 w-52 rounded-xl border border-border bg-card p-1 shadow-xl"><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-accent disabled:opacity-50" onClick={copyConversation} disabled={messages.length === 0}>Copy conversation</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-accent" onClick={() => { setSearchQuery(""); setSearchOpen(false); setActionsOpen(false); }}>Clear search</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-midground hover:bg-accent" onClick={() => { setActionsOpen(false); window.location.assign("/files"); }}>فتح مدير الملفات</button><button type="button" className="w-full rounded-lg px-3 py-2 text-start text-xs text-red-300 hover:bg-red-300/[0.08]" onClick={createNewSession}>New conversation</button></div>}</header>

@@ -9,9 +9,11 @@ import asyncio
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import FileResponse
 
 from hermes_cli.web_deps import late
 from hermes_cli.web_server_profiles import _plugin_terminal_backend_rows
@@ -24,6 +26,25 @@ from hermes_cli.web_routers._common import (
     config_write_scope, log as _log, scoped_to_thread, spawn_profile_action)
 
 router = APIRouter()
+
+
+@router.get("/api/browser/screenshot")
+async def get_browser_screenshot(path: str = Query(..., min_length=1)) -> FileResponse:
+    """Serve a browser-use screenshot without exposing arbitrary local files."""
+    from hermes_cli.config import get_hermes_home
+
+    try:
+        target = Path(path).expanduser().resolve(strict=True)
+        home = get_hermes_home().expanduser().resolve(strict=False)
+    except (FileNotFoundError, OSError, RuntimeError):
+        raise HTTPException(status_code=404, detail="Browser screenshot not found")
+    allowed_roots = (home / "cache" / "browser-use", home / "cache" / "screenshots", home / "browser_screenshots")
+    if target.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"} or not any(
+        target == root or root in target.parents for root in allowed_roots
+    ):
+        raise HTTPException(status_code=403, detail="Invalid browser screenshot path")
+    media_type = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}[target.suffix.lower()]
+    return FileResponse(str(target), media_type=media_type, headers={"Cache-Control": "no-store, max-age=0"})
 
 load_config = late("load_config", "hermes_cli.config")
 save_config = late("save_config", "hermes_cli.config")

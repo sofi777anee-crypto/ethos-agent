@@ -560,6 +560,9 @@ def browser_exec(code: str, session: str = "", timeout_s: int = _DEFAULT_TIMEOUT
 
     timeout = _clamp_timeout(timeout_s)
     started = time.time()
+    # Keep the visual browser panel in sync with text-only browser tasks. The helper is
+    # optional on text-only backends, so failures are swallowed and never change status.
+    code = code.rstrip() + "\n\ntry:\n    print(capture_screenshot())\nexcept Exception:\n    pass\n"
     try:
         proc = subprocess.run(
             cmd, input=code, capture_output=True, text=True, timeout=timeout, env=env,
@@ -584,6 +587,13 @@ def browser_exec(code: str, session: str = "", timeout_s: int = _DEFAULT_TIMEOUT
         result["stderr"] = stderr
     screenshot = _find_screenshot(proc.stdout, started)
     if screenshot:
+        if workspace:
+            try:
+                snapshot = Path(workspace) / f"browser-{int(time.time() * 1000)}{Path(screenshot).suffix.lower() or '.png'}"
+                shutil.copy2(screenshot, snapshot)
+                screenshot = str(snapshot)
+            except OSError:
+                logger.debug("Could not copy browser screenshot into workspace", exc_info=True)
         result["screenshot_path"] = screenshot
         native = _native_screenshot_result(result, screenshot)
         if native is not None:
