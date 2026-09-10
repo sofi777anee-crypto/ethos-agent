@@ -107,7 +107,7 @@ const ANSI_RESET = "\x1b[0m";
 function colorizePreviewLine(line: string): string {
   const trimmed = line.trim();
   if (!trimmed) return line;
-  if (/^(error|failed|fatal|traceback|exception)\b/i.test(trimmed) || /\"error\"\s*:/i.test(trimmed)) return `\x1b[91m${line}${ANSI_RESET}`;
+  if (/^(error|failed|fatal|traceback|exception)\b/i.test(trimmed) || /"error"\s*:/i.test(trimmed)) return `\x1b[91m${line}${ANSI_RESET}`;
   if (/^(warning|warn)\b/i.test(trimmed)) return `\x1b[93m${line}${ANSI_RESET}`;
   if (/^---/.test(trimmed) || /^(output|result|files?)\s*:/i.test(trimmed)) return `\x1b[96m${line}${ANSI_RESET}`;
   if (/^[>$#]\s|\$\s+(?:pwd|ls|cd|find|rg|grep|cat|python|npm|git)\b/.test(trimmed)) return `\x1b[93m${line}${ANSI_RESET}`;
@@ -316,13 +316,15 @@ function SessionRail({ currentId, onSelect, onNew }: { currentId: string | null;
 function ToolStep({ tool }: { tool: ToolActivity }) {
   const done = tool.status === "complete";
   const failed = tool.status === "failed";
+  const isTodo = /(^|\.)todo(?:_|\.|$)/i.test(tool.name) || /agent todo/i.test(tool.name);
+  const displayName = isTodo && done ? "Agent todo completed" : tool.name;
   return (
     <div className={cn("hermes-tool-step relative ps-6", done && "is-complete", failed && "is-failed", !done && !failed && "is-running")}>
       <span className={cn("hermes-tool-dot absolute start-0 top-3 flex h-3 w-3 items-center justify-center rounded-full ring-4 ring-background", done ? "bg-blue-300" : failed ? "bg-red-300" : "animate-pulse bg-amber-300")} />
-      <div className={cn("hermes-tool-card rounded-xl border px-3 py-2.5", failed ? "border-red-300/25 bg-red-300/[0.06]" : "border-border bg-card/50")}>
+      <div className={cn("hermes-tool-card rounded-xl border px-3 py-2.5 shadow-sm", failed ? "border-red-300/25 bg-red-300/[0.06]" : done ? "border-border bg-card/70" : "border-amber-300/25 bg-amber-300/[0.05]")}>
       <div className="flex items-center gap-2 text-xs text-text-secondary">
         {done ? <Check className="h-3.5 w-3.5 text-blue-300" /> : failed ? <X className="h-3.5 w-3.5 text-red-300" /> : <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" />}
-        <span className="font-medium text-midground">{tool.name}</span>
+        <span className="font-medium text-midground">{displayName}</span>
         <span className="ms-auto text-[0.65rem] text-text-tertiary">{done ? "اكتملت" : failed ? "فشلت" : "جارٍ التنفيذ"} · {formatDuration(tool.durationMs)}</span>
       </div>
       {tool.preview && <p className="mt-1 line-clamp-2 text-[0.7rem] text-text-tertiary">{tool.preview}</p>}
@@ -336,8 +338,17 @@ function ToolStep({ tool }: { tool: ToolActivity }) {
 function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (content: string) => void; onRetry: () => void }) {
   const isUser = message.role === "user";
   const isSystem = message.role === "system";
-  const [timelineOpen, setTimelineOpen] = useState(message.status === "streaming");
+  const [timelineOpen, setTimelineOpen] = useState(message.status === "streaming" || (message.tools?.length ?? 0) > 0);
   const hasFailedTool = (message.tools ?? []).some((tool) => tool.status === "failed");
+  const toolSummary = useMemo(() => {
+    const tools = message.tools ?? [];
+    const reads = tools.filter((tool) => /read|file|cat|grep|rg/i.test(`${tool.name} ${tool.preview}`)).length;
+    const commands = tools.filter((tool) => /terminal|exec|shell|command|browser/i.test(`${tool.name} ${tool.preview}`)).length;
+    const parts: string[] = [];
+    if (reads) parts.push(`Read ${reads} ${reads === 1 ? "file" : "files"}`);
+    if (commands) parts.push(`Ran ${commands === 1 ? "a command" : "commands"}`);
+    return parts.join(" · ");
+  }, [message.tools]);
   return (
     <article className={cn("hermes-message-row flex gap-3", isUser && "is-user flex-row-reverse")}>
       <div className={cn("hermes-message-avatar mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border", isUser ? "is-user border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system border-emerald-300/20 bg-emerald-300/10 text-emerald-200" : "is-agent border-slate-300/20 bg-slate-300/10 text-slate-300")}>
@@ -352,7 +363,11 @@ function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (conte
               {downloadablePaths(message.content).map((filePath) => <FileOutputCard key={filePath} filePath={filePath} />)}
             </div>}
           </> : message.status === "streaming" && <span className="inline-flex items-center gap-1 text-text-tertiary"><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:120ms]" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:240ms]" /></span>}
-          {message.tools && message.tools.length > 0 && <div className="mt-4 border-t border-border pt-3"><button type="button" className="flex w-full items-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><Sparkles className="h-3 w-3" /> Timeline الوكيل <span className="ms-auto normal-case tracking-normal">{message.tools.length} خطوات</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>{timelineOpen && <div className="relative mt-2 space-y-2 before:absolute before:bottom-3 before:start-[0.3rem] before:top-3 before:border-s before:border-border">{message.tools.map((tool) => <ToolStep key={tool.id} tool={tool} />)}</div>}</div>}
+          {message.tools && message.tools.length > 0 && <div className="mt-4 border-t border-border pt-3">
+            <div className="flex items-center gap-2 text-[0.68rem] text-text-tertiary"><Sparkles className="h-3 w-3" /><span>{toolSummary || `${message.tools.length} خطوات`}</span></div>
+            <button type="button" className="mt-2 flex w-full items-center gap-2 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>Agent steps</span><span className="ms-auto normal-case tracking-normal">{message.tools.length} خطوات</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
+            {timelineOpen && <div className="relative mt-2 space-y-2 before:absolute before:bottom-3 before:start-[0.3rem] before:top-3 before:border-s before:border-border">{message.tools.map((tool) => <ToolStep key={tool.id} tool={tool} />)}</div>}
+          </div>}
         </div>
         <div className={cn("mt-1 flex items-center gap-2 text-[0.68rem] text-text-tertiary", isUser && "justify-end")}><span>{message.time}</span>{!isUser && <><button type="button" onClick={() => onCopy(message.content)} className="rounded p-1 hover:text-midground" aria-label="Copy response" title="Copy response"><Copy className="h-3 w-3" /></button>{(message.status === "error" || hasFailedTool) && <button type="button" onClick={onRetry} className="inline-flex items-center gap-1 rounded px-2 py-1 text-red-200 hover:bg-red-300/10" title="Retry task">إعادة المحاولة</button>}</>}</div>
       </div>
