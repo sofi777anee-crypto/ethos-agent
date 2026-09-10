@@ -228,9 +228,9 @@ def mount_spa(application: FastAPI):
 
 # Built-in themes — label + description only; colors live in web/src/themes/presets.ts.
 _BUILTIN_DASHBOARD_THEMES = [
-    {"name": "default",       "label": "Hermes Dark",         "description": "Neutral dark mode — calm contrast for long sessions"},
-    {"name": "default-large", "label": "Hermes Dark (Large)", "description": "Hermes Dark with bigger fonts and roomier spacing"},
-    {"name": "nous-blue",     "label": "Hermes Light",         "description": "Neutral light mode — soft contrast and clear surfaces"},
+    {"name": "default",       "label": "Ethos Dark",         "description": "Neutral dark mode — calm contrast for long sessions"},
+    {"name": "default-large", "label": "Ethos Dark (Large)", "description": "Ethos Dark with bigger fonts and roomier spacing"},
+    {"name": "nous-blue",     "label": "Ethos Light",         "description": "Neutral light mode — soft contrast and clear surfaces"},
     {"name": "midnight",      "label": "Midnight",            "description": "Deep blue-violet with cool accents"},
     {"name": "ember",     "label": "Ember",          "description": "Warm crimson and bronze — forge vibes"},
     {"name": "mono",      "label": "Mono",           "description": "Clean grayscale — minimal and focused"},

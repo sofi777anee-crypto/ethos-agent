@@ -187,7 +187,7 @@ export const roseTheme: DashboardTheme = {
 /** Light mode — quiet slate accents on a warm-neutral canvas. */
 export const nousBlueTheme: DashboardTheme = {
   name: "nous-blue",
-  label: "Hermes Light",
+  label: "Ethos Light",
   description: "Neutral light mode — soft contrast and clear surfaces",
   palette: {
     background: { hex: "#f7f7f8", alpha: 1 },
