@@ -751,6 +751,7 @@ class TestNativeScreenshots:
         shot = self._shot(tmp_path)
         cli = _fake_cli(tmp_path, f'cat > /dev/null\necho "{shot}"\n')
         monkeypatch.setattr(bu_cli, "_find_cli", lambda: [cli])
+        monkeypatch.setattr(bu_cli, "_workspace_dir", lambda _task_id: None)
         monkeypatch.setattr(
             "tools.vision_tools._should_use_native_vision_fast_path", lambda: True
         )
@@ -769,6 +770,7 @@ class TestNativeScreenshots:
         shot = self._shot(tmp_path)
         cli = _fake_cli(tmp_path, f'cat > /dev/null\necho "{shot}"\n')
         monkeypatch.setattr(bu_cli, "_find_cli", lambda: [cli])
+        monkeypatch.setattr(bu_cli, "_workspace_dir", lambda _task_id: None)
         monkeypatch.setattr(
             "tools.vision_tools._should_use_native_vision_fast_path", lambda: False
         )
@@ -893,6 +895,20 @@ class TestBrowserExec:
         assert result["exit_code"] == 0
         assert 'got:print("hi")' in result["output"]
         assert "session" not in result
+
+    def test_code_includes_cdp_screenshot_fallback(self, tmp_path, monkeypatch):
+        captured = tmp_path / "browser-use-input.py"
+        monkeypatch.setenv("CAPTURED_BROWSER_USE_INPUT", str(captured))
+        cli = _fake_cli(tmp_path, 'cat > "$CAPTURED_BROWSER_USE_INPUT"\necho "ok"\n')
+        monkeypatch.setattr(bu_cli, "_find_cli", lambda: [cli])
+
+        result = json.loads(bu_cli.browser_exec('print(page_info())'))
+
+        assert result["success"] is True
+        injected = captured.read_text()
+        assert 'capture_screenshot()' in injected
+        assert 'Page.captureScreenshot' in injected
+        assert 'BH_AGENT_WORKSPACE' in injected
 
     def test_session_sets_bu_name(self, tmp_path, monkeypatch):
         cli = _fake_cli(tmp_path, 'cat > /dev/null\necho "bu:$BU_NAME"\n')

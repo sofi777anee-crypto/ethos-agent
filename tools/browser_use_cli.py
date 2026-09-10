@@ -74,8 +74,31 @@ _DEFAULT_TIMEOUT_S = 300
 _MIN_TIMEOUT_S = 5
 _MAX_TIMEOUT_S = 1800
 _STDERR_CAP_CHARS = 4000
-
 _TASK_ID_SAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")  # filesystem-safe task ids
+_SCREENSHOT_CAPTURE_CODE = r'''
+
+# Hermes fallback: Browser Use's helper may be unavailable on text-only or
+# provider-backed sessions, but the active CDP browser can still capture a PNG.
+try:
+    _hermes_screenshot = capture_screenshot()
+    if not _hermes_screenshot:
+        raise RuntimeError("capture_screenshot returned no path")
+    print(_hermes_screenshot)
+except Exception:
+    try:
+        import base64 as _hermes_base64
+        import os as _hermes_os
+        import time as _hermes_time
+        from pathlib import Path as _hermes_Path
+        _hermes_data = cdp("Page.captureScreenshot", format="png").get("data")
+        if _hermes_data:
+            _hermes_root = _hermes_os.environ.get("BH_AGENT_WORKSPACE", ".")
+            _hermes_path = _hermes_Path(_hermes_root) / f"browser-{int(_hermes_time.time() * 1000)}.png"
+            _hermes_path.write_bytes(_hermes_base64.b64decode(_hermes_data))
+            print(_hermes_path)
+    except Exception:
+        pass
+'''
 # Screenshot paths printed by capture_screenshot(): POSIX or Windows drive-letter absolute.
 _IMAGE_PATH_RE = re.compile(r"((?:[A-Za-z]:[\\/]|/)[^\s\"']+?\.(?:png|jpe?g|webp))", re.IGNORECASE)
 # http(s) URL literals in exec code checked against browser_navigate's policy
@@ -562,7 +585,8 @@ def browser_exec(code: str, session: str = "", timeout_s: int = _DEFAULT_TIMEOUT
     started = time.time()
     # Keep the visual browser panel in sync with text-only browser tasks. The helper is
     # optional on text-only backends, so failures are swallowed and never change status.
-    code = code.rstrip() + "\n\ntry:\n    print(capture_screenshot())\nexcept Exception:\n    pass\n"
+    if "capture_screenshot" not in code:
+        code = code.rstrip() + _SCREENSHOT_CAPTURE_CODE
     try:
         proc = subprocess.run(
             cmd, input=code, capture_output=True, text=True, timeout=timeout, env=env,
