@@ -25,7 +25,7 @@ import {
 import { Button } from "@nous-research/ui/ui/components/button";
 import { cn } from "@/lib/utils";
 import { GatewayClient, type GatewayEvent } from "@/lib/gatewayClient";
-import { api, authedFetch, type SessionInfo } from "@/lib/api";
+import { api, authedFetch, fetchJSON, type SessionInfo } from "@/lib/api";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { ModelPickerDialog } from "@/components/ModelPickerDialog";
 
@@ -73,6 +73,7 @@ type BlockingPrompt = {
   kind: "clarify" | "sudo" | "secret";
   requestId: string;
   question: string;
+  choices?: string[];
 };
 
 type ChatSetupKind = "integration" | "schedule";
@@ -94,6 +95,12 @@ type PreviewState = {
   url?: string;
   screenshotUrl?: string;
   filePath?: string;
+};
+
+type UploadedAttachment = {
+  name: string;
+  path: string;
+  size: number;
 };
 
 const PREVIEW_LINE_LIMIT = 120;
@@ -573,12 +580,13 @@ export default function BubbleChatPage() {
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewWidth, setPreviewWidth] = useState(440);
+  const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
   const gatewayRef = useRef<GatewayClient | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const assistantIdRef = useRef<string | null>(null);
   const autoStopTriggeredRef = useRef(false);
-  const canSend = draft.trim().length > 0 && connection === "ready" && !!sessionId;
+  const canSend = (draft.trim().length > 0 || attachments.length > 0) && connection === "ready" && !!sessionId;
   const visibleMessages = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) return messages;
@@ -673,7 +681,7 @@ export default function BubbleChatPage() {
     });
     const makeBlockingPrompt = (kind: BlockingPrompt["kind"]) => (event: GatewayEvent<EventPayload>) => {
       const payload = event.payload ?? {};
-      setBlockingPrompt({ kind, requestId: textOf(payload.request_id), question: textOf(payload.question || payload.prompt || payload.message) || "Ethos needs additional information to continue." });
+      setBlockingPrompt({ kind, requestId: textOf(payload.request_id), question: textOf(payload.question || payload.prompt || payload.message) || "Ethos needs additional information to continue.", choices: Array.isArray(payload.choices) ? payload.choices.map(textOf).filter(Boolean) : undefined });
       setPromptAnswer("");
     };
     const offClarify = on<EventPayload>("clarify.request", makeBlockingPrompt("clarify"));
@@ -752,8 +760,7 @@ export default function BubbleChatPage() {
   }
 
   async function attachFile(file: File) {
-    const gateway = gatewayRef.current;
-    if (!gateway || !sessionId) return;
+    if (!sessionId || connection !== "ready") return;
     try {
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -761,12 +768,16 @@ export default function BubbleChatPage() {
         reader.onerror = () => reject(reader.error || new Error("Could not read file"));
         reader.readAsDataURL(file);
       });
-      const result = await gateway.request<{ ref_text?: string }>("file.attach", {
-        session_id: sessionId,
-        name: file.name,
-        data_url: dataUrl,
+      const safeName = file.name.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^\.+/, "") || "attachment";
+      const uploadPath = `${cwd || "/home/ubuntu/hermes-agent"}/.hermes-uploads/${Date.now()}-${safeName}`;
+      const result = await fetchJSON<{ path?: string; entry?: { size?: number } }>("/api/files/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: uploadPath, data_url: dataUrl, overwrite: true }),
       });
-      if (result.ref_text) setDraft((current) => `${current}${current ? "\n" : ""}${result.ref_text}`);
+      const storedPath = result.path || uploadPath;
+      setAttachments((current) => [...current, { name: file.name, path: storedPath, size: result.entry?.size ?? file.size }]);
+      setError(null);
     } catch (reason: unknown) {
       setError(friendlyError(reason, "تعذر إرفاق الملف."));
     }
@@ -799,11 +810,22 @@ export default function BubbleChatPage() {
       }
     }
     const gateway = gatewayRef.current;
-    if (!text || !gateway || !sessionId) return;
+    if ((!text && attachments.length === 0) || !gateway || !sessionId) return;
     setError(null);
-    setMessages((current) => [...current, { id: `user-${Date.now()}`, role: "user", content: text, time: nowLabel(), status: "complete" }]);
+    const attachmentContext = attachments.length > 0
+      ? `\n\nAttached files (already uploaded and available to inspect):\n${attachments.map((attachment) => `- ${attachment.path}`).join("\n")}`
+      : "";
+    const visibleText = `${text}${attachments.length > 0 && !text ? "Please inspect the attached file(s)." : ""}${attachments.length > 0 ? `\n\nAttached: ${attachments.map((attachment) => attachment.name).join(", ")}` : ""}`.trim();
+    setMessages((current) => [...current, { id: `user-${Date.now()}`, role: "user", content: visibleText, time: nowLabel(), status: "complete" }]);
     if (!textOverride) setDraft("");
-    try { await gateway.request("prompt.submit", { session_id: sessionId, text: `${AGENT_PRESENTATION_GUIDANCE}\n\nUser request:\n${text}` }); }
+    try {
+      // A REST upload can succeed while the long-lived gateway socket has
+      // briefly dropped. Reconnect before submitting so an attachment never
+      // turns into the misleading generic "Ethos unavailable" error.
+      await gateway.connect();
+      await gateway.request("prompt.submit", { session_id: sessionId, text: `${AGENT_PRESENTATION_GUIDANCE}\n\nUser request:\n${text || "Please inspect the attached file(s)."}${attachmentContext}` });
+      setAttachments([]);
+    }
     catch (reason: unknown) { setError(friendlyError(reason, "تعذر إرسال الرسالة.")); }
   }
 
@@ -818,12 +840,13 @@ export default function BubbleChatPage() {
     }
   }
 
-  async function respondToPrompt() {
+  async function respondToPrompt(answerOverride?: string) {
     const gateway = gatewayRef.current;
-    if (!gateway || !sessionId || !blockingPrompt || !promptAnswer.trim()) return;
+    const answer = (answerOverride ?? promptAnswer).trim();
+    if (!gateway || !sessionId || !blockingPrompt || !answer) return;
     const key = blockingPrompt.kind === "clarify" ? "answer" : blockingPrompt.kind === "sudo" ? "password" : "value";
     try {
-      await gateway.request(`${blockingPrompt.kind}.respond`, { session_id: sessionId, request_id: blockingPrompt.requestId, [key]: promptAnswer });
+      await gateway.request(`${blockingPrompt.kind}.respond`, { session_id: sessionId, request_id: blockingPrompt.requestId, [key]: answer });
       setBlockingPrompt(null);
       setPromptAnswer("");
     } catch (reason: unknown) {
@@ -910,9 +933,10 @@ export default function BubbleChatPage() {
           <div className="ethos-transcript">
             {messages.length === 0 ? <div className="ethos-empty-state"><div className="ethos-empty-icon"><Sparkles className="h-6 w-6" /></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p><div className="ethos-suggestions"><button type="button" onClick={() => setDraft("Inspect this repository and summarize the architecture")}><span>⌘</span><strong>Understand a codebase</strong><small>Inspect files and explain the structure</small></button><button type="button" onClick={() => setDraft("Help me plan and implement a feature")}><span>✦</span><strong>Plan a feature</strong><small>Turn an idea into an actionable plan</small></button><button type="button" onClick={() => setDraft("Analyze the files in my workspace")}><span>↗</span><strong>Analyze files</strong><small>Find patterns and important details</small></button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} />)}<div ref={bottomRef} /></div>}
           </div>
+          {blockingPrompt && <div className="ethos-blocking-prompt" role="dialog" aria-live="assertive"><div className="ethos-blocking-prompt-copy"><strong>{blockingPrompt.kind === "clarify" ? "يحتاج الوكيل إلى توضيح" : blockingPrompt.kind === "sudo" ? "يحتاج الوكيل إلى صلاحية" : "يحتاج الوكيل إلى معلومة سرية"}</strong><span>{blockingPrompt.question}</span></div>{blockingPrompt.choices && blockingPrompt.choices.length > 0 && <div className="ethos-blocking-choices">{blockingPrompt.choices.map((choice) => <button type="button" key={choice} onClick={() => { setPromptAnswer(choice); void respondToPrompt(choice); }}>{choice}</button>)}</div>}<div className="ethos-blocking-form"><input value={promptAnswer} onChange={(event) => setPromptAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && promptAnswer.trim()) { event.preventDefault(); void respondToPrompt(); } }} placeholder="اكتب الإجابة هنا…" autoFocus /><button type="button" onClick={() => void respondToPrompt()} disabled={!promptAnswer.trim()}>إرسال الإجابة</button></div></div>}
           {error && <div className="ethos-error"><span>{error.message}</span><button type="button" onClick={() => setError(null)}>Dismiss</button></div>}
           {chatSetup && <div className="ethos-setup"><strong>{chatSetup.kind === "schedule" ? "Create a scheduled task" : "Connect a service"}</strong><span>Review the request in the composer before sending it.</span><button type="button" onClick={() => void applyChatSetup()}>Use in message</button><button type="button" onClick={() => setChatSetup(null)}>Cancel</button></div>}
-          <div className="ethos-composer-wrap"><div className={cn("ethos-composer", (composerFocused || draft.trim()) && "is-focused")}><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} onFocus={() => setComposerFocused(true)} onBlur={() => setComposerFocused(false)} placeholder={connection === "ready" ? "Assign a task or ask Ethos anything…" : "Connecting to Ethos…"} disabled={!sessionId || connection !== "ready"} rows={2} /><div className="ethos-composer-toolbar"><div className="ethos-composer-tools"><input ref={fileInputRef} type="file" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void attachFile(file); event.currentTarget.value = ""; }} /><button type="button" onClick={() => fileInputRef.current?.click()} disabled={!sessionId || connection !== "ready"} aria-label="Attach file"><Paperclip className="h-4 w-4" /></button><button type="button" onClick={() => setChatSetup({ kind: "integration", service: "", task: "", timing: "" })}>＋ Add</button><button type="button" onClick={() => setChatSetup({ kind: "schedule", service: "", task: "", timing: "" })}>Schedule</button></div><span className="ethos-send-hint">Enter to send · Shift+Enter for newline</span><Button size="icon" className="ethos-send" disabled={!canSend} onClick={() => void sendMessage()} aria-label="Send message"><ArrowUp className="h-4 w-4" /></Button></div></div><p className="ethos-disclaimer">Ethos can make mistakes. Review important actions before approving important actions.</p></div>
+          <div className="ethos-composer-wrap"><div className={cn("ethos-composer", (composerFocused || draft.trim() || attachments.length > 0) && "is-focused")}>{attachments.length > 0 && <div className="ethos-attachment-list" aria-label="المرفقات"><span className="ethos-attachment-label">مرفقات جاهزة للإرسال</span>{attachments.map((attachment) => <span className="ethos-attachment-chip" key={attachment.path}><FileText className="h-3.5 w-3.5" /><span title={attachment.name}>{attachment.name}</span><button type="button" onClick={() => setAttachments((current) => current.filter((item) => item.path !== attachment.path))} aria-label={`إزالة ${attachment.name}`}><X className="h-3.5 w-3.5" /></button></span>)}</div>}<textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} onFocus={() => setComposerFocused(true)} onBlur={() => setComposerFocused(false)} placeholder={connection === "ready" ? "Assign a task or ask Ethos anything…" : "Connecting to Ethos…"} disabled={!sessionId || connection !== "ready"} rows={2} /><div className="ethos-composer-toolbar"><div className="ethos-composer-tools"><input ref={fileInputRef} type="file" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void attachFile(file); event.currentTarget.value = ""; }} /><button type="button" onClick={() => fileInputRef.current?.click()} disabled={!sessionId || connection !== "ready"} aria-label="إرفاق ملف"><Paperclip className="h-4 w-4" /></button><button type="button" onClick={() => setChatSetup({ kind: "integration", service: "", task: "", timing: "" })}>＋ Add</button><button type="button" onClick={() => setChatSetup({ kind: "schedule", service: "", task: "", timing: "" })}>Schedule</button></div><span className="ethos-send-hint">Enter to send · Shift+Enter for newline</span><Button size="icon" className="ethos-send" disabled={!canSend} onClick={() => void sendMessage()} aria-label="Send message"><ArrowUp className="h-4 w-4" /></Button></div></div><p className="ethos-disclaimer">Ethos can make mistakes. Review important actions before approving important actions.</p></div>
         </section>
       </main>
       {preview && previewOpen && <PreviewPanel preview={preview} width={previewWidth} onWidthChange={setPreviewWidth} onClose={() => setPreviewOpen(false)} />}

@@ -1151,6 +1151,55 @@ html[dir="rtl"] {
 .ethos-page-frame .hermes-markdown-content h5,
 .ethos-page-frame .hermes-markdown-content h6 { font-size: 1rem; font-weight: 650; }
 .ethos-page-frame .hermes-markdown-content p { color: #111827; }
+
+.ethos-attachment-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+  padding: .65rem .8rem 0;
+  color: #475467;
+  font-size: .72rem;
+}
+.ethos-attachment-label { font-weight: 600; color: #344054; }
+.ethos-attachment-chip {
+  display: inline-flex;
+  max-width: min(18rem, 100%);
+  align-items: center;
+  gap: .35rem;
+  border: 1px solid #cbd5e1;
+  border-radius: .55rem;
+  padding: .28rem .4rem .28rem .5rem;
+  background: #f8fafc;
+  color: #111827;
+}
+.ethos-attachment-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ethos-attachment-chip button { display: inline-flex; color: #64748b; }
+.ethos-attachment-chip button:hover { color: #b42318; }
+
+.ethos-blocking-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .7rem;
+  width: min(100%, 57rem);
+  margin: 0 auto .7rem;
+  padding: .8rem .9rem;
+  border: 1px solid #f2c46d;
+  border-radius: .8rem;
+  background: #fffbeb;
+  color: #172033;
+  box-shadow: 0 6px 18px rgb(146 64 14 / 8%);
+}
+.ethos-blocking-prompt-copy { display: grid; min-width: 14rem; flex: 1 1 16rem; gap: .25rem; }
+.ethos-blocking-prompt-copy strong { color: #92400e; font-size: .78rem; }
+.ethos-blocking-prompt-copy span { color: #344054; font-size: .78rem; line-height: 1.5; }
+.ethos-blocking-choices { display: flex; flex-wrap: wrap; gap: .35rem; }
+.ethos-blocking-choices button { border: 1px solid #d6a94c; border-radius: .5rem; padding: .35rem .55rem; background: #fff; color: #92400e; font-size: .72rem; }
+.ethos-blocking-form { display: flex; flex: 1 1 100%; gap: .45rem; }
+.ethos-blocking-form input { min-width: 0; flex: 1; border: 1px solid #d0d5dd; border-radius: .5rem; padding: .5rem .65rem; background: #fff; color: #172033; font-size: .78rem; }
+.ethos-blocking-form button { border-radius: .5rem; padding: .45rem .7rem; background: #172033; color: #fff; font-size: .72rem; }
+.ethos-blocking-form button:disabled { cursor: not-allowed; opacity: .45; }
 @media (max-width:1023px) { .ethos-app-content { padding-inline:.75rem; } }
 
 #app-sidebar nav a, #app-sidebar nav button { text-transform:none !important; letter-spacing:normal !important; font-size:.78rem !important; color:#687386; }
