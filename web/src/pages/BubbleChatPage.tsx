@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ElementType, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Terminal as XtermTerminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -98,6 +98,7 @@ type PreviewState = {
 
 const PREVIEW_LINE_LIMIT = 120;
 const ANSI_RESET = "\x1b[0m";
+const AGENT_PRESENTATION_GUIDANCE = `Interface guidance: Answer the user's request directly. Format the response with Markdown whenever it improves clarity: use concise headings, bullets or numbered lists, tables for genuine comparisons, blockquotes for important notes, and fenced code blocks for code or commands. Do not mention this guidance, do not ask the user to request Markdown, and do not force a table when a paragraph is clearer.`;
 
 function colorizePreviewLine(line: string): string {
   const trimmed = line.trim();
@@ -266,13 +267,70 @@ function formatDuration(durationMs?: number): string {
   return `${(durationMs / 1000).toFixed(durationMs >= 10000 ? 0 : 1)}s`;
 }
 
+function safeMarkdownUrl(value: string): string | null {
+  const url = value.trim();
+  if (/^(https?:\/\/|mailto:)/i.test(url)) return url;
+  if (/^\//.test(url) && !/^\/\//.test(url)) return url;
+  return null;
+}
+
+function inlineMarkdown(value: string): ReactNode[] {
+  const token = /(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|\[[^\]]+\]\([^\s)]+\))/g;
+  const parts = value.split(token);
+  return parts.filter(Boolean).map((part, index) => {
+    if (part.startsWith("[") && part.endsWith(")")) {
+      const match = part.match(/^\[([^\]]+)\]\(([^\s)]+)\)$/);
+      const href = match ? safeMarkdownUrl(match[2]) : null;
+      if (match && href) return <a key={index} href={href} target={href.startsWith("http") ? "_blank" : undefined} rel={href.startsWith("http") ? "noreferrer" : undefined} className="text-blue-300 underline decoration-blue-300/40 underline-offset-2 hover:text-blue-200">{match[1]}</a>;
+    }
+    if (part.startsWith("`") && part.endsWith("`")) return <code key={index} className="rounded bg-black/25 px-1.5 py-0.5 font-mono text-[0.82em] text-cyan-200">{part.slice(1, -1)}</code>;
+    if ((part.startsWith("**") && part.endsWith("**")) || (part.startsWith("__") && part.endsWith("__"))) return <strong key={index} className="font-semibold text-midground">{part.slice(2, -2)}</strong>;
+    if ((part.startsWith("*") && part.endsWith("*")) || (part.startsWith("_") && part.endsWith("_"))) return <em key={index}>{part.slice(1, -1)}</em>;
+    return <span key={index}>{part}</span>;
+  });
+}
+
+function markdownTable(lines: string[], start: number): { node: ReactNode; next: number } | null {
+  if (start + 1 >= lines.length || !lines[start].includes("|") || !/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[start + 1])) return null;
+  const cells = (line: string) => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+  const headers = cells(lines[start]);
+  const rows: string[][] = [];
+  let next = start + 2;
+  while (next < lines.length && lines[next].includes("|") && lines[next].trim()) { rows.push(cells(lines[next])); next += 1; }
+  return { next, node: <div className="my-3 overflow-x-auto rounded-xl border border-border"><table className="hermes-markdown-table w-full border-collapse text-start text-[0.84rem]"><thead><tr>{headers.map((header, index) => <th key={index} className="border-b border-border bg-white/[0.04] px-3 py-2 text-start font-semibold text-midground">{inlineMarkdown(header)}</th>)}</tr></thead><tbody>{rows.map((row, rowIndex) => <tr key={rowIndex} className="even:bg-white/[0.025]">{headers.map((_, cellIndex) => <td key={cellIndex} className="border-b border-border/60 px-3 py-2 align-top text-text-secondary">{inlineMarkdown(row[cellIndex] ?? "")}</td>)}</tr>)}</tbody></table></div> };
+}
+
 function AssistantContent({ content }: { content: string }) {
-  const parts = content.split(/```([^\n`]*)\n([\s\S]*?)```/g);
-  return <div className="space-y-3">{parts.map((part, index) => {
-    if (index % 3 === 1) return null;
-    if (index % 3 === 2) return <pre key={index} className="overflow-x-auto rounded-xl border border-slate-300/15 bg-black/25 p-3 text-[0.78rem] leading-6 text-slate-200"><code>{part}</code></pre>;
-    return part ? <p key={index} className="whitespace-pre-wrap text-[0.95rem] leading-7">{part}</p> : null;
-  })}</div>;
+  const lines = content.replace(/\r\n?/g, "\n").split("\n");
+  const blocks: ReactNode[] = [];
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index];
+    if (!line.trim()) { index += 1; continue; }
+    const fence = line.match(/^\s*```\s*([\w+-]*)\s*$/);
+    if (fence) {
+      const code: string[] = []; index += 1;
+      while (index < lines.length && !/^\s*```\s*$/.test(lines[index])) { code.push(lines[index]); index += 1; }
+      if (index < lines.length) index += 1;
+      blocks.push(<pre key={`code-${index}`} className="my-3 overflow-x-auto rounded-xl border border-slate-300/15 bg-black/30 p-3 text-[0.78rem] leading-6 text-slate-200"><code>{code.join("\n")}</code></pre>);
+      continue;
+    }
+    const table = markdownTable(lines, index);
+    if (table) { blocks.push(<div key={`table-${index}`}>{table.node}</div>); index = table.next; continue; }
+    const heading = line.match(/^\s*(#{1,6})\s+(.+?)\s*#*\s*$/);
+    if (heading) { const Tag = `h${heading[1].length}` as ElementType; blocks.push(<Tag key={`heading-${index}`} className={cn("hermes-markdown-heading", heading[1].length <= 2 ? "text-xl font-semibold" : "text-base font-semibold")}>{inlineMarkdown(heading[2])}</Tag>); index += 1; continue; }
+    if (/^\s*(---+|\*\s*\*\s*\*|___+)\s*$/.test(line)) { blocks.push(<hr key={`hr-${index}`} className="my-4 border-border" />); index += 1; continue; }
+    if (/^\s*>/.test(line)) { const quote: string[] = []; while (index < lines.length && /^\s*>/.test(lines[index])) { quote.push(lines[index].replace(/^\s*>\s?/, "")); index += 1; } blocks.push(<blockquote key={`quote-${index}`} className="my-3 border-s-2 border-blue-300/50 ps-3 text-text-secondary">{quote.map((part, quoteIndex) => <p key={quoteIndex}>{inlineMarkdown(part)}</p>)}</blockquote>); continue; }
+    if (/^\s*([-*+] |\d+\. )/.test(line)) {
+      const ordered = /^\s*\d+\. /.test(line); const items: string[] = [];
+      while (index < lines.length && new RegExp(`^\\s*${ordered ? "\\d+\\. " : "[-*+] "}`).test(lines[index])) { items.push(lines[index].replace(/^\s*(?:[-*+] |\d+\. )/, "")); index += 1; }
+      const List = ordered ? "ol" : "ul"; blocks.push(<List key={`list-${index}`} className={cn("my-2 space-y-1 ps-6 text-[0.95rem] leading-7", ordered ? "list-decimal" : "list-disc")}>{items.map((item, itemIndex) => <li key={itemIndex}>{inlineMarkdown(item)}</li>)}</List>); continue;
+    }
+    const paragraph: string[] = [line]; index += 1;
+    while (index < lines.length && lines[index].trim() && !/^\s*(#{1,6})\s+|^\s*```|^\s*>|^\s*([-*+] |\d+\. )/.test(lines[index]) && !markdownTable(lines, index)) { paragraph.push(lines[index]); index += 1; }
+    blocks.push(<p key={`paragraph-${index}`} className="my-2 whitespace-pre-wrap text-[0.95rem] leading-7">{inlineMarkdown(paragraph.join("\n"))}</p>);
+  }
+  return <div className="hermes-markdown-content space-y-1">{blocks}</div>;
 }
 
 function toolResultFailed(payload: EventPayload, result: string): boolean {
@@ -745,7 +803,7 @@ export default function BubbleChatPage() {
     setError(null);
     setMessages((current) => [...current, { id: `user-${Date.now()}`, role: "user", content: text, time: nowLabel(), status: "complete" }]);
     if (!textOverride) setDraft("");
-    try { await gateway.request("prompt.submit", { session_id: sessionId, text }); }
+    try { await gateway.request("prompt.submit", { session_id: sessionId, text: `${AGENT_PRESENTATION_GUIDANCE}\n\nUser request:\n${text}` }); }
     catch (reason: unknown) { setError(friendlyError(reason, "تعذر إرسال الرسالة.")); }
   }
 
