@@ -7,20 +7,16 @@ import {
   Bot,
   Check,
   ChevronDown,
-  Clock3,
   Copy,
   Download,
-  ChevronRight,
   Eye,
   FileText,
   FolderOpen,
   GripVertical,
   Loader2,
   Monitor,
-  MessageSquare,
   Paperclip,
   PanelRight,
-  Plug,
   Sparkles,
   Terminal,
   User,
@@ -811,6 +807,7 @@ export default function BubbleChatPage() {
   }, [messages, stopTurn, turnRunning]);
 
 	  void SessionRail;
+	  void createNewSession;
 	  void searchOpen;
 	  void setSearchOpen;
 	  void setSearchQuery;
@@ -825,20 +822,7 @@ export default function BubbleChatPage() {
 
 		  return (
     <div className="ethos-workspace">
-      <aside className="ethos-rail">
-        <div className="ethos-brand"><div className="ethos-brand-mark"><Sparkles className="h-4 w-4" /></div><div><strong>Ethos</strong><span>AI workspace</span></div></div>
-        <button type="button" className="ethos-new-task" onClick={createNewSession}><span>＋</span><span>New conversation</span><kbd>⌘ K</kbd></button>
-        <nav className="ethos-rail-nav" aria-label="Workspace navigation">
-          <a href="/chat-bubbles" className="is-active"><MessageSquare className="h-4 w-4" />Agent</a>
-          <a href="/sessions"><Clock3 className="h-4 w-4" />Sessions</a>
-          <a href="/channels"><Plug className="h-4 w-4" />Connections</a>
-          <a href="/skills"><Sparkles className="h-4 w-4" />Skills</a>
-        </nav>
-        <div className="ethos-rail-section"><span>Recent conversations</span><div className="ethos-recent-list">{messages.length > 0 ? <button type="button" className="is-current">{messages.find((message) => message.role === "user")?.content?.slice(0, 28) || "Current conversation"}</button> : <em>No conversations yet</em>}</div></div>
-        <div className="ethos-rail-footer"><span className={connection === "ready" ? "is-online" : "is-offline"} />{connection === "ready" ? "Agent online" : "Connecting"}<button type="button" onClick={() => setDetailsOpen((value) => !value)} aria-label="Open details"><PanelRight className="h-4 w-4" /></button></div>
-      </aside>
       <main className="ethos-main">
-        <header className="ethos-topbar"><div className="ethos-breadcrumb"><span>Workspace</span><ChevronRight className="h-3.5 w-3.5" /><strong>Agent</strong></div><div className="ethos-top-actions"><span className="ethos-model-pill">{model || "Default model"}</span><Button ghost size="sm" className="ethos-preview-button" disabled={!preview} onClick={() => preview && setPreviewOpen((value) => !value)}><Monitor className="h-3.5 w-3.5" />Preview</Button><Button ghost size="icon" onClick={() => setDetailsOpen((value) => !value)} aria-label="Open details"><PanelRight className="h-4 w-4" /></Button></div></header>
         <section className="ethos-canvas">
           <div className="ethos-transcript">
             {messages.length === 0 ? <div className="ethos-empty-state"><div className="ethos-empty-icon"><Sparkles className="h-6 w-6" /></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p><div className="ethos-suggestions"><button type="button" onClick={() => setDraft("Inspect this repository and summarize the architecture")}><span>⌘</span><strong>Understand a codebase</strong><small>Inspect files and explain the structure</small></button><button type="button" onClick={() => setDraft("Help me plan and implement a feature")}><span>✦</span><strong>Plan a feature</strong><small>Turn an idea into an actionable plan</small></button><button type="button" onClick={() => setDraft("Analyze the files in my workspace")}><span>↗</span><strong>Analyze files</strong><small>Find patterns and important details</small></button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} />)}<div ref={bottomRef} /></div>}

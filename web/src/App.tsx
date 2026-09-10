@@ -26,7 +26,6 @@ import {
   Clock,
   Code,
   Cpu,
-  ChevronDown,
   Database,
   Download,
   Eye,
@@ -58,7 +57,6 @@ import { Spinner } from "@nous-research/ui/ui/components/spinner";
 import { Typography } from "@nous-research/ui/ui/components/typography/index";
 import { ConfirmDialog } from "@nous-research/ui/ui/components/confirm-dialog";
 import { cn } from "@/lib/utils";
-import { SidebarFooter } from "@/components/SidebarFooter";
 import { SidebarStatusStrip, gatewayLine } from "@/components/SidebarStatusStrip";
 import { useBelowBreakpoint } from "@nous-research/ui/hooks/use-below-breakpoint";
 import { useSidebarStatus } from "@/hooks/useSidebarStatus";
@@ -330,33 +328,12 @@ function buildRoutes(
 }
 
 const SIDEBAR_COLLAPSED_KEY = "hermes-sidebar-collapsed";
-const ADMIN_NAV_PATHS = new Set([
-  "/logs",
-  "/cron",
-  "/skills",
-  "/plugins",
-  "/mcp",
-  "/channels",
-  "/webhooks",
-  "/pairing",
-  "/profiles",
-  "/config",
-  "/system",
-]);
-
 export default function App() {
   const { t } = useI18n();
   const { pathname } = useLocation();
   const { manifests, loading: pluginsLoading } = usePlugins();
   const { theme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [adminNavOpen, setAdminNavOpen] = useState(() => {
-    try {
-      return localStorage.getItem("hermes-admin-nav-open") === "true";
-    } catch {
-      return false;
-    }
-  });
   const closeMobile = useCallback(() => setMobileOpen(false), []);
 
   const [collapsed, setCollapsed] = useState(() => {
@@ -453,25 +430,9 @@ export default function App() {
     [builtinNav, manifests],
   );
   const workspaceNavItems = useMemo(
-    () => sidebarNav.coreItems.filter((item) => !ADMIN_NAV_PATHS.has(item.path)),
+    () => sidebarNav.coreItems,
     [sidebarNav.coreItems],
   );
-  const adminNavItems = useMemo(
-    () => sidebarNav.coreItems.filter((item) => ADMIN_NAV_PATHS.has(item.path)),
-    [sidebarNav.coreItems],
-  );
-  const adminRouteActive = adminNavItems.some(
-    (item) => normalizedPath === item.path || normalizedPath.startsWith(`${item.path}/`),
-  );
-  const toggleAdminNav = useCallback(() => {
-    setAdminNavOpen((previous) => {
-      const next = !previous;
-      try {
-        localStorage.setItem("hermes-admin-nav-open", String(next));
-      } catch { /* localStorage may be unavailable */ }
-      return next;
-    });
-  }, []);
   const routes = useMemo(
     () => buildRoutes(builtinRoutes, manifests),
     [builtinRoutes, manifests],
@@ -511,6 +472,10 @@ export default function App() {
     mql.addEventListener("change", onChange);
     return () => mql.removeEventListener("change", onChange);
   }, []);
+
+  // Gateway actions remain implemented for internal/system surfaces, but are
+  // intentionally not rendered in the primary navigation sidebar.
+  void SidebarSystemActions;
 
   return (
     <ProfileProvider>
@@ -666,39 +631,6 @@ export default function App() {
                   />
                 ))}
 
-                {adminNavItems.length > 0 && (
-                  <li className="mt-2 border-t border-current/10 pt-2">
-                    <button
-                      type="button"
-                      onClick={toggleAdminNav}
-                      aria-expanded={adminNavOpen}
-                      className={cn(
-                        "group/admin flex w-full items-center gap-3 px-5 py-2.5",
-                        "font-sans text-display text-sm uppercase tracking-[0.12em]",
-                        "hermes-sidebar-admin-trigger text-text-tertiary transition-colors hover:text-midground",
-                        isDesktopCollapsed && "lg:justify-center lg:px-0",
-                      )}
-                    >
-                      <Settings className="h-3.5 w-3.5 shrink-0" />
-                      <span className={cn("truncate lg:transition-opacity", isDesktopCollapsed ? "lg:hidden" : "")}>Administration</span>
-                      <ChevronDown className={cn("ml-auto h-3.5 w-3.5 transition-transform", isDesktopCollapsed && "lg:hidden", (adminNavOpen || adminRouteActive) && "rotate-180")} />
-                    </button>
-                    {(adminNavOpen || adminRouteActive) && (
-                      <ul className="flex flex-col border-l border-current/10 ml-4 lg:ml-3">
-                        {adminNavItems.map((item) => (
-                          <SidebarNavLink
-                            closeMobile={closeMobile}
-                            collapsed={isDesktopCollapsed}
-                            item={item}
-                            key={item.path}
-                            t={t}
-                            tooltipWarmRef={tooltipWarmRef}
-                          />
-                        ))}
-                      </ul>
-                    )}
-                  </li>
-                )}
               </ul>
 
               {sidebarNav.pluginItems.length > 0 && (
@@ -734,12 +666,6 @@ export default function App() {
               )}
             </nav>
 
-            <SidebarSystemActions
-              collapsed={isDesktopCollapsed}
-              onNavigate={closeMobile}
-              status={sidebarStatus}
-              tooltipWarmRef={tooltipWarmRef}
-            />
 
             <div
               className={cn(
@@ -784,14 +710,13 @@ export default function App() {
               )}
             >
               <AuthWidget />
-              <SidebarFooter status={sidebarStatus} />
             </div>
           </aside>
 
           <PageHeaderProvider pluginTabs={pluginTabMeta}>
             <div
               className={cn(
-                "relative z-2 flex min-w-0 min-h-0 flex-1 flex-col",
+                "ethos-app-content relative z-2 flex min-w-0 min-h-0 flex-1 flex-col",
                 "px-3 sm:px-6",
                 isChatRoute
                   ? "pb-0 pt-1 sm:pt-2 lg:pt-4"
@@ -799,10 +724,23 @@ export default function App() {
                 isDocsRoute && "min-h-0 flex-1",
               )}
             >
+              {
+                <header className="ethos-global-topbar">
+                  <div className="ethos-global-breadcrumb">
+                    <span>Workspace</span>
+                    <span>/</span>
+                    <strong>{normalizedPath === "/" ? "Sessions" : normalizedPath.slice(1).split("/")[0].replace(/-/g, " ")}</strong>
+                  </div>
+                  <div className="ethos-global-actions">
+                    <span className="ethos-global-status">Ethos AI</span>
+                    <button type="button" onClick={toggleCollapsed} aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}>{collapsed ? "Expand" : "Collapse"}</button>
+                  </div>
+                </header>
+              }
               <PluginSlot name="pre-main" />
               <div
                 className={cn(
-                  "w-full min-w-0",
+                  "ethos-page-frame w-full min-w-0",
                   !isChatRoute &&
                     "pb-[calc(2rem+env(safe-area-inset-bottom,0px))] lg:pb-8",
                   (isDocsRoute || isChatRoute) &&

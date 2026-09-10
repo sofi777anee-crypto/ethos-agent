@@ -1019,6 +1019,42 @@ html[dir="rtl"] {
 @media (max-width:900px) { .ethos-rail{width:4.4rem;flex-basis:4.4rem;padding:.8rem .55rem}.ethos-brand{justify-content:center;padding-inline:0}.ethos-brand>div:last-child,.ethos-new-task span:last-of-type,.ethos-new-task kbd,.ethos-rail-nav a:not(.is-active)::after,.ethos-rail-nav a{font-size:0}.ethos-rail-nav a{justify-content:center}.ethos-rail-nav a svg{width:1.1rem;height:1.1rem}.ethos-rail-section,.ethos-rail-footer{display:none}.ethos-new-task{justify-content:center;padding:.5rem}.ethos-new-task span:first-child{font-size:1.4rem}.ethos-suggestions{grid-template-columns:1fr}.ethos-suggestions button{min-height:4rem}.ethos-model-pill{display:none} }
 @media (max-width:560px) { .ethos-topbar{padding-inline:.75rem}.ethos-breadcrumb span,.ethos-breadcrumb svg{display:none}.ethos-transcript{padding:2rem .75rem 1rem}.ethos-empty-state h1{font-size:2.8rem}.ethos-composer-wrap{padding:.7rem}.ethos-send-hint{display:none}.ethos-composer-tools button{font-size:.62rem;padding-inline:.5rem} }
 
-/* Bubble Chat owns its full-screen workspace; do not render the legacy shell beside it. */
-body:has(.ethos-workspace) #app-sidebar { display:none !important; }
-body:has(.ethos-workspace) .ethos-workspace { min-height:100dvh; }
+/* Shared Ethos surface language for every non-chat route. */
+.ethos-app-content { background: #fbfcfe; }
+.ethos-page-frame { color: #172033; }
+.ethos-page-frame > div:not(.hidden) { border-color: rgb(15 23 42 / 8%); }
+.ethos-page-frame h1 { color:#172033; font-family:Georgia,"Times New Roman",serif; font-size:clamp(1.8rem,3vw,2.8rem); font-weight:500; letter-spacing:-.045em; line-height:1.1; }
+.ethos-page-frame h2 { color:#253047; font-weight:600; letter-spacing:-.025em; }
+.ethos-page-frame h3 { color:#344054; font-weight:600; }
+.ethos-page-frame [class*="rounded"][class*="border"], .ethos-page-frame [class*="rounded-lg"], .ethos-page-frame [class*="rounded-xl"] { border-color:rgb(15 23 42 / 10%); box-shadow:0 8px 24px rgb(15 23 42 / 4%); }
+.ethos-page-frame button { border-radius:.65rem; transition:background-color 150ms ease,border-color 150ms ease,box-shadow 150ms ease,transform 150ms ease; }
+.ethos-page-frame button:hover:not(:disabled) { transform:translateY(-1px); }
+.ethos-page-frame input,.ethos-page-frame textarea,.ethos-page-frame select { border-color:rgb(15 23 42 / 13%); border-radius:.7rem; background:#fff; color:#172033; box-shadow:0 2px 5px rgb(15 23 42 / 3%); }
+.ethos-page-frame input:focus,.ethos-page-frame textarea:focus,.ethos-page-frame select:focus { border-color:rgb(71 85 105 / 40%); box-shadow:0 0 0 3px rgb(71 85 105 / 8%); outline:0; }
+.ethos-page-frame table { border-collapse:separate; border-spacing:0; overflow:hidden; border:1px solid rgb(15 23 42 / 9%); border-radius:.85rem; background:#fff; }
+.ethos-page-frame thead { background:#f5f7fa; color:#667085; }
+.ethos-page-frame th { font-size:.68rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
+.ethos-page-frame tr { border-color:rgb(15 23 42 / 7%); }
+.ethos-page-frame tbody tr:hover { background:#f8fafc; }
+.ethos-page-frame code,.ethos-page-frame pre { border-radius:.65rem; }
+.ethos-page-frame [class*="bg-card"], .ethos-page-frame [class*="bg-background"] { background:#fff; }
+.ethos-page-frame .border-border { border-color:rgb(15 23 42 / 10%); }
+.ethos-page-frame [class*="bg-primary"], .ethos-page-frame [class*="bg-midground"] { box-shadow:0 6px 16px rgb(15 23 42 / 10%); }
+@media (max-width:1023px) { .ethos-app-content { padding-inline:.75rem; } }
+
+#app-sidebar nav a, #app-sidebar nav button { text-transform:none !important; letter-spacing:normal !important; font-size:.78rem !important; color:#687386; }
+#app-sidebar nav a[aria-current="page"] { color:#172033 !important; }
+#app-sidebar nav li { margin-block:.12rem; }
+.ethos-app-content { padding-top:1.25rem !important; }
+.ethos-page-frame { max-width:92rem; margin-inline:auto; }
+.ethos-page-frame > * { animation:ethos-surface-in 220ms ease both; }
+@keyframes ethos-surface-in { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
+
+.ethos-global-topbar { display:flex; min-height:4.25rem; align-items:center; justify-content:space-between; gap:1rem; padding:0 1.25rem; border:1px solid rgb(15 23 42 / 8%); border-radius:1rem; background:rgb(255 255 255 / 88%); box-shadow:0 8px 24px rgb(15 23 42 / 5%); backdrop-filter:blur(18px); }
+.ethos-global-breadcrumb { display:flex; align-items:center; gap:.55rem; color:#9aa3b2; font-size:.74rem; text-transform:capitalize; }
+.ethos-global-breadcrumb strong { color:#172033; font-size:.82rem; font-weight:600; }
+.ethos-global-actions { display:flex; align-items:center; gap:.7rem; }
+.ethos-global-status { padding:.35rem .65rem; border:1px solid rgb(15 23 42 / 9%); border-radius:999px; color:#7b8798; font-size:.66rem; }
+.ethos-global-actions button { padding:.4rem .7rem; border:1px solid rgb(15 23 42 / 10%); border-radius:999px; color:#526174; background:#fff; font-size:.68rem; }
+.ethos-global-actions button:hover { color:#172033; background:#f5f7fa; }
+@media (max-width:640px) { .ethos-global-topbar{padding-inline:.8rem}.ethos-global-status{display:none} }
