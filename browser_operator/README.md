@@ -17,6 +17,8 @@ cd /home/ubuntu/hermes-agent
 ./browser_operator/run-bridge.sh
 ```
 
+If the bridge is already running, the command reports that state and exits safely; it does not start a conflicting second listener.
+
 The bridge binds only to loopback, so it is not exposed to the public dashboard URL.
 
 ## Load the extension
