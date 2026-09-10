@@ -6,9 +6,12 @@ monkeypatching on web_server stays authoritative.
 """
 
 import asyncio
+import json
 import shutil
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -45,6 +48,35 @@ async def get_browser_screenshot(path: str = Query(..., min_length=1)) -> FileRe
         raise HTTPException(status_code=403, detail="Invalid browser screenshot path")
     media_type = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}[target.suffix.lower()]
     return FileResponse(str(target), media_type=media_type, headers={"Cache-Control": "no-store, max-age=0"})
+
+
+@router.get("/api/browser/tabs")
+async def get_browser_tabs() -> Dict[str, Any]:
+    """Return the page targets exposed by the configured local CDP browser."""
+    try:
+        from hermes_cli.config import read_raw_config
+
+        cdp_url = str((read_raw_config().get("browser") or {}).get("cdp_url") or "").strip()
+    except Exception:
+        cdp_url = ""
+    if not cdp_url:
+        return {"tabs": [], "connected": False}
+    if cdp_url.startswith("ws://"):
+        cdp_url = "http://" + cdp_url.removeprefix("ws://").split("/", 1)[0]
+    elif cdp_url.startswith("wss://"):
+        cdp_url = "https://" + cdp_url.removeprefix("wss://").split("/", 1)[0]
+    endpoint = cdp_url.rstrip("/") + "/json/list"
+    try:
+        with urllib.request.urlopen(endpoint, timeout=2) as response:
+            targets = json.loads(response.read().decode("utf-8"))
+        tabs = [
+            {"id": str(target.get("id") or target.get("targetId") or ""), "title": str(target.get("title") or "New tab"), "url": str(target.get("url") or "")}
+            for target in targets
+            if target.get("type") == "page" and target.get("url")
+        ]
+        return {"tabs": tabs, "connected": True}
+    except (OSError, ValueError, urllib.error.URLError):
+        return {"tabs": [], "connected": False}
 
 load_config = late("load_config", "hermes_cli.config")
 save_config = late("save_config", "hermes_cli.config")

@@ -97,6 +97,8 @@ type PreviewState = {
   filePath?: string;
 };
 
+type BrowserTab = { id: string; title: string; url: string };
+
 type UploadedAttachment = {
   name: string;
   path: string;
@@ -487,6 +489,7 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
   const resizingRef = useRef(false);
   const [browserFrameFailed, setBrowserFrameFailed] = useState(false);
   const [browserImageSrc, setBrowserImageSrc] = useState<string | null>(null);
+  const [browserTabs, setBrowserTabs] = useState<BrowserTab[]>([]);
   useEffect(() => {
     const move = (event: PointerEvent) => {
       if (!resizingRef.current) return;
@@ -526,6 +529,21 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
   const browserTabLabel = browserUrl ? (() => { try { return new URL(browserUrl).hostname.replace(/^www\./, ""); } catch { return "Browser tab"; } })() : "New tab";
   useEffect(() => { setBrowserFrameFailed(false); }, [browserUrl]);
   useEffect(() => {
+    if (preview.kind !== "browser") { setBrowserTabs([]); return; }
+    let cancelled = false;
+    const loadTabs = async () => {
+      try {
+        const response = await authedFetch("/api/browser/tabs");
+        if (!response.ok) return;
+        const payload = await response.json() as { tabs?: BrowserTab[] };
+        if (!cancelled && Array.isArray(payload.tabs)) setBrowserTabs(payload.tabs.filter((tab) => tab.url));
+      } catch { /* CDP may be temporarily unavailable while the browser starts */ }
+    };
+    void loadTabs();
+    const interval = window.setInterval(loadTabs, 1500);
+    return () => { cancelled = true; window.clearInterval(interval); };
+  }, [preview.kind]);
+  useEffect(() => {
     if (!browserScreenshotUrl) { setBrowserImageSrc(null); return; }
     let cancelled = false;
     let objectUrl: string | null = null;
@@ -553,15 +571,18 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
           <span className="truncate">Ethos AI</span>
           <span className="ms-auto text-[10px] text-gray-400">×</span>
         </div>
-        <a href={browserUrl || "#"} target={browserUrl ? "_blank" : undefined} rel="noreferrer" className="flex min-w-[132px] max-w-[220px] items-center gap-2 rounded-t-lg border border-b-0 border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-900 shadow-sm" role="tab" aria-selected="true">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-red-500" aria-hidden="true" />
-          <span className="truncate">{browserTabLabel}</span>
-          <span className="ms-auto text-[10px] text-gray-400">×</span>
-        </a>
+        {(browserTabs.length > 0 ? browserTabs : (browserUrl ? [{ id: browserUrl, title: browserTabLabel, url: browserUrl }] : [])).map((tab) => {
+          const active = Boolean(browserUrl && tab.url === browserUrl);
+          return <a key={tab.id || tab.url} href={tab.url} target="_blank" rel="noreferrer" className={cn("flex min-w-[132px] max-w-[220px] items-center gap-2 rounded-t-lg border border-b-0 border-gray-200 px-3 py-2 text-xs shadow-sm", active ? "bg-white font-semibold text-gray-900" : "bg-gray-50 font-medium text-gray-600")} role="tab" aria-selected={active}>
+            <span className={cn("h-2 w-2 shrink-0 rounded-full", active ? "bg-red-500" : "bg-gray-400")} aria-hidden="true" />
+            <span className="truncate">{tab.title || new URL(tab.url).hostname.replace(/^www\./, "")}</span>
+            <span className="ms-auto text-[10px] text-gray-400">×</span>
+          </a>;
+        })}
         <button type="button" className="mb-1 rounded-md px-2 py-1 text-base leading-none text-gray-500 hover:bg-gray-200 hover:text-gray-900" aria-label="New browser tab" title="New browser tab">+</button>
       </div>}
       <div ref={previewScrollRef} className="min-h-0 flex-1 overflow-hidden bg-white p-3">
-        {preview.kind === "terminal" ? <div ref={terminalHostRef} className="h-full min-h-0 rounded-lg border border-gray-200 bg-white p-2" /> : preview.kind === "browser" && browserScreenshotUrl && browserImageSrc ? <div className="flex h-full min-h-0 flex-col rounded-lg border border-gray-200 bg-gray-50 p-2"><img src={browserImageSrc} alt="Live browser preview" className="min-h-0 flex-1 rounded-md border border-gray-200 bg-white object-contain" /><div className="flex shrink-0 items-center justify-between gap-2 px-2 pt-2 text-xs text-gray-500"><span>Browser screenshot · {preview.live ? "Live" : "Completed"}</span>{browserUrl && <a href={browserUrl} target="_blank" rel="noreferrer" className="font-medium text-gray-700 underline underline-offset-2">Open page</a>}</div></div> : preview.kind === "browser" && browserUrl && browserCanEmbed && !browserFrameFailed ? <iframe title="Live browser preview" src={browserUrl} onError={() => setBrowserFrameFailed(true)} className="h-full min-h-0 w-full rounded-lg border border-gray-200 bg-white" sandbox="allow-scripts allow-same-origin" /> : preview.kind === "browser" && browserUrl ? <div className="flex h-full min-h-0 flex-col items-center justify-center rounded-lg border border-gray-200 bg-gray-50 p-6 text-center"><Monitor className="mb-3 h-8 w-8 text-gray-400" /><p className="text-sm font-semibold text-gray-800">الموقع لا يسمح بالعرض داخل لوحة مضمّنة</p><p className="mt-2 max-w-sm text-xs leading-5 text-gray-500">التصفح والتحليل نجحا، لكن سياسة الموقع تمنع تضمينه داخل لوحة أخرى.</p><a href={browserUrl} target="_blank" rel="noreferrer" className="mt-4 rounded-lg bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700">فتح الموقع في تبويب جديد</a><pre className="mt-5 max-h-40 w-full overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 text-start font-mono text-[0.7rem] leading-5 text-gray-700">{preview.lines.join("\n")}</pre></div> : <pre className="h-full min-h-0 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 font-mono text-[0.72rem] leading-5 text-gray-700">{preview.lines.join("\n") || "Waiting for live output…"}</pre>}
+        {preview.kind === "terminal" ? <div ref={terminalHostRef} className="h-full min-h-0 rounded-lg border border-gray-200 bg-white p-2" /> : preview.kind === "browser" && browserScreenshotUrl && browserImageSrc ? <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-gray-50 p-1"><img src={browserImageSrc} alt="Live browser preview" className="min-h-0 flex-1 rounded-md border border-gray-200 bg-white object-cover" /><div className="flex shrink-0 items-center justify-between gap-2 px-2 pt-2 text-xs text-gray-500"><span>Browser screenshot · {preview.live ? "Live" : "Completed"}</span>{browserUrl && <a href={browserUrl} target="_blank" rel="noreferrer" className="font-medium text-gray-700 underline underline-offset-2">Open page</a>}</div></div> : preview.kind === "browser" && browserUrl && browserCanEmbed && !browserFrameFailed ? <iframe title="Live browser preview" src={browserUrl} onError={() => setBrowserFrameFailed(true)} className="h-full min-h-0 w-full rounded-lg border border-gray-200 bg-white" sandbox="allow-scripts allow-same-origin" /> : preview.kind === "browser" && browserUrl ? <div className="flex h-full min-h-0 flex-col items-center justify-center rounded-lg border border-gray-200 bg-gray-50 p-6 text-center"><Monitor className="mb-3 h-8 w-8 text-gray-400" /><p className="text-sm font-semibold text-gray-800">الموقع لا يسمح بالعرض داخل لوحة مضمّنة</p><p className="mt-2 max-w-sm text-xs leading-5 text-gray-500">التصفح والتحليل نجحا، لكن سياسة الموقع تمنع تضمينه داخل لوحة أخرى.</p><a href={browserUrl} target="_blank" rel="noreferrer" className="mt-4 rounded-lg bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700">فتح الموقع في تبويب جديد</a><pre className="mt-5 max-h-40 w-full overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 text-start font-mono text-[0.7rem] leading-5 text-gray-700">{preview.lines.join("\n")}</pre></div> : <pre className="h-full min-h-0 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 font-mono text-[0.72rem] leading-5 text-gray-700">{preview.lines.join("\n") || "Waiting for live output…"}</pre>}
       </div>
       <div className="flex items-center justify-between border-t border-gray-200 bg-white px-3 py-2 text-[0.68rem] text-gray-500"><span>{preview.live ? "Updating live" : "Latest output"}</span><button type="button" onClick={jumpToLive} className="rounded px-2 py-1 hover:bg-gray-100 hover:text-gray-900">Jump to live</button></div>
     </aside>
