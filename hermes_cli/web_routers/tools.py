@@ -90,9 +90,9 @@ async def _browser_operator_send(message: Dict[str, Any]) -> Dict[str, Any]:
         url = "ws://127.0.0.1:8765/ws" + (f"?token={token}" if token else "")
         async with websockets.connect(url, open_timeout=2, close_timeout=2) as client:
             await client.send(json.dumps({"type": "dashboard.hello"}))
-            await client.recv()  # bridge.ready
+            ready = json.loads(await client.recv())  # bridge.ready
             await client.send(json.dumps(message))
-        return {"ok": True, "message": message}
+        return {"ok": True, "message": message, "ready": ready}
     except Exception as exc:
         return {"ok": False, "error": f"Browser Operator bridge unavailable: {exc}"}
 
@@ -100,7 +100,8 @@ async def _browser_operator_send(message: Dict[str, Any]) -> Dict[str, Any]:
 @router.get("/api/browser-operator/status")
 async def browser_operator_status() -> Dict[str, Any]:
     result = await _browser_operator_send({"type": "operator.status"})
-    return {"connected": bool(result.get("ok")), "bridge": result}
+    ready = result.get("ready") or {}
+    return {"connected": bool(result.get("ok") and ready.get("extension_connected")), "bridge": result}
 
 
 @router.post("/api/browser-operator/authorize")

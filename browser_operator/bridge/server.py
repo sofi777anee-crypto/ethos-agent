@@ -44,6 +44,10 @@ async def broadcast(sender: ServerConnection, message: dict[str, Any]) -> None:
                 clients.discard(client)
 
 
+def extension_connected() -> bool:
+    return any(role == "extension" for role in roles.values())
+
+
 async def handler(connection: ServerConnection) -> None:
     token = get_token()
     query = connection.request.path.partition("?")[2]
@@ -63,10 +67,10 @@ async def handler(connection: ServerConnection) -> None:
                 continue
             if message.get("type") == "extension.hello":
                 roles[connection] = "extension"
-                await send(connection, {"type": "bridge.ready", "role": "extension"})
+                await send(connection, {"type": "bridge.ready", "role": "extension", "extension_connected": True})
             elif message.get("type") in {"dashboard.hello", "operator.hello"}:
                 roles[connection] = "dashboard"
-                await send(connection, {"type": "bridge.ready", "role": "dashboard", "authorized": True})
+                await send(connection, {"type": "bridge.ready", "role": "dashboard", "extension_connected": extension_connected()})
             else:
                 await broadcast(connection, message)
     finally:
