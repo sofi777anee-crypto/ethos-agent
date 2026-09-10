@@ -15,6 +15,7 @@ import {
   GripVertical,
   Loader2,
   Maximize2,
+  MousePointer2,
   Monitor,
   Paperclip,
   PanelRight,
@@ -493,6 +494,7 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
   const [browserImageSrc, setBrowserImageSrc] = useState<string | null>(null);
   const [browserTabs, setBrowserTabs] = useState<BrowserTab[]>([]);
   const [previewExpanded, setPreviewExpanded] = useState(false);
+  const [manualControlOpen, setManualControlOpen] = useState(false);
   useEffect(() => {
     const move = (event: PointerEvent) => {
       if (!resizingRef.current) return;
@@ -568,9 +570,11 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <button type="button" onClick={() => setPreviewExpanded((current) => !current)} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900" aria-label={previewExpanded ? "Restore preview" : "Expand preview"} title={previewExpanded ? "Restore preview" : "Expand preview"}>{previewExpanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</button>
+          {browserUrl && <a href={browserUrl} target="_blank" rel="noreferrer" onClick={() => setManualControlOpen(true)} className={cn("inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium", manualControlOpen ? "bg-amber-50 text-amber-700" : "text-gray-500 hover:bg-gray-100 hover:text-gray-900")} aria-label="Open browser for manual control" title="Open browser for manual control"><MousePointer2 className="h-3.5 w-3.5" />{manualControlOpen ? "Manual control open" : "Manual control"}</a>}
           <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-900">Hide</button>
         </div>
       </div>
+      {manualControlOpen && browserUrl && <div className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800"><span className="flex min-w-0 items-center gap-2"><MousePointer2 className="h-3.5 w-3.5 shrink-0" />تحكم يدوي مفتوح في تبويب المتصفح. يمكنك تسجيل الدخول والتفاعل مع الصفحة هناك.</span><button type="button" onClick={() => setManualControlOpen(false)} className="shrink-0 rounded-md bg-white px-2 py-1 font-medium text-amber-800 shadow-sm hover:bg-amber-100">عودة للمعاينة</button></div>}
       {preview.kind === "browser" && <div className="flex shrink-0 items-end gap-1 overflow-x-auto border-b border-gray-200 bg-gray-100 px-3 pt-2" role="tablist" aria-label="Browser tabs">
         <div className="flex min-w-[132px] max-w-[190px] items-center gap-2 rounded-t-lg border border-b-0 border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-800 shadow-sm" role="tab" aria-selected="false">
           <Monitor className="h-3.5 w-3.5 shrink-0 text-gray-500" />
