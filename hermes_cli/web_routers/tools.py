@@ -7,9 +7,11 @@ monkeypatching on web_server stays authoritative.
 
 import asyncio
 import json
+import os
 import shutil
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -29,6 +31,40 @@ from hermes_cli.web_routers._common import (
     config_write_scope, log as _log, scoped_to_thread, spawn_profile_action)
 
 router = APIRouter()
+_browser_runtime_process: Optional[subprocess.Popen] = None
+
+
+def _ensure_managed_browser(repo_root: Path, home: Path) -> None:
+    """Start a private Chromium target with the Browser Operator extension."""
+    global _browser_runtime_process
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:9223/json/version", timeout=0.4):
+            return
+    except Exception:
+        pass
+    if _browser_runtime_process is not None and _browser_runtime_process.poll() is None:
+        return
+    chromium = shutil.which("chromium") or shutil.which("chromium-browser") or shutil.which("google-chrome")
+    extension_dir = repo_root / "browser_operator" / "extension"
+    if not chromium or not extension_dir.is_dir():
+        return
+    browser_dir = home / "browser-profile"
+    browser_dir.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env.setdefault("DISPLAY", ":0")
+    command = [chromium, "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
+               f"--user-data-dir={browser_dir}", f"--disable-extensions-except={extension_dir}",
+               f"--load-extension={extension_dir}", "--remote-debugging-port=9223", "about:blank"]
+    xvfb = shutil.which("xvfb-run")
+    if xvfb:
+        command = [xvfb, "-a", *command]
+    else:
+        command.insert(1, "--headless=new")
+    _browser_runtime_process = subprocess.Popen(
+        command,
+        cwd=str(repo_root), env=env, stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+    )
 
 
 @router.get("/api/browser/screenshot")
@@ -80,28 +116,88 @@ async def get_browser_tabs() -> Dict[str, Any]:
 
 
 async def _browser_operator_send(message: Dict[str, Any]) -> Dict[str, Any]:
-    """Relay one command to the loopback Browser Operator extension."""
-    try:
-        import websockets
-        from hermes_cli.config import get_hermes_home
+    """Relay one command to the loopback Browser Operator extension.
 
-        token_path = get_hermes_home().expanduser() / "browser-operator-token"
+    The dashboard and the extension are separate processes.  Starting the
+    dashboard must therefore also make the local bridge available; otherwise
+    the UI's takeover button fails before it can even discover the extension.
+    The bridge is loopback-only and idempotent, so starting it here is safe.
+    """
+    from hermes_cli.config import get_hermes_home
+
+    token_path = get_hermes_home().expanduser() / "browser-operator-token"
+    repo_root = Path(__file__).resolve().parents[2]
+    bridge_script = repo_root / "browser_operator" / "bridge" / "server.py"
+    python_bin = repo_root / ".venv" / "bin" / "python"
+    if not python_bin.exists():
+        python_bin = Path(sys.executable)
+
+    async def send_once() -> Dict[str, Any]:
+        import websockets
+
         token = token_path.read_text(encoding="utf-8").strip() if token_path.exists() else ""
         url = "ws://127.0.0.1:8765/ws" + (f"?token={token}" if token else "")
         async with websockets.connect(url, open_timeout=2, close_timeout=2) as client:
             await client.send(json.dumps({"type": "dashboard.hello"}))
-            ready = json.loads(await client.recv())  # bridge.ready
+            ready = json.loads(await client.recv())
             await client.send(json.dumps(message))
-        return {"ok": True, "message": message, "ready": ready}
-    except Exception as exc:
-        return {"ok": False, "error": f"Browser Operator bridge unavailable: {exc}"}
+            event = None
+            if message.get("type") != "operator.status":
+                try:
+                    event = json.loads(await asyncio.wait_for(client.recv(), timeout=3.0))
+                except asyncio.TimeoutError:
+                    return {"ok": False, "message": message, "ready": ready, "error": "Browser Operator did not acknowledge the command"}
+        if event and event.get("type") in {"operator.denied", "operator.revoked"}:
+            return {"ok": False, "message": message, "ready": ready, "event": event, "error": event.get("reason", "Browser Operator rejected the command")}
+        return {"ok": True, "message": message, "ready": ready, "event": event}
+
+    try:
+        return await send_once()
+    except Exception as first_error:
+        if not bridge_script.exists():
+            return {"ok": False, "error": f"Browser Operator bridge is not installed: {first_error}"}
+        try:
+            env = os.environ.copy()
+            env.setdefault("PYTHONUNBUFFERED", "1")
+            subprocess.Popen(
+                [str(python_bin), str(bridge_script)],
+                cwd=str(repo_root),
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            deadline = time.monotonic() + 3.0
+            while time.monotonic() < deadline:
+                try:
+                    return await send_once()
+                except Exception:
+                    await asyncio.sleep(0.1)
+            _ensure_managed_browser(repo_root, get_hermes_home().expanduser())
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline:
+                try:
+                    return await send_once()
+                except Exception:
+                    await asyncio.sleep(0.2)
+        except Exception as start_error:
+            return {"ok": False, "error": f"Browser Operator bridge failed to start: {start_error}"}
+        return {"ok": False, "error": f"Browser Operator bridge unavailable: {first_error}"}
 
 
 @router.get("/api/browser-operator/status")
 async def browser_operator_status() -> Dict[str, Any]:
     result = await _browser_operator_send({"type": "operator.status"})
     ready = result.get("ready") or {}
-    return {"connected": bool(result.get("ok") and ready.get("extension_connected")), "bridge": result}
+    connected = bool(result.get("ok") and ready.get("extension_connected"))
+    return {
+        "connected": connected,
+        "bridge_running": bool(result.get("ok")),
+        "extension_connected": connected,
+        "message": "Browser Operator extension connected" if connected else "Install and connect the Browser Operator extension",
+        "bridge": result,
+    }
 
 
 @router.post("/api/browser-operator/authorize")

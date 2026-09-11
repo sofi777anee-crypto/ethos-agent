@@ -609,6 +609,14 @@ def browser_exec(code: str, session: str = "", timeout_s: int = _DEFAULT_TIMEOUT
         stderr = stderr[:_STDERR_CAP_CHARS] + "\n… (stderr truncated)"
     if stderr:
         result["stderr"] = stderr
+    combined_output = f"{proc.stdout}\n{stderr}"
+    if re.search(r"SyntaxError:.*(?:unterminated|string literal|unexpected end)", combined_output, re.IGNORECASE):
+        result["recoverable_error"] = "javascript_syntax_error"
+        result["recovery_hint"] = (
+            "Retry once without js(): use page_info(), fill_input(selector, text), click_at_xy(), and "
+            "wait_for_load(). If js() is required, use a one-line expression and encode strings with "
+            "json.dumps() so quotes, backslashes, and newlines cannot break the script."
+        )
     screenshot = _find_screenshot(proc.stdout, started)
     if screenshot:
         if workspace:
@@ -674,8 +682,13 @@ _HELPERS_DIGEST = (
     "capture_screenshot() saves and prints a screenshot path, cdp('Domain.method', **kwargs) is raw CDP — "
     "cdp('Accessibility.getFullAXTree')['nodes'] lists every element's role/name/backendDOMNodeId (filter "
     "in Python before printing; it is thousands of nodes), then cdp('DOM.getBoxModel', backendNodeId=n) "
-    "gives click coordinates. ensure_real_tab() recovers from a stale/internal tab. Login walls: stop and "
-    "ask the user; never guess credentials."
+    "gives click coordinates. ensure_real_tab() recovers from a stale/internal tab. Login walls: use "
+    "fill_input and click helpers, never guess credentials, and never put passwords into JavaScript. "
+    "Avoid js() for form interaction; if js() is unavoidable, pass a single-line expression or encode "
+    "the value with Python json.dumps() rather than embedding raw newlines, quotes, or backslashes. "
+    "After a SyntaxError, inspect the exact failing line, rebuild the call with helpers, and retry once "
+    "instead of asking the user to choose a numbered recovery option. Handle 2FA/CAPTCHA by stopping "
+    "only when human input is genuinely required."
 )
 
 

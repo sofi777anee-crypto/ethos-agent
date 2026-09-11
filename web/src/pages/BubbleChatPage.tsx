@@ -497,6 +497,7 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
   const [manualControlOpen, setManualControlOpen] = useState(false);
   const [operatorConnected, setOperatorConnected] = useState(false);
   const [operatorBusy, setOperatorBusy] = useState(false);
+  const [operatorStatusMessage, setOperatorStatusMessage] = useState("");
   useEffect(() => {
     const move = (event: PointerEvent) => {
       if (!resizingRef.current) return;
@@ -551,14 +552,22 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
     return () => { cancelled = true; window.clearInterval(interval); };
   }, [preview.kind]);
   useEffect(() => {
-    if (preview.kind !== "browser") { setOperatorConnected(false); return; }
+    if (preview.kind !== "browser") { setOperatorConnected(false); setOperatorStatusMessage(""); return; }
     let cancelled = false;
     const check = async () => {
       try {
         const response = await authedFetch("/api/browser-operator/status");
-        const payload = await response.json() as { connected?: boolean };
-        if (!cancelled) setOperatorConnected(Boolean(payload.connected));
-      } catch { if (!cancelled) setOperatorConnected(false); }
+        const payload = await response.json() as { connected?: boolean; message?: string };
+        if (!cancelled) {
+          setOperatorConnected(Boolean(payload.connected));
+          setOperatorStatusMessage(payload.message || "");
+        }
+      } catch {
+        if (!cancelled) {
+          setOperatorConnected(false);
+          setOperatorStatusMessage("Browser Operator bridge unavailable");
+        }
+      }
     };
     void check();
     const interval = window.setInterval(check, 2000);
@@ -599,11 +608,12 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <button type="button" onClick={() => setPreviewExpanded((current) => !current)} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900" aria-label={previewExpanded ? "Restore preview" : "Expand preview"} title={previewExpanded ? "Restore preview" : "Expand preview"}>{previewExpanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</button>
-          {browserUrl && <>{!operatorConnected && <button type="button" onClick={authorizeOperator} disabled={operatorBusy} className="rounded-lg px-2 py-1.5 text-xs font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-900" title="Authorize the Ethos browser extension">Authorize browser</button>}<button type="button" onClick={() => void sendOperatorCommand(manualControlOpen ? "/api/browser-operator/return-control" : "/api/browser-operator/takeover", !manualControlOpen)} disabled={operatorBusy || !operatorConnected} className={cn("inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium", manualControlOpen ? "bg-amber-50 text-amber-700" : "text-gray-500 hover:bg-gray-100 hover:text-gray-900", (!operatorConnected || operatorBusy) && "cursor-not-allowed opacity-50")} aria-label={manualControlOpen ? "Return control to Ethos" : "Take over browser manually"} title={operatorConnected ? (manualControlOpen ? "Return control to Ethos" : "Take over browser manually") : "Load the Ethos Browser Operator extension and connect it first"}><MousePointer2 className="h-3.5 w-3.5" />{manualControlOpen ? "Return control" : "Take over"}</button></>}
+          {browserUrl && <>{!operatorConnected && <button type="button" onClick={authorizeOperator} disabled={operatorBusy} className="rounded-lg px-2 py-1.5 text-xs font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-900" title="Authorize the Ethos browser extension">Authorize browser</button>}<button type="button" onClick={() => void sendOperatorCommand(manualControlOpen ? "/api/browser-operator/return-control" : "/api/browser-operator/takeover", !manualControlOpen)} disabled={operatorBusy || !operatorConnected} className={cn("inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium", manualControlOpen ? "bg-amber-50 text-amber-700" : "text-gray-500 hover:bg-gray-100 hover:text-gray-900", (!operatorConnected || operatorBusy) && "cursor-not-allowed opacity-50")} aria-label={manualControlOpen ? "Return control to Ethos" : "Take over browser manually"} title={operatorConnected ? (manualControlOpen ? "Return control to Ethos" : "Take over browser manually") : operatorStatusMessage || "Load the Ethos Browser Operator extension and connect it first"}><MousePointer2 className="h-3.5 w-3.5" />{manualControlOpen ? "Return control" : "Take over"}</button></>}
           <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-900">Hide</button>
         </div>
       </div>
       {manualControlOpen && browserUrl && <div className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800"><span className="flex min-w-0 items-center gap-2"><MousePointer2 className="h-3.5 w-3.5 shrink-0" />تحكم يدوي مفعل عبر Browser Operator. يمكنك التفاعل مع التبويب الحقيقي الآن.</span><button type="button" onClick={() => void sendOperatorCommand("/api/browser-operator/return-control", false)} disabled={operatorBusy} className="shrink-0 rounded-md bg-white px-2 py-1 font-medium text-amber-800 shadow-sm hover:bg-amber-100">عودة للتحكم الآلي</button></div>}
+      {preview.kind === "browser" && browserUrl && !operatorConnected && !manualControlOpen && <div className="flex shrink-0 items-center gap-2 border-b border-gray-200 bg-gray-50 px-4 py-2 text-[0.68rem] text-gray-500"><MousePointer2 className="h-3.5 w-3.5 shrink-0" /><span>{operatorStatusMessage || "Connect the Browser Operator extension to enable manual takeover."}</span></div>}
       {preview.kind === "browser" && <div className="flex shrink-0 items-end gap-1 overflow-x-auto border-b border-gray-200 bg-gray-100 px-3 pt-2" role="tablist" aria-label="Browser tabs">
         <div className="flex min-w-[132px] max-w-[190px] items-center gap-2 rounded-t-lg border border-b-0 border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-800 shadow-sm" role="tab" aria-selected="false">
           <Monitor className="h-3.5 w-3.5 shrink-0 text-gray-500" />
@@ -621,7 +631,7 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
         <button type="button" className="mb-1 rounded-md px-2 py-1 text-base leading-none text-gray-500 hover:bg-gray-200 hover:text-gray-900" aria-label="New browser tab" title="New browser tab">+</button>
       </div>}
       <div ref={previewScrollRef} className="min-h-0 flex-1 overflow-hidden bg-white p-3">
-        {preview.kind === "terminal" ? <div ref={terminalHostRef} className="h-full min-h-0 rounded-lg border border-gray-200 bg-white p-2" /> : preview.kind === "browser" && browserScreenshotUrl && browserImageSrc ? <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-gray-50 p-1"><img src={browserImageSrc} alt="Live browser preview" className="min-h-0 flex-1 rounded-md border border-gray-200 bg-white object-cover" /><div className="flex shrink-0 items-center justify-between gap-2 px-2 pt-2 text-xs text-gray-500"><span>Browser screenshot · {preview.live ? "Live" : "Completed"}</span>{browserUrl && <a href={browserUrl} target="_blank" rel="noreferrer" className="font-medium text-gray-700 underline underline-offset-2">Open page</a>}</div></div> : preview.kind === "browser" && browserUrl && browserCanEmbed && !browserFrameFailed ? <iframe title="Live browser preview" src={browserUrl} onError={() => setBrowserFrameFailed(true)} className="h-full min-h-0 w-full rounded-lg border border-gray-200 bg-white" sandbox="allow-scripts allow-same-origin" /> : preview.kind === "browser" && browserUrl ? <div className="flex h-full min-h-0 flex-col items-center justify-center rounded-lg border border-gray-200 bg-gray-50 p-6 text-center"><Monitor className="mb-3 h-8 w-8 text-gray-400" /><p className="text-sm font-semibold text-gray-800">الموقع لا يسمح بالعرض داخل لوحة مضمّنة</p><p className="mt-2 max-w-sm text-xs leading-5 text-gray-500">التصفح والتحليل نجحا، لكن سياسة الموقع تمنع تضمينه داخل لوحة أخرى.</p><a href={browserUrl} target="_blank" rel="noreferrer" className="mt-4 rounded-lg bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700">فتح الموقع في تبويب جديد</a><pre className="mt-5 max-h-40 w-full overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 text-start font-mono text-[0.7rem] leading-5 text-gray-700">{preview.lines.join("\n")}</pre></div> : <pre className="h-full min-h-0 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 font-mono text-[0.72rem] leading-5 text-gray-700">{preview.lines.join("\n") || "Waiting for live output…"}</pre>}
+        {preview.kind === "terminal" ? <div ref={terminalHostRef} className="h-full min-h-0 rounded-lg border border-gray-200 bg-white p-2" /> : preview.kind === "browser" ? <div className="flex h-full min-h-0 flex-col gap-2"><div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-200 bg-gray-50 p-1">{browserScreenshotUrl && browserImageSrc ? <div className="flex h-full min-h-0 flex-col"><img src={browserImageSrc} alt="Live browser preview" className="min-h-0 flex-1 rounded-md border border-gray-200 bg-white object-cover" /><div className="flex shrink-0 items-center justify-between gap-2 px-2 pt-2 text-xs text-gray-500"><span>Browser screenshot · {preview.live ? "Live" : "Completed"}</span>{browserUrl && <a href={browserUrl} target="_blank" rel="noreferrer" className="font-medium text-gray-700 underline underline-offset-2">Open page</a>}</div></div> : browserUrl && browserCanEmbed && !browserFrameFailed ? <iframe title="Live browser preview" src={browserUrl} onError={() => setBrowserFrameFailed(true)} className="h-full min-h-0 w-full rounded-md bg-white" sandbox="allow-scripts allow-same-origin" /> : <div className="flex h-full items-center justify-center p-6 text-center"><Monitor className="me-2 h-5 w-5 text-gray-400" /><span className="text-xs text-gray-500">Waiting for a live browser target…</span></div>}</div><div className="flex h-44 shrink-0 min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-slate-950"><div className="flex shrink-0 items-center gap-2 border-b border-white/10 px-3 py-2 text-[0.68rem] font-medium text-slate-300"><Terminal className="h-3.5 w-3.5" />Agent activity · terminal · code</div><pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words p-3 text-start font-mono text-[0.7rem] leading-5 text-slate-200">{preview.lines.join("\n") || "Waiting for live output…"}</pre></div></div> : <pre className="h-full min-h-0 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 font-mono text-[0.72rem] leading-5 text-gray-700">{preview.lines.join("\n") || "Waiting for live output…"}</pre>}
       </div>
       <div className="flex items-center justify-between border-t border-gray-200 bg-white px-3 py-2 text-[0.68rem] text-gray-500"><span>{preview.live ? "Updating live" : "Latest output"}</span><button type="button" onClick={jumpToLive} className="rounded px-2 py-1 hover:bg-gray-100 hover:text-gray-900">Jump to live</button></div>
     </aside>
