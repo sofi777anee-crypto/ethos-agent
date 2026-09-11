@@ -29,6 +29,7 @@ from agent.prompt_builder import (
     TOOL_USE_ENFORCEMENT_GUIDANCE,
     TOOL_USE_ENFORCEMENT_MODELS,
     OPENAI_MODEL_EXECUTION_GUIDANCE,
+    TASK_COMPLETION_GUIDANCE,
     PARALLEL_TOOL_CALL_GUIDANCE,
     GOOGLE_MODEL_OPERATIONAL_GUIDANCE,
     MEMORY_GUIDANCE,
@@ -36,6 +37,14 @@ from agent.prompt_builder import (
     PLATFORM_HINTS,
     WSL_ENVIRONMENT_HINT,
 )
+
+
+def test_website_completion_requires_live_verification_and_preview():
+    text = TASK_COMPLETION_GUIDANCE.lower()
+    assert "http response" in text
+    assert "live screenshot" in text
+    assert "127.0.0.1" in text
+    assert "active surface" in text
 
 
 @pytest.fixture(autouse=True)
