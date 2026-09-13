@@ -135,7 +135,10 @@ export default function FilesPage() {
     if (loadedSessions.has(session.id) || loadingSession) return;
     setLoadingSession(session.id);
     try {
-      const messages = await api.getSessionMessages(session.id);
+      const messages = await Promise.race([
+        api.getSessionMessages(session.id, undefined, 40),
+        new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error("انتهت مهلة تحميل المخرجات")), 12_000)),
+      ]);
       const artifacts = collectArtifacts(session, messages.messages);
       setGroups((current) => current.map((group) => group.session.id === session.id ? { ...group, artifacts } : group));
       setLoadedSessions((current) => new Set(current).add(session.id));

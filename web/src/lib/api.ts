@@ -387,10 +387,10 @@ export const api = {
       ),
     );
   },
-  getSessionMessages: (id: string, profile = getManagementProfile()) =>
+  getSessionMessages: (id: string, profile = getManagementProfile(), limit = 40) =>
     fetchJSON<SessionMessagesResponse>(
       appendProfileParam(
-        `/api/sessions/${encodeURIComponent(id)}/messages?limit=500&order=latest`,
+        `/api/sessions/${encodeURIComponent(id)}/messages?limit=${Math.min(100, Math.max(1, limit))}&order=latest`,
         profile,
       ),
     ),
