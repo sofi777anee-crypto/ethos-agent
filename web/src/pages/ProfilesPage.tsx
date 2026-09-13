@@ -14,6 +14,7 @@ import {
   ChevronDown,
   Cpu,
   MoreVertical,
+  MessageSquare,
   Pencil,
   Package,
   Sparkles,
@@ -262,6 +263,11 @@ export default function ProfilesPage() {
   const { t } = useI18n();
   const { setEnd } = usePageHeader();
   const { setProfile } = useProfileScope();
+
+  const openPrivateChat = useCallback((profileName: string) => {
+    setProfile(profileName);
+    navigate("/chat-bubbles?new=1");
+  }, [navigate, setProfile]);
 
   // Locale strings with English fallbacks. The enriched keys are optional in
   // the i18n type so untranslated locales don't break the build — they render
@@ -1218,6 +1224,9 @@ export default function ProfilesPage() {
 
                         <span className="font-mono truncate">{p.path}</span>
                       </div>
+                      <Button size="sm" className="mt-2 w-full uppercase" onClick={() => openPrivateChat(p.name)} prefix={<MessageSquare className="h-4 w-4" />}>
+                        Open private chat
+                      </Button>
                     </>
                   )}
                 </CardContent>

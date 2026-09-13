@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { useProfileScope } from "@/contexts/useProfileScope";
 import { H2 } from "@nous-research/ui/ui/components/typography/h2";
 import { Card, CardContent } from "@nous-research/ui/ui/components/card";
 import { Badge } from "@nous-research/ui/ui/components/badge";
@@ -59,6 +60,7 @@ interface ModelChoice {
  */
 export default function ProfileBuilderPage() {
   const navigate = useNavigate();
+  const { setProfile } = useProfileScope();
   const { toast, showToast } = useToast();
 
   const [step, setStep] = useState<StepId>("identity");
@@ -268,7 +270,8 @@ export default function ProfileBuilderPage() {
           : `Profile "${n}" created`,
         "success",
       );
-      navigate("/profiles");
+      setProfile(n);
+      navigate("/chat-bubbles?new=1");
     } catch (e) {
       showToast(`Create failed: ${e}`, "error");
     } finally {
