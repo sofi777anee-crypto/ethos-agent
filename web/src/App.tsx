@@ -619,7 +619,7 @@ export default function App() {
 
                 <Sparkles className="h-5 w-5 text-[#171717]" strokeWidth={2.2} />
                 <Typography className="manus-brand text-[1.05rem] font-semibold leading-none tracking-[-0.03em]">
-                  manus
+                  Ethos
                 </Typography>
               </div>
 
