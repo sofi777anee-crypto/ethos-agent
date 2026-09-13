@@ -826,19 +826,6 @@ export default function App() {
                 isDocsRoute && "min-h-0 flex-1",
               )}
             >
-              {
-                <header className="ethos-global-topbar">
-                  <div className="ethos-global-breadcrumb">
-                    <span>Workspace</span>
-                    <span>/</span>
-                    <strong>{normalizedPath === "/" ? "Sessions" : normalizedPath.slice(1).split("/")[0].replace(/-/g, " ")}</strong>
-                  </div>
-                  <div className="ethos-global-actions">
-                    <span className="ethos-global-status">Ethos AI</span>
-                    <button type="button" onClick={toggleCollapsed} aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}>{collapsed ? "Expand" : "Collapse"}</button>
-                  </div>
-                </header>
-              }
               <PluginSlot name="pre-main" />
               <div
                 className={cn(
