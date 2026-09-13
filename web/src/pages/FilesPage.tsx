@@ -1,525 +1,164 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type DragEvent as ReactDragEvent,
-} from "react";
-import {
-  ArrowUp,
+  Archive,
+  AudioLines,
+  BookOpen,
+  ChevronDown,
+  Code2,
   Download,
-  FileIcon,
-  Folder,
+  File,
+  FileText,
   FolderOpen,
-  FolderPlus,
+  Grid2X2,
+  Image as ImageIcon,
+  List,
+  MoreHorizontal,
+  Presentation,
   RefreshCw,
-  Trash2,
-  Upload,
+  Search,
+  Table2,
+  Video,
+  X,
 } from "lucide-react";
-import { Badge } from "@nous-research/ui/ui/components/badge";
 import { Button } from "@nous-research/ui/ui/components/button";
-import { Card, CardContent } from "@nous-research/ui/ui/components/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@nous-research/ui/ui/components/dialog";
 import { Input } from "@nous-research/ui/ui/components/input";
 import { Spinner } from "@nous-research/ui/ui/components/spinner";
 import { Toast } from "@nous-research/ui/ui/components/toast";
 import { useToast } from "@nous-research/ui/hooks/use-toast";
-import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog";
+import { useNavigate } from "react-router";
 import { usePageHeader } from "@/contexts/usePageHeader";
-import { api } from "@/lib/api";
-import type { ManagedFileEntry, ManagedFilesResponse } from "@/lib/api";
-import { PluginSlot } from "@/plugins";
+import { api, type SessionInfo, type SessionMessage } from "@/lib/api";
 
-const DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
+const DATE_FORMAT = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+type Category = "All" | "Slides" | "Websites" | "Documents" | "Spreadsheets" | "Images" | "Audio & Video" | "Others";
+type Artifact = { id: string; name: string; path?: string; url?: string; category: Category; kind: string; size?: string; createdAt: number; sessionId: string };
+type LibraryGroup = { session: SessionInfo; artifacts: Artifact[] };
 
-function joinPath(base: string, name: string): string {
-  const cleanName = name.trim().replace(/^[\\/]+/, "");
-  if (!cleanName) return base;
-  const separator = base.includes("\\") && !base.includes("/") ? "\\" : "/";
-  if (!base || base.endsWith("/") || base.endsWith("\\")) return `${base}${cleanName}`;
-  return `${base}${separator}${cleanName}`;
+const EXTENSIONS = /(?:^|[\s`"'(])((?:\/?[A-Za-z0-9._~:@%+\-]+)+(?:\.[A-Za-z0-9][A-Za-z0-9._-]*))(?:[\s`"'),;]|$)/g;
+const URLS = /https?:\/\/[^\s"'<>]+/gi;
+
+function categoryFor(name: string, url = ""): Category {
+  if (url || /\.(?:html?|css|js|jsx|ts|tsx|vue|svelte)$/i.test(name)) return "Websites";
+  if (/\.(?:pptx?|odp)$/i.test(name)) return "Slides";
+  if (/\.(?:docx?|odt|pdf|txt|md|rtf)$/i.test(name)) return "Documents";
+  if (/\.(?:xlsx?|ods|csv|tsv)$/i.test(name)) return "Spreadsheets";
+  if (/\.(?:png|jpe?g|webp|gif|svg|ico)$/i.test(name)) return "Images";
+  if (/\.(?:mp3|wav|m4a|ogg|mp4|webm|mov)$/i.test(name)) return "Audio & Video";
+  return "Others";
 }
 
-function formatBytes(size: number | null): string {
-  if (size === null) return "-";
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-  if (size < 1024 * 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(size / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+function iconFor(category: Category) {
+  if (category === "Websites") return Code2;
+  if (category === "Slides") return Presentation;
+  if (category === "Documents") return FileText;
+  if (category === "Spreadsheets") return Table2;
+  if (category === "Images") return ImageIcon;
+  if (category === "Audio & Video") return Video;
+  return File;
 }
 
-function downloadDataUrl(dataUrl: string, name: string) {
-  const link = document.createElement("a");
-  link.href = dataUrl;
-  link.download = name || "download";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
+function displayName(value: string): string {
+  const clean = value.split(/[\\/]/).filter(Boolean).pop() || value;
+  return clean.length > 48 ? `${clean.slice(0, 45)}…` : clean;
 }
 
-function displayPath(path: string | null | undefined): string {
-  return path?.trim() || "Files";
+function collectArtifacts(session: SessionInfo, messages: SessionMessage[]): Artifact[] {
+  const values = messages.flatMap((message) => [message.content ?? "", JSON.stringify(message.tool_calls ?? [])]);
+  const found = new Map<string, Artifact>();
+  for (const value of values) {
+    for (const url of value.match(URLS) ?? []) {
+      const clean = url.replace(/[),.;]+$/, "");
+      found.set(`url:${clean}`, { id: `url:${clean}`, name: displayName(clean), url: clean, category: categoryFor(clean, clean), kind: "Website", createdAt: session.last_active, sessionId: session.id });
+    }
+    for (const match of value.matchAll(EXTENSIONS)) {
+      const raw = match[1];
+      if (!raw || raw.length < 3 || /^(?:https?|data):/i.test(raw) || /^(?:import|export|return|typeof)\./i.test(raw)) continue;
+      const name = displayName(raw);
+      const category = categoryFor(name);
+      const key = raw.startsWith("/") ? raw : `${session.id}:${name}`;
+      if (!found.has(key)) found.set(key, { id: key, name, path: raw.startsWith("/") ? raw : undefined, category, kind: category === "Websites" ? "Website" : category.slice(0, -1), createdAt: session.last_active, sessionId: session.id });
+    }
+  }
+  return [...found.values()].slice(0, 24);
 }
 
-function transferHasFiles(event: ReactDragEvent<HTMLElement>): boolean {
-  return Array.from(event.dataTransfer.types).includes("Files");
+function sessionTitle(session: SessionInfo): string {
+  return session.title?.trim() || session.preview?.trim() || "Untitled task";
 }
+
+function ArtifactCard({ artifact, onDownload }: { artifact: Artifact; onDownload: (artifact: Artifact) => void }) {
+  const Icon = iconFor(artifact.category);
+  return (
+    <article className="library-artifact-card group rounded-xl border border-border/70 bg-card shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+      <div className="flex items-center justify-between border-b border-border/60 px-3 py-2">
+        <div className="flex min-w-0 items-center gap-2"><span className="rounded-md bg-muted p-1.5"><Icon className="h-4 w-4 text-text-secondary" /></span><span className="truncate text-xs text-text-secondary">{artifact.kind}</span></div>
+        <button type="button" className="rounded p-1 text-text-tertiary hover:bg-muted hover:text-foreground" aria-label={`More actions for ${artifact.name}`}><MoreHorizontal className="h-4 w-4" /></button>
+      </div>
+      <div className="library-artifact-preview flex h-36 items-center justify-center overflow-hidden bg-background/70 p-4">
+        {artifact.category === "Images" && artifact.path ? <img src={`/api/files/stream?path=${encodeURIComponent(artifact.path)}`} alt={artifact.name} className="max-h-full max-w-full rounded object-contain" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : artifact.category === "Websites" ? <div className="flex flex-col items-center gap-2 text-text-tertiary"><GlobeIcon /><span className="max-w-[14rem] truncate text-xs">{artifact.url || artifact.name}</span></div> : <Icon className="h-12 w-12 text-text-tertiary/60" />}
+      </div>
+      <div className="space-y-2 p-3"><h3 className="truncate text-sm font-medium" title={artifact.path || artifact.url || artifact.name}>{artifact.name}</h3><div className="flex items-center justify-between gap-2 text-[0.72rem] text-text-secondary"><span>{DATE_FORMAT.format(artifact.createdAt * 1000)}</span><button type="button" onClick={() => onDownload(artifact)} className="rounded p-1.5 hover:bg-muted hover:text-foreground" aria-label={`Download ${artifact.name}`}><Download className="h-4 w-4" /></button></div></div>
+    </article>
+  );
+}
+
+function GlobeIcon() { return <span className="rounded-full border border-current px-3 py-2 text-lg">⌘</span>; }
 
 export default function FilesPage() {
   const { toast, showToast } = useToast();
   const { setAfterTitle, setEnd } = usePageHeader();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const dragDepthRef = useRef(0);
-  const [currentPath, setCurrentPath] = useState<string | undefined>(undefined);
-  const [pathInput, setPathInput] = useState("");
-  const [listing, setListing] = useState<ManagedFilesResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [draggingFiles, setDraggingFiles] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [folderName, setFolderName] = useState("");
-  const [pendingDelete, setPendingDelete] = useState<ManagedFileEntry | null>(null);
+  const navigate = useNavigate();
+  const [groups, setGroups] = useState<LibraryGroup[]>([]);
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<Category>("All");
+  const [view, setView] = useState<"grid" | "list">("grid");
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const activePath = listing?.path ?? currentPath ?? "";
-  const canChangePath = listing?.can_change_path ?? false;
-  const canUpload = Boolean(activePath) && !uploading;
-  const headerPath = displayPath(listing?.locked_root ?? listing?.path ?? currentPath);
-
-  const load = useCallback(
-    async (path = currentPath) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const result = await api.listFiles(path);
-        setListing(result);
-        setCurrentPath(result.path);
-        setPathInput(result.path);
-      } catch (e) {
-        setError(String(e));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [currentPath],
-  );
-
-  useEffect(() => {
-    // Existing dashboard data pages fetch from effects; keep this local and explicit
-    // until the shared lint profile is updated for async page loaders.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load(currentPath);
-  }, [currentPath]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    setAfterTitle(
-      <Badge tone="outline" className="max-w-[22rem] truncate text-xs" title={headerPath}>
-        {headerPath}
-      </Badge>,
-    );
-    setEnd(
-      <div className="flex items-center gap-2">
-        <Button
-          ghost
-          size="icon"
-          type="button"
-          onClick={() => void load()}
-          disabled={loading}
-          aria-label="Refresh files"
-        >
-          {loading ? <Spinner /> : <RefreshCw />}
-        </Button>
-      </div>,
-    );
-    return () => {
-      setAfterTitle(null);
-      setEnd(null);
-    };
-  }, [headerPath, load, loading, setAfterTitle, setEnd]);
-
-  const openDirectory = (entry: ManagedFileEntry) => {
-    if (entry.is_directory) {
-      setCurrentPath(entry.path);
-    }
-  };
-
-  const goToPath = async () => {
-    const nextPath = pathInput.trim();
-    if (!nextPath) {
-      showToast("Path required", "error");
-      return;
-    }
-    await load(nextPath);
-  };
-
-  const createDirectory = async () => {
-    const name = folderName.trim();
-    if (!activePath) {
-      showToast("Directory unavailable", "error");
-      return;
-    }
-    if (!name) {
-      showToast("Folder name required", "error");
-      return;
-    }
-    setCreating(true);
+  const load = useCallback(async () => {
+    setLoading(true); setError(null);
     try {
-      await api.createDirectory(joinPath(activePath, name));
-      setFolderName("");
-      setCreateDialogOpen(false);
-      showToast("Folder created", "success");
-      await load();
-    } catch (e) {
-      showToast(`Create failed: ${e}`, "error");
-    } finally {
-      setCreating(false);
-    }
+      const result = await api.getSessions(100, 0, { order: "recent" });
+      const next = await Promise.all(result.sessions.map(async (session) => {
+        try { const messages = await api.getSessionMessages(session.id); return { session, artifacts: collectArtifacts(session, messages.messages) }; }
+        catch { return { session, artifacts: [] }; }
+      }));
+      setGroups(next.filter((group) => group.artifacts.length > 0));
+    } catch (reason) { setError(String(reason)); }
+    finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { setAfterTitle(null); setEnd(<Button ghost size="icon" type="button" onClick={() => void load()} disabled={loading} aria-label="Refresh library">{loading ? <Spinner /> : <RefreshCw />}</Button>); return () => { setAfterTitle(null); setEnd(null); }; }, [load, loading, setAfterTitle, setEnd]);
+
+  const filteredGroups = useMemo(() => groups.map((group) => ({ ...group, artifacts: group.artifacts.filter((artifact) => (category === "All" || artifact.category === category) && (!query.trim() || `${artifact.name} ${sessionTitle(group.session)}`.toLowerCase().includes(query.toLowerCase()))) })).filter((group) => group.artifacts.length > 0), [category, groups, query]);
+  const counts = useMemo(() => { const all = groups.flatMap((group) => group.artifacts); return Object.fromEntries((["All", "Slides", "Websites", "Documents", "Spreadsheets", "Images", "Audio & Video", "Others"] as Category[]).map((key) => [key, key === "All" ? all.length : all.filter((item) => item.category === key).length])); }, [groups]);
+
+  const downloadArtifact = async (artifact: Artifact) => {
+    if (artifact.url) { window.open(artifact.url, "_blank", "noopener,noreferrer"); return; }
+    if (!artifact.path) { navigate(`/chat-bubbles?resume=${encodeURIComponent(artifact.sessionId)}`); return; }
+    try { const result = await api.readFile(artifact.path); const link = document.createElement("a"); link.href = result.data_url; link.download = result.name; link.click(); } catch { showToast("تعذر فتح المخرج؛ افتح المحادثة لمراجعته.", "error"); navigate(`/chat-bubbles?resume=${encodeURIComponent(artifact.sessionId)}`); }
   };
 
-  const uploadFiles = async (files: FileList | null) => {
-    if (!files?.length) return;
-    setUploading(true);
-    try {
-      for (const file of Array.from(files)) {
-        await api.uploadFile(joinPath(activePath, file.name), file, true);
-      }
-      showToast(`${files.length} file${files.length === 1 ? "" : "s"} uploaded`, "success");
-      await load();
-    } catch (e) {
-      showToast(`Upload failed: ${e}`, "error");
-    } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  };
-
-  const handleDragEnter = (event: ReactDragEvent<HTMLElement>) => {
-    if (!canUpload || !transferHasFiles(event)) return;
-    event.preventDefault();
-    dragDepthRef.current += 1;
-    setDraggingFiles(true);
-  };
-
-  const handleDragOver = (event: ReactDragEvent<HTMLElement>) => {
-    if (!canUpload || !transferHasFiles(event)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "copy";
-  };
-
-  const handleDragLeave = (event: ReactDragEvent<HTMLElement>) => {
-    if (!canUpload || !transferHasFiles(event)) return;
-    event.preventDefault();
-    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
-    if (dragDepthRef.current === 0) {
-      setDraggingFiles(false);
-    }
-  };
-
-  const handleDrop = (event: ReactDragEvent<HTMLElement>) => {
-    if (!canUpload) return;
-    event.preventDefault();
-    dragDepthRef.current = 0;
-    setDraggingFiles(false);
-    void uploadFiles(event.dataTransfer.files);
-  };
-
-  const downloadFile = async (entry: ManagedFileEntry) => {
-    if (entry.is_directory) return;
-    try {
-      const file = await api.readFile(entry.path);
-      downloadDataUrl(file.data_url, file.name);
-    } catch (e) {
-      showToast(`Download failed: ${e}`, "error");
-    }
-  };
-
-  const confirmDelete = async () => {
-    if (!pendingDelete) return;
-    setDeleting(true);
-    try {
-      await api.deleteFile(pendingDelete.path, pendingDelete.is_directory);
-      showToast("Deleted", "success");
-      setPendingDelete(null);
-      await load();
-    } catch (e) {
-      showToast(`Delete failed: ${e}`, "error");
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  return (
-    <div className="hermes-files-page flex min-w-0 max-w-full flex-col gap-4">
-      <Toast toast={toast} />
-      <PluginSlot name="files:top" />
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        className="hidden"
-        onChange={(event) => void uploadFiles(event.currentTarget.files)}
-      />
-
-      <div className="hermes-files-toolbar flex min-w-0 flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        {canChangePath ? (
-          <form
-            className="flex min-w-0 flex-1 items-center gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void goToPath();
-            }}
-          >
-            <Input
-              value={pathInput}
-              onChange={(event) => setPathInput(event.target.value)}
-              aria-label="Path"
-              placeholder="Path"
-              className="h-9 min-w-0 flex-1 font-mono"
-            />
-            <Button type="submit" size="sm" outlined className="uppercase">
-              Go
-            </Button>
-          </form>
-        ) : (
-          <div className="min-w-0 truncate font-mono text-sm text-text-secondary" title={activePath}>
-            {activePath}
-          </div>
-        )}
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={!canUpload}
-            size="sm"
-            outlined
-            className="uppercase"
-            prefix={uploading ? <Spinner /> : <Upload />}
-          >
-            Upload
-          </Button>
-          <Button
-            type="button"
-            onClick={() => setCreateDialogOpen(true)}
-            disabled={!activePath}
-            size="sm"
-            outlined
-            className="uppercase"
-            prefix={<FolderPlus />}
-          >
-            Create
-          </Button>
-        </div>
-      </div>
-
-      <button
-        type="button"
-        onClick={() => canUpload && fileInputRef.current?.click()}
-        onDragEnter={handleDragEnter}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-        disabled={!canUpload}
-        aria-label="Upload files"
-        className={`hermes-files-dropzone flex min-h-20 w-full min-w-0 items-center justify-between gap-4 border border-dashed px-4 py-3 text-left transition ${
-          draggingFiles
-            ? "border-primary bg-primary/10 text-foreground"
-            : "border-border bg-background/20 text-text-secondary hover:border-text-tertiary hover:bg-background/35"
-        } disabled:cursor-not-allowed disabled:opacity-60`}
-      >
-        <span className="flex min-w-0 items-center gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center border border-border bg-background/45 text-text-tertiary">
-            {uploading ? <Spinner /> : <Upload className="h-4 w-4" />}
-          </span>
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold uppercase tracking-[0.08em] text-foreground">
-              {uploading ? "Uploading" : draggingFiles ? "Release to upload" : "Drop files here"}
-            </span>
-            <span className="block truncate font-mono text-xs text-text-secondary" title={activePath}>
-              {activePath || "Loading"}
-            </span>
-          </span>
-        </span>
-        <span className="hidden shrink-0 text-xs font-semibold uppercase tracking-[0.08em] text-text-tertiary sm:block">
-          Choose files
-        </span>
-      </button>
-
-      <Card className="hermes-files-card min-w-0 max-w-full overflow-hidden">
-        <CardContent className="overflow-x-auto p-0">
-          {error && (
-            <div className="border-b border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">
-              {error}
-            </div>
-          )}
-
-          <div className="hermes-files-table-header grid min-w-[42rem] grid-cols-[minmax(12rem,1fr)_7rem_10rem_5.5rem] items-center gap-3 border-b border-border px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] text-text-tertiary">
-            <span>Name</span>
-            <span>Size</span>
-            <span>Modified</span>
-            <span className="text-right">Actions</span>
-          </div>
-
-          {listing?.parent && (
-            <button
-              type="button"
-              onClick={() => setCurrentPath(listing.parent ?? undefined)}
-              className="grid w-full min-w-[42rem] grid-cols-[minmax(12rem,1fr)_7rem_10rem_5.5rem] items-center gap-3 border-b border-border/60 px-4 py-2 text-left text-sm transition hover:bg-background/40"
-            >
-              <span className="flex min-w-0 items-center gap-2 font-mono text-text-secondary">
-                <ArrowUp className="h-4 w-4 shrink-0 text-text-tertiary" />
-                ..
-              </span>
-              <span />
-              <span />
-              <span />
-            </button>
-          )}
-
-          {loading && !listing ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
-              <Spinner />
-              Loading files...
-            </div>
-          ) : listing && listing.entries.length === 0 ? (
-            <div className="py-12 text-center text-sm text-muted-foreground">No files</div>
-          ) : (
-            listing?.entries.map((entry) => (
-              <div
-                key={entry.path}
-                className="hermes-file-row group grid min-w-[42rem] grid-cols-[minmax(12rem,1fr)_7rem_10rem_5.5rem] items-center gap-3 border-b border-border/60 px-4 py-2 text-sm last:border-b-0 hover:bg-background/35"
-              >
-                <button
-                  type="button"
-                  onClick={() => (entry.is_directory ? openDirectory(entry) : void downloadFile(entry))}
-                  className="flex min-w-0 items-center gap-2 text-left font-mono text-foreground"
-                >
-                  {entry.is_directory ? (
-                    <Folder className="h-4 w-4 shrink-0 text-warning" />
-                  ) : (
-                    <FileIcon className="h-4 w-4 shrink-0 text-text-tertiary" />
-                  )}
-                  <span className="truncate">{entry.name}</span>
-                </button>
-                <span className="text-xs tabular-nums text-text-secondary">{formatBytes(entry.size)}</span>
-                <span className="truncate text-xs text-text-secondary">
-                  {Number.isFinite(entry.mtime) ? DATE_FORMAT.format(entry.mtime * 1000) : "-"}
-                </span>
-                <span className="flex justify-end gap-1">
-                  {entry.is_directory ? (
-                    <Button
-                      ghost
-                      size="icon"
-                      type="button"
-                      onClick={() => openDirectory(entry)}
-                      aria-label={`Open ${entry.name}`}
-                    >
-                      <FolderOpen />
-                    </Button>
-                  ) : (
-                    <Button
-                      ghost
-                      size="icon"
-                      type="button"
-                      onClick={() => void downloadFile(entry)}
-                      aria-label={`Download ${entry.name}`}
-                    >
-                      <Download />
-                    </Button>
-                  )}
-                  <Button
-                    ghost
-                    size="icon"
-                    type="button"
-                    onClick={() => setPendingDelete(entry)}
-                    aria-label={`Delete ${entry.name}`}
-                    className="text-destructive hover:text-destructive"
-                  >
-                    <Trash2 />
-                  </Button>
-                </span>
-              </div>
-            ))
-          )}
-        </CardContent>
-      </Card>
-
-      <PluginSlot name="files:bottom" />
-
-      <Dialog
-        open={createDialogOpen}
-        onOpenChange={(open) => {
-          if (creating) return;
-          setCreateDialogOpen(open);
-          if (!open) setFolderName("");
-        }}
-      >
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Create folder</DialogTitle>
-            <DialogDescription>
-              Target: {activePath || "Loading"}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="p-4">
-            <Input
-              autoFocus
-              value={folderName}
-              onChange={(event) => setFolderName(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") void createDirectory();
-              }}
-              placeholder="Folder name"
-              disabled={creating}
-            />
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              outlined
-              onClick={() => {
-                setCreateDialogOpen(false);
-                setFolderName("");
-              }}
-              disabled={creating}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              onClick={() => void createDirectory()}
-              disabled={creating}
-              prefix={creating ? <Spinner /> : <FolderPlus />}
-            >
-              Create
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <DeleteConfirmDialog
-        open={Boolean(pendingDelete)}
-        loading={deleting}
-        onCancel={() => setPendingDelete(null)}
-        onConfirm={() => void confirmDelete()}
-        title={pendingDelete ? `Delete ${pendingDelete.name}?` : "Delete item?"}
-        description={
-          pendingDelete?.is_directory
-            ? "This removes the folder and everything inside it."
-            : "This removes the file."
-        }
-      />
-    </div>
-  );
+  const categories: Category[] = ["All", "Slides", "Websites", "Documents", "Spreadsheets", "Images", "Audio & Video", "Others"];
+  return <div className="library-page flex min-w-0 flex-col gap-5"><Toast toast={toast} /><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-semibold tracking-tight">Library</h1><p className="mt-1 text-sm text-text-secondary">مخرجات الوكيل مرتبة حسب كل محادثة ومهمة.</p></div><div className="flex items-center gap-2"><div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary" /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search files" aria-label="Search files" className="h-9 w-64 pl-9" />{query && <button type="button" onClick={() => setQuery("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-text-tertiary" aria-label="Clear search"><X className="h-4 w-4" /></button>}</div><Button ghost size="icon" type="button" onClick={() => setView("grid")} aria-label="Grid view" className={view === "grid" ? "bg-muted" : ""}><Grid2X2 className="h-4 w-4" /></Button><Button ghost size="icon" type="button" onClick={() => setView("list")} aria-label="List view" className={view === "list" ? "bg-muted" : ""}><List className="h-4 w-4" /></Button></div></div><div className="flex flex-wrap items-center gap-2 border-b border-border/70 pb-3">{categories.map((item) => <button key={item} type="button" onClick={() => setCategory(item)} className={`rounded-lg px-3 py-1.5 text-sm transition ${category === item ? "bg-muted font-medium text-foreground" : "text-text-secondary hover:bg-muted/70"}`}>{item}{counts[item] ? <span className="ml-1.5 text-xs text-text-tertiary">{counts[item]}</span> : null}</button>)}</div>{loading ? <div className="flex justify-center py-20"><Spinner /></div> : error ? <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-sm text-destructive">تعذر تحميل مكتبة المخرجات: {error}</div> : filteredGroups.length === 0 ? <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-20 text-center"><BookOpen className="mb-3 h-10 w-10 text-text-tertiary" /><h2 className="font-medium">لا توجد مخرجات بعد</h2><p className="mt-1 text-sm text-text-secondary">عندما ينشئ Ethos ملفات أو مواقع أو مستندات ستظهر هنا تحت محادثتها.</p></div> : <div className="space-y-8">{filteredGroups.map((group) => <section key={group.session.id}><div className="mb-3 flex items-center justify-between gap-3"><div className="min-w-0"><button type="button" onClick={() => navigate(`/chat-bubbles?resume=${encodeURIComponent(group.session.id)}`)} className="truncate text-left text-base font-semibold hover:underline">{sessionTitle(group.session)}</button><p className="mt-1 text-xs text-text-secondary">{DATE_FORMAT.format(group.session.last_active * 1000)} · {group.artifacts.length} مخرج</p></div><button type="button" onClick={() => navigate(`/chat-bubbles?resume=${encodeURIComponent(group.session.id)}`)} className="flex shrink-0 items-center gap-1 text-xs text-text-secondary hover:text-foreground">Open conversation <ChevronDown className="h-3.5 w-3.5 -rotate-90" /></button></div><div className={view === "grid" ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-3" : "space-y-2"}>{group.artifacts.map((artifact) => <ArtifactCard key={artifact.id} artifact={artifact} onDownload={(item) => void downloadArtifact(item)} />)}</div></section>)}</div>}</div>;
 }
+
+void Archive;
+void AudioLines;
+void FolderOpen;
+void File;
+void ImageIcon;
+void Video;
+void Table2;
+void Code2;
+void Presentation;
+void Download;
+void MoreHorizontal;
+void Grid2X2;
+void List;
+void RefreshCw;
+void Search;
+void X;
+void ChevronDown;
+void FileText;
