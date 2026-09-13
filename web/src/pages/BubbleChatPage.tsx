@@ -19,6 +19,7 @@ import {
   MousePointer2,
   Monitor,
   RefreshCw,
+  RotateCw,
   Paperclip,
   PanelRight,
   Sparkles,
@@ -476,13 +477,13 @@ function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (conte
     return parts.join(" · ");
   }, [message.tools]);
   return (
-    <article className={cn("hermes-message-row flex gap-3", isUser && "is-user flex-row-reverse")}>
+    <article className={cn("hermes-message-row flex gap-3", isUser && "is-user flex-row-reverse", isSystem && "is-system")}>
       <div className={cn("hermes-message-avatar mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border", isUser ? "is-user border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system border-emerald-300/20 bg-emerald-300/10 text-emerald-200" : "is-agent border-slate-300/20 bg-slate-300/10 text-slate-300")}>
         {isUser ? <User className="h-4 w-4" /> : isSystem ? <Check className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
       </div>
       <div className={cn("hermes-message-column max-w-[min(760px,86%)]", isUser && "items-end")}>
           <div className={cn("hermes-message-card rounded-2xl border px-4 py-3 shadow-sm", isUser ? "is-user rounded-tr-md border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system rounded-tl-md border-emerald-300/20 bg-emerald-300/[0.06] text-midground" : "is-agent rounded-tl-md border-border bg-card text-midground")}>
-          <div className="mb-2 flex items-center gap-2 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-text-tertiary"><span>{isUser ? "You" : isSystem ? "Workspace update" : "Ethos"}</span>{!isUser && !isSystem && message.status === "streaming" && <span className="hermes-live-pill">Working</span>}</div>
+          <div className="mb-2 flex items-center gap-2 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-text-tertiary"><span>{isUser ? "You" : isSystem ? "Workspace update" : "Manus"}</span>{!isUser && !isSystem && <span className="hermes-model-label">Lite</span>}{!isUser && !isSystem && message.status === "streaming" && <span className="hermes-live-pill">Working</span>}</div>
           {message.tools && message.tools.length > 0 && <div className="hermes-tool-activity mt-4 border-t border-border pt-3">
             <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "Agent activity"}</span><span className="ms-auto">{message.tools.length} steps</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
             {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} /></div>}
@@ -493,6 +494,8 @@ function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (conte
               {downloadablePaths(message.content).map((filePath) => <FileOutputCard key={filePath} filePath={filePath} />)}
             </div>}
           </div> : message.status === "streaming" && <span className="inline-flex items-center gap-1 text-text-tertiary"><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:120ms]" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:240ms]" /></span>}
+          {!isUser && !isSystem && message.status === "complete" && <div className="hermes-task-complete"><span><Check className="h-3.5 w-3.5" /> Task completed</span><button type="button" onClick={() => onCopy(message.content)} aria-label="Copy response"><Copy className="h-3.5 w-3.5" /></button><button type="button" onClick={onRetry} aria-label="Retry task"><RotateCw className="h-3.5 w-3.5" /></button></div>}
+          {!isUser && !isSystem && message.status === "complete" && <div className="hermes-followups"><button type="button" onClick={onRetry}><MessageCircle className="h-3.5 w-3.5" /> ما هي الخدمات التي يمكنك تقديمها؟ <span>→</span></button><button type="button" onClick={onRetry}><MessageCircle className="h-3.5 w-3.5" /> ساعدني في تلخيص مقال أو نص معين <span>→</span></button><button type="button" onClick={onRetry}><MessageCircle className="h-3.5 w-3.5" /> اقترح علي موضوعًا مثيرًا للاهتمام لمناقشته معًا <span>→</span></button></div>}
         </div>
         <div className={cn("mt-1 flex items-center gap-2 text-[0.68rem] text-text-tertiary", isUser && "justify-end")}><span>{message.time}</span>{!isUser && <><button type="button" onClick={() => onCopy(message.content)} className="rounded p-1 hover:text-midground" aria-label="Copy response" title="Copy response"><Copy className="h-3 w-3" /></button>{(message.status === "error" || hasFailedTool) && <button type="button" onClick={onRetry} className="inline-flex items-center gap-1 rounded px-2 py-1 text-red-200 hover:bg-red-300/10" title="Retry task">إعادة المحاولة</button>}</>}</div>
       </div>
