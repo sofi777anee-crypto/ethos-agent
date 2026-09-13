@@ -45,6 +45,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Puzzle,
+  Radio,
   RotateCw,
   Search,
   Settings,
@@ -189,6 +190,7 @@ const BUILTIN_NAV_REST: NavItem[] = [
   { path: "/chat-bubbles", label: "Agent", icon: Bot },
   { path: "/skills", labelKey: "skills", label: "Skills", icon: Puzzle },
   { path: "/plugins", label: "Plugins", icon: Boxes },
+  { path: "/channels", label: "Channels", icon: Radio },
   { path: "/cron", label: "Scheduled", icon: Clock },
   { path: "/files", label: "Library", icon: LibraryBig },
 ];
