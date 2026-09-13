@@ -31,6 +31,7 @@ import { GatewayClient, type GatewayEvent } from "@/lib/gatewayClient";
 import { api, authedFetch, fetchJSON, type SessionInfo } from "@/lib/api";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { ModelPickerDialog } from "@/components/ModelPickerDialog";
+import { useTheme } from "@/themes";
 
 type ToolActivity = {
   id: string;
@@ -121,7 +122,15 @@ function colorizePreviewLine(line: string): string {
   if (/^[>$#]\s|\$\s+(?:pwd|ls|cd|find|rg|grep|cat|python|npm|git)\b/.test(trimmed)) return `\x1b[93m${line}${ANSI_RESET}`;
   if (/^d[rwx-]{9}\s/.test(trimmed)) return `\x1b[94m${line}${ANSI_RESET}`;
   if (/^[-lrwx][rwx-]{9}\s/.test(trimmed)) return `\x1b[37m${line}${ANSI_RESET}`;
-  if (/^\s*(?:https?:\/\/|\/home\/|\.\.?(?:\/|$))/.test(trimmed)) return `\x1b[92m${line}${ANSI_RESET}`;
+  if (/^\s*(?:https?:\/\/|\/home\/|\.\.?\/(?:\/|$))/.test(trimmed)) return `\x1b[92m${line}${ANSI_RESET}`;
+  if (/[{}()[\];=]|=>|\b(?:const|let|var|function|return|import|from|class|if|else|for|while|async|await|def|print|true|false|null|None|undefined|interface|type)\b/.test(line)) {
+    return line.replace(/(\/\/.*|#.*|\/\*(?:.|\n)*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b(?:const|let|var|function|return|import|from|class|if|else|for|while|async|await|def|print|true|false|null|None|undefined|interface|type)\b|\b\d+(?:\.\d+)?\b)/g, (token) => {
+      if (/^(\/\/|#|\/\*)/.test(token)) return `\x1b[90m${token}${ANSI_RESET}`;
+      if (/^["'`]/.test(token)) return `\x1b[92m${token}${ANSI_RESET}`;
+      if (/^\d/.test(token)) return `\x1b[93m${token}${ANSI_RESET}`;
+      return `\x1b[95m${token}${ANSI_RESET}`;
+    });
+  }
   return line;
 }
 
@@ -484,7 +493,34 @@ function DetailPanel({ messages, model, cwd, statusText, onClose }: { messages: 
   );
 }
 
+function PreviewPeek({ preview, onOpen }: { preview: PreviewState; onOpen: () => void }) {
+  const [imageSrc, setImageSrc] = useState<string | null>(null);
+  const label = preview.kind === "browser" ? "Browser preview" : preview.kind === "file" ? "File preview" : preview.kind === "terminal" ? "Terminal output" : "Agent activity";
+  const snippet = preview.lines.slice(-2).join(" ").replace(/\s+/g, " ").trim() || "Waiting for preview output…";
+  useEffect(() => {
+    if (!preview.screenshotUrl) { setImageSrc(null); return; }
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    const headers: HeadersInit = {};
+    if (window.__HERMES_SESSION_TOKEN__) headers["X-Ethos-Session-Token"] = window.__HERMES_SESSION_TOKEN__;
+    void fetch(`${preview.screenshotUrl}&t=${encodeURIComponent(preview.lines.length)}`, { credentials: "include", headers })
+      .then((response) => { if (!response.ok) throw new Error("preview screenshot unavailable"); return response.blob(); })
+      .then((blob) => { if (!cancelled) { objectUrl = URL.createObjectURL(blob); setImageSrc(objectUrl); } })
+      .catch(() => { if (!cancelled) setImageSrc(null); });
+    return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [preview.screenshotUrl, preview.lines.length]);
+  return <button type="button" className="ethos-preview-peek" onClick={onOpen} aria-label={`Open ${label}`}>
+    <span className={cn("ethos-preview-peek-thumb", preview.kind === "browser" && "is-browser", !imageSrc && preview.live && "is-live")}>
+      {imageSrc ? <img src={imageSrc} alt="" /> : <><Monitor className="h-4 w-4" /><span className="ethos-preview-peek-lines">{snippet}</span></>}
+    </span>
+    <span className="ethos-preview-peek-copy"><span className="ethos-preview-peek-title"><strong>{preview.title || label}</strong><span className={cn("ethos-preview-peek-status", preview.live && "is-live")}>{preview.live ? "Working" : "Ready"}</span></span><span className="ethos-preview-peek-snippet">{snippet}</span></span>
+    <ChevronDown className="ethos-preview-peek-open h-4 w-4" />
+  </button>;
+}
+
 function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: PreviewState; width: number; onWidthChange: (width: number) => void; onClose: () => void }) {
+  const { themeName } = useTheme();
+  const isLightTheme = themeName === "nous-blue";
   const label = preview.kind === "browser" ? "Browser" : preview.kind === "file" ? "Files" : preview.kind === "terminal" ? "Terminal" : "Agent activity";
   const terminalHostRef = useRef<HTMLDivElement | null>(null);
   const previewScrollRef = useRef<HTMLDivElement | null>(null);
@@ -511,7 +547,7 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
   useEffect(() => {
     if (preview.kind !== "terminal" || !terminalHostRef.current) return;
     const fit = new FitAddon();
-    const terminal = new XtermTerminal({ convertEol: true, disableStdin: true, cursorBlink: false, fontSize: 12, scrollback: PREVIEW_LINE_LIMIT, theme: { background: "#ffffff", foreground: "#1f2937", black: "#111827", red: "#dc2626", green: "#15803d", yellow: "#a16207", blue: "#2563eb", magenta: "#9333ea", cyan: "#0e7490", white: "#6b7280", brightBlack: "#4b5563", brightRed: "#b91c1c", brightGreen: "#166534", brightYellow: "#854d0e", brightBlue: "#1d4ed8", brightMagenta: "#7e22ce", brightCyan: "#155e75", brightWhite: "#111827" } });
+    const terminal = new XtermTerminal({ convertEol: true, disableStdin: true, cursorBlink: false, fontSize: 12, scrollback: PREVIEW_LINE_LIMIT, theme: { background: isLightTheme ? "#ffffff" : "#191919", foreground: isLightTheme ? "#111827" : "#d1d5db", black: isLightTheme ? "#374151" : "#111111", red: "#dc2626", green: "#16a34a", yellow: "#ca8a04", blue: "#2563eb", magenta: "#9333ea", cyan: "#0891b2", white: isLightTheme ? "#111827" : "#d1d5db", brightBlack: "#6b7280", brightRed: "#ef4444", brightGreen: "#22c55e", brightYellow: "#eab308", brightBlue: "#3b82f6", brightMagenta: "#a855f7", brightCyan: "#06b6d4", brightWhite: "#f9fafb" } });
     terminal.loadAddon(fit);
     terminal.open(terminalHostRef.current);
     const fitTerminal = () => { if (terminalHostRef.current?.clientWidth) fit.fit(); };
@@ -522,7 +558,7 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
     resizeObserver.observe(terminalHostRef.current);
     terminalRef.current = terminal;
     return () => { resizeObserver.disconnect(); terminal.dispose(); terminalRef.current = null; };
-  }, [preview.kind, preview.lines.join("\n")]);
+  }, [isLightTheme, preview.kind, preview.lines.join("\n")]);
   useEffect(() => {
     if (preview.live) previewScrollRef.current?.scrollTo({ top: previewScrollRef.current.scrollHeight, behavior: "auto" });
     terminalRef.current?.scrollToBottom();
@@ -599,7 +635,7 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
     try { const response = await authedFetch("/api/browser-operator/authorize", { method: "POST" }); if (!response.ok) throw new Error("unavailable"); } catch { /* status polling explains unavailable state */ } finally { setOperatorBusy(false); }
   };
   return (
-    <aside style={previewExpanded ? undefined : { width }} className={cn("fixed inset-y-0 end-0 z-40 hidden min-w-0 shrink-0 flex-col border-s border-gray-200 bg-white shadow-[-8px_0_24px_rgba(15,23,42,0.08)] xl:flex", previewExpanded && "start-0 w-full") }>
+    <aside style={previewExpanded ? undefined : { width }} className={cn("ethos-preview-panel fixed inset-y-0 end-0 z-40 hidden min-w-0 shrink-0 flex-col border-s border-gray-200 bg-white shadow-[-8px_0_24px_rgba(15,23,42,0.08)] xl:flex", isLightTheme ? "is-light" : "is-dark", previewExpanded && "is-expanded") }>
       {!previewExpanded && <button type="button" aria-label="Resize preview" title="Drag to resize preview" onPointerDown={(event) => { resizingRef.current = true; event.currentTarget.setPointerCapture?.(event.pointerId); document.body.style.cursor = "col-resize"; document.body.style.userSelect = "none"; }} className="group absolute -start-2 top-0 z-10 flex h-full w-4 cursor-col-resize items-center justify-center bg-transparent"><span className="flex h-16 w-1 items-center justify-center rounded-full bg-gray-300 opacity-0 transition group-hover:opacity-100 group-active:opacity-100"><GripVertical className="h-4 w-4 text-gray-500" /></span></button>}
       <div className="flex items-center justify-between gap-3 border-b border-gray-200 bg-white px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
@@ -708,7 +744,6 @@ export default function BubbleChatPage() {
       setMessages((current) => [...current, { id, role: "assistant", content: "", time: nowLabel(), status: "streaming", tools: [] }]);
       setStatusText("Ethos is working…");
       setPreview({ kind: "status", title: "Ethos is working", lines: ["Preparing response…"], live: true });
-      setPreviewOpen(true);
     });
     const offDelta = on<EventPayload>("message.delta", (event) => updateAssistant((message) => ({ ...message, content: message.content + textOf(event.payload?.text) })));
     const offComplete = on<EventPayload>("message.complete", (event) => {
@@ -737,7 +772,6 @@ export default function BubbleChatPage() {
       const kind = lower.includes("browser") || lower.includes("web") ? "browser" : lower.includes("file") || lower.includes("edit") || lower.includes("code") ? "file" : "terminal";
       const candidateUrl = extractPreviewUrl(textOf(event.payload?.url || event.payload?.target_url || event.payload?.page_url) || JSON.stringify(event.payload ?? {}));
       setPreview({ kind, title: name, lines: [context || `Running ${name}…`], live: true, url: candidateUrl, filePath: extractPreviewPath(context) || extractPreviewPath(textOf(event.payload?.path || event.payload?.file)) });
-      setPreviewOpen(true);
       updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: textOf(event.payload?.tool_id) || `tool-${Date.now()}`, name, preview: context, startedAt: Date.now(), status: "running" }] }))
     });
     const offToolComplete = on<EventPayload>("tool.complete", (event) => {
@@ -1011,7 +1045,7 @@ export default function BubbleChatPage() {
 	  void copyConversation;
 
 		  return (
-    <div className="ethos-workspace">
+    <div className={cn("ethos-workspace", preview && previewOpen && "has-preview") }>
       <main className="ethos-main">
         <section className="ethos-canvas">
           <div className="ethos-transcript">
@@ -1020,7 +1054,8 @@ export default function BubbleChatPage() {
           {blockingPrompt && <div className="ethos-blocking-prompt" role="dialog" aria-live="assertive"><div className="ethos-blocking-prompt-copy"><strong>{blockingPrompt.kind === "clarify" ? "يحتاج الوكيل إلى توضيح" : blockingPrompt.kind === "sudo" ? "يحتاج الوكيل إلى صلاحية" : "يحتاج الوكيل إلى معلومة سرية"}</strong><span>{blockingPrompt.question}</span></div>{blockingPrompt.choices && blockingPrompt.choices.length > 0 && <div className="ethos-blocking-choices">{blockingPrompt.choices.map((choice) => <button type="button" key={choice} onClick={() => { setPromptAnswer(choice); void respondToPrompt(choice); }}>{choice}</button>)}</div>}<div className="ethos-blocking-form"><input value={promptAnswer} onChange={(event) => setPromptAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && promptAnswer.trim()) { event.preventDefault(); void respondToPrompt(); } }} placeholder="اكتب الإجابة هنا…" autoFocus /><button type="button" onClick={() => void respondToPrompt()} disabled={!promptAnswer.trim()}>إرسال الإجابة</button></div></div>}
           {error && <div className="ethos-error"><span>{error.message}</span><button type="button" onClick={() => setError(null)}>Dismiss</button></div>}
           {chatSetup && <div className="ethos-setup"><strong>{chatSetup.kind === "schedule" ? "Create a scheduled task" : "Connect a service"}</strong><span>Review the request in the composer before sending it.</span><button type="button" onClick={() => void applyChatSetup()}>Use in message</button><button type="button" onClick={() => setChatSetup(null)}>Cancel</button></div>}
-          <div className="ethos-composer-wrap"><div className={cn("ethos-composer", (composerFocused || draft.trim() || attachments.length > 0) && "is-focused")}>{attachments.length > 0 && <div className="ethos-attachment-list" aria-label="المرفقات"><span className="ethos-attachment-label">مرفقات جاهزة للإرسال</span>{attachments.map((attachment) => <span className="ethos-attachment-chip" key={attachment.path}><FileText className="h-3.5 w-3.5" /><span title={attachment.name}>{attachment.name}</span><button type="button" onClick={() => setAttachments((current) => current.filter((item) => item.path !== attachment.path))} aria-label={`إزالة ${attachment.name}`}><X className="h-3.5 w-3.5" /></button></span>)}</div>}<textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} onFocus={() => setComposerFocused(true)} onBlur={() => setComposerFocused(false)} placeholder={connection === "ready" ? "Assign a task or ask Ethos anything…" : "Connecting to Ethos…"} disabled={!sessionId || connection !== "ready"} rows={2} /><div className="ethos-composer-toolbar"><div className="ethos-composer-tools"><input ref={fileInputRef} type="file" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void attachFile(file); event.currentTarget.value = ""; }} /><button type="button" onClick={() => fileInputRef.current?.click()} disabled={!sessionId || connection !== "ready"} aria-label="إرفاق ملف"><Paperclip className="h-4 w-4" /></button><button type="button" onClick={() => setChatSetup({ kind: "integration", service: "", task: "", timing: "" })}>＋ Add</button><button type="button" onClick={() => setChatSetup({ kind: "schedule", service: "", task: "", timing: "" })}>Schedule</button></div><span className="ethos-send-hint">Enter to send · Shift+Enter for newline</span><Button size="icon" className="ethos-send" disabled={!canSend} onClick={() => void sendMessage()} aria-label="Send message"><ArrowUp className="h-4 w-4" /></Button></div></div><p className="ethos-disclaimer">Ethos can make mistakes. Review important actions before approving important actions.</p></div>
+          {preview && !previewOpen && <div className="ethos-preview-peek-wrap"><PreviewPeek preview={preview} onOpen={() => setPreviewOpen(true)} /></div>}
+          <div className="ethos-composer-wrap"><div className={cn("ethos-composer", (composerFocused || draft.trim() || attachments.length > 0) && "is-focused")}>{attachments.length > 0 && <div className="ethos-attachment-list" aria-label="المرفقات"><span className="ethos-attachment-label">مرفقات جاهزة للإرسال</span>{attachments.map((attachment) => <span className="ethos-attachment-chip" key={attachment.path}><FileText className="h-3.5 w-3.5" /><span title={attachment.name}>{attachment.name}</span><button type="button" onClick={() => setAttachments((current) => current.filter((item) => item.path !== attachment.path))} aria-label={`إزالة ${attachment.name}`}><X className="h-3.5 w-3.5" /></button></span>)}</div>}<textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} onFocus={() => setComposerFocused(true)} onBlur={() => setComposerFocused(false)} placeholder={connection === "ready" ? "Assign a task or ask Ethos anything…" : "Connecting to Ethos…"} disabled={!sessionId || connection !== "ready"} rows={2} /><div className="ethos-composer-toolbar"><div className="ethos-composer-tools"><input ref={fileInputRef} type="file" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void attachFile(file); event.currentTarget.value = ""; }} /><button type="button" onClick={() => fileInputRef.current?.click()} disabled={!sessionId || connection !== "ready"} aria-label="إرفاق ملف"><Paperclip className="h-4 w-4" /></button><button type="button" onClick={() => setChatSetup({ kind: "integration", service: "", task: "", timing: "" })}>＋ Add</button><button type="button" onClick={() => setChatSetup({ kind: "schedule", service: "", task: "", timing: "" })}>Schedule</button><button type="button" className={cn("ethos-preview-action", previewOpen && "is-open", !preview && "is-empty")} onClick={() => preview && setPreviewOpen((value) => !value)} disabled={!preview} aria-pressed={previewOpen} aria-label={preview ? "فتح المعاينة" : "لا توجد معاينة بعد"}><Monitor className="h-3.5 w-3.5" /><span>{preview ? (preview.kind === "browser" ? "Browser" : preview.kind === "terminal" ? "Terminal" : preview.kind === "file" ? "Files" : preview.live ? "Working" : "Preview") : "Preview"}</span></button><button type="button" className="ethos-activity-toggle" onClick={() => setDetailsOpen((value) => !value)} aria-pressed={detailsOpen} aria-label="عرض نشاط الوكيل"><PanelRight className="h-4 w-4" /><span>نشاط الوكيل</span></button></div><span className="ethos-send-hint">Enter to send · Shift+Enter for newline</span><Button size="icon" className="ethos-send" disabled={!canSend} onClick={() => void sendMessage()} aria-label="Send message"><ArrowUp className="h-4 w-4" /></Button></div></div><p className="ethos-disclaimer">Ethos can make mistakes. Review important actions before approving important actions.</p></div>
         </section>
       </main>
       {preview && previewOpen && <PreviewPanel preview={preview} width={previewWidth} onWidthChange={setPreviewWidth} onClose={() => setPreviewOpen(false)} />}

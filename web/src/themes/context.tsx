@@ -49,6 +49,12 @@ const FONT_STORAGE_KEY = "hermes-dashboard-font";
 const THEME_NAME_ALIASES: Record<string, string> = {
   // Renamed during the LENS_5I port + Nous-blue rebrand.
   "lens-5i": "nous-blue",
+  "default-large": "default",
+  midnight: "default",
+  ember: "default",
+  mono: "default",
+  cyberpunk: "default",
+  rose: "default",
 };
 
 function migrateThemeName(name: string): string {
