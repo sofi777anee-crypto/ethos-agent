@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ExternalLink, RefreshCw, Trash2, Eye, EyeOff } from "lucide-react";
+import { ExternalLink, RefreshCw, Trash2, Eye, EyeOff, Search, Plus, PlugZap, Settings2, Globe2, Database, Mail, CalendarDays } from "lucide-react";
 import type { Translations } from "@/i18n/types";
 import { Link } from "react-router";
 import { api } from "@/lib/api";
@@ -278,9 +278,41 @@ function MemoryProviderSetupHint({
   );
 }
 
+function pluginIcon(name: string) {
+  const value = name.toLowerCase();
+  if (value.includes("mail")) return Mail;
+  if (value.includes("calendar")) return CalendarDays;
+  if (value.includes("web") || value.includes("browser")) return Globe2;
+  if (value.includes("memory") || value.includes("data")) return Database;
+  return PlugZap;
+}
+
+function PluginMarketplaceCard({ row, busy, onToggle, onOpen, onVisibility, t }: {
+  row: HubAgentPluginRow;
+  busy: boolean;
+  onToggle: () => void;
+  onOpen: () => void;
+  onVisibility: () => void;
+  t: Translations;
+}) {
+  const Icon = pluginIcon(row.name);
+  const enabled = row.runtime_status === "enabled";
+  return (
+    <Card className="group overflow-hidden rounded-xl border-border/80 transition hover:-translate-y-0.5 hover:shadow-lg">
+      <CardContent className="space-y-4 p-4">
+        <div className="flex h-16 items-center gap-3 rounded-lg bg-muted/50 px-4"><div className="rounded-lg border border-border bg-background p-2"><Icon className="h-7 w-7 text-text-secondary" /></div><div className="min-w-0"><h3 className="truncate font-semibold">{row.name}</h3><p className="text-xs text-text-secondary">{row.source} · v{row.version || "—"}</p></div></div>
+        <p className="line-clamp-2 min-h-10 text-sm text-text-secondary">{row.description || "Connect this plugin to give Ethos a new capability."}</p>
+        <div className="flex flex-wrap gap-1.5"><Badge tone={enabled ? "success" : row.runtime_status === "disabled" ? "destructive" : "outline"}>{row.runtime_status}</Badge>{row.auth_required && <Badge tone="warning">Authentication required</Badge>}{row.has_dashboard_manifest && <Badge tone="secondary">Dashboard</Badge>}</div>
+        <div className="flex items-center justify-between border-t border-border/60 pt-3"><Button size="sm" outlined type="button" disabled={busy} onClick={onToggle}>{busy ? <Spinner /> : enabled ? "Disable" : "Enable"}</Button><div className="flex gap-1">{row.has_dashboard_manifest && <Button ghost size="icon" type="button" onClick={onVisibility} title={row.user_hidden ? t.pluginsPage.showInSidebar : t.pluginsPage.hideFromSidebar}><EyeOff /></Button>}<Button ghost size="icon" type="button" onClick={onOpen} title="Open plugin"><Settings2 /></Button></div></div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function PluginsPage() {
   const [hub, setHub] = useState<PluginsHubResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [pluginSearch, setPluginSearch] = useState("");
   const [installId, setInstallId] = useState("");
   const [installForce, setInstallForce] = useState(false);
   const [installEnable, setInstallEnable] = useState(true);
@@ -505,6 +537,10 @@ export default function PluginsPage() {
   };
 
   const rows = hub?.plugins ?? [];
+  const filteredRows = rows.filter((row) => {
+    const query = pluginSearch.trim().toLowerCase();
+    return !query || `${row.name} ${row.description} ${row.source}`.toLowerCase().includes(query);
+  });
   const providers = hub?.providers;
   const selectedMemoryName = memorySel === MEMORY_PROVIDER_BUILTIN ? "" : memorySel;
   const selectedMemoryInfo = selectedMemoryName
@@ -519,6 +555,13 @@ export default function PluginsPage() {
   return (
     <div className="flex flex-col gap-4">
       <PluginSlot name="plugins:top" />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><h1 className="text-2xl font-semibold tracking-tight">Plugins</h1><p className="mt-1 text-sm text-text-secondary">Connect capabilities and data sources to Ethos.</p></div>
+        <div className="flex gap-2"><Link to="/mcp" className="inline-flex h-9 items-center rounded-md border border-border px-3 text-sm hover:bg-muted">Manage Connectors</Link><Button type="button" onClick={() => document.getElementById("install-url")?.focus()} prefix={<Plus />}>Create</Button></div>
+      </div>
+      <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary" /><Input value={pluginSearch} onChange={(event) => setPluginSearch(event.target.value)} placeholder="Search connectors, data sources" aria-label="Search connectors, data sources" className="h-10 pl-9" /></div>
+      <section className="space-y-3"><div className="flex items-center justify-between"><div><h2 className="text-lg font-semibold">Connectors</h2><p className="text-sm text-text-secondary">Connect apps and APIs to share your context.</p></div><Badge tone="secondary">{filteredRows.length} available</Badge></div>{loading ? <div className="flex justify-center py-10"><Spinner /></div> : filteredRows.length === 0 ? <Card><CardContent className="py-10 text-center text-sm text-text-secondary">No connectors match your search.</CardContent></Card> : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{filteredRows.map((row) => { const tabPath = row.dashboard_manifest?.tab && !row.dashboard_manifest.tab.hidden ? row.dashboard_manifest.tab.override ?? row.dashboard_manifest.tab.path : null; return <PluginMarketplaceCard key={row.name} row={row} busy={rowBusy === row.name} t={t} onToggle={() => void setRuntimeLoading(row.name, async () => { if (row.runtime_status === "enabled") { await api.disableAgentPlugin(row.name); showToast(t.pluginsPage.disableRuntime, "success"); } else { await api.enableAgentPlugin(row.name); showToast(t.pluginsPage.enableRuntime, "success"); } await loadHub(); })} onOpen={() => { if (tabPath) window.location.assign(tabPath); else showToast("This plugin is managed from the settings below.", "success"); }} onVisibility={() => void setRuntimeLoading(row.name, async () => { await api.setPluginVisibility(row.name, !row.user_hidden); await loadHub(); })} />; })}</div>}</section>
 
       <div className={cn("flex w-full flex-col gap-8")}>
 
