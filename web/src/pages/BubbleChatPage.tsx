@@ -497,8 +497,8 @@ function Bubble({ message, onCopy, onRetry, onFollowup }: { message: Message; on
             <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "Agent activity"}</span><span className="ms-auto">{message.tools.length} steps</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
             {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} /></div>}
           </div>}
-          {message.content ? <div className={cn(message.tools && message.tools.length > 0 && "mt-4 border-t border-border pt-4")}>
-            {isUser ? <p className="whitespace-pre-wrap text-[0.95rem] leading-7">{message.content}</p> : <AssistantContent content={message.content} />}
+          {message.content ? <div dir="auto" className={cn(message.tools && message.tools.length > 0 && "mt-4 border-t border-border pt-4")}>
+            {isUser ? <p dir="auto" className="whitespace-pre-wrap text-[0.95rem] leading-7">{message.content}</p> : <AssistantContent content={message.content} />}
             {!isUser && downloadablePaths(message.content).length > 0 && <div className="mt-3 grid gap-2 border-t border-border pt-3">
               {downloadablePaths(message.content).map((filePath) => <FileOutputCard key={filePath} filePath={filePath} />)}
             </div>}

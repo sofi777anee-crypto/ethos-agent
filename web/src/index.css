@@ -1801,3 +1801,22 @@ html[dir="rtl"] {
 .hermes-message-row .hermes-tool-activity button { color:#777; }
 .hermes-message-row > .hermes-message-column > div:last-child { color:#a0a0a0; }
 @media (max-width:640px) { .hermes-message-column,.hermes-message-row.is-user .hermes-message-column{max-width:90%;}.hermes-followups button{font-size:.7rem;} }
+
+/* Readable bidirectional assistant content: Arabic paragraphs, Latin tokens, lists, and code keep their own order. */
+.hermes-markdown-content { direction:rtl; unicode-bidi:plaintext; text-align:right; }
+.hermes-markdown-content p,
+.hermes-markdown-content li,
+.hermes-markdown-content blockquote,
+.hermes-markdown-content h1,
+.hermes-markdown-content h2,
+.hermes-markdown-content h3,
+.hermes-markdown-content h4,
+.hermes-markdown-content h5,
+.hermes-markdown-content h6 { unicode-bidi:plaintext; }
+.hermes-markdown-content ul,
+.hermes-markdown-content ol { direction:rtl; padding-right:1.5rem; padding-left:0; }
+.hermes-markdown-content pre,
+.hermes-markdown-content code,
+.hermes-markdown-content table { direction:ltr; text-align:left; unicode-bidi:embed; }
+.hermes-markdown-content a { unicode-bidi:isolate; }
+.hermes-message-card .hermes-markdown-content p { text-align:right; }
