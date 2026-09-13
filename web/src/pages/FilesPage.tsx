@@ -118,11 +118,18 @@ export default function FilesPage() {
   const load = useCallback(async () => {
     setLoading(true); setError(null);
     try {
-      const result = await api.getSessions(100, 0, { order: "recent" });
-      const next = await Promise.all(result.sessions.map(async (session) => {
-        try { const messages = await api.getSessionMessages(session.id); return { session, artifacts: collectArtifacts(session, messages.messages) }; }
-        catch { return { session, artifacts: [] }; }
-      }));
+      // Do not fan out one request per historical session: a busy profile can
+      // contain hundreds of sessions and opening Library must remain instant.
+      const result = await api.getSessions(30, 0, { order: "recent" });
+      const next: LibraryGroup[] = [];
+      for (let index = 0; index < result.sessions.length; index += 5) {
+        const batch = result.sessions.slice(index, index + 5);
+        const loaded = await Promise.all(batch.map(async (session) => {
+          try { const messages = await api.getSessionMessages(session.id); return { session, artifacts: collectArtifacts(session, messages.messages) }; }
+          catch { return { session, artifacts: [] }; }
+        }));
+        next.push(...loaded);
+      }
       setGroups(next.filter((group) => group.artifacts.length > 0));
     } catch (reason) { setError(String(reason)); }
     finally { setLoading(false); }
