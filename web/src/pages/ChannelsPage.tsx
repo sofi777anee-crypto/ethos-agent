@@ -65,6 +65,25 @@ const SLACK_TOKEN_PREFIXES: Record<string, string> = {
   SLACK_APP_TOKEN: "xapp-",
 };
 
+const TELEGRAM_FALLBACK_PLATFORM: MessagingPlatform = {
+  id: "telegram",
+  name: "Telegram",
+  description: "Connect a Telegram bot and chat with Ethos from Telegram.",
+  docs_url: "https://core.telegram.org/bots",
+  enabled: false,
+  configured: false,
+  gateway_running: false,
+  state: "not_configured",
+  error_code: null,
+  error_message: null,
+  updated_at: null,
+  home_channel: null,
+  env_vars: [
+    { key: "TELEGRAM_BOT_TOKEN", required: true, is_set: false, redacted_value: null, description: "Token from @BotFather", prompt: "Telegram bot token", help: "Create a bot with @BotFather", url: "https://t.me/BotFather", is_password: true, advanced: false },
+    { key: "TELEGRAM_ALLOWED_USERS", required: false, is_set: false, redacted_value: null, description: "Comma-separated numeric Telegram user IDs", prompt: "Allowed Telegram user IDs", help: "Use @userinfobot to find your ID", url: null, is_password: false, advanced: false },
+  ],
+};
+
 function validateMessagingEnvField(field: MessagingPlatformEnvVar, value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
@@ -162,7 +181,10 @@ export default function ChannelsPage() {
     return api
       .getMessagingPlatforms()
       .then((res) => {
-        setPlatforms(res.platforms);
+        // Telegram is a built-in channel and must remain discoverable even if
+        // plugin discovery temporarily returns an incomplete catalog.
+        const hasTelegram = res.platforms.some((platform) => platform.id === "telegram");
+        setPlatforms(hasTelegram ? res.platforms : [TELEGRAM_FALLBACK_PLATFORM, ...res.platforms]);
         setEnvPath(res.env_path || "~/.hermes/.env");
         setGatewayStartCommand(res.gateway_start_command || "hermes gateway start");
       })
