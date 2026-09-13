@@ -1772,6 +1772,11 @@ html[dir="rtl"] {
 .hermes-message-column { max-width:min(760px, 86%); }
 .hermes-message-row.is-user .hermes-message-column { max-width:min(480px, 78%); }
 .hermes-message-card { border:0; padding:.1rem 0; border-radius:0; background:transparent !important; box-shadow:none; color:#292929; }
+.hermes-message-card.is-agent,
+.hermes-message-card.is-system,
+.hermes-message-card.is-user { border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; }
+.hermes-message-card.is-agent > div,
+.hermes-message-card.is-system > div { background:transparent !important; }
 .hermes-message-row.is-user .hermes-message-card { padding:.1rem 0; border:0; border-radius:0; background:transparent !important; box-shadow:none; }
 .hermes-message-card > div:first-child { color:#222; letter-spacing:0; text-transform:none; font-size:.9rem; font-weight:600; }
 .hermes-message-row.is-user .hermes-message-card > div:first-child { display:none; }
