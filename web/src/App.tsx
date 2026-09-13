@@ -340,6 +340,7 @@ const SIDEBAR_COLLAPSED_KEY = "hermes-sidebar-collapsed";
 export default function App() {
   const { t } = useI18n();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const { manifests, loading: pluginsLoading } = usePlugins();
   const { theme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -384,6 +385,7 @@ export default function App() {
   const [showTokenAnalytics, setShowTokenAnalytics] = useState(false);
   const [recentTasks, setRecentTasks] = useState<SessionInfo[]>([]);
   const [runningTaskIds, setRunningTaskIds] = useState<Set<string>>(() => new Set());
+  const [showRunningTasksOnly, setShowRunningTasksOnly] = useState(false);
   useEffect(() => {
     api
       .getConfig()
@@ -624,11 +626,13 @@ export default function App() {
               </div>
 
               <div className="flex items-center gap-1">
-                <Button
-                  ghost
-                  size="icon"
-                  aria-label="Search"
-                  className="manus-sidebar-icon hidden lg:inline-flex"
+                  <Button
+                    ghost
+                    size="icon"
+                    aria-label="Search"
+                    title="Open chat search"
+                    onClick={() => navigate("/chat-bubbles")}
+                    className="manus-sidebar-icon hidden lg:inline-flex"
                 >
                   <Search className="h-[1.05rem] w-[1.05rem]" />
                 </Button>
@@ -684,7 +688,7 @@ export default function App() {
               <div className={cn("manus-sidebar-section", isDesktopCollapsed && "lg:hidden")}>
                 <div className="manus-sidebar-section-heading">
                   <span>Projects</span>
-                  <button type="button" aria-label="Add project" className="manus-sidebar-mini-button">
+                  <button type="button" aria-label="Add project" title="Create a new project" onClick={() => navigate("/profiles/new")} className="manus-sidebar-mini-button">
                     <Plus className="h-4 w-4" />
                   </button>
                 </div>
@@ -697,12 +701,12 @@ export default function App() {
               <div className={cn("manus-sidebar-section manus-sidebar-tasks", isDesktopCollapsed && "lg:hidden")}>
                 <div className="manus-sidebar-section-heading">
                   <span>Tasks</span>
-                  <button type="button" aria-label="Task filters" className="manus-sidebar-mini-button">
+                  <button type="button" aria-label={showRunningTasksOnly ? "Show all tasks" : "Show running tasks only"} title={showRunningTasksOnly ? "Show all tasks" : "Show running tasks only"} onClick={() => setShowRunningTasksOnly((value) => !value)} className={cn("manus-sidebar-mini-button", showRunningTasksOnly && "is-active")}>
                     <SlidersHorizontal className="h-4 w-4" />
                   </button>
                 </div>
                 {recentTasks.length > 0 ? (
-                  recentTasks.map((task) => (
+                  recentTasks.filter((task) => !showRunningTasksOnly || runningTaskIds.has(task.id)).map((task) => (
                     <NavLink
                       key={task.id}
                       to={`/chat-bubbles?resume=${encodeURIComponent(task.id)}`}
@@ -717,7 +721,7 @@ export default function App() {
                     </NavLink>
                   ))
                 ) : (
-                  <div className="manus-sidebar-empty-tasks">No open tasks</div>
+                  <div className="manus-sidebar-empty-tasks">{showRunningTasksOnly ? "No running tasks" : "No open tasks"}</div>
                 )}
               </div>
 
@@ -800,10 +804,10 @@ export default function App() {
               <div className="manus-account-row">
                 <AuthWidget />
                 <div className="manus-account-actions" aria-label="Account actions">
-                  <button type="button" aria-label="Connected devices" className="manus-sidebar-icon">
+                  <button type="button" aria-label="Connected devices" title="Open connected devices" onClick={() => navigate("/system")} className="manus-sidebar-icon">
                     <MonitorSmartphone className="h-4 w-4" />
                   </button>
-                  <button type="button" aria-label="Notifications" className="manus-sidebar-icon">
+                  <button type="button" aria-label="Notifications" title="Open notifications and logs" onClick={() => navigate("/logs")} className="manus-sidebar-icon">
                     <Bell className="h-4 w-4" />
                   </button>
                 </div>
