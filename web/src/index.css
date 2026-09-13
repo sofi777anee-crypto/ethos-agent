@@ -1835,3 +1835,29 @@ html[dir="rtl"] {
 .ethos-workspace .hermes-markdown-content tr:last-child td { border-bottom:0; }
 .ethos-workspace .hermes-markdown-content blockquote { margin:1rem 0; border-right:3px solid #aeb6c2; border-left:0; padding:.25rem .85rem; color:#5b6574; background:#fafafa; }
 .ethos-workspace .hermes-markdown-content ul,.ethos-workspace .hermes-markdown-content ol { margin:.65rem 0; }
+
+/* Composer reference pass: compact white Manus input with a quiet preview peek above it. */
+.ethos-composer-wrap { position:relative; padding:0 clamp(1rem, 7vw, 7rem) 1.1rem; background:#fff; }
+.ethos-preview-peek-wrap { width:min(100%, 48rem); margin:0 auto .45rem; }
+.ethos-preview-peek { display:flex; width:100%; min-height:2rem; align-items:center; gap:.55rem; border:1px solid #ededed; border-radius:.7rem .7rem 0 0; padding:.35rem .7rem; color:#666; background:#fff; box-shadow:none; font-size:.75rem; text-align:start; }
+.ethos-preview-peek-thumb { display:flex; width:1.4rem; height:1.4rem; align-items:center; justify-content:center; overflow:hidden; border:0; border-radius:.3rem; background:#f3f4f6; }
+.ethos-preview-peek-thumb img { width:100%; height:100%; object-fit:cover; }
+.ethos-preview-peek-lines { overflow:hidden; color:#777; background:none; white-space:nowrap; text-overflow:ellipsis; }
+.ethos-composer { width:min(100%, 48rem); padding:.65rem .8rem .5rem; border:1px solid #d6d6d6; border-radius:1.25rem; background:#fff; box-shadow:0 2px 10px rgb(0 0 0 / 3%); }
+.ethos-composer.is-focused { border-color:#bdbdbd; box-shadow:0 5px 18px rgb(0 0 0 / 6%); transform:none; }
+.ethos-composer textarea { min-height:3.25rem; padding:.55rem .2rem; color:#333; font-size:.9rem; }
+.ethos-composer-toolbar { min-height:2.3rem; }
+.ethos-composer-tools { gap:.35rem; }
+.ethos-composer-tools > button,
+.ethos-composer-tools > .ethos-preview-action,
+.ethos-composer-tools > .ethos-activity-toggle { min-height:1.95rem; padding:.3rem .55rem; border:1px solid #ececec; border-radius:999px; color:#555; background:#fff; box-shadow:none; font-size:.68rem; font-weight:500; }
+.ethos-composer-tools > button:first-of-type { width:1.95rem; justify-content:center; padding:0; border-radius:999px; font-size:1rem; }
+.ethos-composer-tools > button:nth-of-type(2) { width:1.95rem; justify-content:center; padding:0; font-size:1.1rem; }
+.ethos-composer-tools > button:hover:not(:disabled),
+.ethos-composer-tools > .ethos-preview-action:hover:not(:disabled),
+.ethos-composer-tools > .ethos-activity-toggle:hover:not(:disabled) { transform:none; color:#222; background:#fafafa; border-color:#d2d2d2; box-shadow:none; }
+.ethos-composer-tools > .ethos-preview-action { border-color:#ececec; color:#555; background:#fff; }
+.ethos-send-hint { display:none; }
+.ethos-send { width:2.25rem; height:2.25rem; border:0; border-radius:999px; color:#fff; background:#b8b8b8; box-shadow:none; }
+.ethos-send:not(:disabled) { background:#222; }
+.ethos-disclaimer { display:block; margin:.65rem auto 0; color:#999; font-size:.62rem; text-align:center; }
