@@ -1726,3 +1726,38 @@ html[dir="rtl"] {
     width: 3.5rem;
   }
 }
+
+/* Manus home screen reference: light editorial canvas, centered composer, suggested cards. */
+.ethos-canvas { background: #fff; }
+.ethos-transcript { padding: 0 clamp(1rem, 7vw, 7rem) 1.25rem; background: #fff; }
+.ethos-empty-state { width: min(100%, 56rem); padding-top: .25rem; text-align: center; }
+.ethos-home-head { display:flex; align-items:center; gap:.45rem; min-height:4.4rem; color:#161616; text-align:start; font-size:1.05rem; }
+.ethos-home-head > span:not(.ethos-credit-pill) { color:#8b8b8b; font-size:.9rem; }
+.ethos-credit-pill { margin-inline-start:auto; padding:.45rem .8rem; border:1px solid #ececec; border-radius:.7rem; color:#222; background:#fff; font-size:.78rem; }
+.ethos-plan-pill { display:inline-flex; align-items:center; gap:.7rem; margin:1.4rem auto 3.8rem; padding:.5rem .7rem; border-radius:999px; color:#9a9a9a; background:#f6f6f6; font-size:.78rem; }
+.ethos-plan-pill button { padding:.25rem .55rem; border-radius:.45rem; color:#1884d8; background:#fff; }
+.ethos-empty-icon, .ethos-eyebrow, .ethos-empty-state > p { display:none; }
+.ethos-empty-state h1 { margin:0; color:#141414; font-family:Georgia,"Times New Roman",serif; font-size:clamp(2.4rem, 5vw, 3.4rem); font-weight:500; letter-spacing:-.045em; line-height:1.1; }
+.ethos-suggestions-heading { display:flex; align-items:center; justify-content:space-between; margin:2.1rem .7rem .75rem; color:#222; font-size:.8rem; text-align:start; }
+.ethos-suggestions-heading > span { display:flex; align-items:center; gap:.8rem; color:#777; }
+.ethos-suggestions-heading button { color:#777; font-size:1.4rem; line-height:1; }
+.ethos-suggestions { grid-template-columns:repeat(3,minmax(0,1fr)); gap:.65rem; margin:0; }
+.ethos-suggestions button { position:relative; display:grid; grid-template-columns:1.3rem 1fr 1rem; align-content:start; gap:.55rem; min-height:5.8rem; padding:1rem .9rem; border:1px solid #f0f0f0; border-radius:.8rem; color:#222; background:#fff; box-shadow:0 3px 12px rgb(0 0 0 / 3%); text-align:start; }
+.ethos-suggestions button:hover { border-color:#d6d6d6; background:#fcfcfc; box-shadow:0 8px 20px rgb(0 0 0 / 7%); transform:translateY(-1px); }
+.ethos-suggestions button svg { width:1.1rem; height:1.1rem; stroke-width:1.7; }
+.ethos-suggestions strong { grid-column:2 / 4; color:#292929; font-size:.76rem; font-weight:500; line-height:1.45; }
+.ethos-suggestions button > span { grid-column:3; grid-row:1; color:#666; font-size:.9rem; text-align:end; }
+.ethos-home-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:.55rem; margin:2rem 0 .4rem; }
+.ethos-home-actions button { display:inline-flex; align-items:center; gap:.4rem; padding:.65rem 1rem; border:1px solid #ededed; border-radius:999px; color:#333; background:#fff; font-size:.75rem; box-shadow:0 2px 8px rgb(0 0 0 / 2%); }
+.ethos-home-actions button:hover { border-color:#d6d6d6; background:#fafafa; }
+.ethos-home-actions span { color:#6a6a6a; font-size:1rem; }
+.ethos-composer-wrap { padding:0 clamp(1rem, 7vw, 7rem) 1.3rem; background:#fff; }
+.ethos-composer { width:min(100%, 48rem); padding:.7rem .85rem .55rem; border:1px solid #d9d9d9; border-radius:1.25rem; background:#fff; box-shadow:0 5px 15px rgb(0 0 0 / 3%); }
+.ethos-composer.is-focused { border-color:#bdbdbd; box-shadow:0 8px 24px rgb(0 0 0 / 7%); }
+.ethos-composer textarea { min-height:3.2rem; padding:.45rem .2rem; color:#333; font-size:.9rem; }
+.ethos-composer-tools button { border-color:#ededed; color:#555; background:#fff; }
+.ethos-composer-tools button:hover { background:#f7f7f7; }
+.ethos-send { width:2.2rem; height:2.2rem; border-radius:999px; color:#fff; background:#b8b8b8; }
+.ethos-send:not(:disabled) { background:#202020; }
+.ethos-disclaimer { display:none; }
+@media (max-width: 900px) { .ethos-transcript { padding-inline:.8rem; } .ethos-plan-pill { margin-bottom:2.2rem; } .ethos-suggestions { grid-template-columns:1fr; } .ethos-composer-wrap { padding-inline:.8rem; } }
