@@ -150,6 +150,7 @@ function normalizeWhatsAppMode(mode: unknown): "bot" | "self-chat" | null {
 
 export default function ChannelsPage() {
   const [platforms, setPlatforms] = useState<MessagingPlatform[]>([]);
+  const [channelSearch, setChannelSearch] = useState("");
   const [envPath, setEnvPath] = useState("~/.hermes/.env");
   const [gatewayStartCommand, setGatewayStartCommand] = useState(
     "hermes gateway start",
@@ -316,6 +317,15 @@ export default function ChannelsPage() {
     () => platforms.filter((p) => p.configured).length,
     [platforms],
   );
+  const visiblePlatforms = useMemo(() => {
+    const query = channelSearch.trim().toLowerCase();
+    if (!query) return platforms;
+    return platforms.filter((platform) =>
+      `${platform.name} ${platform.id} ${platform.description} ${platform.state}`
+        .toLowerCase()
+        .includes(query),
+    );
+  }, [channelSearch, platforms]);
 
   if (loading) {
     return (
@@ -370,6 +380,10 @@ export default function ChannelsPage() {
         written to <code className="font-courier">{envPath}</code>; the
         gateway connects each enabled channel on its next restart.
       </p>
+      <div className="relative">
+        <Radio className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary" />
+        <Input value={channelSearch} onChange={(event) => setChannelSearch(event.target.value)} placeholder="Search channels" aria-label="Search channels" className="h-10 pl-9" />
+      </div>
 
       {/* Config modal */}
       {editing && (
@@ -549,7 +563,7 @@ export default function ChannelsPage() {
 
       {/* Platform list */}
       <div className="grid gap-3">
-        {platforms.map((platform) => {
+        {visiblePlatforms.map((platform) => {
           const badge = stateBadge(platform.state);
           const busy = togglingId === platform.id;
           const StateIcon =
