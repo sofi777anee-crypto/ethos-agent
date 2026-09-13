@@ -23,6 +23,9 @@ import {
 import {
   Activity,
   BarChart3,
+  Bell,
+  Bot,
+  Boxes,
   Clock,
   Code,
   Cpu,
@@ -30,19 +33,24 @@ import {
   Download,
   Eye,
   FolderOpen,
+  FolderPlus,
   FileText,
   Globe,
   Heart,
   Menu,
   MessageSquare,
+  MonitorSmartphone,
   Package,
+  Plus,
   PanelLeftClose,
   PanelLeftOpen,
   Puzzle,
-  Radio,
   RotateCw,
+  Search,
   Settings,
+  SlidersHorizontal,
   Shield,
+  SquarePen,
   Sparkles,
   Star,
   Terminal,
@@ -50,6 +58,8 @@ import {
   Wrench,
   X,
   Zap,
+  LibraryBig,
+  LoaderCircle,
 } from "lucide-react";
 import { Button } from "@nous-research/ui/ui/components/button";
 import { SelectionSwitcher } from "@nous-research/ui/ui/components/selection-switcher";
@@ -100,7 +110,7 @@ import { useTheme } from "@/themes";
 import { isDashboardEmbeddedChatEnabled } from "@/lib/dashboard-flags";
 import { latchChatActivation } from "@/lib/chat-activation";
 import { api } from "@/lib/api";
-import type { StatusResponse, UpdateCheckResponse } from "@/lib/api";
+import type { SessionInfo, StatusResponse, UpdateCheckResponse } from "@/lib/api";
 
 function RouteFallback({ label = "Loading…" }: { label?: string }) {
   return (
@@ -172,19 +182,18 @@ function ChatRouteSink() {
 
 const BUILTIN_NAV_REST: NavItem[] = [
   {
-    path: "/sessions",
-    labelKey: "sessions",
-    label: "Sessions",
-    icon: MessageSquare,
+    path: "/chat-bubbles?new=1",
+    label: "New task",
+    icon: SquarePen,
   },
-  { path: "/cron", labelKey: "cron", label: "Cron", icon: Clock },
-  { path: "/skills", labelKey: "skills", label: "Skills", icon: Package },
-  { path: "/channels", label: "Channels", icon: Radio },
-  { path: "/profiles", labelKey: "profiles", label: "Profiles", icon: Users },
-  { path: "/chat-bubbles", label: "Bubble Chat", icon: Sparkles },
+  { path: "/chat-bubbles", label: "Agent", icon: Bot },
+  { path: "/skills", labelKey: "skills", label: "Skills", icon: Puzzle },
+  { path: "/plugins", label: "Plugins", icon: Boxes },
+  { path: "/cron", label: "Scheduled", icon: Clock },
+  { path: "/files", label: "Library", icon: LibraryBig },
 ];
 
-const ICON_MAP: Record<string, ComponentType<{ className?: string }>> = {
+  const ICON_MAP: Record<string, ComponentType<{ className?: string; strokeWidth?: number }>> = {
   Activity,
   BarChart3,
   Clock,
@@ -209,7 +218,7 @@ const ICON_MAP: Record<string, ComponentType<{ className?: string }>> = {
   Eye,
 };
 
-function resolveIcon(name: string): ComponentType<{ className?: string }> {
+function resolveIcon(name: string): ComponentType<{ className?: string; strokeWidth?: number }> {
   return ICON_MAP[name] ?? Puzzle;
 }
 
@@ -373,6 +382,8 @@ export default function App() {
   // the flag is off — see AnalyticsPage), but hiding the nav entry avoids
   // surfacing misleading token/cost numbers in the sidebar.  Default off.
   const [showTokenAnalytics, setShowTokenAnalytics] = useState(false);
+  const [recentTasks, setRecentTasks] = useState<SessionInfo[]>([]);
+  const [runningTaskIds, setRunningTaskIds] = useState<Set<string>>(() => new Set());
   useEffect(() => {
     api
       .getConfig()
@@ -383,6 +394,33 @@ export default function App() {
         setShowTokenAnalytics(dash.show_token_analytics === true);
       })
       .catch(() => setShowTokenAnalytics(false));
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadOpenTasks = () => {
+      api
+        .getSessions(50, 0, { order: "recent" })
+        .then((response) => {
+          if (!cancelled) {
+            setRecentTasks(response.sessions);
+            const running = response.sessions.filter((session) => {
+              try { return window.localStorage.getItem(`hermes.bubbles.running.${session.id}`) === "true"; } catch { return false; }
+            });
+            setRunningTaskIds(new Set(running.map((session) => session.id)));
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setRecentTasks([]);
+        });
+    };
+
+    loadOpenTasks();
+    const timer = window.setInterval(loadOpenTasks, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, []);
 
   // A plugin can replace the built-in /chat page via `tab.override: "/chat"`
@@ -549,7 +587,7 @@ export default function App() {
             id="app-sidebar"
             aria-label={t.app.navigation}
             className={cn(
-              "fixed top-0 left-0 z-50 flex h-dvh max-h-dvh w-64 min-h-0 flex-col font-sans",
+              "manus-sidebar fixed top-0 left-0 z-50 flex h-dvh max-h-dvh w-64 min-h-0 flex-col font-sans",
               "border-r border-current/20",
               "bg-background-base",
               "transition-[transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
@@ -579,12 +617,21 @@ export default function App() {
               >
                 <PluginSlot name="header-left" />
 
-                <Typography className="font-bold text-[1.125rem] leading-[0.95] tracking-[0.0525rem] text-midground uppercase">
-                  Ethos
-                  <br />
-                  AI
+                <Sparkles className="h-5 w-5 text-[#171717]" strokeWidth={2.2} />
+                <Typography className="manus-brand text-[1.05rem] font-semibold leading-none tracking-[-0.03em]">
+                  manus
                 </Typography>
               </div>
+
+              <div className="flex items-center gap-1">
+                <Button
+                  ghost
+                  size="icon"
+                  aria-label="Search"
+                  className="manus-sidebar-icon hidden lg:inline-flex"
+                >
+                  <Search className="h-[1.05rem] w-[1.05rem]" />
+                </Button>
 
               <Button
                 ghost
@@ -611,12 +658,13 @@ export default function App() {
                   <PanelLeftClose className="h-4 w-4" />
                 )}
               </Button>
+              </div>
             </div>
 
             <ProfileSwitcher collapsed={isDesktopCollapsed} />
 
             <nav
-              className="min-h-0 w-full flex-1 overflow-y-auto overflow-x-hidden border-t border-current/10 py-2"
+              className="manus-sidebar-nav min-h-0 w-full flex-1 overflow-y-auto overflow-x-hidden border-t border-current/10 py-2"
               aria-label={t.app.navigation}
             >
               <ul className="flex flex-col">
@@ -625,7 +673,7 @@ export default function App() {
                     closeMobile={closeMobile}
                     collapsed={isDesktopCollapsed}
                     item={item}
-                    key={item.path}
+                    key={`${item.path}-${item.label}`}
                     t={t}
                     tooltipWarmRef={tooltipWarmRef}
                   />
@@ -633,7 +681,47 @@ export default function App() {
 
               </ul>
 
-              {sidebarNav.pluginItems.length > 0 && (
+              <div className={cn("manus-sidebar-section", isDesktopCollapsed && "lg:hidden")}>
+                <div className="manus-sidebar-section-heading">
+                  <span>Projects</span>
+                  <button type="button" aria-label="Add project" className="manus-sidebar-mini-button">
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+                <NavLink to="/profiles/new" onClick={closeMobile} className="manus-sidebar-project-link">
+                  <FolderPlus className="h-[1.05rem] w-[1.05rem]" />
+                  <span>New project</span>
+                </NavLink>
+              </div>
+
+              <div className={cn("manus-sidebar-section manus-sidebar-tasks", isDesktopCollapsed && "lg:hidden")}>
+                <div className="manus-sidebar-section-heading">
+                  <span>Tasks</span>
+                  <button type="button" aria-label="Task filters" className="manus-sidebar-mini-button">
+                    <SlidersHorizontal className="h-4 w-4" />
+                  </button>
+                </div>
+                {recentTasks.length > 0 ? (
+                  recentTasks.map((task) => (
+                    <NavLink
+                      key={task.id}
+                      to={`/chat-bubbles?resume=${encodeURIComponent(task.id)}`}
+                      onClick={closeMobile}
+                      className="manus-sidebar-task-link"
+                      title={task.title || task.preview || "Open task"}
+                    >
+                      <span className={cn("manus-task-status", runningTaskIds.has(task.id) && "is-running")} aria-label={runningTaskIds.has(task.id) ? "Agent is working" : "Task complete"}>
+                        <LoaderCircle className="h-5 w-5" />
+                      </span>
+                      <span className="truncate">{task.title || task.preview || "Untitled task"}</span>
+                    </NavLink>
+                  ))
+                ) : (
+                  <div className="manus-sidebar-empty-tasks">No open tasks</div>
+                )}
+              </div>
+
+              {false && sidebarNav.pluginItems.length > 0 && (
                 <div
                   aria-labelledby="hermes-sidebar-plugin-nav-heading"
                   className="flex flex-col border-t border-current/10 pb-2"
@@ -656,7 +744,7 @@ export default function App() {
                         closeMobile={closeMobile}
                         collapsed={isDesktopCollapsed}
                         item={item}
-                        key={item.path}
+                        key={`${item.path}-${item.label}`}
                         t={t}
                         tooltipWarmRef={tooltipWarmRef}
                       />
@@ -669,7 +757,7 @@ export default function App() {
 
             <div
               className={cn(
-                "flex shrink-0 items-center gap-2",
+                "hidden shrink-0 items-center gap-2",
                 "px-3 py-2",
                 "border-t border-current/20",
                 isDesktopCollapsed
@@ -705,11 +793,21 @@ export default function App() {
 
             <div
               className={cn(
-                "flex shrink-0 flex-col",
+                "manus-sidebar-auth flex shrink-0 flex-col",
                 isDesktopCollapsed && "lg:hidden",
               )}
             >
-              <AuthWidget />
+              <div className="manus-account-row">
+                <AuthWidget />
+                <div className="manus-account-actions" aria-label="Account actions">
+                  <button type="button" aria-label="Connected devices" className="manus-sidebar-icon">
+                    <MonitorSmartphone className="h-4 w-4" />
+                  </button>
+                  <button type="button" aria-label="Notifications" className="manus-sidebar-icon">
+                    <Bell className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
             </div>
           </aside>
 
@@ -856,9 +954,9 @@ function SidebarNavLink({
         onBlur={collapsed ? hideTooltip : undefined}
         className={({ isActive }) =>
           cn(
-            "group/nav relative flex items-center gap-3",
-            "px-5 py-2.5",
-            "font-sans text-display uppercase text-sm tracking-[0.12em]",
+            "manus-sidebar-link group/nav relative flex items-center gap-3",
+            "px-5 py-2",
+            "font-sans text-sm tracking-normal",
             "whitespace-nowrap transition-colors cursor-pointer",
             "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-midground",
             isActive
@@ -872,7 +970,7 @@ function SidebarNavLink({
       >
         {({ isActive }) => (
           <>
-            <Icon className="h-3.5 w-3.5 shrink-0" />
+            <Icon className="h-[1.05rem] w-[1.05rem] shrink-0" strokeWidth={1.9} />
 
             <span
               className={cn(
@@ -882,6 +980,10 @@ function SidebarNavLink({
             >
               {navLabel}
             </span>
+
+            {path === "/skills" && (
+              <span className="manus-new-badge">New</span>
+            )}
 
             <span
               aria-hidden
@@ -1317,7 +1419,7 @@ interface GatewayDotProps {
 }
 
 interface NavItem {
-  icon: ComponentType<{ className?: string }>;
+  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
   label: string;
   labelKey?: string;
   path: string;

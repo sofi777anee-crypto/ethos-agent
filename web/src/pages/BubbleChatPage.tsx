@@ -1,4 +1,4 @@
-import { type ElementType, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ElementType, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Terminal as XtermTerminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -26,12 +26,14 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@nous-research/ui/ui/components/button";
+import { useSearchParams } from "react-router";
 import { cn } from "@/lib/utils";
 import { GatewayClient, type GatewayEvent } from "@/lib/gatewayClient";
 import { api, authedFetch, fetchJSON, type SessionInfo } from "@/lib/api";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { ModelPickerDialog } from "@/components/ModelPickerDialog";
 import { useTheme } from "@/themes";
+import { ProfileContext } from "@/contexts/profile-context";
 
 type ToolActivity = {
   id: string;
@@ -60,7 +62,7 @@ type Message = {
 
 type SessionCreateResponse = {
   session_id?: string;
-  messages?: Array<{ role?: string; content?: unknown; id?: string | number }>;
+  messages?: Array<{ role?: string; text?: unknown; content?: unknown; id?: string | number }>;
   info?: { model?: string; provider?: string; cwd?: string };
 };
 
@@ -175,6 +177,28 @@ function textOf(value: unknown): string {
   if (typeof value === "string") return value;
   if (value == null) return "";
   try { return JSON.stringify(value, null, 2); } catch { return String(value); }
+}
+
+function sessionMessageText(item: { text?: unknown; content?: unknown }): string {
+  const value = item.text ?? item.content;
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) {
+    return value.map((part) => {
+      if (typeof part === "string") return part;
+      if (part && typeof part === "object") {
+        const block = part as { text?: unknown; content?: unknown };
+        return textOf(block.text ?? block.content ?? part);
+      }
+      return textOf(part);
+    }).filter(Boolean).join("\n");
+  }
+  if (value && typeof value === "object") {
+    const block = value as { text?: unknown; content?: unknown };
+    if (block.text !== undefined || block.content !== undefined) {
+      return textOf(block.text ?? block.content);
+    }
+  }
+  return textOf(value);
 }
 
 function friendlyError(value: unknown, fallback = "حدثت مشكلة أثناء تنفيذ الطلب."): UserFacingError {
@@ -675,6 +699,10 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
 }
 
 export default function BubbleChatPage() {
+  const [searchParams] = useSearchParams();
+  const { profile: scopedProfile } = useContext(ProfileContext);
+  const resumeParam = searchParams.get("resume");
+  const newTaskParam = searchParams.get("new") === "1";
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   // Keep the conversation as the primary surface, like modern AI assistants;
@@ -812,10 +840,12 @@ export default function BubbleChatPage() {
       let storedSessionId: string | null = null;
       try { storedSessionId = window.localStorage.getItem("hermes.bubbles.session"); } catch { /* storage may be unavailable */ }
       let response: SessionCreateResponse;
-      if (storedSessionId) {
+      const requestedSessionId = newTaskParam ? null : (resumeParam || storedSessionId);
+      if (requestedSessionId) {
         try {
-          response = await gateway.request<SessionCreateResponse>("session.resume", { session_id: storedSessionId, lazy: true, defer_history: false });
-        } catch {
+          response = await gateway.request<SessionCreateResponse>("session.resume", { session_id: requestedSessionId, profile: scopedProfile || "default", defer_history: false });
+        } catch (reason) {
+          if (requestedSessionId) throw reason;
           response = await gateway.request<SessionCreateResponse>("session.create", { source: "web-bubbles", close_on_disconnect: true });
         }
       } else {
@@ -828,12 +858,38 @@ export default function BubbleChatPage() {
       try { if (id) window.localStorage.setItem("hermes.bubbles.session", id); } catch { /* storage may be unavailable */ }
       setModel(response.info?.model || "");
       setCwd(response.info?.cwd || "");
-      const history = (response.messages ?? []).filter((item) => item.role === "user" || item.role === "assistant").map((item, index) => ({ id: `history-${item.id ?? index}`, role: item.role as "user" | "assistant", content: textOf(item.content), time: "", status: "complete" as const }));
+      let historySource = response.messages ?? [];
+      const hasVisibleHistory = historySource.some((item) =>
+        (item.role === "user" || item.role === "assistant") && sessionMessageText(item).trim(),
+      );
+      if (requestedSessionId && !hasVisibleHistory) {
+        try {
+          const stored = await api.getSessionMessages(requestedSessionId, scopedProfile || "default");
+          historySource = stored.messages;
+        } catch {
+          // Older server builds may not expose the REST fallback.
+        }
+      }
+      const history = historySource
+        .filter((item) => item.role === "user" || item.role === "assistant")
+        .map((item, index) => ({
+          id: `history-${item.id ?? index}`,
+          role: item.role as "user" | "assistant",
+          content: sessionMessageText(item),
+          time: "",
+          status: "complete" as const,
+        }));
       setMessages(history);
-    }).catch((reason: unknown) => { if (!cancelled) { setConnection("error"); setError(friendlyError(reason, "تعذر الاتصال بـ Ethos حاليًا.")); } });
+    }).catch((reason: unknown) => {
+      if (!cancelled) {
+        setConnection("error");
+        const detail = reason instanceof Error ? reason.message : textOf(reason);
+        setError({ message: detail || "تعذر الاتصال بـ Ethos حاليًا." });
+      }
+    });
 
     return () => { cancelled = true; offState(); offError(); offStart(); offDelta(); offComplete(); offStatus(); offReasoning(); offToolStart(); offToolComplete(); offBackground(); offInfo(); offApproval(); offClarify(); offSudo(); offSecret(); gateway.close(); gatewayRef.current = null; setActiveGateway(null); };
-  }, [updateAssistant]);
+  }, [newTaskParam, resumeParam, scopedProfile, updateAssistant]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
 
@@ -1002,6 +1058,16 @@ export default function BubbleChatPage() {
     setActionsOpen(false);
   };
   const turnRunning = messages.some((message) => message.status === "streaming" || (message.tools ?? []).some((tool) => tool.status === "running"));
+  useEffect(() => {
+    if (!sessionId) return;
+    const key = `hermes.bubbles.running.${sessionId}`;
+    try { window.localStorage.setItem(key, String(turnRunning)); } catch { /* storage may be unavailable */ }
+    window.dispatchEvent(new Event("hermes-task-state"));
+    return () => {
+      try { window.localStorage.setItem(key, "false"); } catch { /* storage may be unavailable */ }
+      window.dispatchEvent(new Event("hermes-task-state"));
+    };
+  }, [sessionId, turnRunning]);
   const stopTurn = useCallback(async () => {
     if (!gatewayRef.current || !sessionId || !turnRunning) return;
     try {

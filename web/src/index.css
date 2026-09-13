@@ -1458,3 +1458,271 @@ html[dir="rtl"] {
   .ethos-composer-tools { gap: .3rem; }
   .ethos-composer-tools > button, .ethos-composer-tools > .ethos-preview-action, .ethos-composer-tools > .ethos-activity-toggle { min-height: 2rem; padding-inline: .55rem; }
 }
+
+/* ------------------------------------------------------------------ */
+/* Manus-inspired navigation rail.                                    */
+/* The dashboard keeps its existing routes and behavior while the rail  */
+/* adopts the light, quiet workspace treatment from the supplied model. */
+/* ------------------------------------------------------------------ */
+.manus-sidebar {
+  width: 18.25rem;
+  color: #242424;
+  background: #f7f7f7 !important;
+  border-right: 1px solid #e9e9e9 !important;
+  box-shadow: 1px 0 0 rgba(0, 0, 0, 0.015);
+}
+
+.manus-sidebar > div:first-child {
+  height: 4.35rem;
+  padding: 0 1.05rem;
+  border-bottom: 0 !important;
+  background: #f7f7f7;
+}
+
+.manus-sidebar .manus-brand {
+  color: #292929;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.manus-sidebar-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  color: #373737;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.manus-sidebar-icon:hover {
+  color: #111;
+  background: #eaeaea;
+}
+
+.manus-sidebar-nav {
+  padding: 0.35rem 0.5rem 0.8rem;
+  border-top: 0 !important;
+  scrollbar-width: thin;
+  scrollbar-color: #d9d9d9 transparent;
+}
+
+.manus-sidebar-link {
+  min-height: 2.55rem;
+  margin: 0.1rem 0;
+  padding: 0.48rem 0.65rem;
+  color: #303030 !important;
+  border-radius: 0.52rem;
+  clip-path: none !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+}
+
+.manus-sidebar-link svg {
+  color: #333;
+}
+
+.manus-sidebar-link:hover {
+  color: #111 !important;
+  background: #ededed;
+}
+
+.manus-sidebar-link > span:not(.manus-new-badge) {
+  position: relative;
+  z-index: 1;
+}
+
+.manus-sidebar-link > span.absolute {
+  display: none;
+}
+
+.manus-sidebar-link[aria-current="page"] {
+  color: #171717 !important;
+  background: #e9e9e9;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.025);
+}
+
+.manus-sidebar-link[aria-current="page"]::before {
+  display: none;
+}
+
+.manus-sidebar-link .manus-new-badge {
+  margin-left: 0.1rem;
+  padding: 0.12rem 0.3rem;
+  color: #1976d2;
+  border-radius: 0.22rem;
+  background: #e3f1ff;
+  font-size: 0.68rem;
+  line-height: 1.1;
+}
+
+.manus-sidebar-section {
+  margin-top: 1.1rem;
+  padding: 0 0.65rem;
+}
+
+.manus-sidebar-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 1.8rem;
+  color: #737373;
+  font-size: 0.78rem;
+  letter-spacing: 0.01em;
+}
+
+.manus-sidebar-mini-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  padding: 0;
+  color: #777;
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+}
+
+.manus-sidebar-mini-button:hover {
+  color: #202020;
+  background: #eaeaea;
+}
+
+.manus-sidebar-project-link,
+.manus-sidebar-task-link {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 2.55rem;
+  padding: 0.48rem 0.1rem;
+  color: #303030;
+  font-size: 0.86rem;
+  text-decoration: none;
+  border-radius: 0.5rem;
+}
+
+.manus-sidebar-project-link:hover {
+  background: #ededed;
+}
+
+.manus-sidebar-project-link svg {
+  color: #222;
+}
+
+.manus-sidebar-tasks {
+  margin-top: 1.25rem;
+}
+
+.manus-sidebar-task-link {
+  min-width: 0;
+  padding: 0.5rem 0.35rem;
+  color: #414141;
+  background: #ededed;
+}
+
+.manus-sidebar-task-link:hover {
+  color: #171717;
+  background: #e5e5e5;
+}
+
+.manus-sidebar-empty-tasks {
+  padding: 0.55rem 0.35rem;
+  color: #969696;
+  font-size: 0.78rem;
+}
+
+.manus-task-status {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: #459ee7;
+  opacity: 0.55;
+}
+
+.manus-task-status.is-running {
+  opacity: 1;
+  animation: manus-spin 1.8s linear infinite;
+}
+
+@keyframes manus-spin {
+  to { transform: rotate(360deg); }
+}
+
+.manus-sidebar-auth {
+  background: #f7f7f7;
+  border-top: 0 !important;
+}
+
+.manus-account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 4.2rem;
+  padding: 0.55rem 0.75rem 0.7rem;
+  border-top: 1px solid #ededed;
+}
+
+.manus-account-row > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+
+.manus-account-row [role="status"] {
+  padding: 0 !important;
+  border: 0 !important;
+  color: #2f2f2f;
+}
+
+.manus-account-row [role="status"] > div:first-child::before {
+  content: "H";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  margin-right: 0.55rem;
+  color: #fff;
+  border-radius: 999px;
+  background: #5b5fc7;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.manus-account-row [role="status"] > div:first-child {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.manus-account-row [role="status"] span:first-child {
+  color: #252525;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.82rem;
+  letter-spacing: 0;
+}
+
+.manus-account-row [role="status"] span:nth-child(2),
+.manus-account-row [role="status"] button {
+  display: none;
+}
+
+.manus-account-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+@media (max-width: 1023px) {
+  .manus-sidebar {
+    width: min(18.25rem, 88vw);
+  }
+}
+
+@media (min-width: 1024px) {
+  .manus-sidebar.lg\\:w-14 {
+    width: 3.5rem;
+  }
+}
