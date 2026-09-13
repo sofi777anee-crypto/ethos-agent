@@ -1766,6 +1766,8 @@ html[dir="rtl"] {
 .ethos-message-stream { width:min(100%, 54rem); gap:2.2rem; padding-top:2rem; }
 .hermes-message-row { align-items:flex-start; }
 .hermes-message-row.is-user { justify-content:flex-end; }
+.hermes-message-row:not(.is-user) { justify-content:flex-end; }
+.hermes-message-row:not(.is-user) .hermes-message-column { align-items:flex-end; text-align:right; }
 .hermes-message-avatar { width:2rem; height:2rem; border:0; color:#222; background:transparent; }
 .hermes-message-avatar.is-user { color:#777; background:#f3f3f3; }
 .hermes-message-avatar.is-agent { color:#252525; background:transparent; }
