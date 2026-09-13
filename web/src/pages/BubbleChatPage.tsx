@@ -866,10 +866,10 @@ export default function BubbleChatPage() {
           response = await gateway.request<SessionCreateResponse>("session.resume", { session_id: requestedSessionId, profile: scopedProfile || "default", defer_history: false });
         } catch (reason) {
           if (requestedSessionId) throw reason;
-          response = await gateway.request<SessionCreateResponse>("session.create", { source: "web-bubbles", close_on_disconnect: true });
+          response = await gateway.request<SessionCreateResponse>("session.create", { source: "web-bubbles", close_on_disconnect: true, profile: scopedProfile || "default" });
         }
       } else {
-        response = await gateway.request<SessionCreateResponse>("session.create", { source: "web-bubbles", close_on_disconnect: true });
+        response = await gateway.request<SessionCreateResponse>("session.create", { source: "web-bubbles", close_on_disconnect: true, profile: scopedProfile || "default" });
       }
       if (cancelled) return;
       const id = response.session_id || null;
