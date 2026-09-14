@@ -121,6 +121,11 @@ def _agent_cbs(sid: str) -> dict:
         def _interim_assistant(text: str, *, already_streamed: bool = False) -> None:
             session = _sessions.get(sid)
             planning = bool(session and session.get("planning_required"))
+            # Non-execution turns must never surface planning/checklist commentary. The
+            # model can still produce a normal final answer, but interim planning text is
+            # suppressed at the gateway so prompt compliance cannot leak a fake plan.
+            if not planning:
+                return
             if session is not None:
                 clean_text = str(text).strip()
                 if not planning or session.get("interim_plan_emitted"):
