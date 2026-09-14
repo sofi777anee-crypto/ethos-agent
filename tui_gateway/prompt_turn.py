@@ -516,8 +516,12 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
     simple_greeting = isinstance(prompt, str) and bool(re.fullmatch(
         r"\s*(?:هلا(?:\s+والله)?|أهلا|أهلًا|اهلا|مرحبا|مرحبًا|السلام عليكم|السلامعليكم|hello|hi|hey)[!！،,؟? .]*\s*",
         prompt, re.IGNORECASE))
-    plan_required = bool(execution_signal and not simple_greeting)
+    casual_conversation = isinstance(prompt, str) and bool(re.match(
+        r"\s*(?:هل|كيف|لماذا|ماذا|ما هو|ما هي|من هو|من هي|أين|متى|هل يمكنك|يمكنك أن|أريد أن أعرف|اشرح|وضح|فسر|ما رأيك|تحدث عن|ساعدني في فهم|tell me|what is|why|how|can you explain|do you think)\b",
+        prompt, re.IGNORECASE))
+    plan_required = bool(execution_signal and not simple_greeting and not casual_conversation)
     session["simple_greeting"] = simple_greeting
+    session["casual_conversation"] = casual_conversation
     session["planning_required"] = plan_required
     if plan_required:
         planning_note = (
@@ -810,7 +814,11 @@ def _run_prompt_submit(
     raw_simple_greeting = isinstance(text, str) and bool(re.fullmatch(
         r"\s*(?:هلا(?:\s+والله)?|أهلا|أهلًا|اهلا|مرحبا|مرحبًا|السلام عليكم|السلامعليكم|hello|hi|hey)[!！،,؟? .]*\s*",
         text, re.IGNORECASE))
+    raw_casual_conversation = isinstance(text, str) and bool(re.match(
+        r"\s*(?:هل|كيف|لماذا|ماذا|ما هو|ما هي|من هو|من هي|أين|متى|هل يمكنك|يمكنك أن|أريد أن أعرف|اشرح|وضح|فسر|ما رأيك|تحدث عن|ساعدني في فهم|tell me|what is|why|how|can you explain|do you think)\b",
+        text, re.IGNORECASE))
     session["raw_simple_greeting"] = raw_simple_greeting
+    session["raw_casual_conversation"] = raw_casual_conversation
     # The ONE INFO record proving a prompt was accepted by THIS process; ties ui sid,
     # session_key and the agent's live session_id together.  No prompt content is logged.
     _turn_started_monotonic = time.monotonic()
@@ -848,15 +856,18 @@ def _run_prompt_submit(
                             else "Hello! How can I help you today?")
                 _emit("message.complete", sid, {"text": greeting, "status": "complete"})
                 return
+            skip_opening = (session.pop("raw_casual_conversation", False)
+                            or session.pop("casual_conversation", False))
             # Finish a standalone acknowledgement bubble before opening the execution
             # bubble. The UI uses message.start/message.complete as message boundaries;
             # keeping this as a delta on the execution bubble makes the acknowledgement,
             # plan, tool rows, and final result collapse into one misleading response.
-            _emit("message.delta", sid, {
-                "text": "سأبدأ الآن بتنفيذ طلبك، وسأعرض لك التقدم أثناء العمل."
-            })
-            _emit("message.complete", sid, {"text": "سأبدأ الآن بتنفيذ طلبك، وسأعرض لك التقدم أثناء العمل.", "status": "complete"})
-            _emit("message.start", sid)
+            if not skip_opening:
+                _emit("message.delta", sid, {
+                    "text": "سأبدأ الآن بتنفيذ طلبك، وسأعرض لك التقدم أثناء العمل."
+                })
+                _emit("message.complete", sid, {"text": "سأبدأ الآن بتنفيذ طلبك، وسأعرض لك التقدم أثناء العمل.", "status": "complete"})
+                _emit("message.start", sid)
             _invoke_agent(
                 sid, session, st, prompt, run_message, streamer, images, display_kind,
                 display_metadata)
