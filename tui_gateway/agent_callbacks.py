@@ -128,11 +128,13 @@ def _agent_cbs(sid: str) -> dict:
                 return
             if session is not None:
                 clean_text = str(text).strip()
-                if not planning or session.get("interim_plan_emitted"):
+                if session.get("interim_plan_emitted"):
+                    # Only the first interim message is the turn plan. Later model
+                    # commentary belongs to the next tool row, never to another plan.
                     session["pending_tool_description"] = clean_text
-                else:
-                    session["interim_plan_emitted"] = True
-            _emit("message.interim", sid, {"text": str(text), "planning": planning,
+                    return
+                session["interim_plan_emitted"] = True
+            _emit("message.interim", sid, {"text": str(text), "planning": True,
                                             "already_streamed": bool(already_streamed)})
         callbacks["interim_assistant_callback"] = _interim_assistant
     return callbacks
