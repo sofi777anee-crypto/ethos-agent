@@ -856,7 +856,8 @@ def _run_prompt_submit(
                             else "Hello! How can I help you today?")
                 _emit("message.complete", sid, {"text": greeting, "status": "complete"})
                 return
-            skip_opening = (session.pop("raw_casual_conversation", False)
+            skip_opening = (not session.get("planning_required")
+                            or session.pop("raw_casual_conversation", False)
                             or session.pop("casual_conversation", False))
             # Finish a standalone acknowledgement bubble before opening the execution
             # bubble. The UI uses message.start/message.complete as message boundaries;
