@@ -10,7 +10,6 @@ post-turn follow-ups (queued prompt, goal continuation, notifications).
 from __future__ import annotations
 
 import dataclasses
-import re
 
 from .method_ctx import HandlerRegistry, bind_module
 
@@ -507,6 +506,7 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
     run_message = _prepend_note(run_message, _pending_reaction_notes(session))
     # Only execution-oriented requests need a visible plan. Greetings, short questions, and
     # ordinary conversation must not receive a generic checklist or be marked as a task.
+    import re
     execution_signal = isinstance(prompt, str) and bool(re.search(
         r"(?:افحص|حلل|عدّل|عدل|أنشئ|انشئ|ابنِ|ابني|ثبّت|ثبت|شغّل|شغل|نفّذ|نفذ|"
         r"راجع|ابحث|اقرأ|اكتب|أنشئ|برمج|اختبر|deploy|build|test|install|"
@@ -829,8 +829,9 @@ def _run_prompt_submit(
                 return
             prompt, run_message, cols, streamer = prepared
             if session.pop("simple_greeting", False):
-                greeting = "أهلًا وسهلًا! كيف يمكنني مساعدتك اليوم؟" if re.search(
-                    r"[\u0600-\u06ff]", str(prompt)) else "Hello! How can I help you today?"
+                greeting = ("أهلًا وسهلًا! كيف يمكنني مساعدتك اليوم?"
+                            if any("\u0600" <= ch <= "\u06ff" for ch in str(prompt))
+                            else "Hello! How can I help you today?")
                 _emit("message.complete", sid, {"text": greeting, "status": "complete"})
                 return
             _invoke_agent(
