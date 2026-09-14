@@ -848,12 +848,15 @@ def _run_prompt_submit(
                             else "Hello! How can I help you today?")
                 _emit("message.complete", sid, {"text": greeting, "status": "complete"})
                 return
-            # Give the user an immediate, deterministic acknowledgement before the
-            # model begins tool work. This mirrors the Manus interaction pattern:
-            # visible assistant message first, then plan/activity/tool events.
+            # Finish a standalone acknowledgement bubble before opening the execution
+            # bubble. The UI uses message.start/message.complete as message boundaries;
+            # keeping this as a delta on the execution bubble makes the acknowledgement,
+            # plan, tool rows, and final result collapse into one misleading response.
             _emit("message.delta", sid, {
                 "text": "سأبدأ الآن بتنفيذ طلبك، وسأعرض لك التقدم أثناء العمل."
             })
+            _emit("message.complete", sid, {"text": "سأبدأ الآن بتنفيذ طلبك، وسأعرض لك التقدم أثناء العمل.", "status": "complete"})
+            _emit("message.start", sid)
             _invoke_agent(
                 sid, session, st, prompt, run_message, streamer, images, display_kind,
                 display_metadata)
