@@ -1788,7 +1788,7 @@ html[dir="rtl"] {
 
 @media (min-width: 1024px) {
   .manus-sidebar.lg\\:w-14 {
-    width: 3.5rem;
+    width: 48px;
   }
 }
 
@@ -2018,8 +2018,6 @@ html[dir="rtl"] {
 
 
 /* Live thinking state: a soft blue orb matching the reference asset. */
-.ethos-thinking-indicator { display:flex; width:min(100%,54rem); min-height:2.4rem; box-sizing:border-box; align-items:center; justify-content:flex-end; margin: -1.1rem auto 0; padding:0; opacity:1; animation:ethos-thinking-enter .22s ease-out both; }
 .ethos-thinking-orb { display:block; width:16px; height:16px; border-radius:50%; background:radial-gradient(circle at 34% 28%, #d9f3ff 0 10%, #6ed0ff 24%, #168bea 58%, #0b55bb 100%); box-shadow:0 0 0 2px rgb(38 161 239 / 10%), 0 2px 10px rgb(0 126 255 / 38%); animation:ethos-thinking-pulse 1.15s ease-in-out infinite; }
 .ethos-inline-thinking { display:flex; width:100%; min-height:1.65rem; align-items:center; justify-content:flex-end; direction:rtl; }
 @keyframes ethos-thinking-pulse { 0%,100% { transform:scale(.78); opacity:.72; box-shadow:0 0 0 2px rgb(38 161 239 / 8%), 0 2px 7px rgb(0 126 255 / 25%); } 50% { transform:scale(1); opacity:1; box-shadow:0 0 0 4px rgb(38 161 239 / 13%), 0 2px 13px rgb(0 126 255 / 45%); } }
-@keyframes ethos-thinking-enter { from { opacity:0; transform:translateY(3px); } to { opacity:1; transform:translateY(0); } }
