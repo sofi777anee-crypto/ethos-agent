@@ -525,10 +525,16 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
             "interim assistant message in Arabic with this structure: a short heading "
             "'خطة التنفيذ' followed by 2-5 numbered, concrete, task-specific steps. Each "
             "step must describe an intended outcome, not a tool name or generic wording. "
-            "Do not claim completion and do not call a tool before this message. After "
-            "sending this one plan, continue executing automatically without waiting for "
-            "user confirmation. Any later interim messages must describe only the single "
-            "step immediately before its tool call and must never repeat the plan."
+            "Do not apologize, discuss the conversation, diagnose your own behavior, say "
+            "'معك حق' or 'سأفحص المشكلة', mention prompts, agents, models, code paths, or "
+            "internal debugging, and do not claim completion. Do not call a tool before "
+            "this message. After sending this one plan, continue executing automatically "
+            "without waiting for user confirmation. Any later interim messages must "
+            "describe only the single task step immediately before its tool call and "
+            "must never repeat the plan. After the tools finish, answer only with the "
+            "actual result or a concise blocker. Never repeat the plan, enumerate the "
+            "steps again, narrate internal reasoning, apologize, discuss this instruction, "
+            "or describe what you are going to inspect."
         )
         run_message = _prepend_note(run_message, planning_note)
     else:
@@ -842,6 +848,12 @@ def _run_prompt_submit(
                             else "Hello! How can I help you today?")
                 _emit("message.complete", sid, {"text": greeting, "status": "complete"})
                 return
+            # Give the user an immediate, deterministic acknowledgement before the
+            # model begins tool work. This mirrors the Manus interaction pattern:
+            # visible assistant message first, then plan/activity/tool events.
+            _emit("message.delta", sid, {
+                "text": "سأبدأ الآن بتنفيذ طلبك، وسأعرض لك التقدم أثناء العمل."
+            })
             _invoke_agent(
                 sid, session, st, prompt, run_message, streamer, images, display_kind,
                 display_metadata)
