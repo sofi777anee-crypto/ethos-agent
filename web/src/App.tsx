@@ -608,7 +608,7 @@ export default function App() {
           >
             <div
               className={cn(
-                "flex h-14 shrink-0 items-center gap-2",
+                "relative flex h-14 shrink-0 items-center gap-2",
                 "border-b border-current/20",
                 collapsed ? "lg:justify-center lg:px-0" : "px-4 justify-between",
               )}
@@ -616,7 +616,7 @@ export default function App() {
               <div
                 className={cn(
                   "flex items-center gap-2",
-                  collapsed && "lg:hidden",
+                  collapsed && "lg:opacity-0 lg:pointer-events-none lg:transition-opacity lg:duration-300",
                 )}
               >
                 <PluginSlot name="header-left" />
@@ -634,7 +634,7 @@ export default function App() {
                     aria-label="Search"
                     title="Open chat search"
                     onClick={() => navigate("/chat-bubbles")}
-                    className="manus-sidebar-icon hidden lg:inline-flex"
+                    className={cn("manus-sidebar-icon hidden lg:inline-flex transition-opacity duration-300", collapsed && "lg:opacity-0 lg:pointer-events-none")}
                 >
                   <Search className="h-[1.05rem] w-[1.05rem]" />
                 </Button>
@@ -656,7 +656,7 @@ export default function App() {
                 aria-label={
                   collapsed ? t.common.expand : t.common.collapse
                 }
-                className="hidden lg:flex text-text-secondary hover:text-midground"
+                className={cn("hidden lg:flex text-text-secondary hover:text-midground transition-all duration-300", collapsed && "lg:absolute lg:left-1/2 lg:-translate-x-1/2")}
               >
                 {collapsed ? (
                   <PanelLeftOpen className="h-4 w-4" />
@@ -727,37 +727,6 @@ export default function App() {
                 )}
               </div>
 
-              {false && sidebarNav.pluginItems.length > 0 && (
-                <div
-                  aria-labelledby="hermes-sidebar-plugin-nav-heading"
-                  className="flex flex-col border-t border-current/10 pb-2"
-                  role="group"
-                >
-                  <span
-                    className={cn(
-                      "px-5 pt-2.5 pb-1",
-                      "font-sans text-display text-xs tracking-[0.12em] text-text-tertiary",
-                      isDesktopCollapsed && "lg:hidden",
-                    )}
-                    id="hermes-sidebar-plugin-nav-heading"
-                  >
-                    {t.app.pluginNavSection}
-                  </span>
-
-                  <ul className="flex flex-col">
-                    {sidebarNav.pluginItems.map((item) => (
-                      <SidebarNavLink
-                        closeMobile={closeMobile}
-                        collapsed={isDesktopCollapsed}
-                        item={item}
-                        key={`${item.path}-${item.label}`}
-                        t={t}
-                        tooltipWarmRef={tooltipWarmRef}
-                      />
-                    ))}
-                  </ul>
-                </div>
-              )}
             </nav>
 
 

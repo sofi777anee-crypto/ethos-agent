@@ -34,7 +34,7 @@ type Category = "All" | "Slides" | "Websites" | "Documents" | "Spreadsheets" | "
 type Artifact = { id: string; name: string; path?: string; url?: string; category: Category; kind: string; size?: string; createdAt: number; sessionId: string };
 type LibraryGroup = { session: SessionInfo; artifacts: Artifact[] };
 
-const EXTENSIONS = /(?:^|[\s`"'(])((?:\/?[A-Za-z0-9._~:@%+\-]+)+(?:\.[A-Za-z0-9][A-Za-z0-9._-]*))(?:[\s`"'),;]|$)/g;
+const EXTENSIONS = /(?:^|[\s`"'(])((?:\/?[A-Za-z0-9._~:@%+-]+)+(?:\.[A-Za-z0-9][A-Za-z0-9._-]*))(?:[\s`"'),;]|$)/g;
 const URLS = /https?:\/\/[^\s"'<>]+/gi;
 
 function categoryFor(name: string, url = ""): Category {
