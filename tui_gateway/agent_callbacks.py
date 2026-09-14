@@ -120,13 +120,15 @@ def _agent_cbs(sid: str) -> dict:
     if _load_interim_assistant_messages():
         def _interim_assistant(text: str, *, already_streamed: bool = False) -> None:
             session = _sessions.get(sid)
+            planning = bool(session and session.get("planning_required"))
             if session is not None:
                 clean_text = str(text).strip()
-                if session.get("interim_plan_emitted"):
+                if not planning or session.get("interim_plan_emitted"):
                     session["pending_tool_description"] = clean_text
                 else:
                     session["interim_plan_emitted"] = True
-            _emit("message.interim", sid, {"text": str(text), "already_streamed": bool(already_streamed)})
+            _emit("message.interim", sid, {"text": str(text), "planning": planning,
+                                            "already_streamed": bool(already_streamed)})
         callbacks["interim_assistant_callback"] = _interim_assistant
     return callbacks
 

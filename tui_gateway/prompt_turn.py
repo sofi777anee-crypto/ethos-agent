@@ -504,17 +504,25 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
     if take_speech_interrupted():
         run_message = _prepend_note(run_message, SPEECH_INTERRUPTED_NOTE)
     run_message = _prepend_note(run_message, _pending_reaction_notes(session))
-    # Make planning a first-class visible phase. This is injected into the per-turn API
-    # message (not persisted in history) so every new task gets one plan without changing
-    # the user's transcript or the long-lived system prompt.
-    planning_note = (
-        "Before using any tool for this task, send one standalone interim assistant message "
-        "in Arabic that explains the ordered approach in "
-        "2-5 concrete steps, tailored to the user's request. Do not claim work is complete "
-        "and do not call a tool before this plan. After the plan, execute the task normally; "
-        "use later interim messages only to describe the specific step immediately before its tool call."
-    )
-    run_message = _prepend_note(run_message, planning_note)
+    # Only execution-oriented requests need a visible plan. Greetings, short questions, and
+    # ordinary conversation must not receive a generic checklist or be marked as a task.
+    import re
+    plan_required = isinstance(prompt, str) and bool(re.search(
+        r"(?:افحص|حلل|عدّل|عدل|أنشئ|انشئ|ابنِ|ابني|ثبّت|ثبت|شغّل|شغل|نفّذ|نفذ|"
+        r"راجع|ابحث|اقرأ|اكتب|أنشئ|برمج|اختبر|deploy|build|test|install|"
+        r"inspect|analy[sz]e|modify|create|implement|debug|run|execute|review|"
+        r"file|files|repo|repository|project|code|github|terminal|browser|api|مستودع|مشروع|ملف|كود)",
+        prompt, re.IGNORECASE))
+    session["planning_required"] = plan_required
+    if plan_required:
+        planning_note = (
+            "This is an execution task. Before using any tool, send one standalone interim "
+            "assistant message in Arabic explaining a concrete, task-specific approach in "
+            "2-5 steps. Do not use a generic checklist, do not claim completion, and do not "
+            "call a tool before this message. After it, execute the task; use later interim "
+            "messages only to describe the specific step immediately before its tool call."
+        )
+        run_message = _prepend_note(run_message, planning_note)
     return prompt, _prepend_note(run_message, _hud_surface_note(session)), cols, streamer
 
 
