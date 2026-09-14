@@ -521,11 +521,14 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
     session["planning_required"] = plan_required
     if plan_required:
         planning_note = (
-            "This is an execution task. Before using any tool, send one standalone interim "
-            "assistant message in Arabic explaining a concrete, task-specific approach in "
-            "2-5 steps. Do not use a generic checklist, do not claim completion, and do not "
-            "call a tool before this message. After it, execute the task; use later interim "
-            "messages only to describe the specific step immediately before its tool call."
+            "This is an execution task. Before using any tool, send exactly one standalone "
+            "interim assistant message in Arabic with this structure: a short heading "
+            "'خطة التنفيذ' followed by 2-5 numbered, concrete, task-specific steps. Each "
+            "step must describe an intended outcome, not a tool name or generic wording. "
+            "Do not claim completion and do not call a tool before this message. After "
+            "sending this one plan, continue executing automatically without waiting for "
+            "user confirmation. Any later interim messages must describe only the single "
+            "step immediately before its tool call and must never repeat the plan."
         )
         run_message = _prepend_note(run_message, planning_note)
     else:
