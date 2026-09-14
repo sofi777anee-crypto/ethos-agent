@@ -61,6 +61,7 @@ type Message = {
   content: string;
   time: string;
   tools?: ToolActivity[];
+  plan?: string;
   status?: "streaming" | "complete" | "error";
 };
 
@@ -558,6 +559,7 @@ function Bubble({ message, context, onCopy, onRetry, onFollowup }: { message: Me
       <div className={cn("hermes-message-column max-w-[min(760px,86%)]", isUser && "items-end")}>
           <div className={cn("hermes-message-card rounded-2xl border px-4 py-3 shadow-sm", isUser ? "is-user rounded-tr-md border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system rounded-tl-md border-emerald-300/20 bg-emerald-300/[0.06] text-midground" : "is-agent rounded-tl-md border-border bg-card text-midground")}>
           <div className="mb-2 flex items-center gap-2 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-text-tertiary"><span>{isUser ? "You" : isSystem ? "Workspace update" : "Ethos"}</span>{!isUser && !isSystem && <span className="hermes-model-label">Lite</span>}{!isUser && !isSystem && message.status === "streaming" && <span className="hermes-live-pill">Working</span>}</div>
+          {!isUser && !isSystem && message.plan && <div className="mb-3 rounded-xl border border-blue-300/20 bg-blue-300/[0.06] p-3" dir="rtl"><div className="mb-1 flex items-center gap-2 text-xs font-semibold text-blue-200"><Sparkles className="h-3.5 w-3.5" />خطة التنفيذ</div><p className="whitespace-pre-wrap text-sm leading-6 text-text-secondary">{message.plan}</p></div>}
           {message.tools && message.tools.length > 0 && <div className="hermes-tool-activity mt-4 border-t border-border pt-3">
             <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "Agent activity"}</span><span className="ms-auto">{message.tools.length} steps</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
             {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} /></div>}
@@ -850,7 +852,14 @@ export default function BubbleChatPage() {
     });
     const offInterim = on<EventPayload>("message.interim", (event) => {
       const text = textOf(event.payload?.text).replace(/\s+/g, " ").trim();
-      if (text && /[\u0600-\u06ff]/.test(text)) pendingToolDescriptionRef.current = text;
+      if (!text || !/[\u0600-\u06ff]/.test(text)) return;
+      updateAssistant((message) => {
+        if (message.plan) {
+          pendingToolDescriptionRef.current = text;
+          return message;
+        }
+        return { ...message, plan: text };
+      });
     });
     const offToolStart = on<EventPayload>("tool.start", (event) => {
       const name = textOf(event.payload?.name) || "Tool";

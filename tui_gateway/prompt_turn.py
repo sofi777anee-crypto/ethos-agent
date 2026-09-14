@@ -456,6 +456,9 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
     # The sudo password callback is thread-local: without re-wiring here, sudo prompts
     # fall through to /dev/tty and hang the headless gateway (re-run is a no-op).
     _wire_callbacks(sid)
+    # The first interim message is the user-visible plan; subsequent interim messages
+    # remain descriptions for the next tool call and must not reuse the plan text.
+    session["interim_plan_emitted"] = False
     if not st.one_turn_restore:
         # Skip the config-model sync while a /model --once override is active: the once-model is
         # intentionally not pinned as a session model_override (it must not persist), so without this guard
@@ -501,6 +504,17 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
     if take_speech_interrupted():
         run_message = _prepend_note(run_message, SPEECH_INTERRUPTED_NOTE)
     run_message = _prepend_note(run_message, _pending_reaction_notes(session))
+    # Make planning a first-class visible phase. This is injected into the per-turn API
+    # message (not persisted in history) so every new task gets one plan without changing
+    # the user's transcript or the long-lived system prompt.
+    planning_note = (
+        "Before using any tool for this task, send one standalone interim assistant message "
+        "in Arabic titled or beginning with خطة التنفيذ. Explain the ordered approach in "
+        "2-5 concrete steps, tailored to the user's request. Do not claim work is complete "
+        "and do not call a tool before this plan. After the plan, execute the task normally; "
+        "use later interim messages only to describe the specific step immediately before its tool call."
+    )
+    run_message = _prepend_note(run_message, planning_note)
     return prompt, _prepend_note(run_message, _hud_surface_note(session)), cols, streamer
 
 
