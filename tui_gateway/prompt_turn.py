@@ -507,12 +507,16 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
     # Only execution-oriented requests need a visible plan. Greetings, short questions, and
     # ordinary conversation must not receive a generic checklist or be marked as a task.
     import re
-    plan_required = isinstance(prompt, str) and bool(re.search(
+    execution_signal = isinstance(prompt, str) and bool(re.search(
         r"(?:افحص|حلل|عدّل|عدل|أنشئ|انشئ|ابنِ|ابني|ثبّت|ثبت|شغّل|شغل|نفّذ|نفذ|"
         r"راجع|ابحث|اقرأ|اكتب|أنشئ|برمج|اختبر|deploy|build|test|install|"
         r"inspect|analy[sz]e|modify|create|implement|debug|run|execute|review|"
         r"file|files|repo|repository|project|code|github|terminal|browser|api|مستودع|مشروع|ملف|كود)",
         prompt, re.IGNORECASE))
+    simple_greeting = isinstance(prompt, str) and bool(re.fullmatch(
+        r"\s*(?:أهلا|أهلًا|اهلا|مرحبا|مرحبًا|السلام عليكم|السلامعليكم|hello|hi|hey)[!！،,؟? .]*\s*",
+        prompt, re.IGNORECASE))
+    plan_required = bool(execution_signal and not simple_greeting)
     session["planning_required"] = plan_required
     if plan_required:
         planning_note = (
