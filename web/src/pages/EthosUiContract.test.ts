@@ -1,0 +1,34 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const page = readFileSync(resolve(import.meta.dirname, "BubbleChatPage.tsx"), "utf8");
+const styles = readFileSync(resolve(import.meta.dirname, "../index.css"), "utf8");
+const app = readFileSync(resolve(import.meta.dirname, "../App.tsx"), "utf8");
+
+describe("Ethos chat UI contract", () => {
+  it("keeps user messages as clean right-aligned bubbles", () => {
+    expect(styles).toContain(".hermes-message-row.is-user .hermes-message-card");
+    expect(styles).toContain("background:#fff !important");
+    expect(styles).toContain(".hermes-message-row.is-user > .hermes-message-avatar { display:none; }");
+  });
+
+  it("keeps the thinking orb inline at the start of an empty agent reply", () => {
+    expect(page).toContain('className="ethos-inline-thinking"');
+    expect(page).toContain('message.status === "streaming" ? <div className="ethos-inline-thinking"');
+    expect(styles).toContain(".ethos-inline-thinking");
+    expect(styles).toContain(".ethos-thinking-orb");
+    expect(page).not.toContain("ethos-thinking-indicator");
+    expect(page).not.toContain("animate-bounce rounded-full bg-current");
+  });
+
+  it("does not reintroduce desktop branding into the web composer", () => {
+    expect(page).not.toContain("Manus Desktop");
+    expect(styles).not.toContain("ethos-desktop-action");
+  });
+
+  it("keeps the collapsed desktop sidebar at 48px", () => {
+    expect(styles).toContain('.manus-sidebar[class~="lg:w-14"] { width:48px');
+    expect(app).toContain('collapsed && "lg:w-14"');
+  });
+});
