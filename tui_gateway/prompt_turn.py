@@ -523,6 +523,17 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
             "messages only to describe the specific step immediately before its tool call."
         )
         run_message = _prepend_note(run_message, planning_note)
+    else:
+        # Explicitly suppress planning for conversational turns. A model may otherwise
+        # generalize the execution-plan instruction from prior turns and emit a checklist
+        # for greetings or simple questions.
+        run_message = _prepend_note(
+            run_message,
+            "This is a conversational or simple-answer request. Do not provide a plan, "
+            "checklist, numbered steps, or execution preamble. Answer the user's exact "
+            "request directly and naturally in the same language. If this is a greeting, "
+            "reply with a brief friendly greeting and ask how you can help."
+        )
     return prompt, _prepend_note(run_message, _hud_surface_note(session)), cols, streamer
 
 
