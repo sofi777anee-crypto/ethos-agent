@@ -509,7 +509,7 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
     # the user's transcript or the long-lived system prompt.
     planning_note = (
         "Before using any tool for this task, send one standalone interim assistant message "
-        "in Arabic titled or beginning with خطة التنفيذ. Explain the ordered approach in "
+        "in Arabic that explains the ordered approach in "
         "2-5 concrete steps, tailored to the user's request. Do not claim work is complete "
         "and do not call a tool before this plan. After the plan, execute the task normally; "
         "use later interim messages only to describe the specific step immediately before its tool call."
