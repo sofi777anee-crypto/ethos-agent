@@ -797,6 +797,11 @@ def _run_prompt_submit(
     if admitted is None:
         return False
     images, agent = admitted
+    import re
+    raw_simple_greeting = isinstance(text, str) and bool(re.fullmatch(
+        r"\s*(?:أهلا|أهلًا|اهلا|مرحبا|مرحبًا|السلام عليكم|السلامعليكم|hello|hi|hey)[!！،,؟? .]*\s*",
+        text, re.IGNORECASE))
+    session["raw_simple_greeting"] = raw_simple_greeting
     # The ONE INFO record proving a prompt was accepted by THIS process; ties ui sid,
     # session_key and the agent's live session_id together.  No prompt content is logged.
     _turn_started_monotonic = time.monotonic()
@@ -828,7 +833,7 @@ def _run_prompt_submit(
             if prepared is None:
                 return
             prompt, run_message, cols, streamer = prepared
-            if session.pop("simple_greeting", False):
+            if session.pop("raw_simple_greeting", False) or session.pop("simple_greeting", False):
                 greeting = ("أهلًا وسهلًا! كيف يمكنني مساعدتك اليوم?"
                             if any("\u0600" <= ch <= "\u06ff" for ch in str(prompt))
                             else "Hello! How can I help you today?")
