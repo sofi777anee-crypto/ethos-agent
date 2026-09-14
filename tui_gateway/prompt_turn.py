@@ -514,7 +514,7 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
         r"file|files|repo|repository|project|code|github|terminal|browser|api|مستودع|مشروع|ملف|كود)",
         prompt, re.IGNORECASE))
     simple_greeting = isinstance(prompt, str) and bool(re.fullmatch(
-        r"\s*(?:أهلا|أهلًا|اهلا|مرحبا|مرحبًا|السلام عليكم|السلامعليكم|hello|hi|hey)[!！،,؟? .]*\s*",
+        r"\s*(?:هلا(?:\s+والله)?|أهلا|أهلًا|اهلا|مرحبا|مرحبًا|السلام عليكم|السلامعليكم|hello|hi|hey)[!！،,؟? .]*\s*",
         prompt, re.IGNORECASE))
     plan_required = bool(execution_signal and not simple_greeting)
     session["simple_greeting"] = simple_greeting
@@ -808,7 +808,7 @@ def _run_prompt_submit(
     images, agent = admitted
     import re
     raw_simple_greeting = isinstance(text, str) and bool(re.fullmatch(
-        r"\s*(?:أهلا|أهلًا|اهلا|مرحبا|مرحبًا|السلام عليكم|السلامعليكم|hello|hi|hey)[!！،,؟? .]*\s*",
+        r"\s*(?:هلا(?:\s+والله)?|أهلا|أهلًا|اهلا|مرحبا|مرحبًا|السلام عليكم|السلامعليكم|hello|hi|hey)[!！،,؟? .]*\s*",
         text, re.IGNORECASE))
     session["raw_simple_greeting"] = raw_simple_greeting
     # The ONE INFO record proving a prompt was accepted by THIS process; ties ui sid,
