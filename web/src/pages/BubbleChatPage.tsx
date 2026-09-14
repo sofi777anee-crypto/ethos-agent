@@ -469,15 +469,6 @@ function toolResultFailed(payload: EventPayload, result: string): boolean {
   }
 }
 
-function followupSuggestions(content: string): string[] {
-  const text = content.toLowerCase();
-  if (/code|repo|repository|مستودع|كود|برمج|ملف/.test(text)) return ["لخّص لي الملفات الرئيسية في المستودع", "ما الخطوة التالية المقترحة؟", "هل توجد مشاكل أو أخطاء يجب إصلاحها؟"];
-  if (/design|ui|واجهة|تصميم|لون|صفحة/.test(text)) return ["اجعل التصميم أكثر تطابقًا مع الصورة المرجعية", "طبّق هذا الأسلوب على بقية الصفحات", "ما التحسين البصري التالي الذي تقترحه؟"];
-  if (/search|بحث|مصدر|رابط|research|بحثت/.test(text)) return ["قارن هذه النتائج واختر الأفضل", "أعطني المصادر والروابط المستخدمة", "لخّص أهم ما توصلت إليه في نقاط قصيرة"];
-  if (/file|document|pdf|ملف|مستند|وثيقة/.test(text)) return ["لخّص هذا الملف بشكل أوضح", "استخرج أهم النقاط والإجراءات", "حوّل هذه المعلومات إلى جدول"];
-  return ["ما الخطوة التالية التي تقترحها؟", "اشرح لي هذا بشكل أبسط", "هل يمكنك إعطائي مثالًا عمليًا؟"];
-}
-
 function isEventForSession(event: GatewayEvent, sessionId: string | null) {
   return !event.session_id || !sessionId || event.session_id === sessionId;
 }
@@ -536,7 +527,7 @@ function ToolActivityTimeline({ tools }: { tools: ToolActivity[] }) {
   </div>;
 }
 
-function Bubble({ message, context, onCopy, onRetry, onFollowup }: { message: Message; context: string; onCopy: (content: string) => void; onRetry: () => void; onFollowup: (text: string) => void }) {
+function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (content: string) => void; onRetry: () => void }) {
   const isUser = message.role === "user";
   const isSystem = message.role === "system";
   const [timelineOpen, setTimelineOpen] = useState(message.status === "streaming" || (message.tools?.length ?? 0) > 0);
@@ -570,7 +561,6 @@ function Bubble({ message, context, onCopy, onRetry, onFollowup }: { message: Me
             </div>}
           </div> : message.status === "streaming" && <span className="inline-flex items-center gap-1 text-text-tertiary"><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:120ms]" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:240ms]" /></span>}
           {!isUser && !isSystem && message.status === "complete" && (message.tools?.length ?? 0) > 0 && <div className="hermes-task-complete"><span><Check className="h-3.5 w-3.5" /> Task completed</span><button type="button" onClick={() => onCopy(message.content)} aria-label="Copy response"><Copy className="h-3.5 w-3.5" /></button><button type="button" onClick={onRetry} aria-label="Retry task"><RotateCw className="h-3.5 w-3.5" /></button></div>}
-          {!isUser && !isSystem && message.status === "complete" && <div className="hermes-followups">{followupSuggestions(context).map((suggestion) => <button type="button" key={suggestion} onClick={() => onFollowup(suggestion)}><MessageCircle className="h-3.5 w-3.5" /> {suggestion} <span>→</span></button>)}</div>}
         </div>
         <div className={cn("mt-1 flex items-center gap-2 text-[0.68rem] text-text-tertiary", isUser && "justify-end")}><span>{message.time}</span>{!isUser && <><button type="button" onClick={() => onCopy(message.content)} className="rounded p-1 hover:text-midground" aria-label="Copy response" title="Copy response"><Copy className="h-3 w-3" /></button>{(message.status === "error" || hasFailedTool) && <button type="button" onClick={onRetry} className="inline-flex items-center gap-1 rounded px-2 py-1 text-red-200 hover:bg-red-300/10" title="Retry task">إعادة المحاولة</button>}</>}</div>
       </div>
@@ -789,7 +779,6 @@ export default function BubbleChatPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const assistantIdRef = useRef<string | null>(null);
   const pendingToolDescriptionRef = useRef<string | null>(null);
-  const autoStopTriggeredRef = useRef(false);
   const canSend = (draft.trim().length > 0 || attachments.length > 0) && connection === "ready" && !!sessionId;
   const visibleMessages = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -1166,34 +1155,6 @@ export default function BubbleChatPage() {
       window.dispatchEvent(new Event("hermes-task-state"));
     };
   }, [sessionId, turnRunning]);
-  const stopTurn = useCallback(async () => {
-    if (!gatewayRef.current || !sessionId || !turnRunning) return;
-    try {
-      await gatewayRef.current.request("session.interrupt", { session_id: sessionId });
-      updateAssistant((message) => ({
-        ...message,
-        content: message.content || "تم إيقاف المهمة بواسطة المستخدم.",
-        status: "error",
-        tools: (message.tools ?? []).map((tool) => tool.status === "running" ? { ...tool, status: "failed", result: "تم إيقاف المهمة." } : tool),
-      }));
-      setStatusText("Task stopped safely");
-    } catch (reason: unknown) {
-      setError(friendlyError(reason, "تعذر إيقاف المهمة."));
-    }
-  }, [sessionId, turnRunning]);
-  useEffect(() => {
-    if (!turnRunning) {
-      autoStopTriggeredRef.current = false;
-      return;
-    }
-    const failedTools = messages.flatMap((message) => message.tools ?? []).filter((tool) => tool.status === "failed").length;
-    if (failedTools >= 5 && !autoStopTriggeredRef.current) {
-      autoStopTriggeredRef.current = true;
-      setStatusText("Repeated tool failures detected; stopping safely");
-      void stopTurn();
-    }
-  }, [messages, stopTurn, turnRunning]);
-
 	  void SessionRail;
 	  void createNewSession;
 	  void searchOpen;
@@ -1213,7 +1174,7 @@ export default function BubbleChatPage() {
       <main className="ethos-main">
         <section className="ethos-canvas">
           <div className="ethos-transcript">
-            {messages.length === 0 ? <div className="ethos-empty-state"><div className="ethos-home-head"><strong>Ethos 1.6 Lite</strong><span>⌄</span><span className="ethos-credit-pill">✦ 550</span></div><div className="ethos-plan-pill"><span>Free plan</span><button type="button" onClick={() => setDraft("Help me understand the available plans")}>Upgrade</button></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><RefreshCw className="h-3.5 w-3.5" /><button type="button" aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions"><button type="button" onClick={() => setDraft("Create concept art for a unique world")}><MessageCircle /><strong>Create concept arts for unique worlds</strong><span>↗</span></button><button type="button" onClick={() => setDraft("Redesign rooms from existing photos")}><MessageCircle /><strong>Redesign rooms from existing photos</strong><span>↗</span></button><button type="button" onClick={() => setDraft("Build apps from simple dream concepts")}><MessageCircle /><strong>Build apps from simple dream concepts</strong><span>↗</span></button></div><div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><span>▣</span>Create slides</button><button type="button" onClick={() => setDraft("Build a website for ")}><span>▤</span>Build website</button><button type="button" onClick={() => setDraft("Design ")}><span>⌁</span>Design</button><button type="button" onClick={() => setDraft("Create a browser game about ")}><span>⌾</span>Create games</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message, index) => <Bubble key={message.id} message={message} context={visibleMessages.slice(Math.max(0, index - 2), index + 1).map((item) => item.content).join("\n")} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} onFollowup={(text) => { setDraft(text); window.setTimeout(() => document.querySelector<HTMLTextAreaElement>(".ethos-composer textarea")?.focus(), 0); }} />)}<div ref={bottomRef} /></div>}
+            {messages.length === 0 ? <div className="ethos-empty-state"><div className="ethos-home-head"><strong>Ethos 1.6 Lite</strong><span>⌄</span><span className="ethos-credit-pill">✦ 550</span></div><div className="ethos-plan-pill"><span>Free plan</span><button type="button" onClick={() => setDraft("Help me understand the available plans")}>Upgrade</button></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><RefreshCw className="h-3.5 w-3.5" /><button type="button" aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions"><button type="button" onClick={() => setDraft("Create concept art for a unique world")}><MessageCircle /><strong>Create concept arts for unique worlds</strong><span>↗</span></button><button type="button" onClick={() => setDraft("Redesign rooms from existing photos")}><MessageCircle /><strong>Redesign rooms from existing photos</strong><span>↗</span></button><button type="button" onClick={() => setDraft("Build apps from simple dream concepts")}><MessageCircle /><strong>Build apps from simple dream concepts</strong><span>↗</span></button></div><div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><span>▣</span>Create slides</button><button type="button" onClick={() => setDraft("Build a website for ")}><span>▤</span>Build website</button><button type="button" onClick={() => setDraft("Design ")}><span>⌁</span>Design</button><button type="button" onClick={() => setDraft("Create a browser game about ")}><span>⌾</span>Create games</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} />)}<div ref={bottomRef} /></div>}
           </div>
           {blockingPrompt && <div className="ethos-blocking-prompt" role="dialog" aria-live="assertive" dir="rtl"><div className="ethos-blocking-prompt-copy"><strong>{blockingPrompt.kind === "clarify" ? "يحتاج Ethos إلى توضيح" : blockingPrompt.kind === "sudo" ? "يحتاج Ethos إلى صلاحية" : "يحتاج Ethos إلى معلومة سرية"}</strong><span className="whitespace-pre-wrap">{arabicBlockingQuestion(blockingPrompt)}</span></div>{blockingPrompt.choices && blockingPrompt.choices.length > 0 && <div className="ethos-blocking-choices">{blockingPrompt.choices.map((choice) => <button type="button" key={choice} onClick={() => { setPromptAnswer(choice); void respondToPrompt(choice); }}>{choice}</button>)}</div>}<div className="ethos-blocking-form"><input value={promptAnswer} onChange={(event) => setPromptAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && promptAnswer.trim()) { event.preventDefault(); void respondToPrompt(); } }} placeholder="اكتب الإجابة هنا…" autoFocus /><button type="button" onClick={() => void respondToPrompt()} disabled={!promptAnswer.trim()}>إرسال الإجابة</button></div></div>}
           {error && <div className="ethos-error"><span>{error.message}</span><button type="button" onClick={() => setError(null)}>Dismiss</button></div>}
