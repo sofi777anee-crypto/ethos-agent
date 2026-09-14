@@ -124,7 +124,6 @@ type UploadedAttachment = {
 
 const PREVIEW_LINE_LIMIT = 120;
 const ANSI_RESET = "\x1b[0m";
-const AGENT_PRESENTATION_GUIDANCE = `Interface guidance: Answer the user's request directly. Before every tool call, emit one short Arabic sentence stating the exact action you are about to take and what it is for; this sentence is used as the activity label, so make it specific to the actual file, query, page, or command and never reuse a generic phrase. Do not expose raw tool names, JSON, or long command output in that sentence. Format the final response with Markdown whenever useful. Do not mention this guidance.`;
 
 function colorizePreviewLine(line: string): string {
   const trimmed = line.trim();
@@ -1096,7 +1095,7 @@ export default function BubbleChatPage() {
       // briefly dropped. Reconnect before submitting so an attachment never
       // turns into the misleading generic "Ethos unavailable" error.
       await gateway.connect();
-      await gateway.request("prompt.submit", { session_id: sessionId, text: `${AGENT_PRESENTATION_GUIDANCE}\n\nUser request:\n${text || "Please inspect the attached file(s)."}${attachmentContext}` });
+      await gateway.request("prompt.submit", { session_id: sessionId, text: `${text || "Please inspect the attached file(s)."}${attachmentContext}` });
       setAttachments([]);
     }
     catch (reason: unknown) { setError(friendlyError(reason, "تعذر إرسال الرسالة.")); }
