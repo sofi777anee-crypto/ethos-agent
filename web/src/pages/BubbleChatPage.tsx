@@ -41,6 +41,7 @@ import { ProfileContext } from "@/contexts/profile-context";
 type ToolActivity = {
   id: string;
   name: string;
+  description?: string;
   preview?: string;
   result?: string;
   diff?: string;
@@ -65,7 +66,7 @@ type Message = {
 
 type SessionCreateResponse = {
   session_id?: string;
-  messages?: Array<{ role?: string; text?: unknown; content?: unknown; id?: string | number }>;
+  messages?: Array<{ role?: string; text?: unknown; content?: unknown; id?: string | number; tools?: unknown[]; tool_calls?: unknown[] }>;
   info?: { model?: string; provider?: string; cwd?: string };
 };
 
@@ -122,7 +123,7 @@ type UploadedAttachment = {
 
 const PREVIEW_LINE_LIMIT = 120;
 const ANSI_RESET = "\x1b[0m";
-const AGENT_PRESENTATION_GUIDANCE = `Interface guidance: Answer the user's request directly. Format the response with Markdown whenever it improves clarity: use concise headings, bullets or numbered lists, tables for genuine comparisons, blockquotes for important notes, and fenced code blocks for code or commands. Do not mention this guidance, do not ask the user to request Markdown, and do not force a table when a paragraph is clearer.`;
+const AGENT_PRESENTATION_GUIDANCE = `Interface guidance: Answer the user's request directly. Before every tool call, emit one short Arabic sentence stating the exact action you are about to take and what it is for; this sentence is used as the activity label, so make it specific to the actual file, query, page, or command and never reuse a generic phrase. Do not expose raw tool names, JSON, or long command output in that sentence. Format the final response with Markdown whenever useful. Do not mention this guidance.`;
 
 function colorizePreviewLine(line: string): string {
   const trimmed = line.trim();
@@ -208,6 +209,21 @@ function sessionMessageText(item: { text?: unknown; content?: unknown }): string
     }
   }
   return textOf(value);
+}
+
+function sessionMessageTools(item: { tools?: unknown[]; tool_calls?: unknown[] }): ToolActivity[] {
+  const rawTools = item.tools ?? item.tool_calls ?? [];
+  if (!Array.isArray(rawTools)) return [];
+  return rawTools.map((raw, index) => {
+    const value = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+    const fn = value.function && typeof value.function === "object" ? value.function as Record<string, unknown> : {};
+    const name = textOf(value.name ?? fn.name) || "Tool";
+    const description = textOf(value.description ?? value.label ?? value.title);
+    const preview = textOf(value.preview ?? value.context ?? value.args_text ?? fn.arguments);
+    const result = textOf(value.result ?? value.result_text ?? value.output ?? value.summary);
+    const status = /fail|error/i.test(textOf(value.status ?? value.error)) ? "failed" : "complete";
+    return { id: textOf(value.id ?? value.tool_id) || `history-tool-${index}`, name, description, preview, result, startedAt: Date.now(), status };
+  });
 }
 
 function friendlyError(value: unknown, fallback = "حدثت مشكلة أثناء تنفيذ الطلب."): UserFacingError {
@@ -321,6 +337,57 @@ function formatDuration(durationMs?: number): string {
   return `${(durationMs / 1000).toFixed(durationMs >= 10000 ? 0 : 1)}s`;
 }
 
+function toolGlyph(tool: ToolActivity): string {
+  const source = `${tool.name} ${tool.preview ?? ""}`;
+  if (/browser|navigate|web|search/i.test(source)) return "⌕";
+  if (/read|file|cat|grep|rg|find/i.test(source)) return "▤";
+  if (/edit|write|patch|create|modify/i.test(source)) return "✎";
+  if (/git|commit|branch|diff|status/i.test(source)) return "↔";
+  if (/todo|plan|task/i.test(source)) return "☷";
+  return ">_";
+}
+
+function toolPath(source: string): string | null {
+  const match = source.match(/(?:^|[\s"'`])((?:workspace|src|web|docs)\/[A-Za-z0-9._/-]+\.(?:html?|css|js|jsx|ts|tsx|json|md|py|zip))(?:$|[\s"'`])/i);
+  return match?.[1] ?? null;
+}
+
+function arabicToolDescription(tool: ToolActivity): string {
+  const source = `${tool.name} ${tool.description ?? ""} ${tool.preview ?? ""} ${tool.result ?? ""}`.replace(/\s+/g, " ").trim();
+  const path = toolPath(source);
+  const preview = (tool.preview ?? "")
+    .replace(/(?:execute_code|read_file|write_file|edit_file|browser_[^:]+):.*$/i, "")
+    .replace(/\s+/g, " ").trim();
+  if (tool.description && /[\u0600-\u06ff]/.test(tool.description)) return tool.description.trim();
+  if (/[\u0600-\u06ff]/.test(preview)) return preview;
+  if (/npm\s+run\s+build|vite\s+build/i.test(source)) return "بناء واجهة الموقع وتجهيز ملفات الإصدار النهائي";
+  if (/npm\s+run\s+typecheck|tsc\s/i.test(source)) return "فحص أنواع الواجهة والتأكد من عدم وجود أخطاء TypeScript";
+  if (/git\s+status|git_status/i.test(source)) return "فحص حالة الملفات والتغييرات غير المحفوظة في المستودع";
+  if (/git\s+log|latest commit|git\s+show|commit/i.test(source)) return "قراءة آخر commit وتلخيص التغيير المسجل فيه";
+  if (/git\s+diff|git_diff/i.test(source)) return "مراجعة الفروقات بين الملفات قبل اعتماد التعديل";
+  if (/curl|fetch\s|http/i.test(source)) return "إرسال الطلب والتحقق من استجابة الخدمة المطلوبة";
+  if (/read_file|read\s+file|cat\s|grep\s|rg\s|find\s/i.test(source)) return path ? `قراءة الملف ${path} وتحليل محتواه` : "قراءة الملفات المرتبطة بالمهمة وتحليل محتواها";
+  if (/edit_file|write_file|apply_patch|patch|create_file/i.test(source)) return path ? `تعديل الملف ${path} ومراجعة التغيير الناتج` : "تعديل الملفات المطلوبة ومراجعة التغيير الناتج";
+  if (/web_search|search_web|browser_search/i.test(source)) return "استخدام أداة البحث في الويب لجمع المعلومات المطلوبة";
+  if (/git\s+(status|diff)|git_status|git_diff|commit|branch/i.test(source)) return "فحص تغييرات المستودع والفروع والملفات المتأثرة";
+  if (/execute_code|python|javascript|node\s|shell|terminal|exec/i.test(source)) return "تنفيذ العملية المطلوبة والتحقق من مخرجاتها";
+  if (/browser|navigate|open_url|page/i.test(source)) return "قراءة الصفحة المطلوبة والتحقق من محتواها في المتصفح";
+  if (/todo|plan|task/i.test(source)) return "تحديث خطة العمل وتحديد الخطوة التالية";
+  if (/test|build|lint|typecheck|compile|npm/i.test(source)) return "تشغيل الفحوصات المطلوبة والتحقق من سلامة النتيجة";
+  return "معالجة البيانات المرتبطة بالمهمة والتحقق من النتيجة";
+}
+
+function arabicToolLines(tool: ToolActivity): string[] {
+  const source = `${tool.name} ${tool.preview ?? ""} ${tool.result ?? ""}`;
+  const paths = [...new Set((source.match(/(?:workspace|src|web|docs)\/[A-Za-z0-9._/-]+\.(?:html?|css|js|jsx|ts|tsx|json|md|py|zip)/gi) ?? []))];
+  if (paths.length > 1) {
+    const shown = paths.slice(0, 4).join("، ");
+    const verb = /edit|write|patch|modify/i.test(source) ? "تعديل" : /read|inspect|scan|file/i.test(source) ? "قراءة" : "معالجة";
+    return [`${verb} ${paths.length} ملفات: ${shown}${paths.length > 4 ? "، وغيرها" : ""}`];
+  }
+  return [arabicToolDescription(tool)];
+}
+
 function safeMarkdownUrl(value: string): string | null {
   const url = value.trim();
   if (/^(https?:\/\/|mailto:)/i.test(url)) return url;
@@ -432,25 +499,18 @@ function SessionRail({ currentId, onSelect, onNew }: { currentId: string | null;
 function ToolStep({ tool }: { tool: ToolActivity }) {
   const done = tool.status === "complete";
   const failed = tool.status === "failed";
-  const isTodo = /(^|\.)todo(?:_|\.|$)/i.test(tool.name) || /agent todo/i.test(tool.name);
-  const displayName = isTodo && done ? "Agent todo completed" : tool.name;
-  const stateLabel = failed ? "Failed" : done ? "Completed" : "Running";
   const StateIcon = failed ? X : done ? Check : Loader2;
+  const lines = arabicToolLines(tool);
   return (
     <div className={cn("hermes-tool-step", done && "is-complete", failed && "is-failed", !done && !failed && "is-running")}>
-      <details className="hermes-tool-card group rounded-xl border bg-black/10" open={!done && !failed}>
-        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 px-3 py-2 text-xs text-text-secondary [&::-webkit-details-marker]:hidden">
-          <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md border", failed ? "border-red-300/25 bg-red-300/[0.08] text-red-200" : done ? "border-slate-300/15 bg-slate-300/[0.06] text-text-secondary" : "border-amber-300/25 bg-amber-300/[0.08] text-amber-200")}>
-            <Terminal className="h-3.5 w-3.5" />
+      <details className="hermes-tool-card group">
+        <summary className="hermes-tool-summary list-none [&::-webkit-details-marker]:hidden">
+          <span className="hermes-tool-lines">
+            {lines.map((line, index) => <span className="hermes-tool-line" dir="ltr" key={`${tool.id}-line-${index}`}><span className="hermes-tool-terminal-glyph" aria-hidden="true">{toolGlyph(tool)}</span><span className="hermes-tool-label" dir="rtl" title={line}>{line}</span><span className="hermes-tool-state" aria-label={failed ? "Failed" : done ? "Completed" : "Running"}><StateIcon className={cn("h-3 w-3 shrink-0", failed ? "text-red-500" : done ? "text-emerald-500" : "animate-spin text-amber-500")} /></span></span>)}
           </span>
-          <span className="min-w-0 flex-1 truncate font-medium text-midground">{tool.preview || displayName}</span>
-          <span className={cn("shrink-0 text-[0.68rem]", failed ? "text-text-tertiary" : done ? "text-text-tertiary" : "text-amber-200")}>
-            {stateLabel}
-          </span>
-          <StateIcon className={cn("h-3.5 w-3.5 shrink-0", failed ? "text-red-200" : done ? "text-text-tertiary" : "animate-spin text-amber-200")} />
         </summary>
-        <div className="border-t border-white/10 px-3 pb-3 pt-2">
-          <p className="text-[0.68rem] text-text-tertiary">{displayName} · {formatDuration(tool.durationMs)}</p>
+        <div className="hermes-tool-details">
+          <p className="text-[0.68rem] text-text-tertiary">حالة الخطوة: {failed ? "تعذر إكمالها" : done ? "اكتملت بنجاح" : "قيد التنفيذ"} · المدة: {formatDuration(tool.durationMs)}</p>
           {(done || failed) && tool.result && <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap rounded-lg bg-black/20 p-2 text-[0.68rem] text-text-secondary">{tool.result}</pre>}
           {done && tool.diff && <details className="mt-2 border-t border-border pt-2"><summary className="cursor-pointer text-[0.68rem] text-emerald-200">View file changes</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-[0.68rem] text-text-secondary">{tool.diff}</pre></details>}
         </div>
@@ -460,10 +520,9 @@ function ToolStep({ tool }: { tool: ToolActivity }) {
 }
 
 function stepExplanation(tools: ToolActivity[]): string {
-  const labels = tools.map((tool) => tool.preview || tool.name).filter(Boolean).slice(0, 3);
+  const labels = tools.map((tool) => arabicToolDescription(tool)).filter(Boolean).slice(0, 3);
   if (labels.length === 0) return "اكتملت هذه المجموعة من الخطوات.";
-  const compact = labels.map((label) => label.replace(/\s+/g, " ").trim()).join("، ");
-  return `تم إنجاز ${labels.length} ${labels.length === 1 ? "خطوة" : "خطوات"}: ${compact}`;
+  return `تم إنجاز ${labels.length} ${labels.length === 1 ? "خطوة" : "خطوات"} من المهمة بنجاح`;
 }
 
 function ToolActivityTimeline({ tools }: { tools: ToolActivity[] }) {
@@ -472,7 +531,7 @@ function ToolActivityTimeline({ tools }: { tools: ToolActivity[] }) {
   return <div className="space-y-2">
     {groups.map((group, groupIndex) => <div key={`${group[0]?.id ?? groupIndex}-group`} className="space-y-2">
       {group.map((tool) => <ToolStep key={tool.id} tool={tool} />)}
-      {groupIndex < groups.length - 1 && <div className="hermes-step-explanation flex items-start gap-2 rounded-lg border border-blue-300/10 bg-blue-300/[0.04] px-3 py-2 text-[0.7rem] leading-5 text-text-secondary"><Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-200" /><span>{stepExplanation(group)}</span></div>}
+      {groupIndex < groups.length - 1 && <div className="hermes-step-explanation flex items-start gap-2 px-1 py-2 text-[0.72rem] leading-5 text-text-secondary"><Sparkles className="mt-1 h-3.5 w-3.5 shrink-0 text-blue-400" /><span dir="rtl">{stepExplanation(group)}</span></div>}
     </div>)}
   </div>;
 }
@@ -487,8 +546,8 @@ function Bubble({ message, context, onCopy, onRetry, onFollowup }: { message: Me
     const reads = tools.filter((tool) => /read|file|cat|grep|rg/i.test(`${tool.name} ${tool.preview}`)).length;
     const commands = tools.filter((tool) => /terminal|exec|shell|command|browser/i.test(`${tool.name} ${tool.preview}`)).length;
     const parts: string[] = [];
-    if (reads) parts.push(`Read ${reads} ${reads === 1 ? "file" : "files"}`);
-    if (commands) parts.push(`Ran ${commands === 1 ? "a command" : "commands"}`);
+    if (reads) parts.push(`قراءة ${reads} ${reads === 1 ? "ملف" : "ملفات"}`);
+    if (commands) parts.push(`تنفيذ ${commands === 1 ? "أمر" : "أوامر"}`);
     return parts.join(" · ");
   }, [message.tools]);
   return (
@@ -535,31 +594,6 @@ function DetailPanel({ messages, model, cwd, statusText, onClose }: { messages: 
       </aside>
     </>
   );
-}
-
-function PreviewPeek({ preview, onOpen }: { preview: PreviewState; onOpen: () => void }) {
-  const [imageSrc, setImageSrc] = useState<string | null>(null);
-  const label = preview.kind === "browser" ? "Browser preview" : preview.kind === "file" ? "File preview" : preview.kind === "terminal" ? "Terminal output" : "Agent activity";
-  const snippet = preview.lines.slice(-2).join(" ").replace(/\s+/g, " ").trim() || "Waiting for preview output…";
-  useEffect(() => {
-    if (!preview.screenshotUrl) { setImageSrc(null); return; }
-    let cancelled = false;
-    let objectUrl: string | null = null;
-    const headers: HeadersInit = {};
-    if (window.__HERMES_SESSION_TOKEN__) headers["X-Ethos-Session-Token"] = window.__HERMES_SESSION_TOKEN__;
-    void fetch(`${preview.screenshotUrl}&t=${encodeURIComponent(preview.lines.length)}`, { credentials: "include", headers })
-      .then((response) => { if (!response.ok) throw new Error("preview screenshot unavailable"); return response.blob(); })
-      .then((blob) => { if (!cancelled) { objectUrl = URL.createObjectURL(blob); setImageSrc(objectUrl); } })
-      .catch(() => { if (!cancelled) setImageSrc(null); });
-    return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [preview.screenshotUrl, preview.lines.length]);
-  return <button type="button" className="ethos-preview-peek" onClick={onOpen} aria-label={`Open ${label}`}>
-    <span className={cn("ethos-preview-peek-thumb", preview.kind === "browser" && "is-browser", !imageSrc && preview.live && "is-live")}>
-      {imageSrc ? <img src={imageSrc} alt="" /> : <><Monitor className="h-4 w-4" /><span className="ethos-preview-peek-lines">{snippet}</span></>}
-    </span>
-    <span className="ethos-preview-peek-copy"><span className="ethos-preview-peek-title"><strong>{preview.title || label}</strong><span className={cn("ethos-preview-peek-status", preview.live && "is-live")}>{preview.live ? "Working" : "Ready"}</span></span><span className="ethos-preview-peek-snippet">{snippet}</span></span>
-    <ChevronDown className="ethos-preview-peek-open h-4 w-4" />
-  </button>;
 }
 
 function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: PreviewState; width: number; onWidthChange: (width: number) => void; onClose: () => void }) {
@@ -753,6 +787,7 @@ export default function BubbleChatPage() {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const assistantIdRef = useRef<string | null>(null);
+  const pendingToolDescriptionRef = useRef<string | null>(null);
   const autoStopTriggeredRef = useRef(false);
   const canSend = (draft.trim().length > 0 || attachments.length > 0) && connection === "ready" && !!sessionId;
   const visibleMessages = useMemo(() => {
@@ -813,14 +848,20 @@ export default function BubbleChatPage() {
       setStatusText("Ethos finished analyzing and is preparing the response");
       setPreview((current) => current ? { ...current, lines: [...current.lines, "Ethos finished analyzing and is preparing the response"].slice(-PREVIEW_LINE_LIMIT) } : current);
     });
+    const offInterim = on<EventPayload>("message.interim", (event) => {
+      const text = textOf(event.payload?.text).replace(/\s+/g, " ").trim();
+      if (text && /[\u0600-\u06ff]/.test(text)) pendingToolDescriptionRef.current = text;
+    });
     const offToolStart = on<EventPayload>("tool.start", (event) => {
       const name = textOf(event.payload?.name) || "Tool";
+      const description = textOf(event.payload?.description || event.payload?.label || event.payload?.title) || pendingToolDescriptionRef.current || "";
+      pendingToolDescriptionRef.current = null;
       const context = textOf(event.payload?.context || event.payload?.args_text);
       const lower = `${name} ${context}`.toLowerCase();
       const kind = lower.includes("browser") || lower.includes("web") ? "browser" : lower.includes("file") || lower.includes("edit") || lower.includes("code") ? "file" : "terminal";
       const candidateUrl = extractPreviewUrl(textOf(event.payload?.url || event.payload?.target_url || event.payload?.page_url) || JSON.stringify(event.payload ?? {}));
       setPreview({ kind, title: name, lines: [context || `Running ${name}…`], live: true, url: candidateUrl, filePath: extractPreviewPath(context) || extractPreviewPath(textOf(event.payload?.path || event.payload?.file)) });
-      updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: textOf(event.payload?.tool_id) || `tool-${Date.now()}`, name, preview: context, startedAt: Date.now(), status: "running" }] }))
+      updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: textOf(event.payload?.tool_id) || `tool-${Date.now()}`, name, description, preview: context, startedAt: Date.now(), status: "running" }] }))
     });
     const offToolComplete = on<EventPayload>("tool.complete", (event) => {
       const result = textOf(event.payload?.summary || event.payload?.result_text || event.payload?.result);
@@ -898,8 +939,27 @@ export default function BubbleChatPage() {
           content: sessionMessageText(item),
           time: "",
           status: "complete" as const,
+          tools: sessionMessageTools(item),
         }));
-      setMessages(history);
+      let restoredHistory = history;
+      if (requestedSessionId && !history.some((message) => (message.tools ?? []).length > 0)) {
+        try {
+          const cached = JSON.parse(window.localStorage.getItem(`hermes.bubbles.history.${requestedSessionId}`) || "null");
+          if (Array.isArray(cached) && cached.some((message) => Array.isArray(message?.tools) && message.tools.length > 0)) {
+            restoredHistory = cached
+              .filter((message) => message && (message.role === "user" || message.role === "assistant"))
+              .map((message, index) => ({
+                id: String(message.id ?? `cached-${index}`),
+                role: message.role as "user" | "assistant",
+                content: String(message.content ?? ""),
+                time: String(message.time ?? ""),
+                status: "complete" as const,
+                tools: Array.isArray(message.tools) ? message.tools as ToolActivity[] : [],
+              }));
+          }
+        } catch { /* cached history is optional */ }
+      }
+      setMessages(restoredHistory);
     }).catch((reason: unknown) => {
       if (!cancelled) {
         setConnection("error");
@@ -908,8 +968,13 @@ export default function BubbleChatPage() {
       }
     });
 
-    return () => { cancelled = true; offState(); offError(); offStart(); offDelta(); offComplete(); offStatus(); offReasoning(); offToolStart(); offToolComplete(); offBackground(); offInfo(); offApproval(); offClarify(); offSudo(); offSecret(); gateway.close(); gatewayRef.current = null; setActiveGateway(null); };
+    return () => { cancelled = true; offState(); offError(); offStart(); offDelta(); offComplete(); offStatus(); offReasoning(); offInterim(); offToolStart(); offToolComplete(); offBackground(); offInfo(); offApproval(); offClarify(); offSudo(); offSecret(); gateway.close(); gatewayRef.current = null; setActiveGateway(null); };
   }, [newTaskParam, resumeParam, scopedProfile, updateAssistant]);
+
+  useEffect(() => {
+    if (!sessionId || !messages.some((message) => (message.tools ?? []).length > 0)) return;
+    try { window.localStorage.setItem(`hermes.bubbles.history.${sessionId}`, JSON.stringify(messages.slice(-40))); } catch { /* local history is optional */ }
+  }, [messages, sessionId]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
 
@@ -1005,6 +1070,7 @@ export default function BubbleChatPage() {
     }
     const gateway = gatewayRef.current;
     if ((!text && attachments.length === 0) || !gateway || !sessionId) return;
+    pendingToolDescriptionRef.current = null;
     setError(null);
     const attachmentContext = attachments.length > 0
       ? `\n\nAttached files (already uploaded and available to inspect):\n${attachments.map((attachment) => `- ${attachment.path}`).join("\n")}`
@@ -1140,7 +1206,6 @@ export default function BubbleChatPage() {
           {blockingPrompt && <div className="ethos-blocking-prompt" role="dialog" aria-live="assertive" dir="rtl"><div className="ethos-blocking-prompt-copy"><strong>{blockingPrompt.kind === "clarify" ? "يحتاج Ethos إلى توضيح" : blockingPrompt.kind === "sudo" ? "يحتاج Ethos إلى صلاحية" : "يحتاج Ethos إلى معلومة سرية"}</strong><span className="whitespace-pre-wrap">{arabicBlockingQuestion(blockingPrompt)}</span></div>{blockingPrompt.choices && blockingPrompt.choices.length > 0 && <div className="ethos-blocking-choices">{blockingPrompt.choices.map((choice) => <button type="button" key={choice} onClick={() => { setPromptAnswer(choice); void respondToPrompt(choice); }}>{choice}</button>)}</div>}<div className="ethos-blocking-form"><input value={promptAnswer} onChange={(event) => setPromptAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && promptAnswer.trim()) { event.preventDefault(); void respondToPrompt(); } }} placeholder="اكتب الإجابة هنا…" autoFocus /><button type="button" onClick={() => void respondToPrompt()} disabled={!promptAnswer.trim()}>إرسال الإجابة</button></div></div>}
           {error && <div className="ethos-error"><span>{error.message}</span><button type="button" onClick={() => setError(null)}>Dismiss</button></div>}
           {chatSetup && <div className="ethos-setup"><strong>{chatSetup.kind === "schedule" ? "Create a scheduled task" : "Connect a service"}</strong><span>Review the request in the composer before sending it.</span><button type="button" onClick={() => void applyChatSetup()}>Use in message</button><button type="button" onClick={() => setChatSetup(null)}>Cancel</button></div>}
-          {preview && !previewOpen && <div className="ethos-preview-peek-wrap"><PreviewPeek preview={preview} onOpen={() => setPreviewOpen(true)} /></div>}
           <div className="ethos-composer-wrap"><div className={cn("ethos-composer", (composerFocused || draft.trim() || attachments.length > 0) && "is-focused")}>{attachments.length > 0 && <div className="ethos-attachment-list" aria-label="المرفقات"><span className="ethos-attachment-label">مرفقات جاهزة للإرسال</span>{attachments.map((attachment) => <span className="ethos-attachment-chip" key={attachment.path}><FileText className="h-3.5 w-3.5" /><span title={attachment.name}>{attachment.name}</span><button type="button" onClick={() => setAttachments((current) => current.filter((item) => item.path !== attachment.path))} aria-label={`إزالة ${attachment.name}`}><X className="h-3.5 w-3.5" /></button></span>)}</div>}<textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} onFocus={() => setComposerFocused(true)} onBlur={() => setComposerFocused(false)} placeholder={connection === "ready" ? "Message Ethos" : "Connecting to Ethos…"} disabled={!sessionId || connection !== "ready"} rows={2} /><div className="ethos-composer-toolbar"><div className="ethos-composer-tools"><input ref={fileInputRef} type="file" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void attachFile(file); event.currentTarget.value = ""; }} /><button type="button" onClick={() => fileInputRef.current?.click()} disabled={!sessionId || connection !== "ready"} aria-label="إرفاق ملف"><Paperclip className="h-4 w-4" /></button><button type="button" onClick={() => setChatSetup({ kind: "integration", service: "", task: "", timing: "" })} aria-label="إضافة ملف أو تكامل">＋</button><button type="button" onClick={() => setChatSetup({ kind: "schedule", service: "", task: "", timing: "" })} aria-label="جدولة مهمة">Schedule</button><button type="button" className={cn("ethos-preview-action", previewOpen && "is-open", !preview && "is-empty")} onClick={() => preview && setPreviewOpen((value) => !value)} disabled={!preview} aria-pressed={previewOpen} aria-label={preview ? "فتح المعاينة" : "لا توجد معاينة بعد"}><Monitor className="h-3.5 w-3.5" /><span>{preview ? (preview.kind === "browser" ? "Browser" : preview.kind === "terminal" ? "Terminal" : preview.kind === "file" ? "Files" : preview.live ? "Working" : "Preview") : "Preview"}</span></button><button type="button" className="ethos-activity-toggle" onClick={() => setDetailsOpen((value) => !value)} aria-pressed={detailsOpen} aria-label="عرض نشاط الوكيل"><PanelRight className="h-4 w-4" /><span>نشاط الوكيل</span></button></div><span className="ethos-send-hint">Enter to send · Shift+Enter for newline</span><Button size="icon" className="ethos-send" disabled={!canSend} onClick={() => void sendMessage()} aria-label="Send message"><ArrowUp className="h-4 w-4" /></Button></div></div><p className="ethos-disclaimer">Ethos can make mistakes. Review important actions before approving important actions.</p></div>
         </section>
       </main>
