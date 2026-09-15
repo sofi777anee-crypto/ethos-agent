@@ -1969,8 +1969,8 @@ html[dir="rtl"] {
 .ethos-workspace:not(:has(.ethos-empty-state)) { display:flex; min-height:0; flex-direction:column; overflow:hidden; }
 .ethos-workspace:not(:has(.ethos-empty-state)) .ethos-main { display:flex; min-height:0; flex:1 1 auto; }
 .ethos-workspace:not(:has(.ethos-empty-state)) .ethos-canvas { display:flex; min-height:0; flex:1 1 auto; flex-direction:column; overflow:hidden; }
-.ethos-workspace:not(:has(.ethos-empty-state)) .ethos-transcript { min-height:0; flex:1 1 auto; overflow-y:auto; overscroll-behavior:contain; }
-.ethos-workspace:not(:has(.ethos-empty-state)) .ethos-composer-wrap { position:sticky; z-index:5; bottom:0; flex:0 0 auto; }
+.ethos-workspace:not(:has(.ethos-empty-state)) .ethos-transcript { min-height:0; flex:1 1 auto; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+.ethos-workspace:not(:has(.ethos-empty-state)) .ethos-composer-wrap { position:sticky; z-index:5; bottom:0; flex:0 0 auto; visibility:visible; background:#fff; }
 .ethos-canvas:has(.ethos-empty-state) { display:flex; justify-content:center; overflow:auto; }
 .ethos-canvas:has(.ethos-empty-state) .ethos-transcript { display:contents; }
 .ethos-canvas:has(.ethos-empty-state) .ethos-empty-state { display:contents; }

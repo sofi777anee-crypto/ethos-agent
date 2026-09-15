@@ -40,7 +40,7 @@ describe("Ethos chat UI contract", () => {
 
   it("keeps the conversation composer fixed while messages scroll independently", () => {
     expect(styles).toContain(".ethos-workspace:not(:has(.ethos-empty-state))");
-    expect(styles).toContain(".ethos-transcript { min-height:0; flex:1 1 auto; overflow-y:auto");
+    expect(styles).toContain(".ethos-transcript { min-height:0; flex:1 1 auto; overflow-x:hidden; overflow-y:auto");
     expect(styles).toContain(".ethos-composer-wrap { position:sticky");
     expect(page).toContain("stickToBottomRef.current = true");
     expect(page).toContain("stickToBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 96");

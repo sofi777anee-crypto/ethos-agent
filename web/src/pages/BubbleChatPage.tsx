@@ -788,6 +788,7 @@ export default function BubbleChatPage() {
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
   const gatewayRef = useRef<GatewayClient | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const transcriptRef = useRef<HTMLDivElement | null>(null);
   const stickToBottomRef = useRef(true);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const assistantIdRef = useRef<string | null>(null);
@@ -995,7 +996,9 @@ export default function BubbleChatPage() {
 
   useEffect(() => {
     if (!stickToBottomRef.current) return;
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const transcript = transcriptRef.current;
+    if (!transcript) return;
+    window.requestAnimationFrame(() => { transcript.scrollTop = transcript.scrollHeight; });
   }, [messages]);
 
   async function applyChatSetup() {
@@ -1193,7 +1196,7 @@ export default function BubbleChatPage() {
     <div className={cn("ethos-workspace", preview && previewOpen && "has-preview") }>
       <main className="ethos-main">
         <section className="ethos-canvas">
-          <div className="ethos-transcript" onScroll={(event) => {
+          <div ref={transcriptRef} className="ethos-transcript" onScroll={(event) => {
             const element = event.currentTarget;
             stickToBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 96;
           }}>
