@@ -31,4 +31,10 @@ describe("Ethos chat UI contract", () => {
     expect(styles).toContain('.manus-sidebar[class~="lg:w-14"] { width:48px');
     expect(app).toContain('collapsed && "lg:w-14"');
   });
+
+  it("offers an accessible reconnect action when the gateway fails", () => {
+    expect(page).toContain('className="ethos-error" role="alert"');
+    expect(page).toContain('connection === "error"');
+    expect(page).toContain(">Reconnect</button>");
+  });
 });
