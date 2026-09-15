@@ -193,7 +193,14 @@ class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
                 return (self._username, "", self._username, self._password_hash)
             return None
         with self._db_lock, self._connect() as conn:
-            return conn.execute("SELECT username, email, display_name, password_hash FROM users WHERE username = ?", (username,)).fetchone()
+            # Accept the registered email as a login identifier as well as the username.  The
+            # login page explicitly labels this field "Username or email" so users do not get
+            # a generic invalid-credentials error simply because they used their email.
+            return conn.execute(
+                "SELECT username, email, display_name, password_hash FROM users "
+                "WHERE username = ? OR lower(email) = lower(?)",
+                (username, username),
+            ).fetchone()
 
     # ---- password login ----------------------------------------------------
 
@@ -316,8 +323,11 @@ def _settings() -> dict:
         ttl = _DEFAULT_TTL_SECONDS
     database_path = resolve_env_or_cfg("HERMES_DASHBOARD_BASIC_AUTH_DATABASE", section.get("database_path", ""))
     if not database_path:
-        from hermes_cli.config import get_hermes_home
-        database_path = str(get_hermes_home() / "dashboard_users.db")
+        # Authentication is process-wide, unlike chats/Profiles.  Do not derive this path from
+        # get_hermes_home(): authenticated requests temporarily override that value to the
+        # user's tenant, which previously split accounts across ~/.hermes/users/* databases.
+        from hermes_constants import get_process_hermes_home
+        database_path = str(get_process_hermes_home() / "dashboard_users.db")
     return {"username": username, "password_hash": password_hash, "secret": _resolve_secret(section), "ttl_seconds": ttl, "database_path": database_path}
 
 
