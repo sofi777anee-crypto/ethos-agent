@@ -508,10 +508,12 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
     # ordinary conversation must not receive a generic checklist or be marked as a task.
     import re
     execution_signal = isinstance(prompt, str) and bool(re.search(
-        r"(?:افحص|حلل|عدّل|عدل|أنشئ|انشئ|ابنِ|ابني|ثبّت|ثبت|شغّل|شغل|نفّذ|نفذ|"
-        r"راجع|ابحث|اقرأ|اكتب|أنشئ|برمج|اختبر|deploy|build|test|install|"
-        r"inspect|analy[sz]e|modify|create|implement|debug|run|execute|review|"
-        r"file|files|repo|repository|project|code|github|terminal|browser|api|مستودع|مشروع|ملف|كود)",
+        r"(?:افحص|حلل|حلّل|عدّل|عدل|أنشئ|انشئ|ابنِ|ابني|ثبّت|ثبت|شغّل|شغل|نفّذ|نفذ|"
+        r"راجع|ابحث|اقرأ|اكتب|برمج|اختبر|أصلح|اصلح|احذف|أضف|اضف|اربط|فعّل|فعل|"
+        r"أنشر|انشر|حوّل|حول|نزّل|نزل|شغّل|شغل|قم|أرسل|ارسل|افتح|أنشئ|deploy|build|test|install|"
+        r"inspect|analy[sz]e|modify|create|implement|debug|run|execute|review|fix|delete|add|"
+        r"connect|enable|publish|convert|download|start|send|open|file|files|repo|repository|"
+        r"project|code|github|terminal|browser|api|مستودع|مشروع|ملف|كود|موقع|اعتماديات|اختبارات)",
         prompt, re.IGNORECASE))
     simple_greeting = isinstance(prompt, str) and bool(re.fullmatch(
         r"\s*(?:هلا(?:\s+والله)?|أهلا|أهلًا|اهلا|مرحبا|مرحبًا|السلام عليكم|السلامعليكم|hello|hi|hey)[!！،,؟? .]*\s*",

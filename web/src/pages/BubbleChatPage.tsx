@@ -798,6 +798,7 @@ export default function BubbleChatPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const assistantIdRef = useRef<string | null>(null);
   const pendingToolDescriptionRef = useRef<string | null>(null);
+  const toolStartTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const canSend = (draft.trim().length > 0 || attachments.length > 0) && connection === "ready" && !!sessionId;
   const visibleSuggestions = useMemo(() => HOME_SUGGESTIONS
     .map((_, index) => HOME_SUGGESTIONS[(index + suggestionSeed) % HOME_SUGGESTIONS.length])
@@ -935,8 +936,15 @@ export default function BubbleChatPage() {
       const lower = `${name} ${context}`.toLowerCase();
       const kind = lower.includes("browser") || lower.includes("web") ? "browser" : lower.includes("file") || lower.includes("edit") || lower.includes("code") ? "file" : "terminal";
       const candidateUrl = extractPreviewUrl(textOf(event.payload?.url || event.payload?.target_url || event.payload?.page_url) || JSON.stringify(event.payload ?? {}));
-      setPreview({ kind, title: name, lines: [context || `Running ${name}…`], live: true, url: candidateUrl, filePath: extractPreviewPath(context) || extractPreviewPath(textOf(event.payload?.path || event.payload?.file)) });
-      updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: textOf(event.payload?.tool_id) || `tool-${Date.now()}`, name, description, preview: context, startedAt: Date.now(), status: "running" }] }))
+      const toolId = textOf(event.payload?.tool_id) || `tool-${Date.now()}`;
+      // Keep the opening sentence visible for a beat before the first tool card
+      // appears. This mirrors the Manus rhythm and prevents the first step from
+      // visually colliding with the assistant's acknowledgement.
+      const timer = setTimeout(() => {
+        setPreview({ kind, title: name, lines: [context || `Running ${name}…`], live: true, url: candidateUrl, filePath: extractPreviewPath(context) || extractPreviewPath(textOf(event.payload?.path || event.payload?.file)) });
+        updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: toolId, name, description, preview: context, startedAt: Date.now(), status: "running" }] }));
+      }, 350);
+      toolStartTimersRef.current.push(timer);
     });
     const offToolComplete = on<EventPayload>("tool.complete", (event) => {
       const result = textOf(event.payload?.summary || event.payload?.result_text || event.payload?.result);
@@ -1043,7 +1051,7 @@ export default function BubbleChatPage() {
       }
     });
 
-    return () => { cancelled = true; offState(); offError(); offStart(); offDelta(); offComplete(); offStatus(); offReasoning(); offInterim(); offToolStart(); offToolComplete(); offBackground(); offInfo(); offApproval(); offClarify(); offSudo(); offSecret(); gateway.close(); gatewayRef.current = null; setActiveGateway(null); };
+    return () => { cancelled = true; toolStartTimersRef.current.forEach(clearTimeout); toolStartTimersRef.current = []; offState(); offError(); offStart(); offDelta(); offComplete(); offStatus(); offReasoning(); offInterim(); offToolStart(); offToolComplete(); offBackground(); offInfo(); offApproval(); offClarify(); offSudo(); offSecret(); gateway.close(); gatewayRef.current = null; setActiveGateway(null); };
   }, [newTaskParam, resumeParam, scopedProfile, updateAssistant]);
 
   useEffect(() => {
