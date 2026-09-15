@@ -893,7 +893,12 @@ export default function BubbleChatPage() {
     const offInterim = on<EventPayload>("message.interim", (event) => {
       const text = textOf(event.payload?.text).replace(/\s+/g, " ").trim();
       if (!text || !/[\u0600-\u06ff]/.test(text)) return;
-      if (event.payload?.planning !== true) {
+      // Older gateways did not set `planning: true` consistently. Recognize the
+      // user-facing work brief by its content as well, so it is rendered as a
+      // normal assistant message before the tool timeline rather than becoming
+      // a tool description (or disappearing behind the generic “starting” status).
+      const looksLikeWorkBrief = /خطة العمل|خطة التنفيذ|النتيجة المتوقعة|النجاح يعني|افتراض أمني|سأ(?:نشئ|تحقق|قرأ|فحص|تأكد).*(?:ثم|وإ|أن)/.test(text);
+      if (event.payload?.planning !== true && !looksLikeWorkBrief) {
         pendingToolDescriptionRef.current = text;
         return;
       }
