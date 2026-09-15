@@ -17,305 +17,33 @@ from urllib.parse import quote
 from hermes_cli.dashboard_auth import list_session_providers
 
 # Single curly braces are ``str.format`` placeholders; CSS curlies are doubled.
-_LOGIN_HTML_TEMPLATE = """\
+_LOGIN_HTML_TEMPLATE = """\\
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in — Ethos</title>
 <style>
-  /* Brand fonts shipped by @nous-research/ui — same files the SPA loads. */
-  @font-face {{
-    font-family: 'Collapse';
-    font-style: normal;
-    font-weight: 400;
-    font-display: swap;
-    src: url('/fonts/Collapse-Regular.woff2') format('woff2');
-  }}
-  @font-face {{
-    font-family: 'Collapse';
-    font-style: normal;
-    font-weight: 700;
-    font-display: swap;
-    src: url('/fonts/Collapse-Bold.woff2') format('woff2');
-  }}
-  @font-face {{
-    font-family: 'Rules Compressed';
-    font-style: normal;
-    font-weight: 400;
-    font-display: swap;
-    src: url('/fonts/RulesCompressed-Regular.woff2') format('woff2');
-  }}
-  @font-face {{
-    font-family: 'Rules Compressed';
-    font-style: normal;
-    font-weight: 600;
-    font-display: swap;
-    src: url('/fonts/RulesCompressed-Medium.woff2') format('woff2');
-  }}
-
-  :root {{
-    --background-base: #0f1117;
-    --background: #0f1117;
-    --midground: #f3f4f6;
-    --foreground: #ffffff;
-    --hairline: color-mix(in srgb, #f3f4f6 16%, transparent);
-    --hairline-strong: color-mix(in srgb, #f3f4f6 28%, transparent);
-  }}
-
-  *, *::before, *::after {{ box-sizing: border-box; }}
-
-  html, body {{
-    margin: 0;
-    padding: 0;
-    min-height: 100%;
-    background: var(--background-base);
-    color: var(--foreground);
-    font-family: 'Collapse', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    font-size: 16px;
-    line-height: 1.5;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-  }}
-
-  /* Subtle dot-grid backdrop — DS idiom (see `.dither` in globals.css). */
-  body {{
-    background-image:
-      radial-gradient(
-        ellipse at top,
-        color-mix(in srgb, #94a3b8 8%, transparent) 0%,
-        transparent 55%
-      ),
-      repeating-conic-gradient(
-        color-mix(in srgb, #94a3b8 5%, transparent) 0% 25%,
-        transparent 0% 50%
-      );
-    background-size: auto, 3px 3px;
-    background-attachment: fixed;
-  }}
-
-  /* Layout: vertically center on tall screens, top-anchor on short. */
-  body {{
-    display: grid;
-    place-items: center;
-    padding: clamp(1.5rem, 6vh, 6rem) 1.25rem;
-  }}
-
-  main {{
-    width: 100%;
-    max-width: 26rem;
-    position: relative;
-    animation: slide-up 0.6s ease-out both;
-  }}
-
-  @keyframes slide-up {{
-    from {{ opacity: 0; transform: translateY(6px); }}
-    to   {{ opacity: 1; transform: translateY(0); }}
-  }}
-
-  @media (prefers-reduced-motion: reduce) {{
-    main {{ animation: none; }}
-  }}
-
-  /* Brand wordmark above the card — same uppercase + wide-tracking
-     idiom DS Buttons use. */
-  .brand {{
-    text-align: center;
-    margin-bottom: 1.75rem;
-    font-family: 'Rules Compressed', 'Collapse', sans-serif;
-    font-weight: 600;
-    font-size: 1.05rem;
-    letter-spacing: 0.32em;
-    text-transform: uppercase;
-    color: var(--midground);
-  }}
-  .brand .dot {{
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    background: var(--midground);
-    margin: 0 0.55em 0.18em;
-    vertical-align: middle;
-    border-radius: 1px;
-  }}
-
-  .card {{
-    position: relative;
-    padding: 2.25rem 2rem 2rem;
-    background: color-mix(in srgb, #ffffff 2%, var(--background-base));
-    border: 1px solid var(--hairline);
-    /* Hairline highlight + bevel shadow — matches DS Button SHADOW_DEFAULT
-       (`inset -1px -1px 0 #00000080, inset 1px 1px 0 #ffffff80`) at panel scale. */
-    box-shadow:
-      inset 1px 1px 0 0 color-mix(in srgb, #ffffff 5%, transparent),
-      inset -1px -1px 0 0 rgba(0, 0, 0, 0.4),
-      0 24px 60px -20px rgba(0, 0, 0, 0.6);
-  }}
-
-  h1 {{
-    margin: 0 0 0.4rem;
-    font-family: 'Rules Compressed', 'Collapse', sans-serif;
-    font-weight: 600;
-    font-size: 1.85rem;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--foreground);
-  }}
-
-  .subtitle {{
-    margin: 0 0 1.75rem;
-    color: color-mix(in srgb, var(--foreground) 65%, transparent);
-    font-size: 0.95rem;
-  }}
-
-  .provider-list {{
-    display: grid;
-    gap: 0.75rem;
-  }}
-
-  /* Provider button — mirrors DS Button (default variant):
-     amber surface, dark text, uppercase + wide tracking, inset bevel. */
-  .provider-btn {{
-    display: block;
-    width: 100%;
-    box-sizing: border-box;
-    padding: 0.95rem 1rem;
-    text-align: center;
-    background: var(--midground);
-    color: var(--background-base);
-    font-family: 'Collapse', sans-serif;
-    font-weight: 700;
-    font-size: 0.78rem;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-    text-decoration: none;
-    border: 0;
-    border-radius: 0;  /* DS Button is squared — no rounded corners. */
-    cursor: pointer;
-    box-shadow:
-      inset 1px 1px 0 0 rgba(255, 255, 255, 0.5),
-      inset -1px -1px 0 0 rgba(0, 0, 0, 0.5);
-    transition: filter 0.12s ease-out;
-  }}
-  .provider-btn:hover {{
-    filter: brightness(1.08);
-  }}
-  .provider-btn:active {{
-    /* DS Button uses `active:invert` on the default surface. */
-    filter: invert(1);
-  }}
-  .provider-btn:focus-visible {{
-    outline: 2px solid var(--midground);
-    outline-offset: 3px;
-  }}
-
-  /* Password provider form — same visual language as the OAuth buttons:
-     squared inputs, hairline borders, amber focus ring. */
-  .provider-form {{
-    display: grid;
-    gap: 0.75rem;
-    text-align: left;
-  }}
-  .form-title {{
-    font-family: 'Rules Compressed', 'Collapse', sans-serif;
-    font-weight: 600;
-    font-size: 0.72rem;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-    color: color-mix(in srgb, var(--foreground) 70%, transparent);
-  }}
-  .field {{
-    display: grid;
-    gap: 0.3rem;
-  }}
-  .field-label {{
-    font-size: 0.72rem;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: color-mix(in srgb, var(--foreground) 55%, transparent);
-  }}
-  .field-input {{
-    width: 100%;
-    box-sizing: border-box;
-    padding: 0.7rem 0.8rem;
-    background: color-mix(in srgb, #000000 25%, var(--background-base));
-    color: var(--foreground);
-    border: 1px solid var(--hairline-strong);
-    border-radius: 0;
-    font-family: 'Collapse', sans-serif;
-    font-size: 0.95rem;
-  }}
-  .field-input:focus-visible {{
-    outline: none;
-    border-color: var(--midground);
-    box-shadow: 0 0 0 1px var(--midground);
-  }}
-  .form-error {{
-    color: #ff6b6b;
-    font-size: 0.82rem;
-    letter-spacing: 0.02em;
-  }}
-  .provider-form .provider-btn {{
-    margin-top: 0.25rem;
-  }}
-
-  .account-link {{
-    margin: 1.25rem 0 0;
-    text-align: center;
-    font-size: 0.85rem;
-  }}
-  .account-link a {{ color: var(--midground); text-decoration: none; }}
-  .account-link a:hover {{ text-decoration: underline; }}
-  .brand-mark {{
-    display: inline-block; width: 9px; height: 9px;
-    background: var(--midground); margin: 0 0.65em 0.08em 0;
-    vertical-align: middle; border-radius: 2px;
-  }}
-
-  footer {{
-    margin-top: 1.75rem;
-    text-align: center;
-    color: color-mix(in srgb, var(--foreground) 45%, transparent);
-    font-size: 0.75rem;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    line-height: 1.7;
-  }}
-  footer .sep {{
-    display: inline-block;
-    width: 1.5rem;
-    height: 1px;
-    background: var(--hairline-strong);
-    vertical-align: middle;
-    margin: 0 0.6em 0.2em;
-  }}
-
-  /* Selection — DS uses midground bg + background text. */
-  ::selection {{
-    background: var(--midground);
-    color: var(--background-base);
-  }}
-</style>
-</head>
-<body>
-<main>
-  <div class="brand"><span class="brand-mark"></span>Ethos</div>
-  <div class="card">
-    <h1>Sign in</h1>
-    <p class="subtitle">Sign in to continue to your private Ethos workspace.</p>
-    <div class="provider-list">
-{provider_buttons}
-    </div>
-    <p class="account-link"><a href="/register">Create an account</a></p>
-  </div>
-  <footer>
-    <span class="sep"></span>Public bind &middot; Auth required<span class="sep"></span>
-  </footer>
-</main>
-{password_script}
-</body>
-</html>
+@font-face {{font-family:Collapse;font-style:normal;font-weight:400;font-display:swap;src:url('/fonts/Collapse-Regular.woff2') format('woff2')}}
+@font-face {{font-family:Collapse;font-style:normal;font-weight:700;font-display:swap;src:url('/fonts/Collapse-Bold.woff2') format('woff2')}}
+@font-face {{font-family:Rules;font-style:normal;font-weight:600;font-display:swap;src:url('/fonts/RulesCompressed-Medium.woff2') format('woff2')}}
+:root {{--ink:#070b16;--panel:rgba(19,27,48,.7);--line:rgba(179,211,255,.2);--text:#f4f8ff;--muted:#9caec7;--blue:#5ac8fa;--violet:#8b7cff;--cyan:#9ff5ff}}
+* {{box-sizing:border-box}} html,body {{margin:0;min-height:100%;background:var(--ink);color:var(--text);font-family:Collapse,system-ui,sans-serif}} body {{min-height:100vh;display:grid;place-items:center;overflow:hidden;padding:2rem;background:radial-gradient(circle at 18% 18%,#192d59 0,transparent 34%),radial-gradient(circle at 85% 78%,#2b1e5b 0,transparent 38%),linear-gradient(135deg,#070b16,#10172b 52%,#080b17)}}
+.scene {{position:relative;width:min(100%,980px);min-height:640px;display:grid;place-items:center;perspective:1200px}}
+.scene::before {{content:"";position:absolute;inset:8% 7%;border:1px solid rgba(159,245,255,.14);border-radius:32px;transform:rotateX(62deg) rotateZ(-8deg) translateY(23%);box-shadow:0 0 80px rgba(90,200,250,.09),inset 0 0 70px rgba(139,124,255,.06);background:linear-gradient(rgba(159,245,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(159,245,255,.05) 1px,transparent 1px);background-size:42px 42px;opacity:.75}}
+.scene::after {{content:"";position:absolute;width:55%;height:30%;bottom:3%;left:22%;background:radial-gradient(ellipse,rgba(72,151,255,.27),transparent 68%);filter:blur(24px);transform:rotateX(65deg);pointer-events:none}}
+.orb {{position:absolute;border-radius:50%;filter:blur(.2px);pointer-events:none;box-shadow:inset -15px -18px 28px rgba(0,0,0,.35),inset 8px 9px 15px rgba(255,255,255,.45),0 0 50px rgba(90,200,250,.22);animation:float 8s ease-in-out infinite}}
+.orb-a {{width:92px;height:92px;top:11%;left:12%;background:radial-gradient(circle at 30% 25%,#d7ffff,#46d6ff 27%,#2161d7 67%,#17134c)}} .orb-b {{width:44px;height:44px;right:15%;top:20%;background:radial-gradient(circle at 30% 25%,#fff,#d09aff 24%,#6844dc 67%,#22114e);animation-delay:-2s}} .orb-c {{width:24px;height:24px;left:20%;bottom:19%;background:radial-gradient(circle at 35% 25%,#fff,#9ff5ff 30%,#1884c9 75%);animation-delay:-4s}}
+@keyframes float {{0%,100%{{transform:translate3d(0,0,0)}}50%{{transform:translate3d(0,-16px,18px)}}}}
+.card {{position:relative;z-index:2;width:min(100%,430px);padding:2.7rem 2.45rem 2.25rem;border:1px solid var(--line);border-radius:26px;background:linear-gradient(145deg,rgba(40,56,94,.72),rgba(11,17,34,.78));backdrop-filter:blur(24px) saturate(135%);box-shadow:18px 22px 45px rgba(0,0,0,.38),inset 1px 1px 0 rgba(255,255,255,.22),inset -1px -1px 0 rgba(0,0,0,.45);transform:rotateX(2deg) rotateY(-3deg);animation:card-in .75s cubic-bezier(.2,.8,.2,1) both}}
+@keyframes card-in {{from{{opacity:0;transform:translateY(24px) rotateX(12deg) rotateY(-10deg) scale(.96)}}to{{opacity:1;transform:rotateX(2deg) rotateY(-3deg)}}}}
+.brand {{display:flex;align-items:center;gap:.75rem;margin-bottom:2.4rem;color:var(--text);font:600 1.05rem Rules,sans-serif;letter-spacing:.28em;text-transform:uppercase}} .brand-mark {{width:18px;height:18px;display:inline-block;border-radius:5px;transform:rotate(30deg) skew(-8deg);background:linear-gradient(135deg,var(--cyan),var(--blue) 45%,var(--violet));box-shadow:0 0 22px rgba(90,200,250,.7),inset 2px 2px 4px rgba(255,255,255,.7)}}
+h1 {{margin:0 0 .45rem;font:600 2.2rem Rules,sans-serif;letter-spacing:.03em}} .subtitle {{margin:0 0 2rem;color:var(--muted);font-size:.98rem;line-height:1.6}}
+.provider-list {{display:grid;gap:.85rem}} .provider-form {{display:grid;gap:.8rem;text-align:left}} .form-title,.field-label {{font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:#b8c9e2}} .field {{display:grid;gap:.35rem}} .field-input {{width:100%;padding:.85rem .9rem;border:1px solid rgba(179,211,255,.22);border-radius:12px;background:rgba(3,8,20,.48);color:var(--text);font: .98rem Collapse,sans-serif;outline:none;transition:.2s}} .field-input:focus {{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(90,200,250,.14),0 0 22px rgba(90,200,250,.13)}}
+.provider-btn {{display:block;width:100%;padding:.95rem 1rem;border:1px solid rgba(255,255,255,.28);border-radius:13px;text-align:center;text-decoration:none;background:linear-gradient(135deg,#dffbff,#65d9ff 47%,#8e7cff);color:#071022;font-weight:700;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;box-shadow:0 10px 24px rgba(50,135,255,.25),inset 1px 1px 0 rgba(255,255,255,.75);transition:transform .18s,box-shadow .18s}} .provider-btn:hover {{transform:translateY(-3px);box-shadow:0 16px 32px rgba(50,135,255,.38),inset 1px 1px 0 rgba(255,255,255,.75)}} .provider-btn:active {{transform:translateY(0)}} .form-error {{color:#ff9ba9;font-size:.82rem}} .account-link {{margin:1.5rem 0 0;text-align:center;font-size:.88rem}} .account-link a,.footer-link {{color:var(--cyan);text-decoration:none}} .account-link a:hover,.footer-link:hover {{text-decoration:underline}} footer {{margin-top:1.5rem;text-align:center;color:#71829e;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase}}
+@media (max-width:600px) {{body{{padding:1rem}}.scene{{min-height:100vh}}.card{{padding:2.1rem 1.35rem 1.8rem;border-radius:21px}}.orb-a{{left:2%;top:8%}}.orb-b{{right:3%;top:16%}}.scene::before{{inset:5% -20%;opacity:.45}}}}
+@media (prefers-reduced-motion:reduce) {{*,*::before,*::after{{animation:none!important;transition:none!important}}}}
+</style></head><body><main class="scene"><span class="orb orb-a"></span><span class="orb orb-b"></span><span class="orb orb-c"></span><section class="card"><div class="brand"><span class="brand-mark"></span><span>Ethos</span></div><h1>Sign in</h1><p class="subtitle">Enter your credentials to open your private workspace.</p><div class="provider-list">{provider_buttons}</div><p class="account-link"><a href="/register">Create a new account</a></p></section><footer>Secure workspace access · <a class="footer-link" href="/register">Join Ethos</a></footer></main>{password_script}</body></html>
 """
 
 _EMPTY_HTML = """\
@@ -513,12 +241,10 @@ def _render_password_form(provider, next_path: str) -> str:
 
 
 def render_register_html() -> str:
-    """Return the local account registration page using the login page visual language."""
+    """Return the local registration page using the Ethos 3-D auth experience."""
     return """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Create account — Ethos</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Create account — Ethos</title>
 <style>
 @font-face{font-family:Collapse;src:url('/fonts/Collapse-Regular.woff2') format('woff2')}@font-face{font-family:Rules;src:url('/fonts/RulesCompressed-Medium.woff2') format('woff2')}
-:root{--bg:#0f1117;--amber:#f3f4f6;--fg:#f8fafc;--line:color-mix(in srgb,#f3f4f6 18%,transparent)}*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--fg);font-family:Collapse,system-ui,sans-serif}body{display:grid;place-items:center;padding:clamp(1.5rem,6vh,6rem) 1.25rem;background-image:radial-gradient(ellipse at top,color-mix(in srgb,var(--amber) 6%,transparent),transparent 55%),repeating-conic-gradient(color-mix(in srgb,var(--amber) 4%,transparent) 0 25%,transparent 0 50%);background-size:auto,3px 3px}main{width:100%;max-width:26rem}.brand{text-align:center;margin-bottom:1.75rem;font:600 1.05rem Rules,sans-serif;letter-spacing:.22em;text-transform:uppercase;color:var(--fg)}.dot{display:inline-block;width:6px;height:6px;background:var(--amber);margin:0 .55em .18em;vertical-align:middle}.brand-mark{display:inline-block;width:9px;height:9px;background:var(--amber);margin:0 .65em .08em 0;vertical-align:middle;border-radius:2px}.card{padding:2.25rem 2rem 2rem;background:#171a21;border:1px solid var(--line);box-shadow:inset 1px 1px #ffffff0d,inset -1px -1px #0006,0 24px 60px -20px #0009}h1{margin:0 0 .4rem;font:600 1.85rem Rules,sans-serif;letter-spacing:.05em;text-transform:uppercase}.subtitle{margin:0 0 1.75rem;color:#ffffffa6}.form{display:grid;gap:.75rem}.field{display:grid;gap:.3rem}.label{font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:#ffffff8c}.input{width:100%;padding:.7rem .8rem;background:#0004;color:var(--fg);border:1px solid var(--line);border-radius:0;font: .95rem Collapse,sans-serif}.input:focus{outline:none;border-color:var(--amber);box-shadow:0 0 0 1px var(--amber)}button{padding:.95rem 1rem;background:var(--amber);color:var(--bg);border:0;font-weight:700;letter-spacing:.2em;text-transform:uppercase;cursor:pointer}button:disabled{opacity:.55}.error{color:#ff6b6b;font-size:.82rem}.links{text-align:center;margin-top:1.25rem;font-size:.85rem}.links a{color:var(--amber)}
-</style></head><body><main><div class="brand"><span class="brand-mark"></span>Ethos</div><div class="card"><h1>Create account</h1><p class="subtitle">Create a private account for your Ethos workspace.</p><form class="form" id="register-form"><label class="field"><span class="label">Username</span><input class="input" name="username" minlength="3" maxlength="64" pattern="[A-Za-z0-9_-]+" required autocomplete="username"></label><label class="field"><span class="label">Email</span><input class="input" type="email" name="email" required autocomplete="email"></label><label class="field"><span class="label">Password</span><input class="input" type="password" name="password" minlength="8" required autocomplete="new-password"></label><div class="error" id="error" role="alert" hidden></div><button type="submit">Create account</button></form><div class="links"><a href="/login">Already have an account? Sign in</a></div></div></main><script>
-(function(){var f=document.getElementById('register-form'),e=document.getElementById('error'),b=f.querySelector('button');f.addEventListener('submit',function(ev){ev.preventDefault();e.hidden=true;b.disabled=true;var d=new FormData(f);fetch('/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({provider:'basic',username:d.get('username'),email:d.get('email'),password:d.get('password')})}).then(function(r){return r.json().then(function(x){if(!r.ok)throw new Error(x.detail||'Registration failed');location.assign('/login')})}).catch(function(x){e.textContent=x.message==='account already exists'?'Username or email already exists.':x.message;e.hidden=false;b.disabled=false})})})();</script></body></html>"""
+:root{--ink:#070b16;--text:#f4f8ff;--muted:#9caec7;--cyan:#9ff5ff;--blue:#5ac8fa;--violet:#8b7cff;--line:rgba(179,211,255,.2)}*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--ink);color:var(--text);font-family:Collapse,system-ui,sans-serif}body{min-height:100vh;display:grid;place-items:center;overflow:hidden;padding:1.5rem;background:radial-gradient(circle at 18% 18%,#192d59 0,transparent 34%),radial-gradient(circle at 85% 78%,#2b1e5b 0,transparent 38%),linear-gradient(135deg,#070b16,#10172b 52%,#080b17)}.scene{position:relative;width:min(100%,980px);min-height:640px;display:grid;place-items:center;perspective:1200px}.scene:before{content:"";position:absolute;inset:8% 7%;border:1px solid rgba(159,245,255,.14);border-radius:32px;transform:rotateX(62deg) rotateZ(-8deg) translateY(23%);box-shadow:0 0 80px rgba(90,200,250,.09),inset 0 0 70px rgba(139,124,255,.06);background:linear-gradient(rgba(159,245,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(159,245,255,.05) 1px,transparent 1px);background-size:42px 42px}.orb{position:absolute;border-radius:50%;box-shadow:inset -15px -18px 28px #0006,inset 8px 9px 15px #ffffff73,0 0 50px #5ac8fa38;animation:float 8s ease-in-out infinite}.orb-a{width:82px;height:82px;top:12%;left:12%;background:radial-gradient(circle at 30% 25%,#d7ffff,#46d6ff 27%,#2161d7 67%,#17134c)}.orb-b{width:38px;height:38px;right:15%;top:20%;background:radial-gradient(circle at 30% 25%,#fff,#d09aff 24%,#6844dc 67%,#22114e);animation-delay:-2s}@keyframes float{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-16px,18px)}}.card{position:relative;z-index:2;width:min(100%,455px);padding:2.5rem 2.25rem 2rem;border:1px solid var(--line);border-radius:26px;background:linear-gradient(145deg,#28385eba,#0b1122c7);backdrop-filter:blur(24px) saturate(135%);box-shadow:18px 22px 45px #0006,inset 1px 1px #ffffff38,inset -1px -1px #0007;transform:rotateX(2deg) rotateY(-3deg);animation:card-in .75s cubic-bezier(.2,.8,.2,1) both}@keyframes card-in{from{opacity:0;transform:translateY(24px) rotateX(12deg) rotateY(-10deg) scale(.96)}to{opacity:1;transform:rotateX(2deg) rotateY(-3deg)}}.brand{display:flex;align-items:center;gap:.75rem;margin-bottom:2.2rem;color:var(--text);font:600 1.05rem Rules,sans-serif;letter-spacing:.28em;text-transform:uppercase}.brand-mark{width:18px;height:18px;display:inline-block;border-radius:5px;transform:rotate(30deg) skew(-8deg);background:linear-gradient(135deg,var(--cyan),var(--blue) 45%,var(--violet));box-shadow:0 0 22px #5ac8fab3,inset 2px 2px 4px #ffffffb3}h1{margin:0 0 .45rem;font:600 2.1rem Rules,sans-serif;letter-spacing:.03em}.subtitle{margin:0 0 1.8rem;color:var(--muted);font-size:.96rem;line-height:1.6}.form{display:grid;gap:.85rem}.field{display:grid;gap:.35rem}.label{font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:#b8c9e2}.input{width:100%;padding:.82rem .9rem;border:1px solid #b3d3ff38;border-radius:12px;background:#0308147a;color:var(--text);font:.98rem Collapse,sans-serif;outline:none}.input:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #5ac8fa24,0 0 22px #5ac8fa21}.button{padding:.95rem 1rem;border:1px solid #ffffff47;border-radius:13px;background:linear-gradient(135deg,#dffbff,#65d9ff 47%,#8e7cff);color:#071022;font-weight:700;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;box-shadow:0 10px 24px #3287ff40,inset 1px 1px #ffffffbf;transition:transform .18s}.button:hover{transform:translateY(-3px)}.button:disabled{opacity:.55}.error{color:#ff9ba9;font-size:.82rem}.links{text-align:center;margin-top:1.35rem;font-size:.88rem}.links a{color:var(--cyan);text-decoration:none}.links a:hover{text-decoration:underline}footer{margin-top:1.5rem;text-align:center;color:#71829e;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase}@media(max-width:600px){.scene{min-height:100vh}.card{padding:2rem 1.25rem 1.7rem}.orb-a{left:1%;top:8%}.orb-b{right:1%;top:16%}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body><main class="scene"><span class="orb orb-a"></span><span class="orb orb-b"></span><section class="card"><div class="brand"><span class="brand-mark"></span><span>Ethos</span></div><h1>Create account</h1><p class="subtitle">Build your private workspace in a few seconds.</p><form class="form" id="register-form"><label class="field"><span class="label">Username</span><input class="input" name="username" minlength="3" maxlength="64" pattern="[A-Za-z0-9_-]+" required autocomplete="username"></label><label class="field"><span class="label">Email</span><input class="input" type="email" name="email" required autocomplete="email"></label><label class="field"><span class="label">Password</span><input class="input" type="password" name="password" minlength="8" required autocomplete="new-password"></label><div class="error" id="error" role="alert" hidden></div><button class="button" type="submit">Create account</button></form><div class="links"><a href="/login">Already have an account? Sign in</a></div></section><footer>Private by design · Ethos workspace</footer></main><script>(function(){var f=document.getElementById('register-form'),e=document.getElementById('error'),b=f.querySelector('button');f.addEventListener('submit',function(ev){ev.preventDefault();e.hidden=true;b.disabled=true;var d=new FormData(f);fetch('/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({provider:'basic',username:d.get('username'),email:d.get('email'),password:d.get('password')})}).then(function(r){return r.json().then(function(x){if(!r.ok)throw new Error(x.detail||'Registration failed');location.assign('/login')})}).catch(function(x){e.textContent=x.message==='account already exists'?'Username or email already exists.':x.message;e.hidden=false;b.disabled=false})})})();</script></body></html>"""
