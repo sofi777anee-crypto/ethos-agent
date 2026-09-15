@@ -574,16 +574,16 @@ function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (conte
           <div className={cn("hermes-message-card rounded-2xl border px-4 py-3 shadow-sm", isUser ? "is-user rounded-tr-md border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system rounded-tl-md border-emerald-300/20 bg-emerald-300/[0.06] text-midground" : "is-agent rounded-tl-md border-border bg-card text-midground")}>
           <div className="mb-2 flex items-center gap-2 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-text-tertiary"><span>{isUser ? "You" : isSystem ? "Workspace update" : "Ethos"}</span>{!isUser && !isSystem && <span className="hermes-model-label">Lite</span>}{!isUser && !isSystem && message.status === "streaming" && <span className="hermes-live-pill">Working</span>}</div>
           {!isUser && !isSystem && message.plan && <div className="hermes-plan-message mb-3" dir="rtl"><p className="hermes-plan-label">خطة العمل</p><div className="text-[0.95rem] leading-7 text-midground"><AssistantContent content={message.plan} /></div></div>}
-          {message.tools && message.tools.length > 0 && <div className="hermes-tool-activity mt-4 border-t border-border pt-3">
-            <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "Agent activity"}</span><span className="ms-auto">{message.tools.length} steps</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
-            {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} /></div>}
-          </div>}
           {message.content ? <div dir="auto" className={cn(message.tools && message.tools.length > 0 && "mt-4 border-t border-border pt-4")}>
             {isUser ? <p dir="auto" className="whitespace-pre-wrap text-[0.95rem] leading-7">{message.content}</p> : <AssistantContent content={message.content} />}
             {!isUser && downloadablePaths(message.content).length > 0 && <div className="mt-3 grid gap-2 border-t border-border pt-3">
               {downloadablePaths(message.content).map((filePath) => <FileOutputCard key={filePath} filePath={filePath} />)}
             </div>}
           </div> : message.status === "streaming" ? <div className="ethos-inline-thinking" role="status" aria-live="polite" aria-label="Ethos is thinking"><span className="ethos-thinking-orb" aria-hidden="true" /></div> : null}
+          {message.tools && message.tools.length > 0 && <div className="hermes-tool-activity mt-4 border-t border-border pt-3">
+            <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "Agent activity"}</span><span className="ms-auto">{message.tools.length} steps</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
+            {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} /></div>}
+          </div>}
           {!isUser && !isSystem && message.status === "complete" && (message.tools?.length ?? 0) > 0 && <div className="hermes-task-complete"><span><Check className="h-3.5 w-3.5" /> Task completed</span><button type="button" onClick={() => onCopy(message.content)} aria-label="Copy response"><Copy className="h-3.5 w-3.5" /></button><button type="button" onClick={onRetry} aria-label="Retry task"><RotateCw className="h-3.5 w-3.5" /></button></div>}
         </div>
         <div className={cn("mt-1 flex items-center gap-2 text-[0.68rem] text-text-tertiary", isUser && "justify-end")}><span>{message.time}</span>{!isUser && <><button type="button" onClick={() => onCopy(message.content)} className="rounded p-1 hover:text-midground" aria-label="Copy response" title="Copy response"><Copy className="h-3 w-3" /></button>{(message.status === "error" || hasFailedTool) && <button type="button" onClick={onRetry} className="inline-flex items-center gap-1 rounded px-2 py-1 text-red-200 hover:bg-red-300/10" title="Retry task">إعادة المحاولة</button>}</>}</div>
@@ -961,15 +961,8 @@ export default function BubbleChatPage() {
       const candidateUrl = extractPreviewUrl(textOf(event.payload?.url || event.payload?.target_url || event.payload?.page_url) || JSON.stringify(event.payload ?? {}));
       const toolId = textOf(event.payload?.tool_id) || `tool-${Date.now()}`;
       const tool = { id: toolId, name, description, context, kind, url: candidateUrl, filePath: extractPreviewPath(context) || extractPreviewPath(textOf(event.payload?.path || event.payload?.file)) };
-      if (!assistantContentRef.current.trim()) {
-        // Hard UI invariant: never expose a tool card before an opening message.
-        // This fallback also covers older gateways that omit message.interim.
-        assistantContentRef.current = "سأبدأ بتنفيذ طلبك والتحقق من النتيجة.";
-        updateAssistant((message) => message.content.trim() ? message : { ...message, content: assistantContentRef.current });
-        const queued = pendingToolStartsRef.current.splice(0);
-        queued.forEach((pending) => publishToolStart(pending));
-      }
-      publishToolStart(tool);
+      if (assistantContentRef.current.trim()) publishToolStart(tool);
+      else pendingToolStartsRef.current.push(tool);
     });
     const offToolComplete = on<EventPayload>("tool.complete", (event) => {
       const result = textOf(event.payload?.summary || event.payload?.result_text || event.payload?.result);
