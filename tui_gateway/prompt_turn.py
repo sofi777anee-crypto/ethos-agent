@@ -867,16 +867,6 @@ def _run_prompt_submit(
             skip_opening = (not session.get("planning_required")
                             or session.pop("raw_casual_conversation", False)
                             or session.pop("casual_conversation", False))
-            # Finish a standalone acknowledgement bubble before opening the execution
-            # bubble. The UI uses message.start/message.complete as message boundaries;
-            # keeping this as a delta on the execution bubble makes the acknowledgement,
-            # plan, tool rows, and final result collapse into one misleading response.
-            if not skip_opening:
-                _emit("message.delta", sid, {
-                    "text": "سأبدأ الآن بتنفيذ طلبك، وسأعرض لك التقدم أثناء العمل."
-                })
-                _emit("message.complete", sid, {"text": "سأبدأ الآن بتنفيذ طلبك، وسأعرض لك التقدم أثناء العمل.", "status": "complete"})
-                _emit("message.start", sid)
             _invoke_agent(
                 sid, session, st, prompt, run_message, streamer, images, display_kind,
                 display_metadata)
