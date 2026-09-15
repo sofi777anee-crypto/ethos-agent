@@ -1966,6 +1966,8 @@ html[dir="rtl"] {
 /* Final home-screen alignment: keep Ethos branding, match the reference hierarchy. */
 .ethos-workspace { border:0 !important; border-radius:0 !important; box-shadow:none !important; background:#fff !important; }
 .ethos-main, .ethos-canvas { background:#fff !important; }
+.ethos-page-frame:has(.ethos-workspace) { min-height:0; height:100%; max-height:100%; overflow:hidden; }
+.ethos-workspace { height:100%; max-height:100%; }
 .ethos-workspace:not(:has(.ethos-empty-state)) { display:flex; min-height:0; flex-direction:column; overflow:hidden; }
 .ethos-workspace:not(:has(.ethos-empty-state)) .ethos-main { display:flex; min-height:0; flex:1 1 auto; }
 .ethos-workspace:not(:has(.ethos-empty-state)) .ethos-canvas { display:flex; min-height:0; flex:1 1 auto; flex-direction:column; overflow:hidden; }
