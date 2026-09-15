@@ -804,8 +804,38 @@ export default function BubbleChatPage() {
     .slice(0, 3), [suggestionSeed]);
   const visibleMessages = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    if (!query) return messages;
-    return messages.filter((message) => message.content.toLowerCase().includes(query) || (message.tools ?? []).some((tool) => `${tool.name} ${tool.preview ?? ""} ${tool.result ?? ""}`.toLowerCase().includes(query)));
+    const filtered = !query ? messages : messages.filter((message) => message.content.toLowerCase().includes(query) || (message.tools ?? []).some((tool) => `${tool.name} ${tool.preview ?? ""} ${tool.result ?? ""}`.toLowerCase().includes(query)));
+    // The gateway can emit a normal completion and a second completion carrying
+    // the tool timeline. Render one assistant message, not a duplicate “answer
+    // inside activity” card; preserve the timeline by merging it into the first.
+    const merged: Message[] = [];
+    const normalize = (value: string) => value.replace(/\s+/g, " ").trim();
+    const isDuplicateAssistant = (left: Message, right: Message) => {
+      const a = normalize(left.content);
+      const b = normalize(right.content);
+      if (!a || !b) return false;
+      if (a === b || a.includes(b) || b.includes(a)) return Math.min(a.length, b.length) >= 48;
+      // Some gateway turns split the work brief and final answer differently.
+      // Treat them as one response when their substantial result paragraphs overlap.
+      const resultMarker = /ما تغيّر|ما تم اختباره|النتيجة|تم إنشاء|تم تنفيذ|نجاح|completed/i;
+      return resultMarker.test(a) && resultMarker.test(b) && (a.slice(-180) === b.slice(-180) || a.includes(b.slice(-120)) || b.includes(a.slice(-120)));
+    };
+    for (const message of filtered) {
+      if (message.role !== "assistant" || !message.content.trim()) {
+        merged.push(message);
+        continue;
+      }
+      const previous = merged.find((item) => item.role === "assistant" && isDuplicateAssistant(item, message));
+      if (!previous) {
+        merged.push({ ...message, tools: message.tools ? [...message.tools] : message.tools });
+        continue;
+      }
+      const seenTools = new Set((previous.tools ?? []).map((tool) => tool.id));
+      previous.tools = [...(previous.tools ?? []), ...(message.tools ?? []).filter((tool) => !seenTools.has(tool.id))];
+      previous.plan = previous.plan || message.plan;
+      previous.status = previous.status === "error" ? previous.status : message.status;
+    }
+    return merged;
   }, [messages, searchQuery]);
 
   const updateAssistant = useCallback((updater: (message: Message) => Message) => {
