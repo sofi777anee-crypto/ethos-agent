@@ -10,6 +10,10 @@ redirected to ``/login``; ``/api/*`` routes get a 401 JSON envelope.
 from __future__ import annotations
 
 import logging
+import re
+import shutil
+from contextlib import contextmanager
+from pathlib import Path
 from typing import Awaitable, Callable
 from urllib.parse import quote
 
@@ -31,6 +35,38 @@ from hermes_cli.dashboard_auth.request_utils import (
     unreachable_response)
 
 _log = logging.getLogger(__name__)
+
+
+@contextmanager
+def _user_home_scope(user_id: str):
+    """Run an authenticated request inside the user's private Hermes Home."""
+    from hermes_constants import get_process_hermes_home, reset_hermes_home_override, set_hermes_home_override
+    from hermes_cli.config import ensure_hermes_home
+    safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", user_id or "")[:80]
+    if not safe_id or safe_id != (user_id or ""):
+        raise ValueError("invalid authenticated user id")
+    home = get_process_hermes_home() / "users" / safe_id
+    token = set_hermes_home_override(str(home))
+    try:
+        ensure_hermes_home()
+        # Copy only operator configuration/credentials on first use so the agent can call the
+        # configured model. Never copy state.db, sessions, profiles, skills, memory, or logs.
+        process_home = get_process_hermes_home()
+        for filename in ("config.yaml", ".env"):
+            source, target = process_home / filename, home / filename
+            if source.is_file() and not target.exists():
+                shutil.copy2(source, target)
+        yield
+    finally:
+        reset_hermes_home_override(token)
+
+
+async def _call_in_user_home(request: Request, call_next):
+    session = getattr(request.state, "session", None)
+    if session is None:
+        return await call_next(request)
+    with _user_home_scope(session.user_id):
+        return await call_next(request)
 
 # Prefix-matched bypass list: auth bootstrap routes and static asset mounts. ``/assets/`` with
 # the trailing slash matches ``/assets/foo.css`` but not ``/assetsleak``.
@@ -166,7 +202,7 @@ async def gated_auth_middleware(
             return unreachable_response(str(e))
         if bearer_session is not None:
             request.state.session = bearer_session
-            return await call_next(request)
+            return await _call_in_user_home(request, call_next)
         return _unauth_response(request, reason="invalid_or_expired_session")
 
     at, _rt = read_session_cookies(request)
@@ -193,10 +229,11 @@ async def gated_auth_middleware(
             return unreachable_response(str(e))
         if refreshed is None:
             return _session_expired_response(request)
-        return await _serve_refreshed(request, call_next, *refreshed)
+        with _user_home_scope(refreshed[0].user_id):
+            return await _serve_refreshed(request, call_next, *refreshed)
 
     request.state.session = session
-    response = await call_next(request)
+    response = await _call_in_user_home(request, call_next)
     if not provider_hint and session.provider:
         set_session_provider_cookie(
             response, provider=session.provider, use_https=detect_https(request),

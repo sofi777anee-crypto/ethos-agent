@@ -135,7 +135,20 @@ def _get_profiles_root() -> Path:
 def _get_default_hermes_home() -> Path:
     """Default (pre-profile) HERMES_HOME: ``~/.hermes``, or HERMES_HOME itself in
     Docker/custom deployments (e.g. ``/opt/data``)."""
-    from hermes_constants import get_default_hermes_root
+    from hermes_constants import get_default_hermes_root, get_hermes_home_override, get_process_hermes_home
+    # Dashboard requests install a task-local override at ``<root>/users/<id>`` (or one
+    # of that user's named profiles). Keep profile discovery inside that tenant rather than
+    # falling back to the process-wide root.
+    override = get_hermes_home_override()
+    if override:
+        process_root = get_process_hermes_home().resolve()
+        candidate = Path(override).resolve()
+        try:
+            relative = candidate.relative_to(process_root)
+            if len(relative.parts) >= 2 and relative.parts[0] == "users":
+                return process_root / relative.parts[0] / relative.parts[1]
+        except ValueError:
+            pass
     return get_default_hermes_root()
 
 
