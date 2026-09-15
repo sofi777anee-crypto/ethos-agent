@@ -943,13 +943,10 @@ export default function BubbleChatPage() {
       }
     });
     const publishToolStart = (tool: PendingToolStart) => {
-      const timer = setTimeout(() => {
-        const deferred = pendingToolResultsRef.current.get(tool.id);
-        pendingToolResultsRef.current.delete(tool.id);
-        setPreview({ kind: tool.kind, title: tool.name, lines: [tool.context || `Running ${tool.name}…`], live: !deferred, url: tool.url, filePath: tool.filePath });
-        updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: tool.id, name: tool.name, description: tool.description, preview: tool.context, startedAt: Date.now(), status: deferred ? (deferred.failed ? "failed" : "complete") : "running", ...(deferred ? { result: deferred.result, diff: deferred.diff, durationMs: 0 } : {}) }] }));
-      }, 350);
-      toolStartTimersRef.current.push(timer);
+      const deferred = pendingToolResultsRef.current.get(tool.id);
+      pendingToolResultsRef.current.delete(tool.id);
+      setPreview({ kind: tool.kind, title: tool.name, lines: [tool.context || `Running ${tool.name}…`], live: !deferred, url: tool.url, filePath: tool.filePath });
+      updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: tool.id, name: tool.name, description: tool.description, preview: tool.context, startedAt: Date.now(), status: deferred ? (deferred.failed ? "failed" : "complete") : "running", ...(deferred ? { result: deferred.result, diff: deferred.diff, durationMs: 0 } : {}) }] }));
     };
     const offToolStart = on<EventPayload>("tool.start", (event) => {
       const name = textOf(event.payload?.name) || "Tool";
