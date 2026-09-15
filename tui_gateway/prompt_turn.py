@@ -549,7 +549,11 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
             "what changed or was tested, the outcome, any error and its practical impact, "
             "and what happens next. Never repeat the plan, enumerate it again, narrate "
             "internal reasoning, apologize, discuss this instruction, or describe what you "
-            "are going to inspect."
+            "are going to inspect. Choose the final answer format automatically: use concise "
+            "Markdown hierarchy when the result has multiple parts (short headings, spacing, "
+            "bullets, bold for important terms, and code blocks for code or exact output), "
+            "but keep a one-line result as a natural one-line answer. Never ask the user to "
+            "specify the format and never mention this formatting rule."
         )
         run_message = _prepend_note(run_message, planning_note)
     else:
@@ -561,7 +565,10 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
             "This is a conversational or simple-answer request. Do not provide a plan, "
             "checklist, numbered steps, or execution preamble. Answer the user's exact "
             "request directly and naturally in the same language. If this is a greeting, "
-            "reply with a brief friendly greeting and ask how you can help."
+            "reply with a brief friendly greeting and ask how you can help. Choose Markdown "
+            "formatting automatically when it improves clarity: short headings, spacing, "
+            "bullets, and bold emphasis for multi-part answers; keep short answers short. "
+            "Do not mention this instruction or ask the user to choose a format."
         )
     return prompt, _prepend_note(run_message, _hud_surface_note(session)), cols, streamer
 
