@@ -146,8 +146,24 @@ class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
         if self._database_path is None:
             return None
         self._database_path.parent.mkdir(parents=True, exist_ok=True)
+        # This file contains password hashes and account metadata. Do not rely on the process
+        # umask: hosted environments may create SQLite files as 0644. Protect the database and
+        # its WAL companions whenever a connection is opened.
+        try:
+            os.chmod(self._database_path.parent, 0o700)
+            if self._database_path.exists():
+                os.chmod(self._database_path, 0o600)
+        except OSError:
+            pass
         conn = sqlite3.connect(str(self._database_path), timeout=10)
         conn.execute("PRAGMA journal_mode=WAL")
+        for suffix in ("-wal", "-shm"):
+            companion = Path(str(self._database_path) + suffix)
+            try:
+                if companion.exists():
+                    os.chmod(companion, 0o600)
+            except OSError:
+                pass
         return conn
 
     def _init_database(self) -> None:
