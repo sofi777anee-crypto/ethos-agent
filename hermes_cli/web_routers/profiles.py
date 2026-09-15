@@ -669,6 +669,18 @@ async def create_profile_endpoint(body: ProfileCreate):
         if not profiles_mod.check_alias_collision(body.name):
             profiles_mod.create_wrapper_script(body.name)
 
+    # The profile description is user-authored behavioral guidance, not merely display
+    # metadata. Persist it in the profile's SOUL.md so every new chat launched in this
+    # profile receives the same instructions through the normal prompt builder.
+    if (body.description or "").strip():
+        from utils import atomic_write_text
+        atomic_write_text(
+            path / "SOUL.md",
+            (body.description or "").strip() + "\n",
+            preserve_mode=True,
+            create_mode=0o644,
+        )
+
     # Everything below is best-effort: the profile already exists, so a hiccup must not 500
     # the whole create — the user can fix it from the dashboard or `<profile> setup`.
     provider = (body.provider or "").strip()
@@ -854,6 +866,11 @@ async def update_profile_description_endpoint(name: str, body: ProfileDescriptio
                          not_found=(), bad_request=()):
         await run_in_threadpool(
             profiles_mod.write_profile_meta, profile_dir, description=text, description_auto=False)
+    # Keep the editable description and the agent's behavioral instructions in sync.  The
+    # prompt builder reads SOUL.md, not profile.yaml, when constructing a chat prompt.
+    if text:
+        from utils import atomic_write_text
+        atomic_write_text(profile_dir / "SOUL.md", text + "\n", preserve_mode=True, create_mode=0o644)
     return {"ok": True, "description": text, "description_auto": False}
 
 
