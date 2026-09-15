@@ -38,7 +38,7 @@ from hermes_cli.dashboard_auth.cookies import (
     clear_pkce_cookie, clear_session_cookies, clear_sso_attempt_cookie, detect_https,
     parse_pkce_payload, read_pkce_cookie, read_session_cookies, set_pkce_cookie,
     set_session_cookies)
-from hermes_cli.dashboard_auth.login_page import render_login_html
+from hermes_cli.dashboard_auth.login_page import render_login_html, render_register_html
 from hermes_cli.dashboard_auth.request_utils import (
     access_token_max_age, client_ip as _client_ip, is_safe_next_path, scan_session_providers)
 
@@ -175,6 +175,15 @@ async def login_page(request: Request) -> HTMLResponse:
     # ``next=`` is set by the gate's redirect but /login is reachable directly.
     next_path = _validate_post_login_target(request.query_params.get("next", ""))
     return HTMLResponse(render_login_html(next_path=next_path), headers=_NO_STORE)
+
+
+@router.get("/register", name="register_page")
+async def register_page() -> HTMLResponse:
+    """Render the local-account registration page when a password provider is enabled."""
+    if not any(getattr(p, "supports_password", False) and hasattr(p, "register_user")
+               for p in list_session_providers()):
+        raise _http(404, "Local registration is not enabled")
+    return HTMLResponse(render_register_html(), headers=_NO_STORE)
 
 
 @router.get("/api/auth/providers", name="auth_providers")
@@ -354,6 +363,31 @@ class _PasswordLoginBody(BaseModel):
     username: str
     password: str
     next: str = ""
+
+
+class _RegistrationBody(BaseModel):
+    provider: str = "basic"
+    username: str
+    email: str
+    password: str
+
+
+@router.post("/auth/register", name="auth_register")
+async def auth_register(request: Request, body: _RegistrationBody):
+    """Create a local account; the caller must sign in separately afterward."""
+    if _password_rate_limited(_client_ip(request)):
+        raise _http(429, "Too many attempts. Try again shortly.")
+    provider = get_provider(body.provider)
+    if provider is None or not hasattr(provider, "register_user"):
+        raise _http(404, "Local registration is not enabled")
+    try:
+        provider.register_user(username=body.username, email=body.email, password=body.password)
+    except InvalidCredentialsError as exc:
+        raise _http(400, str(exc))
+    except ProviderError as exc:
+        raise _http(503, f"Registration unavailable: {exc}")
+    _audit(request, AuditEvent.LOGIN_START, provider=body.provider, user_id=body.username)
+    return {"ok": True, "next": "/login"}
 
 
 @router.post("/auth/password-login", name="auth_password_login")

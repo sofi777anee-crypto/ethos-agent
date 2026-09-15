@@ -17,7 +17,9 @@ import json
 import logging
 import os
 import secrets
+import sqlite3
 import time
+from pathlib import Path
 from typing import Optional
 
 from hermes_cli.dashboard_auth import DashboardAuthProvider, InvalidCredentialsError, RefreshExpiredError, Session
@@ -112,7 +114,7 @@ def _unsign(token: str, secret: bytes, kind: str) -> Optional[dict]:
 # ---- Provider ----
 
 class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
-    """Username/password provider with stateless HMAC-signed sessions."""
+    """Local username/password provider with SQLite-backed user accounts."""
 
     name = "basic"
     display_name = "Username & Password"
@@ -122,7 +124,9 @@ class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
         "BasicAuthProvider is password-only; there is no OAuth redirect flow. "
         "The login page POSTs to /auth/password-login instead.")
 
-    def __init__(self, *, username: str, password_hash: str, secret: bytes, ttl_seconds: int = _DEFAULT_TTL_SECONDS) -> None:
+    def __init__(self, *, username: str, password_hash: str, secret: bytes,
+                 ttl_seconds: int = _DEFAULT_TTL_SECONDS,
+                 database_path: str = "") -> None:
         if not username:
             raise ValueError("username must be non-empty")
         if not password_hash:
@@ -133,6 +137,47 @@ class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
         self._password_hash = password_hash
         self._secret = secret
         self._ttl = max(60, int(ttl_seconds))
+        self._database_path = Path(database_path).expanduser() if database_path else None
+        self._db_lock = __import__("threading").RLock()
+        if self._database_path:
+            self._init_database()
+
+    def _connect(self):
+        if self._database_path is None:
+            return None
+        self._database_path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(str(self._database_path), timeout=10)
+        conn.execute("PRAGMA journal_mode=WAL")
+        return conn
+
+    def _init_database(self) -> None:
+        with self._db_lock, self._connect() as conn:
+            conn.execute("CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, email TEXT NOT NULL DEFAULT '', display_name TEXT NOT NULL, password_hash TEXT NOT NULL, created_at INTEGER NOT NULL)")
+            conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_email_idx ON users(email) WHERE email <> ''")
+            conn.execute("INSERT OR IGNORE INTO users(username, email, display_name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)", (self._username, "", self._username, self._password_hash, int(time.time())))
+
+    def register_user(self, *, username: str, email: str, password: str) -> None:
+        username = username.strip()
+        email = email.strip().lower()
+        if not 3 <= len(username) <= 64 or not all(c.isalnum() or c in "_-" for c in username):
+            raise InvalidCredentialsError("invalid username")
+        if len(password) < 8 or len(password) > 1024 or "@" not in email:
+            raise InvalidCredentialsError("invalid registration")
+        if self._database_path is None:
+            raise ProviderError("local account database is not configured")
+        with self._db_lock, self._connect() as conn:
+            try:
+                conn.execute("INSERT INTO users(username, email, display_name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)", (username, email, username, hash_password(password), int(time.time())))
+            except sqlite3.IntegrityError as exc:
+                raise InvalidCredentialsError("account already exists") from exc
+
+    def _lookup_user(self, username: str):
+        if self._database_path is None:
+            if hmac.compare_digest(username.encode("utf-8"), self._username.encode("utf-8")):
+                return (self._username, "", self._username, self._password_hash)
+            return None
+        with self._db_lock, self._connect() as conn:
+            return conn.execute("SELECT username, email, display_name, password_hash FROM users WHERE username = ?", (username,)).fetchone()
 
     # ---- password login ----------------------------------------------------
 
@@ -140,11 +185,12 @@ class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
         # Always run a scrypt verify (real hash if the username matches, else the dummy)
         # and compare the username with compare_digest too, so neither the username nor
         # its length leaks via timing.
-        username_ok = hmac.compare_digest(username.encode("utf-8"), self._username.encode("utf-8"))
-        password_ok = _verify_password(password, self._password_hash if username_ok else _DUMMY_HASH)
+        row = self._lookup_user(username)
+        username_ok = row is not None
+        password_ok = _verify_password(password, row[3] if row else _DUMMY_HASH)
         if not (username_ok and password_ok):
             raise InvalidCredentialsError("invalid username or password")
-        return self._mint_session(self._username)
+        return self._mint_session(row[0], email=row[1], display_name=row[2])
 
     # ---- session lifecycle -------------------------------------------------
 
@@ -168,17 +214,19 @@ class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
 
     # ---- internals ---------------------------------------------------------
 
-    def _mint_session(self, user_id: str) -> Session:
+    def _mint_session(self, user_id: str, *, email: str = "", display_name: str = "") -> Session:
         now = int(time.time())
         exp = now + self._ttl
         return self._session(
             user_id, exp,
             _sign({"sub": user_id, "kind": "access", "exp": exp}, self._secret),
-            _sign({"sub": user_id, "kind": "refresh", "exp": now + _REFRESH_TTL_SECONDS}, self._secret))
+            _sign({"sub": user_id, "kind": "refresh", "exp": now + _REFRESH_TTL_SECONDS}, self._secret),
+            email=email, display_name=display_name)
 
-    def _session(self, user_id: str, exp: int, access_token: str, refresh_token: str) -> Session:
+    def _session(self, user_id: str, exp: int, access_token: str, refresh_token: str,
+                 *, email: str = "", display_name: str = "") -> Session:
         return Session(
-            user_id=user_id, email="", display_name=user_id, org_id="", provider=self.name,
+            user_id=user_id, email=email, display_name=display_name or user_id, org_id="", provider=self.name,
             expires_at=exp, access_token=access_token, refresh_token=refresh_token)
 
 
@@ -250,7 +298,11 @@ def _settings() -> dict:
         ttl = int(ttl_raw) if ttl_raw else _DEFAULT_TTL_SECONDS
     except ValueError:
         ttl = _DEFAULT_TTL_SECONDS
-    return {"username": username, "password_hash": password_hash, "secret": _resolve_secret(section), "ttl_seconds": ttl}
+    database_path = resolve_env_or_cfg("HERMES_DASHBOARD_BASIC_AUTH_DATABASE", section.get("database_path", ""))
+    if not database_path:
+        from hermes_cli.config import get_hermes_home
+        database_path = str(get_hermes_home() / "dashboard_users.db")
+    return {"username": username, "password_hash": password_hash, "secret": _resolve_secret(section), "ttl_seconds": ttl, "database_path": database_path}
 
 
 def register(ctx) -> None:

@@ -294,6 +294,7 @@ _LOGIN_HTML_TEMPLATE = """\
     <div class="provider-list">
 {provider_buttons}
     </div>
+    <p class="account-link"><a href="/register">Create a local account</a></p>
   </div>
   <footer>
     <span class="sep"></span>Public bind &middot; Auth required<span class="sep"></span>
@@ -496,3 +497,15 @@ def _render_password_form(provider, next_path: str) -> str:
         f'        <button class="provider-btn" type="submit">Sign in</button>\n'
         f'      </form>'
     )
+
+
+def render_register_html() -> str:
+    """Return the local account registration page using the login page visual language."""
+    return """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create account — Hermes Agent</title>
+<style>
+@font-face{font-family:Collapse;src:url('/fonts/Collapse-Regular.woff2') format('woff2')}@font-face{font-family:Rules;src:url('/fonts/RulesCompressed-Medium.woff2') format('woff2')}
+:root{--bg:#170d02;--amber:#ffac02;--fg:#fff;--line:color-mix(in srgb,#ffac02 25%,transparent)}*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--fg);font-family:Collapse,system-ui,sans-serif}body{display:grid;place-items:center;padding:clamp(1.5rem,6vh,6rem) 1.25rem;background-image:radial-gradient(ellipse at top,color-mix(in srgb,var(--amber) 6%,transparent),transparent 55%),repeating-conic-gradient(color-mix(in srgb,var(--amber) 4%,transparent) 0 25%,transparent 0 50%);background-size:auto,3px 3px}main{width:100%;max-width:26rem}.brand{text-align:center;margin-bottom:1.75rem;font:600 1.05rem Rules,sans-serif;letter-spacing:.32em;text-transform:uppercase;color:var(--amber)}.dot{display:inline-block;width:6px;height:6px;background:var(--amber);margin:0 .55em .18em;vertical-align:middle}.card{padding:2.25rem 2rem 2rem;background:#1b1005;border:1px solid var(--line);box-shadow:inset 1px 1px #ffffff0d,inset -1px -1px #0006,0 24px 60px -20px #0009}h1{margin:0 0 .4rem;font:600 1.85rem Rules,sans-serif;letter-spacing:.05em;text-transform:uppercase}.subtitle{margin:0 0 1.75rem;color:#ffffffa6}.form{display:grid;gap:.75rem}.field{display:grid;gap:.3rem}.label{font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:#ffffff8c}.input{width:100%;padding:.7rem .8rem;background:#0004;color:var(--fg);border:1px solid var(--line);border-radius:0;font: .95rem Collapse,sans-serif}.input:focus{outline:none;border-color:var(--amber);box-shadow:0 0 0 1px var(--amber)}button{padding:.95rem 1rem;background:var(--amber);color:var(--bg);border:0;font-weight:700;letter-spacing:.2em;text-transform:uppercase;cursor:pointer}button:disabled{opacity:.55}.error{color:#ff6b6b;font-size:.82rem}.links{text-align:center;margin-top:1.25rem;font-size:.85rem}.links a{color:var(--amber)}
+</style></head><body><main><div class="brand">Nous<span class="dot"></span>Research</div><div class="card"><h1>Create account</h1><p class="subtitle">Create a local account for this Hermes dashboard.</p><form class="form" id="register-form"><label class="field"><span class="label">Username</span><input class="input" name="username" minlength="3" maxlength="64" pattern="[A-Za-z0-9_-]+" required autocomplete="username"></label><label class="field"><span class="label">Email</span><input class="input" type="email" name="email" required autocomplete="email"></label><label class="field"><span class="label">Password</span><input class="input" type="password" name="password" minlength="8" required autocomplete="new-password"></label><div class="error" id="error" role="alert" hidden></div><button type="submit">Create account</button></form><div class="links"><a href="/login">Already have an account? Sign in</a></div></div></main><script>
+(function(){var f=document.getElementById('register-form'),e=document.getElementById('error'),b=f.querySelector('button');f.addEventListener('submit',function(ev){ev.preventDefault();e.hidden=true;b.disabled=true;var d=new FormData(f);fetch('/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({provider:'basic',username:d.get('username'),email:d.get('email'),password:d.get('password')})}).then(function(r){return r.json().then(function(x){if(!r.ok)throw new Error(x.detail||'Registration failed');location.assign('/login')})}).catch(function(x){e.textContent=x.message==='account already exists'?'Username or email already exists.':x.message;e.hidden=false;b.disabled=false})})})();</script></body></html>"""
