@@ -149,6 +149,9 @@ export default defineConfig({
     },
   },
   server: {
+    // The sandbox exposes the dev server through a dynamic *.manus.computer
+    // hostname; allow that public preview host while keeping other hosts blocked.
+    allowedHosts: ["localhost", ".manus.computer"],
     proxy: {
       "/api": {
         target: BACKEND,
