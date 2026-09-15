@@ -1857,6 +1857,50 @@ html[dir="rtl"] {
 .hermes-model-label { padding:.18rem .4rem; border:1px solid #dedede; border-radius:.3rem; color:#767676; font-size:.58rem; font-weight:500; letter-spacing:0; text-transform:none; }
 .hermes-message-row:not(.is-user):not(.is-system) .hermes-message-card .hermes-markdown-content { color:#252525; font-size:1.06rem; line-height:1.85; }
 .hermes-message-card .hermes-markdown-content p { margin:.4rem 0; }
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-markdown-content {
+  max-width: 100%;
+  color: #4b5563;
+  font-size: 1.02rem;
+  line-height: 1.95;
+  text-align: right;
+}
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-markdown-content p {
+  margin: .72rem 0;
+  color: #4b5563;
+}
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-markdown-content h1,
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-markdown-content h2,
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-markdown-content h3 {
+  margin: 1.25rem 0 .45rem;
+  color: #111827;
+  font-weight: 750;
+  line-height: 1.35;
+}
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-markdown-content h1 { font-size: 1.42rem; }
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-markdown-content h2 { font-size: 1.22rem; }
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-markdown-content h3 { font-size: 1.08rem; }
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-markdown-content strong {
+  color: #1f2937;
+  font-weight: 750;
+}
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-markdown-content ul,
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-markdown-content ol {
+  margin: .65rem 0 1rem;
+  color: #374151;
+  font-size: .98rem;
+  line-height: 1.85;
+}
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-markdown-content li { padding-inline-start: .25rem; }
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-markdown-content blockquote {
+  margin: 1rem 0;
+  border-inline-start: 3px solid #cbd5e1;
+  color: #6b7280;
+  font-size: .98rem;
+}
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-markdown-content code {
+  color: #374151;
+  background: #f1f5f9;
+}
 .hermes-message-row.is-user .hermes-message-card p { margin:0; color:#303030; font-size:.9rem; line-height:1.7; text-align:right; }
 .hermes-task-complete { display:flex; align-items:center; gap:.8rem; margin-top:1.1rem; padding-top:.75rem; border-top:1px solid #eeeeee; color:#5a5a5a; font-size:.75rem; }
 .hermes-task-complete > span { display:inline-flex; align-items:center; gap:.35rem; color:#48a868; }
