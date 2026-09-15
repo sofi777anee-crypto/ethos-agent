@@ -812,8 +812,6 @@ export default function BubbleChatPage() {
     const merged: Message[] = [];
     const normalize = (value: string) => value.replace(/\s+/g, " ").trim();
     const genericStatus = "سأبدأ الآن بتنفيذ طلبك، وسأعرض لك التقدم أثناء العمل.";
-    const isWorkBriefContent = (value: string) => /خطة العمل|خطة التنفيذ|النتيجة المتوقعة|النجاح يعني|افتراض أمني|سأ(?:نشئ|تحقق|قرأ|فحص|تأكد).*(?:ثم|وإ|أن)/.test(value);
-    let pendingPlan: string | null = null;
     const isDuplicateAssistant = (left: Message, right: Message) => {
       const a = normalize(left.content);
       const b = normalize(right.content);
@@ -830,14 +828,6 @@ export default function BubbleChatPage() {
         const cleaned = message.content.replace(genericStatus, "").trim();
         if (!cleaned && !message.tools?.length && !message.plan) continue;
         if (cleaned !== message.content) message = { ...message, content: cleaned };
-        if (cleaned && isWorkBriefContent(cleaned) && !(message.tools?.length)) {
-          pendingPlan = cleaned;
-          continue;
-        }
-        if (pendingPlan) {
-          message = { ...message, plan: message.plan || pendingPlan };
-          pendingPlan = null;
-        }
       }
       if (message.role !== "assistant" || !message.content.trim()) {
         merged.push(message);
@@ -921,11 +911,10 @@ export default function BubbleChatPage() {
         return;
       }
       updateAssistant((message) => {
-        if (message.plan) {
-          pendingToolDescriptionRef.current = text;
-          return message;
-        }
-        return { ...message, plan: text };
+        // Interim context is user-facing text, not hidden reasoning. Keep it
+        // in the normal assistant bubble; tool details remain in the activity timeline.
+        if (message.content.trim()) return message;
+        return { ...message, content: text };
       });
     });
     const offToolStart = on<EventPayload>("tool.start", (event) => {
