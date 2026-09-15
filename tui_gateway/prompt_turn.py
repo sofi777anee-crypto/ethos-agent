@@ -521,7 +521,10 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
     casual_conversation = isinstance(prompt, str) and bool(re.match(
         r"\s*(?:هل|كيف|لماذا|ماذا|ما هو|ما هي|من هو|من هي|أين|متى|هل يمكنك|يمكنك أن|أريد أن أعرف|اشرح|وضح|فسر|ما رأيك|تحدث عن|ساعدني في فهم|tell me|what is|why|how|can you explain|do you think)\b",
         prompt, re.IGNORECASE))
-    plan_required = bool(execution_signal and not simple_greeting and not casual_conversation)
+    # Any actionable request gets the concise opening, including polite questions
+    # such as “هل يمكنك إنشاء…؟”. Only greetings and genuinely conversational
+    # questions without an execution signal stay on the no-plan path.
+    plan_required = bool(execution_signal and not simple_greeting)
     session["simple_greeting"] = simple_greeting
     session["casual_conversation"] = casual_conversation
     session["planning_required"] = plan_required
