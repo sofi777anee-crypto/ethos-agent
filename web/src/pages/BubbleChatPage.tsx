@@ -50,6 +50,15 @@ type ToolActivity = {
   durationMs?: number;
   status: "running" | "complete" | "failed";
 };
+type PendingToolStart = {
+  id: string;
+  name: string;
+  description: string;
+  context: string;
+  kind: PreviewState["kind"];
+  url?: string;
+  filePath?: string;
+};
 
 type UserFacingError = {
   message: string;
@@ -797,6 +806,9 @@ export default function BubbleChatPage() {
   const stickToBottomRef = useRef(true);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const assistantIdRef = useRef<string | null>(null);
+  const assistantContentRef = useRef("");
+  const pendingToolStartsRef = useRef<PendingToolStart[]>([]);
+  const pendingToolResultsRef = useRef(new Map<string, { result: string; failed: boolean; diff?: string }>());
   const pendingToolDescriptionRef = useRef<string | null>(null);
   const toolStartTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const canSend = (draft.trim().length > 0 || attachments.length > 0) && connection === "ready" && !!sessionId;
@@ -874,11 +886,18 @@ export default function BubbleChatPage() {
     const offStart = on<EventPayload>("message.start", () => {
       const id = `assistant-${Date.now()}`;
       assistantIdRef.current = id;
+      assistantContentRef.current = "";
+      pendingToolStartsRef.current = [];
+      pendingToolResultsRef.current.clear();
       setMessages((current) => [...current, { id, role: "assistant", content: "", time: nowLabel(), status: "streaming", tools: [] }]);
       setStatusText("Ethos is working…");
       setPreview({ kind: "status", title: "Ethos is working", lines: ["Preparing response…"], live: true });
     });
-    const offDelta = on<EventPayload>("message.delta", (event) => updateAssistant((message) => ({ ...message, content: message.content + textOf(event.payload?.text) })));
+    const offDelta = on<EventPayload>("message.delta", (event) => {
+      const text = textOf(event.payload?.text);
+      assistantContentRef.current += text;
+      updateAssistant((message) => ({ ...message, content: message.content + text }));
+    });
     const offComplete = on<EventPayload>("message.complete", (event) => {
       updateAssistant((message) => ({
         ...message,
@@ -900,7 +919,7 @@ export default function BubbleChatPage() {
     });
     const offInterim = on<EventPayload>("message.interim", (event) => {
       const text = textOf(event.payload?.text).replace(/\s+/g, " ").trim();
-      if (!text || !/[\u0600-\u06ff]/.test(text)) return;
+      if (!text) return;
       // Older gateways did not set `planning: true` consistently. Recognize the
       // user-facing work brief by its content as well, so it is rendered as a
       // normal assistant message before the tool timeline rather than becoming
@@ -910,13 +929,28 @@ export default function BubbleChatPage() {
         pendingToolDescriptionRef.current = text;
         return;
       }
+      const hadContent = assistantContentRef.current.trim().length > 0;
       updateAssistant((message) => {
         // Interim context is user-facing text, not hidden reasoning. Keep it
         // in the normal assistant bubble; tool details remain in the activity timeline.
         if (message.content.trim()) return message;
+        assistantContentRef.current = text;
         return { ...message, content: text };
       });
+      if (!hadContent) {
+        const queued = pendingToolStartsRef.current.splice(0);
+        queued.forEach((tool) => publishToolStart(tool));
+      }
     });
+    const publishToolStart = (tool: PendingToolStart) => {
+      const timer = setTimeout(() => {
+        const deferred = pendingToolResultsRef.current.get(tool.id);
+        pendingToolResultsRef.current.delete(tool.id);
+        setPreview({ kind: tool.kind, title: tool.name, lines: [tool.context || `Running ${tool.name}…`], live: !deferred, url: tool.url, filePath: tool.filePath });
+        updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: tool.id, name: tool.name, description: tool.description, preview: tool.context, startedAt: Date.now(), status: deferred ? (deferred.failed ? "failed" : "complete") : "running", ...(deferred ? { result: deferred.result, diff: deferred.diff, durationMs: 0 } : {}) }] }));
+      }, 350);
+      toolStartTimersRef.current.push(timer);
+    };
     const offToolStart = on<EventPayload>("tool.start", (event) => {
       const name = textOf(event.payload?.name) || "Tool";
       const description = textOf(event.payload?.description || event.payload?.label || event.payload?.title) || pendingToolDescriptionRef.current || "";
@@ -926,14 +960,16 @@ export default function BubbleChatPage() {
       const kind = lower.includes("browser") || lower.includes("web") ? "browser" : lower.includes("file") || lower.includes("edit") || lower.includes("code") ? "file" : "terminal";
       const candidateUrl = extractPreviewUrl(textOf(event.payload?.url || event.payload?.target_url || event.payload?.page_url) || JSON.stringify(event.payload ?? {}));
       const toolId = textOf(event.payload?.tool_id) || `tool-${Date.now()}`;
-      // Keep the opening sentence visible for a beat before the first tool card
-      // appears. This mirrors the Manus rhythm and prevents the first step from
-      // visually colliding with the assistant's acknowledgement.
-      const timer = setTimeout(() => {
-        setPreview({ kind, title: name, lines: [context || `Running ${name}…`], live: true, url: candidateUrl, filePath: extractPreviewPath(context) || extractPreviewPath(textOf(event.payload?.path || event.payload?.file)) });
-        updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: toolId, name, description, preview: context, startedAt: Date.now(), status: "running" }] }));
-      }, 350);
-      toolStartTimersRef.current.push(timer);
+      const tool = { id: toolId, name, description, context, kind, url: candidateUrl, filePath: extractPreviewPath(context) || extractPreviewPath(textOf(event.payload?.path || event.payload?.file)) };
+      if (!assistantContentRef.current.trim()) {
+        // Hard UI invariant: never expose a tool card before an opening message.
+        // This fallback also covers older gateways that omit message.interim.
+        assistantContentRef.current = "سأبدأ بتنفيذ طلبك والتحقق من النتيجة.";
+        updateAssistant((message) => message.content.trim() ? message : { ...message, content: assistantContentRef.current });
+        const queued = pendingToolStartsRef.current.splice(0);
+        queued.forEach((pending) => publishToolStart(pending));
+      }
+      publishToolStart(tool);
     });
     const offToolComplete = on<EventPayload>("tool.complete", (event) => {
       const result = textOf(event.payload?.summary || event.payload?.result_text || event.payload?.result);
@@ -941,9 +977,11 @@ export default function BubbleChatPage() {
       const resultPayload = JSON.stringify(event.payload ?? {});
       const resultUrl = extractPreviewUrl(result) || extractPreviewUrl(resultPayload);
       const screenshotUrl = extractScreenshotUrl(result) || extractScreenshotUrl(resultPayload);
+      const toolId = textOf(event.payload?.tool_id);
+      pendingToolResultsRef.current.set(toolId, { result, failed, diff: textOf(event.payload?.inline_diff) || undefined });
       setPreview((current) => current ? { ...current, kind: resultUrl || screenshotUrl ? "browser" : current.kind, url: resultUrl || current.url, screenshotUrl: screenshotUrl || current.screenshotUrl, lines: [...current.lines, result || (failed ? "Tool failed." : "Tool completed.")].slice(-PREVIEW_LINE_LIMIT), live: false } : current);
       updateAssistant((message) => ({ ...message, tools: (message.tools ?? []).map((tool) => {
-        if (tool.id !== textOf(event.payload?.tool_id)) return tool;
+        if (tool.id !== toolId) return tool;
         return { ...tool, status: failed ? "failed" : "complete", result, durationMs: Date.now() - tool.startedAt, diff: textOf(event.payload?.inline_diff) || undefined };
       }) }));
     });
