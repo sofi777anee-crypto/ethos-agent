@@ -10,6 +10,7 @@ import functools
 import json
 import logging
 import re
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -422,43 +423,46 @@ async def pty_ws(ws: WebSocket) -> None:
         await ws.close(code=1011)
         return
 
-    raw_resume = ws.query_params.get("resume") or None
-    resume = raw_resume
-    profile = ws.query_params.get("profile") or None
-    channel = _channel_or_close_code(ws)
-    sidecar_url = _build_sidecar_url(channel) if channel else None
-    force_fresh = (ws.query_params.get("fresh") or "").strip().lower() in {"1", "true", "yes", "on"}
-    active_session_file: Optional[Path] = None
+    # The browser-side ticket is the identity authority for WebSockets. Resolve the active
+    # session file and child environment inside that user's Home; otherwise the PTY was
+    # correctly authenticated but wrote its transcript to the process-wide Home.
+    identity = getattr(ws, "_hermes_auth_identity", None) or {}
+    from hermes_cli.dashboard_auth.middleware import _user_home_scope
+    user_scope = _user_home_scope(str(identity.get("user_id", ""))) if identity.get("user_id") else nullcontext()
+    with user_scope:
+        raw_resume = ws.query_params.get("resume") or None
+        resume = raw_resume
+        profile = ws.query_params.get("profile") or None
+        channel = _channel_or_close_code(ws)
+        sidecar_url = _build_sidecar_url(channel) if channel else None
+        force_fresh = (ws.query_params.get("fresh") or "").strip().lower() in {"1", "true", "yes", "on"}
+        active_session_file: Optional[Path] = None
 
-    if channel:
-        active_session_file = _active_session_file_for_channel(ws.app, channel)
-        if force_fresh:
-            resume = None
-            try:
-                active_session_file.unlink(missing_ok=True)
-            except OSError:
-                pass
-        elif not resume:
-            resume = _read_active_session_file(active_session_file)
-            if resume:
-                # The client only pins the viewport to the bottom when it asked
-                # for `?resume=`; announce the implicit active-session replay so
-                # it gets the same follow-scroll treatment.
-                # See #93518.
-                await ws.send_json({"type": "resume", "id": resume})
+        if channel:
+            active_session_file = _active_session_file_for_channel(ws.app, channel)
+            if force_fresh:
+                resume = None
+                try:
+                    active_session_file.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            elif not resume:
+                resume = _read_active_session_file(active_session_file)
+                if resume:
+                    await ws.send_json({"type": "resume", "id": resume})
 
-    resolve_kwargs = {"resume": resume, "sidecar_url": sidecar_url, "profile": profile}
-    if active_session_file is not None:
-        resolve_kwargs["active_session_file"] = str(active_session_file)
+        resolve_kwargs = {"resume": resume, "sidecar_url": sidecar_url, "profile": profile}
+        if active_session_file is not None:
+            resolve_kwargs["active_session_file"] = str(active_session_file)
 
-    try:
-        argv, cwd, env = await _resolve_chat_argv_async(**resolve_kwargs)
-    except HTTPException as exc:  # unknown/invalid profile
-        await _pty_fail(ws, f"Chat unavailable: {exc.detail}")
-        return
-    except SystemExit as exc:  # _make_tui_argv sys.exit(1)s when node/npm is missing
-        await _pty_fail(ws, f"Chat unavailable: {exc}")
-        return
+        try:
+            argv, cwd, env = await _resolve_chat_argv_async(**resolve_kwargs)
+        except HTTPException as exc:  # unknown/invalid profile
+            await _pty_fail(ws, f"Chat unavailable: {exc.detail}")
+            return
+        except SystemExit as exc:  # _make_tui_argv sys.exit(1)s when node/npm is missing
+            await _pty_fail(ws, f"Chat unavailable: {exc}")
+            return
 
     attach_token = ws.query_params.get("attach") or None
     registry_resume = raw_resume
@@ -547,11 +551,15 @@ async def gateway_ws(ws: WebSocket) -> None:
     # The authenticated identity (ticket / internal credential) stamped by
     # _ws_auth_reason becomes the identity authority for privileged RPCs
     # (browser.controller.register). None on the legacy token path.
-    await handle_ws(
-        ws,
-        auth_identity=getattr(ws, "_hermes_auth_identity", None),
-        subprotocol=getattr(ws, "_hermes_ws_subprotocol", None),
-    )
+    identity = getattr(ws, "_hermes_auth_identity", None) or {}
+    from hermes_cli.dashboard_auth.middleware import _user_home_scope
+    user_scope = _user_home_scope(str(identity.get("user_id", ""))) if identity.get("user_id") else nullcontext()
+    with user_scope:
+        await handle_ws(
+            ws,
+            auth_identity=getattr(ws, "_hermes_auth_identity", None),
+            subprotocol=getattr(ws, "_hermes_ws_subprotocol", None),
+        )
 
 
 # --- /api/pub + /api/events: the PTY-side tui_gateway.entry opens /api/pub
