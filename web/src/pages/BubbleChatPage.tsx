@@ -368,7 +368,12 @@ function arabicToolDescription(tool: ToolActivity): string {
   const preview = (tool.preview ?? "")
     .replace(/(?:execute_code|read_file|write_file|edit_file|browser_[^:]+):.*$/i, "")
     .replace(/\s+/g, " ").trim();
-  if (tool.description && /[\u0600-\u06ff]/.test(tool.description)) return tool.description.trim();
+  // A model's work brief can be attached to the first tool event by the gateway. It
+  // belongs in the normal assistant message, never inside a tool row: long plan prose
+  // makes the activity timeline look like hidden reasoning. Fall back to the concise
+  // operation label below for plan-like descriptions.
+  const descriptionIsPlan = /خطة العمل|خطة التنفيذ|النتيجة المتوقعة|افتراض أمني|النجاح يعني|سأ(?:نشئ|تحقق|قرأ|فحص|تأكد)/.test(tool.description ?? "");
+  if (tool.description && /[\u0600-\u06ff]/.test(tool.description) && !descriptionIsPlan) return tool.description.trim();
   if (/[\u0600-\u06ff]/.test(preview)) return preview;
   if (/npm\s+run\s+build|vite\s+build/i.test(source)) return "بناء واجهة الموقع وتجهيز ملفات الإصدار النهائي";
   if (/npm\s+run\s+typecheck|tsc\s/i.test(source)) return "فحص أنواع الواجهة والتأكد من عدم وجود أخطاء TypeScript";
@@ -507,7 +512,7 @@ function ToolStep({ tool }: { tool: ToolActivity }) {
       <details className="hermes-tool-card group">
         <summary className="hermes-tool-summary list-none [&::-webkit-details-marker]:hidden">
           <span className="hermes-tool-lines">
-            {lines.map((line, index) => <span className="hermes-tool-line" dir="ltr" key={`${tool.id}-line-${index}`}><span className="hermes-tool-terminal-glyph" aria-hidden="true">{toolGlyph(tool)}</span><span className="hermes-tool-label" dir="rtl" title={line}>{line}</span><span className="hermes-tool-state" aria-label={failed ? "Failed" : done ? "Completed" : "Running"}><StateIcon className={cn("h-3 w-3 shrink-0", failed ? "text-red-500" : done ? "text-emerald-500" : "animate-spin text-amber-500")} /></span></span>)}
+            {lines.slice(0, 1).map((line) => <span className="hermes-tool-line" dir="ltr" key={`${tool.id}-line`}><span className="hermes-tool-terminal-glyph" aria-hidden="true">{toolGlyph(tool)}</span><span className="hermes-tool-label" dir="rtl" title={line}>{line}</span><span className="hermes-tool-state" aria-label={failed ? "Failed" : done ? "Completed" : "Running"}><StateIcon className={cn("h-3 w-3 shrink-0", failed ? "text-red-500" : done ? "text-emerald-500" : "animate-spin text-amber-500")} /></span></span>)}
           </span>
         </summary>
         <div className="hermes-tool-details">
@@ -540,7 +545,7 @@ function ToolActivityTimeline({ tools }: { tools: ToolActivity[] }) {
 function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (content: string) => void; onRetry: () => void }) {
   const isUser = message.role === "user";
   const isSystem = message.role === "system";
-  const [timelineOpen, setTimelineOpen] = useState(message.status === "streaming" || (message.tools?.length ?? 0) > 0);
+  const [timelineOpen, setTimelineOpen] = useState(message.status === "streaming");
   const hasFailedTool = (message.tools ?? []).some((tool) => tool.status === "failed");
   const toolSummary = useMemo(() => {
     const tools = message.tools ?? [];
@@ -559,7 +564,7 @@ function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (conte
       <div className={cn("hermes-message-column max-w-[min(760px,86%)]", isUser && "items-end")}>
           <div className={cn("hermes-message-card rounded-2xl border px-4 py-3 shadow-sm", isUser ? "is-user rounded-tr-md border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system rounded-tl-md border-emerald-300/20 bg-emerald-300/[0.06] text-midground" : "is-agent rounded-tl-md border-border bg-card text-midground")}>
           <div className="mb-2 flex items-center gap-2 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-text-tertiary"><span>{isUser ? "You" : isSystem ? "Workspace update" : "Ethos"}</span>{!isUser && !isSystem && <span className="hermes-model-label">Lite</span>}{!isUser && !isSystem && message.status === "streaming" && <span className="hermes-live-pill">Working</span>}</div>
-          {!isUser && !isSystem && message.plan && <div className="mb-3 rounded-xl border border-border/70 bg-muted/20 px-3 py-2" dir="rtl"><p className="mb-1 text-[0.68rem] font-medium text-text-tertiary">خطة التنفيذ</p><div className="text-[0.95rem] leading-7 text-midground"><AssistantContent content={message.plan} /></div></div>}
+          {!isUser && !isSystem && message.plan && <div className="hermes-plan-message mb-3" dir="rtl"><p className="hermes-plan-label">خطة العمل</p><div className="text-[0.95rem] leading-7 text-midground"><AssistantContent content={message.plan} /></div></div>}
           {message.tools && message.tools.length > 0 && <div className="hermes-tool-activity mt-4 border-t border-border pt-3">
             <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "Agent activity"}</span><span className="ms-auto">{message.tools.length} steps</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
             {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} /></div>}

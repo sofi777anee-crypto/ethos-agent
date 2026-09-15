@@ -1870,6 +1870,22 @@ html[dir="rtl"] {
 .hermes-message-row .hermes-tool-activity { border-color:#ededed; }
 .hermes-message-row .hermes-tool-activity button { color:#777; }
 .hermes-message-row > .hermes-message-column > div:last-child { color:#a0a0a0; }
+.hermes-plan-message { margin:0 0 1rem; padding:0 0 .15rem; color:#303030; }
+.hermes-plan-message .hermes-plan-label { margin:0 0 .35rem; color:#777; font-size:.68rem; font-weight:650; letter-spacing:.02em; }
+.hermes-plan-message .hermes-markdown-content { font-size:.94rem; line-height:1.75; }
+.hermes-plan-message .hermes-markdown-content p { margin:.35rem 0; }
+.hermes-plan-message .hermes-markdown-content ol,
+.hermes-plan-message .hermes-markdown-content ul { margin:.35rem 0; padding-right:1.35rem; }
+.hermes-message-row .hermes-tool-activity { margin-top:1rem; border-top:1px solid #ededed; padding-top:.65rem; }
+.hermes-message-row .hermes-tool-activity > button { min-height:2rem; padding:.2rem .35rem; border-radius:.45rem; font-size:.7rem; }
+.hermes-message-row .hermes-tool-activity > button:hover { background:#f7f7f7; }
+.hermes-message-row .hermes-tool-card { border:1px solid #ededed; border-radius:.55rem; background:#fafafa; }
+.hermes-message-row .hermes-tool-card:hover { border-color:#d6d6d6; background:#fff; }
+.hermes-message-row .hermes-tool-summary { min-height:2.25rem; padding:.38rem .6rem; font-size:.78rem; line-height:1.5; }
+.hermes-message-row .hermes-tool-label { color:#4f4f4f; }
+.hermes-message-row .hermes-tool-details { margin-inline-start:.75rem; border-inline-start:1px solid #dedede; padding:.35rem .65rem .55rem; }
+.hermes-message-row .hermes-tool-step + .hermes-tool-step { margin-top:.4rem; border-top:0; }
+.hermes-message-row .hermes-step-explanation { display:none; }
 @media (max-width:640px) { .hermes-message-column,.hermes-message-row.is-user .hermes-message-column{max-width:90%;}.hermes-followups button{font-size:.7rem;} }
 
 /* Readable bidirectional assistant content: Arabic paragraphs, Latin tokens, lists, and code keep their own order. */
