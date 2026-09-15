@@ -37,4 +37,10 @@ describe("Ethos chat UI contract", () => {
     expect(page).toContain('connection === "error"');
     expect(page).toContain(">Reconnect</button>");
   });
+
+  it("keeps the conversation composer fixed while messages scroll independently", () => {
+    expect(styles).toContain(".ethos-workspace:not(:has(.ethos-empty-state))");
+    expect(styles).toContain(".ethos-transcript { min-height:0; flex:1 1 auto; overflow-y:auto");
+    expect(styles).toContain(".ethos-composer-wrap { position:sticky");
+  });
 });
