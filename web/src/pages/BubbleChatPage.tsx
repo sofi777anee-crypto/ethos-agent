@@ -296,6 +296,9 @@ function routingHint(text: string): string {
   if (/(browser|متصفح|website|موقع|login|تسجيل دخول)/.test(normalized)) return "Route this task through browser tools first; preserve the current authenticated session and verify the final page state.";
   return "Classify the task before choosing tools. Start with the narrowest relevant toolset, defer unrelated tools, and verify each external side effect.";
 }
+function requiresExecutionTools(text: string): boolean {
+  return /(search|بحث|ابحث|مصدر|source|latest|أحدث|file|ملف|code|كود|repo|مستودع|build|test|اختبار|browser|متصفح|website|موقع|login|تسجيل دخول|create|إنشاء|أنشئ|نفذ|افعل|اكتب|عدّل|شغّل|schedule|جدول|مجدول|تذكير)/i.test(text);
+}
 
 function downloadablePaths(content: string): string[] {
   const extensions = "zip|tar|gz|tgz|pdf|docx?|xlsx?|pptx?|csv|json|md|txt|png|jpe?g|webp|mp3|mp4";
@@ -825,6 +828,7 @@ export default function BubbleChatPage() {
   const pendingToolStartsRef = useRef<PendingToolStart[]>([]);
   const pendingToolResultsRef = useRef(new Map<string, { result: string; failed: boolean; diff?: string }>());
   const pendingToolDescriptionRef = useRef<string | null>(null);
+  const casualRequestRef = useRef(false);
   const lastRequestRef = useRef<{ text: string; attachmentContext: string } | null>(null);
   const autoRetryCountRef = useRef(0);
   const toolStartTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -983,6 +987,7 @@ export default function BubbleChatPage() {
     const offInterim = on<EventPayload>("message.interim", (event) => {
       const text = textOf(event.payload?.text).replace(/\s+/g, " ").trim();
       if (!text) return;
+      if (casualRequestRef.current) return;
       // Older gateways did not set `planning: true` consistently. Recognize the
       // user-facing work brief by its content as well, so it is rendered as a
       // normal assistant message before the tool timeline rather than becoming
@@ -1263,6 +1268,7 @@ export default function BubbleChatPage() {
     const gateway = gatewayRef.current;
     if ((!text && attachments.length === 0) || !gateway || !sessionId) return;
     pendingToolDescriptionRef.current = null;
+    casualRequestRef.current = !requiresExecutionTools(text);
     setError(null);
     const attachmentContext = attachments.length > 0
       ? `\n\nAttached files (already uploaded and available to inspect):\n${attachments.map((attachment) => `- ${attachment.path}`).join("\n")}`
@@ -1289,7 +1295,7 @@ export default function BubbleChatPage() {
       const repairInstruction = autoRepair
         ? "\n\nWork autonomously: after making changes, run the relevant checks or tests, inspect failures, fix them, and repeat verification before reporting completion. Do not stop at the first error."
         : "";
-      const routeInstruction = `\n\nTool routing policy: ${routingHint(text)}`;
+      const routeInstruction = requiresExecutionTools(text) ? `\n\nTool routing policy: ${routingHint(text)}` : "";
       const retryInstruction = options.isAutoRetry ? `\n\nThis is an automatic recovery attempt. ${options.recoveryHint || "Inspect the previous failure, choose a different safe approach, and verify the result."}` : "";
       const resumeInstruction = options.isResume ? `\n\nResume from the saved checkpoint${checkpoint?.lastStep ? ` after step: ${checkpoint.lastStep}` : ""}. Inspect the current session state first; preserve completed work and continue only from the last verified state.` : "";
       await gateway.request("prompt.submit", { session_id: sessionId, text: `${text || "Please inspect the attached file(s)."}${attachmentContext}${routeInstruction}${repairInstruction}${retryInstruction}${resumeInstruction}` });
