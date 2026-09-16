@@ -2084,9 +2084,10 @@ html[dir="rtl"] {
 .ethos-home-actions button:last-child { padding-inline:1.15rem; }
 
 
-/* Live thinking state: a soft blue orb matching the reference asset. */
-.ethos-thinking-orb { display:block; width:16px; height:16px; border-radius:50%; background:radial-gradient(circle at 34% 28%, #d9f3ff 0 10%, #6ed0ff 24%, #168bea 58%, #0b55bb 100%); box-shadow:0 0 0 2px rgb(38 161 239 / 10%), 0 2px 10px rgb(0 126 255 / 38%); animation:ethos-thinking-pulse 1.15s ease-in-out infinite; }
+/* Live thinking state: the reference uses one small, softly glowing blue
+   rounded square rotated into a diamond, not a pulsing circular loader. */
+.ethos-thinking-orb { display:block; width:18px; height:18px; flex:0 0 18px; border-radius:4px; background:radial-gradient(circle at 34% 28%, #d9f3ff 0 10%, #6ed0ff 24%, #168bea 58%, #0b55bb 100%); box-shadow:0 0 8px rgb(79 172 254 / 60%); transform:rotate(45deg); animation:ethos-thinking-spin 1.7s linear infinite; }
 .hermes-live-indicator { display:inline-flex; width:1.05rem; height:1.05rem; align-items:center; justify-content:center; border-radius:999px; background:rgb(37 99 235 / 10%); }
-.hermes-live-indicator .ethos-thinking-orb { width:10px; height:10px; }
+.hermes-live-indicator .ethos-thinking-orb { width:10px; height:10px; flex-basis:10px; border-radius:2px; box-shadow:0 0 5px rgb(79 172 254 / 60%); }
 .ethos-inline-thinking { display:flex; width:100%; min-height:1.65rem; align-items:center; justify-content:flex-end; direction:rtl; }
-@keyframes ethos-thinking-pulse { 0%,100% { transform:scale(.78); opacity:.72; box-shadow:0 0 0 2px rgb(38 161 239 / 8%), 0 2px 7px rgb(0 126 255 / 25%); } 50% { transform:scale(1); opacity:1; box-shadow:0 0 0 4px rgb(38 161 239 / 13%), 0 2px 13px rgb(0 126 255 / 45%); } }
+@keyframes ethos-thinking-spin { from { transform:rotate(45deg); } to { transform:rotate(405deg); } }
