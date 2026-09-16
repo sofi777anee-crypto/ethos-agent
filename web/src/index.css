@@ -2084,15 +2084,10 @@ html[dir="rtl"] {
 .ethos-home-actions button:last-child { padding-inline:1.15rem; }
 
 
-/* Live thinking state: Manus' reference loader morphs between a soft orb and
-   a rounded square while its cyan/royal-blue light shifts toward violet. */
-.ethos-thinking-orb { display:block; width:22px; height:22px; flex:0 0 22px; border-radius:50%; background:radial-gradient(circle at 30% 25%, #ecfdff 0%, #80edff 18%, #26a8ff 48%, #1854e8 78%, #1839bd 100%); box-shadow:0 0 4px rgb(126 231 255 / 72%), 0 0 14px rgb(37 139 255 / 48%), inset -2px -3px 5px rgb(12 52 190 / 28%); transform:scale(.94); animation:ethos-thinking-morph 2.4s cubic-bezier(.65,0,.35,1) infinite; }
+/* Live thinking state: a restrained three-dot loader that stays crisp at
+   every size and communicates activity without competing with the message. */
+.ethos-thinking-orb { display:block; width:34px; height:12px; flex:0 0 34px; border-radius:0; background:radial-gradient(circle at 5px 6px, #b9f5ff 0 2px, #39bfff 3px, transparent 4px), radial-gradient(circle at 17px 6px, #d8fbff 0 2px, #278eff 3px, transparent 4px), radial-gradient(circle at 29px 6px, #b9f5ff 0 2px, #4167ed 3px, transparent 4px); filter:drop-shadow(0 0 4px rgb(45 164 255 / 55%)); animation:ethos-thinking-dots 1.35s ease-in-out infinite; }
 .hermes-live-indicator { display:inline-flex; width:1.05rem; height:1.05rem; align-items:center; justify-content:center; border-radius:999px; background:rgb(37 99 235 / 10%); }
-.hermes-live-indicator .ethos-thinking-orb { width:11px; height:11px; flex-basis:11px; box-shadow:0 0 3px rgb(126 231 255 / 72%), 0 0 8px rgb(37 139 255 / 48%); }
+.hermes-live-indicator .ethos-thinking-orb { width:25px; height:9px; flex-basis:25px; background:radial-gradient(circle at 3px 4.5px, #b9f5ff 0 1.5px, #39bfff 2px, transparent 3px), radial-gradient(circle at 12.5px 4.5px, #d8fbff 0 1.5px, #278eff 2px, transparent 3px), radial-gradient(circle at 22px 4.5px, #b9f5ff 0 1.5px, #4167ed 2px, transparent 3px); }
 .ethos-inline-thinking { display:flex; width:100%; min-height:1.65rem; align-items:center; justify-content:flex-end; direction:rtl; }
-@keyframes ethos-thinking-morph {
-  0%, 100% { border-radius:50%; background:radial-gradient(circle at 30% 25%, #ecfdff 0%, #80edff 18%, #26a8ff 48%, #1854e8 78%, #1839bd 100%); box-shadow:0 0 4px rgb(126 231 255 / 72%), 0 0 14px rgb(37 139 255 / 48%), inset -2px -3px 5px rgb(12 52 190 / 28%); transform:scale(.94); }
-  24% { border-radius:48%; background:radial-gradient(circle at 34% 24%, #f2ffff 0%, #8ef5f4 18%, #20c8e8 50%, #1488ed 80%, #164cc9 100%); box-shadow:0 0 5px rgb(107 239 255 / 82%), 0 0 16px rgb(35 196 232 / 48%), inset -2px -3px 5px rgb(11 113 192 / 25%); transform:scale(1.02); }
-  50% { border-radius:28%; background:radial-gradient(circle at 32% 25%, #d8fbff 0%, #4edaff 20%, #087cff 53%, #164ce2 82%, #1938b9 100%); box-shadow:0 0 4px rgb(115 222 255 / 78%), 0 0 13px rgb(24 103 255 / 55%), inset -2px -3px 5px rgb(9 43 178 / 30%); transform:scale(.98) rotate(2deg); }
-  75% { border-radius:45%; background:radial-gradient(circle at 34% 22%, #d9eaff 0%, #7d9dff 20%, #4558f1 50%, #653bdc 78%, #4b28bb 100%); box-shadow:0 0 5px rgb(141 169 255 / 70%), 0 0 15px rgb(102 61 229 / 48%), inset -2px -3px 5px rgb(50 21 145 / 30%); transform:scale(1.01) rotate(-2deg); }
-}
+@keyframes ethos-thinking-dots { 0%, 100% { opacity:.52; transform:translateY(1px) scale(.92); } 50% { opacity:1; transform:translateY(-1px) scale(1); } }
