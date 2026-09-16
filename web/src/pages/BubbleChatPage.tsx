@@ -558,9 +558,28 @@ function ToolActivityTimeline({ tools }: { tools: ToolActivity[] }) {
   </div>;
 }
 
+function sanitizeAssistantContent(content: string): string {
+  const lines = content.replace(/\r\n?/g, "\n").split("\n");
+  const output: string[] = [];
+  let inInternalReport = false;
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) { if (!inInternalReport) output.push(""); continue; }
+    if (/^(?:النتائج|ملخص النتائج|ما تم اختباره|الأخطاء|التالي|Results|Summary|What was tested|Errors|Next steps)\s*:??\s*$/i.test(line)) {
+      inInternalReport = true;
+      continue;
+    }
+    if (inInternalReport && /^(?:[-*•]|\d+[.)])\s/.test(line)) continue;
+    if (/^(?:سأ|سوف|سأقوم|سأبدأ|سأنفذ|سأنشئ|سأتحقق|I will|I'll|I’ll|The user wants|User wants)/i.test(line)) continue;
+    output.push(rawLine);
+  }
+  return output.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (content: string) => void; onRetry: () => void }) {
   const isUser = message.role === "user";
   const isSystem = message.role === "system";
+  const visibleContent = isUser || isSystem ? message.content : sanitizeAssistantContent(message.content);
   const [timelineOpen, setTimelineOpen] = useState(message.status === "streaming");
   const hasFailedTool = (message.tools ?? []).some((tool) => tool.status === "failed");
   const toolSummary = useMemo(() => {
@@ -585,10 +604,10 @@ function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (conte
             <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "نشاط الوكيل"}</span><span className="ms-auto">{message.tools.length} خطوات</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
             {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} /></div>}
           </div>}
-          {message.content ? <div dir="auto" className={cn(message.status !== "complete" && message.tools && message.tools.length > 0 && "mt-4 border-t border-border pt-4")}>
-            {isUser ? <p dir="auto" className="whitespace-pre-wrap text-[0.95rem] leading-7">{message.content}</p> : <AssistantContent content={message.content} />}
-            {!isUser && downloadablePaths(message.content).length > 0 && <div className="mt-3 grid gap-2 border-t border-border pt-3">
-              {downloadablePaths(message.content).map((filePath) => <FileOutputCard key={filePath} filePath={filePath} />)}
+          {visibleContent ? <div dir="auto" className={cn(message.status !== "complete" && message.tools && message.tools.length > 0 && "mt-4 border-t border-border pt-4")}>
+            {isUser ? <p dir="auto" className="whitespace-pre-wrap text-[0.95rem] leading-7">{visibleContent}</p> : <AssistantContent content={visibleContent} />}
+            {!isUser && downloadablePaths(visibleContent).length > 0 && <div className="mt-3 grid gap-2 border-t border-border pt-3">
+              {downloadablePaths(visibleContent).map((filePath) => <FileOutputCard key={filePath} filePath={filePath} />)}
             </div>}
             {!isUser && !isSystem && message.status === "streaming" && <div className="ethos-working-status" role="status" aria-live="polite"><span>Ethos working</span><span className="ethos-working-dots" aria-hidden="true"><i /><i /><i /></span></div>}
           </div> : message.status === "streaming" ? <div className="ethos-working-status ethos-working-status-empty" role="status" aria-live="polite"><span>Ethos working</span><span className="ethos-working-dots" aria-hidden="true"><i /><i /><i /></span></div> : null}
@@ -596,9 +615,9 @@ function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (conte
             <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "نشاط الوكيل"}</span><span className="ms-auto">{message.tools.length} خطوات</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
             {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} /></div>}
           </div>}
-          {!isUser && !isSystem && message.status === "complete" && (message.tools?.length ?? 0) > 0 && <div className="hermes-task-complete"><span><Check className="h-3.5 w-3.5" /> اكتملت المهمة</span><button type="button" onClick={() => onCopy(message.content)} aria-label="نسخ الرد"><Copy className="h-3.5 w-3.5" /></button><button type="button" onClick={onRetry} aria-label="إعادة المحاولة"><RotateCw className="h-3.5 w-3.5" /></button></div>}
+          {!isUser && !isSystem && message.status === "complete" && (message.tools?.length ?? 0) > 0 && <div className="hermes-task-complete"><span><Check className="h-3.5 w-3.5" /> اكتملت المهمة</span><button type="button" onClick={() => onCopy(visibleContent)} aria-label="نسخ الرد"><Copy className="h-3.5 w-3.5" /></button><button type="button" onClick={onRetry} aria-label="إعادة المحاولة"><RotateCw className="h-3.5 w-3.5" /></button></div>}
         </div>
-        <div className={cn("mt-1 flex items-center gap-2 text-[0.68rem] text-text-tertiary", isUser && "justify-end")}><span>{message.time}</span>{!isUser && <><button type="button" onClick={() => onCopy(message.content)} className="rounded p-1 hover:text-midground" aria-label="Copy response" title="Copy response"><Copy className="h-3 w-3" /></button>{(message.status === "error" || hasFailedTool) && <button type="button" onClick={onRetry} className="inline-flex items-center gap-1 rounded px-2 py-1 text-red-200 hover:bg-red-300/10" title="Retry task">إعادة المحاولة</button>}</>}</div>
+        <div className={cn("mt-1 flex items-center gap-2 text-[0.68rem] text-text-tertiary", isUser && "justify-end")}><span>{message.time}</span>{!isUser && <><button type="button" onClick={() => onCopy(visibleContent)} className="rounded p-1 hover:text-midground" aria-label="Copy response" title="Copy response"><Copy className="h-3 w-3" /></button>{(message.status === "error" || hasFailedTool) && <button type="button" onClick={onRetry} className="inline-flex items-center gap-1 rounded px-2 py-1 text-red-200 hover:bg-red-300/10" title="Retry task">إعادة المحاولة</button>}</>}</div>
       </div>
     </article>
   );
@@ -959,6 +978,10 @@ export default function BubbleChatPage() {
       const text = textOf(event.payload?.text);
       assistantContentRef.current += text;
       updateAssistant((message) => ({ ...message, content: message.content + text }));
+      if (text.trim()) {
+        const queued = pendingToolStartsRef.current.splice(0);
+        queued.forEach((tool) => publishToolStart(tool));
+      }
     });
     const offComplete = on<EventPayload>("message.complete", (event) => {
       updateAssistant((message) => ({
@@ -983,32 +1006,11 @@ export default function BubbleChatPage() {
     const offInterim = on<EventPayload>("message.interim", (event) => {
       const text = textOf(event.payload?.text).replace(/\s+/g, " ").trim();
       if (!text) return;
-      // Older gateways did not set `planning: true` consistently. Recognize the
-      // user-facing work brief by its content as well, so it is rendered as a
-      // normal assistant message before the tool timeline rather than becoming
-      // a tool description (or disappearing behind the generic “starting” status).
-      const looksLikeWorkBrief = /خطة العمل|خطة التنفيذ|النتيجة المتوقعة|النجاح يعني|افتراض أمني|سأ(?:نشئ|تحقق|قرأ|فحص|تأكد).*(?:ثم|وإ|أن)/.test(text);
-      if (event.payload?.planning !== true && !looksLikeWorkBrief) {
-        pendingToolDescriptionRef.current = text;
-        return;
-      }
-      ensureAssistant();
-      const opening = (text
-        .split(/\n\s*(?:(?:خطة(?: العمل| التنفيذ)?)|\d+[.)]|[-*•])\s*/i)[0] || text)
-        .split(/\n+/)
-        .map((line) => line.trim())
-        .find(Boolean)
-        ?.replace(/^(?:الافتتاحية|سأبدأ التنفيذ)\s*[:：-]\s*/i, "") || text;
-      const hadContent = assistantContentRef.current.trim().length > 0;
-      updateAssistant((message) => {
-        if (message.content.trim()) return message;
-        assistantContentRef.current = opening;
-        return { ...message, content: opening };
-      });
-      if (!hadContent) {
-        const queued = pendingToolStartsRef.current.splice(0);
-        queued.forEach((tool) => publishToolStart(tool));
-      }
+      // Interim events are internal planning/status text. Never promote them to
+      // assistant content; only message.delta/message.complete output is visible.
+      if (event.payload?.planning !== true) pendingToolDescriptionRef.current = text;
+      setStatusText("Ethos is working…");
+      setPreview((current) => current ? { ...current, lines: [...current.lines, "Preparing response…"].slice(-PREVIEW_LINE_LIMIT), live: true } : current);
     });
     const publishToolStart = (tool: PendingToolStart) => {
       const deferred = pendingToolResultsRef.current.get(tool.id);
