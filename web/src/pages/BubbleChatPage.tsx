@@ -380,11 +380,10 @@ function liveToolText(tool: ToolActivity): string {
   const arabic = [tool.description, tool.preview]
     .find((value) => /[\u0600-\u06ff]/.test(value ?? ""))
     ?.replace(/\s+/g, " ").trim();
-  // The model/gateway description is the live sentence for this exact action.
-  // Keep it verbatim; only append a technical token when the live sentence omitted it.
+  // Preserve the model/gateway sentence verbatim. The technical token is
+  // rendered separately by the timeline to avoid bidi corruption.
   if (arabic) {
-    const clean = arabic.replace(/[.!؟]+$/, "");
-    return technical && !clean.includes(technical) ? `${clean} — \`${technical}\`` : clean;
+    return arabic;
   }
   const live = [tool.description, tool.preview, tool.result]
     .map((value) => (value ?? "").replace(/\s+/g, " ").trim())
@@ -394,8 +393,7 @@ function liveToolText(tool: ToolActivity): string {
 }
 
 function arabicToolDescription(tool: ToolActivity): string {
-  const live = liveToolText(tool);
-  return /[\u0600-\u06ff]/.test(live) ? live : `تنفيذ خطوة الوكيل: ${live}`;
+  return liveToolText(tool);
 }
 function toolTechnicalToken(tool: ToolActivity): string {
   const source = [tool.name, tool.description, tool.preview, tool.result].filter(Boolean).join(" ");
@@ -403,16 +401,6 @@ function toolTechnicalToken(tool: ToolActivity): string {
     || source.match(/https?:\/\/[^\s"'}]+/i)?.[0]
     || source.match(/(?:npm|pnpm|yarn|python|node|uv|git|curl)\s+[A-Za-z0-9_./:@=-]+(?:\s+[A-Za-z0-9_./:@=-]+)*/i)?.[0]
     || "";
-}
-function arabicToolAction(tool: ToolActivity): string {
-  const source = `${tool.name} ${tool.description ?? ""} ${tool.preview ?? ""}`;
-  if (/write|edit|patch|create|modify/i.test(source)) return "تعديل أو إنشاء ملف";
-  if (/read|file|cat|grep|rg|find/i.test(source)) return "قراءة أو فحص ملف";
-  if (/browser|navigate|web|search|fetch/i.test(source)) return "تصفح أو بحث";
-  if (/git|commit|branch|diff|status/i.test(source)) return "فحص مستودع Git";
-  if (/terminal|command|shell|exec|run/i.test(source)) return "تنفيذ أمر";
-  if (/plan|todo|task/i.test(source)) return "تخطيط المهمة";
-  return "تنفيذ خطوة الوكيل";
 }
 
 function safeMarkdownUrl(value: string): string | null {
@@ -527,7 +515,7 @@ function ToolActivityTimeline({ tools }: { tools: ToolActivity[] }) {
         <details className="ethos-timeline-card" open={!done && !failed}>
           <summary className="ethos-timeline-summary list-none [&::-webkit-details-marker]:hidden">
             <span className="ethos-timeline-index">{String(index + 1).padStart(2, "0")}</span>
-            <span className="ethos-timeline-copy"><strong>{arabicToolAction(tool)}{technical && <> <code dir="ltr" className="ethos-timeline-technical">{technical}</code></>}</strong><small>{statusLabel} · {formatDuration(tool.durationMs)}</small></span>
+            <span className="ethos-timeline-copy"><strong dir="rtl">{arabicToolDescription(tool)}</strong>{technical && <code dir="ltr" className="ethos-timeline-technical">{technical}</code>}<small>{statusLabel} · {formatDuration(tool.durationMs)}</small></span>
             <span className="ethos-timeline-kind">{toolGlyph(tool)}</span>
             <ChevronDown className="ethos-timeline-chevron h-4 w-4" />
           </summary>
