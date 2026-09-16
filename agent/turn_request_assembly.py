@@ -123,6 +123,29 @@ def assemble_api_request(
         moa_config=moa_config, active_system_prompt=active_system_prompt,
     )
 
+    # Two-phase execution: the first request is deliberately commentary-only.  The
+    # opening is a real model response (never a canned UI string), while the marked
+    # transcript row is kept for the UI/session but omitted from the wire copy so the
+    # next request still has a valid user -> assistant(tool_call) sequence.
+    if getattr(agent, "_two_phase_opening_pending", False):
+        _opening_instruction = (
+            "Before doing any work, reply with one brief, natural opening sentence that "
+            "acknowledges the user's request and signals what you will do next. Do not "
+            "answer the task yet, do not invent results, and do not use tools in this response."
+        )
+        _system_rows = [m for m in api_messages if m.get("role") == "system"]
+        if _system_rows:
+            _system_rows[0]["content"] = (
+                f"{_system_rows[0].get('content', '')}\n\n{_opening_instruction}"
+            )
+        else:
+            api_messages.insert(0, {"role": "system", "content": _opening_instruction})
+
+    api_messages = [
+        m for m in api_messages
+        if not (isinstance(m, dict) and m.get("_two_phase_opening"))
+    ]
+
     if moa_config:
         _append_moa_context(agent, api_messages, moa_config, original_user_message)
 
@@ -188,7 +211,7 @@ def assemble_api_request(
     # Build the request-local cache sections LAST, after every transcript mutation;
     # the canonical tool registry stays undecorated. Marked ``content`` becomes text
     # blocks the whitespace pass skips, so the same row's bytes vary across turns.
-    tools_for_api = agent.tools
+    tools_for_api = [] if getattr(agent, "_two_phase_opening_pending", False) else agent.tools
     if agent._use_prompt_caching and agent.provider != "moa":
         from agent.prompt_caching import envelope_tool_part_cache_markers_supported
 

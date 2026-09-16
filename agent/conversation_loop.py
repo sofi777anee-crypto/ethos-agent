@@ -1461,6 +1461,9 @@ def run_conversation(
     agent._ephemeral_reasoning_off = False
     agent._auth_pool_refresh_counts = {}
     agent._last_turn_usage = None
+    # Gateway agents are cached between turns, so reset this per turn. The first
+    # request is commentary-only; the next request restores the full tool list.
+    agent._two_phase_opening_pending = bool(getattr(agent, "tools", None))
 
     s = _LoopState(
         system_message=system_message, moa_config=moa_config,
@@ -1509,6 +1512,27 @@ def run_conversation(
             if _ri.action == "return":
                 return _ri.result
             if _ri.action == "continue":
+                continue
+            if getattr(agent, "_two_phase_opening_pending", False):
+                # This is a real model response, not a canned acknowledgement. Keep it
+                # in the transcript/UI as an interim row, then continue with tools.
+                opening = s.assistant_message
+                if opening is not None and (opening.content or "").strip():
+                    opening_msg = agent._build_assistant_message(opening, s.finish_reason)
+                    opening_msg["_two_phase_opening"] = True
+                    append_message(s.messages, opening_msg)
+                    agent._session_messages = s.messages
+                    agent._emit_interim_assistant_message(opening_msg)
+                    if agent.stream_delta_callback:
+                        try:
+                            agent.stream_delta_callback(None)
+                        except Exception:
+                            logger.debug("opening stream flush failed", exc_info=True)
+                    try:
+                        agent._flush_messages_to_session_db(s.messages, s.conversation_history)
+                    except Exception:
+                        logger.debug("opening message flush deferred to turn finalization", exc_info=True)
+                agent._two_phase_opening_pending = False
                 continue
             _v = _run_phase(
                 run_tool_round if s.assistant_message.tool_calls else finish_text_response, agent, s
