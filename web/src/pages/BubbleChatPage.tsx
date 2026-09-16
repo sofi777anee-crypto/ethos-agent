@@ -132,6 +132,17 @@ type UploadedAttachment = {
   size: number;
 };
 
+type TaskCheckpoint = {
+  text: string;
+  startedAt: number;
+  updatedAt: number;
+  autoRepair: boolean;
+  retryCount: number;
+  status: "running" | "failed" | "paused";
+  lastStep?: string;
+  lastError?: string;
+};
+
 const PREVIEW_LINE_LIMIT = 120;
 
 const HOME_SUGGESTIONS = [
@@ -267,6 +278,15 @@ function friendlyError(value: unknown, fallback = "حدثت مشكلة أثنا�
     message = "تعذر إيقاف المهمة الآن. ستتوقف تلقائيًا عند انتهاء الخطوة الحالية.";
   }
   return { message, technical: technical && technical !== message ? technical : undefined };
+}
+
+function recoveryHint(error: string): string {
+  const normalized = error.toLowerCase();
+  if (normalized.includes("timeout") || normalized.includes("timed out")) return "The previous attempt timed out. Reduce scope, continue from the last verified step, and avoid repeating completed work.";
+  if (normalized.includes("permission") || normalized.includes("denied") || normalized.includes("forbidden")) return "The previous attempt hit a permission problem. Re-check permissions and ask for approval instead of repeating the blocked action.";
+  if (normalized.includes("schema") || normalized.includes("invalid_request")) return "The previous request had an incompatible schema. Use the simplest compatible tool call and validate arguments before retrying.";
+  if (normalized.includes("test") || normalized.includes("check") || normalized.includes("build")) return "A verification step failed. Inspect the exact failure, make the smallest corrective change, and rerun only the relevant check.";
+  return "The previous attempt failed. Inspect its last result, preserve completed work, choose a different safe approach, and verify before reporting completion.";
 }
 
 function downloadablePaths(content: string): string[] {
@@ -784,10 +804,9 @@ export default function BubbleChatPage() {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewWidth, setPreviewWidth] = useState(528);
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
-  const [autoRepair, setAutoRepair] = useState(() => {
-    try { return window.localStorage.getItem("hermes.bubbles.auto-repair") !== "false"; } catch { return true; }
-  });
+  const autoRepair = true;
   const [resumableTask, setResumableTask] = useState(false);
+  const [checkpoint, setCheckpoint] = useState<TaskCheckpoint | null>(null);
   const gatewayRef = useRef<GatewayClient | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
@@ -798,11 +817,26 @@ export default function BubbleChatPage() {
   const pendingToolStartsRef = useRef<PendingToolStart[]>([]);
   const pendingToolResultsRef = useRef(new Map<string, { result: string; failed: boolean; diff?: string }>());
   const pendingToolDescriptionRef = useRef<string | null>(null);
+  const lastRequestRef = useRef<{ text: string; attachmentContext: string } | null>(null);
+  const autoRetryCountRef = useRef(0);
   const toolStartTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const canSend = (draft.trim().length > 0 || attachments.length > 0) && connection === "ready" && !!sessionId;
-  useEffect(() => {
-    try { window.localStorage.setItem("hermes.bubbles.auto-repair", String(autoRepair)); } catch { /* preference storage is optional */ }
-  }, [autoRepair]);
+  const checkpointKey = (id: string) => `hermes.bubbles.checkpoint.${id}`;
+  const persistCheckpoint = useCallback((id: string, next: TaskCheckpoint | null) => {
+    try {
+      if (next) window.localStorage.setItem(checkpointKey(id), JSON.stringify(next));
+      else window.localStorage.removeItem(checkpointKey(id));
+    } catch { /* persistence is optional */ }
+    setCheckpoint(next);
+    setResumableTask(Boolean(next));
+  }, []);
+  const readCheckpoint = useCallback((id: string): TaskCheckpoint | null => {
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(checkpointKey(id)) || "null");
+      if (!parsed || typeof parsed.text !== "string" || !parsed.text.trim()) return null;
+      return { text: parsed.text, startedAt: Number(parsed.startedAt) || Date.now(), updatedAt: Number(parsed.updatedAt) || Date.now(), autoRepair: parsed.autoRepair !== false, retryCount: Number(parsed.retryCount) || 0, status: parsed.status === "failed" ? "failed" : parsed.status === "paused" ? "paused" : "running", lastStep: typeof parsed.lastStep === "string" ? parsed.lastStep : undefined, lastError: typeof parsed.lastError === "string" ? parsed.lastError : undefined };
+    } catch { return null; }
+  }, []);
   const visibleSuggestions = useMemo(() => HOME_SUGGESTIONS
     .map((_, index) => HOME_SUGGESTIONS[(index + suggestionSeed) % HOME_SUGGESTIONS.length])
     .slice(0, 3), [suggestionSeed]);
@@ -875,8 +909,17 @@ export default function BubbleChatPage() {
       }));
       assistantIdRef.current = null;
       setStatusText("");
-      if (sessionIdRef.current) { try { window.localStorage.removeItem(`hermes.bubbles.task.${sessionIdRef.current}`); } catch { /* optional */ } }
-      setResumableTask(false);
+      const failedId = sessionIdRef.current;
+      if (failedId) {
+        const current = readCheckpoint(failedId);
+        const failureDetail = failure.technical || failure.message;
+        const failedCheckpoint: TaskCheckpoint = { ...(current || { text: lastRequestRef.current?.text || "", startedAt: Date.now(), autoRepair }), updatedAt: Date.now(), retryCount: autoRetryCountRef.current, status: "failed", lastError: failureDetail };
+        if (failedCheckpoint.text) persistCheckpoint(failedId, failedCheckpoint);
+        if (autoRepair && autoRetryCountRef.current < 2 && lastRequestRef.current?.text) {
+          autoRetryCountRef.current += 1;
+          window.setTimeout(() => void sendMessage(lastRequestRef.current?.text, { suppressUserBubble: true, isAutoRetry: true, recoveryHint: recoveryHint(failureDetail) }), 350);
+        }
+      }
     });
     const offStart = on<EventPayload>("message.start", () => {
       const existing = assistantIdRef.current;
@@ -912,8 +955,7 @@ export default function BubbleChatPage() {
       }));
       assistantIdRef.current = null;
       setStatusText("");
-      if (sessionIdRef.current) { try { window.localStorage.removeItem(`hermes.bubbles.task.${sessionIdRef.current}`); } catch { /* optional */ } }
-      setResumableTask(false);
+      if (sessionIdRef.current) persistCheckpoint(sessionIdRef.current, null);
       setPreview((current) => current ? { ...current, live: false, lines: [...current.lines, "Response completed."] } : current);
     });
     const offStatus = on<EventPayload>("status.update", (event) => {
@@ -983,6 +1025,10 @@ export default function BubbleChatPage() {
       const toolId = textOf(event.payload?.tool_id);
       pendingToolResultsRef.current.set(toolId, { result, failed, diff: textOf(event.payload?.inline_diff) || undefined });
       setPreview((current) => current ? { ...current, kind: resultUrl || screenshotUrl ? "browser" : current.kind, url: resultUrl || current.url, screenshotUrl: screenshotUrl || current.screenshotUrl, lines: [...current.lines, result || (failed ? "Tool failed." : "Tool completed.")].slice(-PREVIEW_LINE_LIMIT), live: false } : current);
+      if (sessionIdRef.current) {
+        const current = readCheckpoint(sessionIdRef.current);
+        if (current) persistCheckpoint(sessionIdRef.current, { ...current, updatedAt: Date.now(), lastStep: textOf(event.payload?.name) || current.lastStep, status: "running" });
+      }
       updateAssistant((message) => ({ ...message, tools: (message.tools ?? []).map((tool) => {
         if (tool.id !== toolId) return tool;
         return { ...tool, status: failed ? "failed" : "complete", result, durationMs: Date.now() - tool.startedAt, diff: textOf(event.payload?.inline_diff) || undefined };
@@ -1029,7 +1075,10 @@ export default function BubbleChatPage() {
       const id = response.session_id || null;
       sessionIdRef.current = id;
       setSessionId(id);
-      try { setResumableTask(Boolean(id && window.localStorage.getItem(`hermes.bubbles.task.${id}`))); } catch { setResumableTask(false); }
+      const savedCheckpoint = id ? readCheckpoint(id) : null;
+      setCheckpoint(savedCheckpoint);
+      setResumableTask(Boolean(savedCheckpoint));
+      autoRetryCountRef.current = savedCheckpoint?.retryCount ?? 0;
       try { if (id) window.localStorage.setItem("hermes.bubbles.session", id); } catch { /* storage may be unavailable */ }
       setModel(response.info?.model || "");
       setCwd(response.info?.cwd || "");
@@ -1083,7 +1132,7 @@ export default function BubbleChatPage() {
     });
 
     return () => { cancelled = true; toolStartTimersRef.current.forEach(clearTimeout); toolStartTimersRef.current = []; offState(); offError(); offStart(); offDelta(); offComplete(); offStatus(); offReasoning(); offInterim(); offToolStart(); offToolComplete(); offBackground(); offInfo(); offApproval(); offClarify(); offSudo(); offSecret(); gateway.close(); gatewayRef.current = null; setActiveGateway(null); };
-  }, [newTaskParam, resumeParam, scopedProfile, updateAssistant]);
+  }, [newTaskParam, resumeParam, scopedProfile, updateAssistant, autoRepair, persistCheckpoint, readCheckpoint]);
 
   useEffect(() => {
     if (!sessionId || !messages.some((message) => (message.tools ?? []).length > 0)) return;
@@ -1177,7 +1226,7 @@ export default function BubbleChatPage() {
     }
   }
 
-  async function sendMessage(textOverride?: string) {
+  async function sendMessage(textOverride?: string, options: { suppressUserBubble?: boolean; isAutoRetry?: boolean; isResume?: boolean; recoveryHint?: string } = {}) {
     const text = (textOverride ?? draft).trim();
     if (!textOverride) {
       const setup = inferChatSetup(text);
@@ -1198,7 +1247,15 @@ export default function BubbleChatPage() {
     stickToBottomRef.current = true;
     assistantIdRef.current = null;
     assistantContentRef.current = "";
-    setMessages((current) => [...current, { id: `user-${Date.now()}`, role: "user", content: visibleText, time: nowLabel(), status: "complete" }]);
+    if (!options.suppressUserBubble) {
+      autoRetryCountRef.current = 0;
+      setMessages((current) => [...current, { id: `user-${Date.now()}`, role: "user", content: visibleText, time: nowLabel(), status: "complete" }]);
+      persistCheckpoint(sessionId, { text: visibleText, startedAt: Date.now(), updatedAt: Date.now(), autoRepair, retryCount: 0, status: "running" });
+    } else {
+      const current = readCheckpoint(sessionId);
+      if (current) persistCheckpoint(sessionId, { ...current, updatedAt: Date.now(), retryCount: autoRetryCountRef.current, status: "running" });
+    }
+    lastRequestRef.current = { text: visibleText, attachmentContext };
     if (!textOverride) setDraft("");
     try {
       // A REST upload can succeed while the long-lived gateway socket has
@@ -1208,8 +1265,9 @@ export default function BubbleChatPage() {
       const repairInstruction = autoRepair
         ? "\n\nWork autonomously: after making changes, run the relevant checks or tests, inspect failures, fix them, and repeat verification before reporting completion. Do not stop at the first error."
         : "";
-      await gateway.request("prompt.submit", { session_id: sessionId, text: `${text || "Please inspect the attached file(s)."}${attachmentContext}${repairInstruction}` });
-      try { window.localStorage.setItem(`hermes.bubbles.task.${sessionId}`, JSON.stringify({ text: visibleText, startedAt: Date.now(), autoRepair })); } catch { /* task persistence is optional */ }
+      const retryInstruction = options.isAutoRetry ? `\n\nThis is an automatic recovery attempt. ${options.recoveryHint || "Inspect the previous failure, choose a different safe approach, and verify the result."}` : "";
+      const resumeInstruction = options.isResume ? `\n\nResume from the saved checkpoint${checkpoint?.lastStep ? ` after step: ${checkpoint.lastStep}` : ""}. Inspect the current session state first; preserve completed work and continue only from the last verified state.` : "";
+      await gateway.request("prompt.submit", { session_id: sessionId, text: `${text || "Please inspect the attached file(s)."}${attachmentContext}${repairInstruction}${retryInstruction}${resumeInstruction}` });
       setAttachments([]);
     }
     catch (reason: unknown) { setError(friendlyError(reason, "تعذر إرسال الرسالة.")); }
@@ -1305,8 +1363,7 @@ export default function BubbleChatPage() {
             {messages.length === 0 ? <div className="ethos-empty-state"><div className="ethos-home-head"><strong>Ethos 1.6 Lite</strong><button type="button" className="ethos-model-trigger" onClick={() => setModelPickerOpen(true)} aria-label="Choose model">⌄</button></div><div className="ethos-plan-pill"><span>Free plan</span><button type="button" onClick={() => setDraft("Help me understand the available plans")}>Upgrade</button></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p>{suggestionsVisible && <><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)} aria-label="Refresh suggestions" title="Refresh suggestions"><RefreshCw className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSuggestionsVisible(false)} aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions">{visibleSuggestions.map((suggestion) => <button type="button" key={suggestion.title} onClick={() => setDraft(suggestion.draft)}><MessageCircle /><strong>{suggestion.title}</strong><span>↗</span></button>)}</div></>}<div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><span>▣</span>Create slides</button><button type="button" onClick={() => setDraft("Build a website for ")}><span>▤</span>Build website</button><button type="button" onClick={() => setDraft("Design ")}><span>⌁</span>Design</button><button type="button" onClick={() => setDraft("Create a browser game about ")}><span>⌾</span>Create games</button><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)}>More</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} />)}<div ref={bottomRef} /></div>}
           </div>
           {blockingPrompt && <div className="ethos-blocking-prompt" role="dialog" aria-live="assertive" dir="rtl"><div className="ethos-blocking-prompt-copy"><strong>{blockingPrompt.kind === "clarify" ? "يحتاج Ethos إلى توضيح" : blockingPrompt.kind === "sudo" ? "يحتاج Ethos إلى صلاحية" : "يحتاج Ethos إلى معلومة سرية"}</strong><span className="whitespace-pre-wrap">{arabicBlockingQuestion(blockingPrompt)}</span></div>{blockingPrompt.choices && blockingPrompt.choices.length > 0 && <div className="ethos-blocking-choices">{blockingPrompt.choices.map((choice) => <button type="button" key={choice} onClick={() => { setPromptAnswer(choice); void respondToPrompt(choice); }}>{choice}</button>)}</div>}<div className="ethos-blocking-form"><input value={promptAnswer} onChange={(event) => setPromptAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && promptAnswer.trim()) { event.preventDefault(); void respondToPrompt(); } }} placeholder="اكتب الإجابة هنا…" autoFocus /><button type="button" onClick={() => void respondToPrompt()} disabled={!promptAnswer.trim()}>إرسال الإجابة</button></div></div>}
-          <div className="ethos-mode-bar" dir="rtl"><span>وضع التنفيذ: {autoRepair ? "إصلاح تلقائي / Auto-fix" : "يدوي / Manual"}</span><button type="button" onClick={() => setAutoRepair((value) => !value)} aria-pressed={autoRepair}>{autoRepair ? "تعطيل الإصلاح التلقائي" : "تفعيل الإصلاح التلقائي"}</button></div>
-          {resumableTask && !turnRunning && <div className="ethos-resume-banner" role="status" dir="rtl"><span>لديك مهمة محفوظة يمكن استئنافها</span><button type="button" onClick={() => { setDraft("تابع المهمة المحفوظة من آخر خطوة، افحص ما تم إنجازه ثم أكمل التنفيذ والتحقق."); setResumableTask(false); }}>استئناف المهمة</button></div>}
+          {resumableTask && !turnRunning && checkpoint && <div className="ethos-resume-banner" role="status" dir="rtl"><span>مهمة محفوظة: {checkpoint.status === "failed" ? "توقفت بعد خطأ ويمكن إصلاحها" : "يمكن استئنافها من آخر حالة"}{checkpoint.lastStep && ` · آخر خطوة: ${checkpoint.lastStep}`}{checkpoint.retryCount > 0 && ` · محاولات الاسترداد: ${checkpoint.retryCount}`}</span><button type="button" onClick={() => { setResumableTask(false); void sendMessage(checkpoint.text, { isResume: true }); }}>استئناف المهمة</button></div>}
           {error && <div className="ethos-error" role="alert"><span>{error.message}</span>{connection === "error" && <button type="button" onClick={() => window.location.reload()}>Reconnect</button>}<button type="button" onClick={() => setError(null)}>Dismiss</button></div>}
           {chatSetup && <div className="ethos-setup"><strong>{chatSetup.kind === "schedule" ? "Create a scheduled task" : "Connect a service"}</strong><span>Review the request in the composer before sending it.</span><button type="button" onClick={() => void applyChatSetup()}>Use in message</button><button type="button" onClick={() => setChatSetup(null)}>Cancel</button></div>}
           <div className="ethos-composer-wrap"><div className={cn("ethos-composer", (composerFocused || draft.trim() || attachments.length > 0) && "is-focused")}>{attachments.length > 0 && <div className="ethos-attachment-list" aria-label="المرفقات"><span className="ethos-attachment-label">مرفقات جاهزة للإرسال</span>{attachments.map((attachment) => <span className="ethos-attachment-chip" key={attachment.path}><FileText className="h-3.5 w-3.5" /><span title={attachment.name}>{attachment.name}</span><button type="button" onClick={() => setAttachments((current) => current.filter((item) => item.path !== attachment.path))} aria-label={`إزالة ${attachment.name}`}><X className="h-3.5 w-3.5" /></button></span>)}</div>}<textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} onFocus={() => setComposerFocused(true)} onBlur={() => setComposerFocused(false)} placeholder={connection === "ready" ? "Assign a task or type / for more" : "Connecting to Ethos…"} disabled={!sessionId || connection !== "ready"} rows={2} /><div className="ethos-composer-toolbar"><div className="ethos-composer-tools"><input ref={fileInputRef} type="file" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void attachFile(file); event.currentTarget.value = ""; }} /><button type="button" onClick={() => fileInputRef.current?.click()} disabled={!sessionId || connection !== "ready"} aria-label="إرفاق ملف"><Paperclip className="h-4 w-4" /></button><button type="button" onClick={() => setChatSetup({ kind: "integration", service: "", task: "", timing: "" })} aria-label="إضافة ملف أو تكامل">＋</button><button type="button" onClick={() => setChatSetup({ kind: "schedule", service: "", task: "", timing: "" })} aria-label="جدولة مهمة">Schedule</button><button type="button" className={cn("ethos-preview-action", previewOpen && "is-open", !preview && "is-empty")} onClick={() => preview && setPreviewOpen((value) => !value)} disabled={!preview} aria-pressed={previewOpen} aria-label={preview ? "فتح المعاينة" : "لا توجد معاينة بعد"}><Monitor className="h-3.5 w-3.5" /><span>{preview ? (preview.kind === "browser" ? "Browser" : preview.kind === "terminal" ? "Terminal" : preview.kind === "file" ? "Files" : preview.live ? "Working" : "Preview") : "Preview"}</span></button><button type="button" className="ethos-activity-toggle" onClick={() => setDetailsOpen((value) => !value)} aria-pressed={detailsOpen} aria-label="عرض نشاط الوكيل"><PanelRight className="h-4 w-4" /><span>نشاط الوكيل</span></button></div><span className="ethos-send-hint">Enter to send · Shift+Enter for newline</span><button type="button" className="ethos-voice-action" aria-label="Voice input" onClick={() => setToast("Voice input is not connected yet")}><Mic className="h-4 w-4" /></button><Button size="icon" className="ethos-send" disabled={!canSend} onClick={() => void sendMessage()} aria-label="Send message"><ArrowUp className="h-4 w-4" /></Button></div></div><p className="ethos-disclaimer">Ethos can make mistakes. Review important actions before approving important actions.</p></div>
