@@ -881,7 +881,15 @@ export default function BubbleChatPage() {
       setStatusText("Ethos is working…");
       setPreview({ kind: "status", title: "Ethos is working", lines: ["Preparing response…"], live: true });
     });
+    const ensureAssistant = () => {
+      if (assistantIdRef.current) return;
+      const id = `assistant-${Date.now()}`;
+      assistantIdRef.current = id;
+      assistantContentRef.current = "";
+      setMessages((current) => [...current, { id, role: "assistant" as const, content: "", time: nowLabel(), status: "streaming" as const, tools: [] }]);
+    };
     const offDelta = on<EventPayload>("message.delta", (event) => {
+      ensureAssistant();
       const text = textOf(event.payload?.text);
       assistantContentRef.current += text;
       updateAssistant((message) => ({ ...message, content: message.content + text }));
@@ -917,6 +925,7 @@ export default function BubbleChatPage() {
         pendingToolDescriptionRef.current = text;
         return;
       }
+      ensureAssistant();
       const hadContent = assistantContentRef.current.trim().length > 0;
       updateAssistant((message) => {
         if (message.content.trim()) return message;
