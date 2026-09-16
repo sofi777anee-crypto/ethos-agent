@@ -382,7 +382,34 @@ def _managed_readable_file(request: Request, path: str) -> tuple[Any, Path, str,
     sensitive-path denylist, size cap. Returns (policy, target, display_path,
     size, mime_type)."""
     from hermes_cli.web_server import _MANAGED_FILE_MAX_BYTES
-    policy, target, display_path = _resolve_managed_path(path, request)
+    try:
+        policy, target, display_path = _resolve_managed_path(path, request)
+    except HTTPException as exc:
+        # Image-generation tools may report the agent-visible cache path when
+        # execution runs in a remote/container environment. The dashboard
+        # still owns the host copy under HERMES_HOME/cache/images; resolve only
+        # that narrow, generated-artifact shape and never arbitrary basenames.
+        raw = str(path or "").replace("\\", "/")
+        parts = [part for part in raw.split("/") if part]
+        marker = next((i for i in range(len(parts) - 2) if parts[i:i + 3] == [".hermes", "cache", "images"]), None)
+        if marker is None and len(parts) == 1:
+            marker = 0
+        name = parts[-1] if marker is not None else ""
+        if not name or Path(name).name != name or Path(name).suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg"}:
+            raise exc
+        candidates = []
+        try:
+            candidates.append(Path(get_hermes_home()) / "cache" / "images" / name)
+        except Exception:
+            pass
+        try:
+            candidates.append(Path.home() / ".hermes" / "cache" / "images" / name)
+        except Exception:
+            pass
+        alias = next((candidate.resolve() for candidate in candidates if candidate.is_file()), None)
+        if alias is None:
+            raise exc
+        policy, target, display_path = _resolve_managed_path(str(alias), request)
     if not target.exists():
         raise HTTPException(status_code=404, detail="File not found")
     if not target.is_file():

@@ -148,6 +148,22 @@ def test_preview_is_inline_and_download_remains_attachment(forced_files_client):
     assert download.headers["content-disposition"].startswith("attachment;")
 
 
+def test_preview_resolves_agent_visible_image_cache_alias(local_files_client):
+    client, home = local_files_client
+    image_path = home / ".hermes" / "cache" / "images" / "sunset.png"
+    image_path.parent.mkdir(parents=True)
+    image_path.write_bytes(b"png")
+
+    response = client.get(
+        "/api/files/preview",
+        params={"path": "/home/remote/.hermes/cache/images/sunset.png"},
+    )
+    assert response.status_code == 200
+    assert response.content == b"png"
+    assert response.headers["content-type"] == "image/png"
+    assert response.headers["content-disposition"].startswith("inline;")
+
+
 def test_stream_requires_header_auth_and_supports_ranges(forced_files_client):
     client, root = forced_files_client
     file_path = _seed_file(client, root, name="out/demo.mp4")
@@ -389,4 +405,3 @@ def test_credential_dir_trees_blocked_on_subdir_descent(forced_files_client):
     # is filtered because the parent component is a credential dir.
     mcp_listing = client.get("/api/files", params={"path": str(mcp_dir)})
     assert [e["name"] for e in mcp_listing.json()["entries"]] == []
-
