@@ -33,6 +33,10 @@ class MemoryProviderConfigUpdate(BaseModel):
 class MemoryProviderSetupRequest(BaseModel):
     values: Dict[str, Any] = {}
 
+class TaskCheckpointRequest(BaseModel):
+    session_id: str
+    checkpoint: Optional[Dict[str, Any]] = None
+
 class CustomEndpointUpdate(BaseModel):
     id: str = ""
     name: str
@@ -504,4 +508,3 @@ class _PluginProvidersPutBody(BaseModel):
 
 class _PluginVisibilityBody(BaseModel):
     hidden: bool
-

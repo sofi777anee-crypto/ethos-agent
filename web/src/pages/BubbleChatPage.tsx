@@ -289,6 +289,14 @@ function recoveryHint(error: string): string {
   return "The previous attempt failed. Inspect its last result, preserve completed work, choose a different safe approach, and verify before reporting completion.";
 }
 
+function routingHint(text: string): string {
+  const normalized = text.toLowerCase();
+  if (/(search|بحث|ابحث|مصدر|source|latest|أحدث)/.test(normalized)) return "Route this task through web search/extraction first; do not use terminal or browser interaction unless the source requires it.";
+  if (/(file|ملف|code|كود|repo|مستودع|build|test|اختبار)/.test(normalized)) return "Route this task through file/terminal tools first; keep browser and external search deferred unless explicitly needed.";
+  if (/(browser|متصفح|website|موقع|login|تسجيل دخول)/.test(normalized)) return "Route this task through browser tools first; preserve the current authenticated session and verify the final page state.";
+  return "Classify the task before choosing tools. Start with the narrowest relevant toolset, defer unrelated tools, and verify each external side effect.";
+}
+
 function downloadablePaths(content: string): string[] {
   const extensions = "zip|tar|gz|tgz|pdf|docx?|xlsx?|pptx?|csv|json|md|txt|png|jpe?g|webp|mp3|mp4";
   const absolute = content.match(new RegExp(`(?:\\/[A-Za-z0-9._~:@%+\\-]+)+(?:\\.(?:${extensions}))(?:\\b|$)`, "gi")) ?? [];
@@ -827,6 +835,11 @@ export default function BubbleChatPage() {
       if (next) window.localStorage.setItem(checkpointKey(id), JSON.stringify(next));
       else window.localStorage.removeItem(checkpointKey(id));
     } catch { /* persistence is optional */ }
+    void authedFetch(`/api/ops/task-checkpoints/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: id, checkpoint: next }),
+    }).catch(() => { /* localStorage remains the offline fallback */ });
     setCheckpoint(next);
     setResumableTask(Boolean(next));
   }, []);
@@ -1078,6 +1091,17 @@ export default function BubbleChatPage() {
       const savedCheckpoint = id ? readCheckpoint(id) : null;
       setCheckpoint(savedCheckpoint);
       setResumableTask(Boolean(savedCheckpoint));
+      if (id) {
+        void authedFetch(`/api/ops/task-checkpoints/${encodeURIComponent(id)}`)
+          .then((response) => response.ok ? response.json() as Promise<{ checkpoint?: TaskCheckpoint | null }> : null)
+          .then((payload) => {
+            const remote = payload?.checkpoint;
+            if (remote?.text) {
+              persistCheckpoint(id, remote);
+            }
+          })
+          .catch(() => { /* server checkpoint is optional during upgrades */ });
+      }
       autoRetryCountRef.current = savedCheckpoint?.retryCount ?? 0;
       try { if (id) window.localStorage.setItem("hermes.bubbles.session", id); } catch { /* storage may be unavailable */ }
       setModel(response.info?.model || "");
@@ -1265,9 +1289,10 @@ export default function BubbleChatPage() {
       const repairInstruction = autoRepair
         ? "\n\nWork autonomously: after making changes, run the relevant checks or tests, inspect failures, fix them, and repeat verification before reporting completion. Do not stop at the first error."
         : "";
+      const routeInstruction = `\n\nTool routing policy: ${routingHint(text)}`;
       const retryInstruction = options.isAutoRetry ? `\n\nThis is an automatic recovery attempt. ${options.recoveryHint || "Inspect the previous failure, choose a different safe approach, and verify the result."}` : "";
       const resumeInstruction = options.isResume ? `\n\nResume from the saved checkpoint${checkpoint?.lastStep ? ` after step: ${checkpoint.lastStep}` : ""}. Inspect the current session state first; preserve completed work and continue only from the last verified state.` : "";
-      await gateway.request("prompt.submit", { session_id: sessionId, text: `${text || "Please inspect the attached file(s)."}${attachmentContext}${repairInstruction}${retryInstruction}${resumeInstruction}` });
+      await gateway.request("prompt.submit", { session_id: sessionId, text: `${text || "Please inspect the attached file(s)."}${attachmentContext}${routeInstruction}${repairInstruction}${retryInstruction}${resumeInstruction}` });
       setAttachments([]);
     }
     catch (reason: unknown) { setError(friendlyError(reason, "تعذر إرسال الرسالة.")); }

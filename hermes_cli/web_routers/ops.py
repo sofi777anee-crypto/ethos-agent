@@ -27,7 +27,7 @@ from hermes_cli.web_server_gateway import _restart_gateway_after
 from hermes_cli.web_server_memory import _normalize_memory_provider_name, _require_memory_provider_ready
 from hermes_cli.web_models import (
     BackupRequest, CredentialPoolAdd, HookCreate, HookDelete, ImportRequest, MemoryProviderSelect,
-    MemoryReset, PairingApprove, PairingRevoke, WebhookCreate, WebhookEnabledToggle,
+    MemoryReset, PairingApprove, PairingRevoke, TaskCheckpointRequest, WebhookCreate, WebhookEnabledToggle,
 )
 from hermes_cli.web_routers._common import _CONFIG_MUTATION_LOCK, http_failure, spawn_profile_action
 from hermes_cli.web_routers.files import stream_upload_to_path
@@ -744,6 +744,44 @@ async def list_checkpoints():
             total_bytes += size
             sessions.append({"session": child.name, "files": count, "bytes": size})
     return {"sessions": sessions, "total_bytes": total_bytes}
+
+
+def _task_checkpoint_path(session_id: str) -> Path:
+    safe = re.sub(r"[^A-Za-z0-9_.-]", "_", session_id.strip())[:160]
+    if not safe:
+        raise HTTPException(status_code=400, detail="session_id is required")
+    root = get_hermes_home() / "task_checkpoints"
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return root / f"{safe}.json"
+
+
+@router.get("/api/ops/task-checkpoints/{session_id}")
+async def get_task_checkpoint(session_id: str):
+    path = _task_checkpoint_path(session_id)
+    try:
+        import json
+        return {"checkpoint": json.loads(path.read_text())} if path.is_file() else {"checkpoint": None}
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=500, detail="Unable to read task checkpoint") from exc
+
+
+@router.put("/api/ops/task-checkpoints/{session_id}")
+async def put_task_checkpoint(session_id: str, body: TaskCheckpointRequest):
+    if body.session_id != session_id:
+        raise HTTPException(status_code=400, detail="session_id mismatch")
+    path = _task_checkpoint_path(session_id)
+    try:
+        import json
+        if body.checkpoint is None:
+            path.unlink(missing_ok=True)
+        else:
+            temp = path.with_suffix(".tmp")
+            temp.write_text(json.dumps(body.checkpoint, ensure_ascii=False, separators=(",", ":")))
+            temp.chmod(0o600)
+            temp.replace(path)
+        return {"ok": True}
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail="Unable to write task checkpoint") from exc
 
 
 @router.post("/api/ops/checkpoints/prune")
