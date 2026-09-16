@@ -366,50 +366,35 @@ function toolGlyph(tool: ToolActivity): string {
   return ">_";
 }
 
-function toolPath(source: string): string | null {
-  const match = source.match(/(?:^|[\s"'`])((?:workspace|src|web|docs)\/[A-Za-z0-9._/-]+\.(?:html?|css|js|jsx|ts|tsx|json|md|py|zip))(?:$|[\s"'`])/i);
-  return match?.[1] ?? null;
+function liveToolText(tool: ToolActivity): string {
+  // Keep the sentence Arabic, but preserve the live technical nouns exactly as
+  // received: filenames, URLs, commands, and tool names are never translated.
+  const source = [tool.name, tool.description, tool.preview, tool.result]
+    .map((value) => (value ?? "").replace(/\s+/g, " ").trim())
+    .filter(Boolean).join(" ");
+  const paths = [...new Set((source.match(/(?:\/home\/ubuntu\/)?(?:workspace|src|web|docs|taskflow)\/[A-Za-z0-9._/-]+/gi) ?? []))];
+  const url = source.match(/https?:\/\/[^\s"'}]+/i)?.[0];
+  const command = source.match(/(?:npm|pnpm|yarn|python|node|uv|git|curl)\s+[A-Za-z0-9_./:@=-]+(?:\s+[A-Za-z0-9_./:@=-]+)*/i)?.[0];
+  const technical = paths[0] || url || command;
+  const name = tool.name.trim();
+  if (/read|cat|grep|rg|find|inspect/i.test(name) && technical) return `قراءة \`${technical}\` للتحقق من المحتوى`;
+  if (/write|create/i.test(name) && technical) return `إنشاء \`${technical}\``;
+  if (/edit|patch|modify/i.test(name) && technical) return `تحديث \`${technical}\` وفق الطلب`;
+  if (/browser|navigate|search|web/i.test(name) && technical) return `فتح \`${technical}\` لمراجعة النتيجة`;
+  if (/execute|shell|terminal|command|run|python|node/i.test(name) && technical) return `تشغيل \`${technical}\` للتحقق من النتيجة`;
+  if (/git/i.test(name) && technical) return `مراجعة تغييرات \`${technical}\``;
+  const arabic = [tool.description, tool.preview].find((value) => /[\u0600-\u06ff]/.test(value ?? ""))?.replace(/\s+/g, " ").trim();
+  if (arabic) return technical ? `${arabic.replace(/[.!؟]+$/, "")} — \`${technical}\`` : arabic;
+  if (technical) return `${name || "تنفيذ العملية"} — \`${technical}\``;
+  return name || "تنفيذ خطوة الوكيل";
 }
 
 function arabicToolDescription(tool: ToolActivity): string {
-  const source = `${tool.name} ${tool.description ?? ""} ${tool.preview ?? ""} ${tool.result ?? ""}`.replace(/\s+/g, " ").trim();
-  const path = toolPath(source);
-  const preview = (tool.preview ?? "")
-    .replace(/(?:execute_code|read_file|write_file|edit_file|browser_[^:]+):.*$/i, "")
-    .replace(/\s+/g, " ").trim();
-  // A model's work brief can be attached to the first tool event by the gateway. It
-  // belongs in the normal assistant message, never inside a tool row: long plan prose
-  // makes the activity timeline look like hidden reasoning. Fall back to the concise
-  // operation label below for plan-like descriptions.
-  const descriptionIsPlan = /خطة العمل|خطة التنفيذ|النتيجة المتوقعة|افتراض أمني|النجاح يعني|سأ(?:نشئ|تحقق|قرأ|فحص|تأكد)/.test(tool.description ?? "");
-  if (tool.description && /[\u0600-\u06ff]/.test(tool.description) && !descriptionIsPlan) return tool.description.trim();
-  if (/[\u0600-\u06ff]/.test(preview)) return preview;
-  if (/npm\s+run\s+build|vite\s+build/i.test(source)) return "بناء واجهة الموقع وتجهيز ملفات الإصدار النهائي";
-  if (/npm\s+run\s+typecheck|tsc\s/i.test(source)) return "فحص أنواع الواجهة والتأكد من عدم وجود أخطاء TypeScript";
-  if (/git\s+status|git_status/i.test(source)) return "فحص حالة الملفات والتغييرات غير المحفوظة في المستودع";
-  if (/git\s+log|latest commit|git\s+show|commit/i.test(source)) return "قراءة آخر commit وتلخيص التغيير المسجل فيه";
-  if (/git\s+diff|git_diff/i.test(source)) return "مراجعة الفروقات بين الملفات قبل اعتماد التعديل";
-  if (/curl|fetch\s|http/i.test(source)) return "إرسال الطلب والتحقق من استجابة الخدمة المطلوبة";
-  if (/read_file|read\s+file|cat\s|grep\s|rg\s|find\s/i.test(source)) return path ? `قراءة الملف ${path} وتحليل محتواه` : "قراءة الملفات المرتبطة بالمهمة وتحليل محتواها";
-  if (/edit_file|write_file|apply_patch|patch|create_file/i.test(source)) return path ? `تعديل الملف ${path} ومراجعة التغيير الناتج` : "تعديل الملفات المطلوبة ومراجعة التغيير الناتج";
-  if (/web_search|search_web|browser_search/i.test(source)) return "استخدام أداة البحث في الويب لجمع المعلومات المطلوبة";
-  if (/git\s+(status|diff)|git_status|git_diff|commit|branch/i.test(source)) return "فحص تغييرات المستودع والفروع والملفات المتأثرة";
-  if (/execute_code|python|javascript|node\s|shell|terminal|exec/i.test(source)) return "تنفيذ العملية المطلوبة والتحقق من مخرجاتها";
-  if (/browser|navigate|open_url|page/i.test(source)) return "قراءة الصفحة المطلوبة والتحقق من محتواها في المتصفح";
-  if (/todo|plan|task/i.test(source)) return "تحديث خطة العمل وتحديد الخطوة التالية";
-  if (/test|build|lint|typecheck|compile|npm/i.test(source)) return "تشغيل الفحوصات المطلوبة والتحقق من سلامة النتيجة";
-  return "معالجة البيانات المرتبطة بالمهمة والتحقق من النتيجة";
+  return liveToolText(tool);
 }
 
 function arabicToolLines(tool: ToolActivity): string[] {
-  const source = `${tool.name} ${tool.preview ?? ""} ${tool.result ?? ""}`;
-  const paths = [...new Set((source.match(/(?:workspace|src|web|docs)\/[A-Za-z0-9._/-]+\.(?:html?|css|js|jsx|ts|tsx|json|md|py|zip)/gi) ?? []))];
-  if (paths.length > 1) {
-    const shown = paths.slice(0, 4).join("، ");
-    const verb = /edit|write|patch|modify/i.test(source) ? "تعديل" : /read|inspect|scan|file/i.test(source) ? "قراءة" : "معالجة";
-    return [`${verb} ${paths.length} ملفات: ${shown}${paths.length > 4 ? "، وغيرها" : ""}`];
-  }
-  return [arabicToolDescription(tool)];
+  return [liveToolText(tool)];
 }
 
 function safeMarkdownUrl(value: string): string | null {
@@ -511,43 +496,32 @@ function SessionRail({ currentId, onSelect, onNew }: { currentId: string | null;
   </aside>;
 }
 
-function ToolStep({ tool }: { tool: ToolActivity }) {
-  const done = tool.status === "complete";
-  const failed = tool.status === "failed";
-  const StateIcon = failed ? X : done ? Check : Loader2;
-  const lines = arabicToolLines(tool);
-  return (
-    <div className={cn("hermes-tool-step", done && "is-complete", failed && "is-failed", !done && !failed && "is-running")}>
-      <details className="hermes-tool-card group">
-        <summary className="hermes-tool-summary list-none [&::-webkit-details-marker]:hidden">
-          <span className="hermes-tool-lines">
-            {lines.slice(0, 1).map((line) => <span className="hermes-tool-line" dir="ltr" key={`${tool.id}-line`}><span className="hermes-tool-terminal-glyph" aria-hidden="true">{toolGlyph(tool)}</span><span className="hermes-tool-label" dir="rtl" title={line}>{line}</span><span className="hermes-tool-state" aria-label={failed ? "Failed" : done ? "Completed" : "Running"}><StateIcon className={cn("h-3 w-3 shrink-0", failed ? "text-red-500" : done ? "text-emerald-500" : "animate-spin text-amber-500")} /></span></span>)}
-          </span>
-        </summary>
-        <div className="hermes-tool-details">
-          <p className="text-[0.68rem] text-text-tertiary">حالة الخطوة: {failed ? "تعذر إكمالها" : done ? "اكتملت بنجاح" : "قيد التنفيذ"} · المدة: {formatDuration(tool.durationMs)}</p>
-          {(done || failed) && tool.result && <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap rounded-lg bg-black/20 p-2 text-[0.68rem] text-text-secondary">{tool.result}</pre>}
-          {done && tool.diff && <details className="mt-2 border-t border-border pt-2"><summary className="cursor-pointer text-[0.68rem] text-emerald-200">View file changes</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-[0.68rem] text-text-secondary">{tool.diff}</pre></details>}
-        </div>
-      </details>
-    </div>
-  );
-}
-
-function stepExplanation(tools: ToolActivity[]): string {
-  const labels = tools.map((tool) => arabicToolDescription(tool)).filter(Boolean).slice(0, 3);
-  if (labels.length === 0) return "اكتملت هذه المجموعة من الخطوات.";
-  return `تم إنجاز ${labels.length} ${labels.length === 1 ? "خطوة" : "خطوات"} من المهمة بنجاح`;
-}
-
 function ToolActivityTimeline({ tools }: { tools: ToolActivity[] }) {
-  const groups: ToolActivity[][] = [];
-  for (let index = 0; index < tools.length; index += 3) groups.push(tools.slice(index, index + 3));
-  return <div className="space-y-2">
-    {groups.map((group, groupIndex) => <div key={`${group[0]?.id ?? groupIndex}-group`} className="space-y-2">
-      {group.map((tool) => <ToolStep key={tool.id} tool={tool} />)}
-      {groupIndex < groups.length - 1 && <div className="hermes-step-explanation flex items-start gap-2 px-1 py-2 text-[0.72rem] leading-5 text-text-secondary"><Sparkles className="mt-1 h-3.5 w-3.5 shrink-0 text-blue-400" /><span dir="rtl">{stepExplanation(group)}</span></div>}
-    </div>)}
+  return <div className="ethos-execution-timeline" dir="rtl" aria-label="خطوات تنفيذ الوكيل">
+    {tools.map((tool, index) => {
+      const done = tool.status === "complete";
+      const failed = tool.status === "failed";
+      const lines = arabicToolLines(tool);
+      const label = lines[0] || arabicToolDescription(tool) || tool.name;
+      const statusLabel = failed ? "فشلت الخطوة" : done ? "اكتملت" : "قيد التنفيذ";
+      const StateIcon = failed ? X : done ? Check : Loader2;
+      return <div key={tool.id} className={cn("ethos-timeline-step", done && "is-done", failed && "is-failed", !done && !failed && "is-active")}>
+        <div className="ethos-timeline-rail" aria-hidden="true"><span className="ethos-timeline-node"><StateIcon className={cn("h-3.5 w-3.5", !done && !failed && "animate-spin")} /></span>{index < tools.length - 1 && <span className="ethos-timeline-connector" />}</div>
+        <details className="ethos-timeline-card" open={!done && !failed}>
+          <summary className="ethos-timeline-summary list-none [&::-webkit-details-marker]:hidden">
+            <span className="ethos-timeline-index">{String(index + 1).padStart(2, "0")}</span>
+            <span className="ethos-timeline-copy"><strong>{label}</strong><small>{statusLabel} · {formatDuration(tool.durationMs)}</small></span>
+            <span className="ethos-timeline-kind">{toolGlyph(tool)}</span>
+            <ChevronDown className="ethos-timeline-chevron h-4 w-4" />
+          </summary>
+          <div className="ethos-timeline-details">
+            {tool.description && <p>{tool.description}</p>}
+            {(done || failed) && tool.result && <pre>{tool.result}</pre>}
+            {done && tool.diff && <details className="ethos-timeline-diff"><summary>عرض تغييرات الملفات</summary><pre>{tool.diff}</pre></details>}
+          </div>
+        </details>
+      </div>;
+    })}
   </div>;
 }
 
@@ -583,7 +557,8 @@ function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (conte
             {!isUser && downloadablePaths(message.content).length > 0 && <div className="mt-3 grid gap-2 border-t border-border pt-3">
               {downloadablePaths(message.content).map((filePath) => <FileOutputCard key={filePath} filePath={filePath} />)}
             </div>}
-          </div> : message.status === "streaming" ? <div className="ethos-inline-thinking" role="status" aria-live="polite" aria-label="Ethos is thinking"><span className="ethos-thinking-orb" aria-hidden="true" /></div> : null}
+            {!isUser && !isSystem && message.status === "streaming" && <div className="ethos-working-status" role="status" aria-live="polite"><span>Ethos working</span><span className="ethos-working-dots" aria-hidden="true"><i /><i /><i /></span></div>}
+          </div> : message.status === "streaming" ? <div className="ethos-working-status ethos-working-status-empty" role="status" aria-live="polite"><span>Ethos working</span><span className="ethos-working-dots" aria-hidden="true"><i /><i /><i /></span></div> : null}
           {message.status !== "complete" && message.tools && message.tools.length > 0 && <div className="hermes-tool-activity mt-4 border-t border-border pt-3">
             <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "Agent activity"}</span><span className="ms-auto">{message.tools.length} steps</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
             {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} /></div>}
@@ -890,12 +865,15 @@ export default function BubbleChatPage() {
       setStatusText("");
     });
     const offStart = on<EventPayload>("message.start", () => {
-      const id = `assistant-${Date.now()}`;
+      const existing = assistantIdRef.current;
+      const id = existing || `assistant-${Date.now()}`;
       assistantIdRef.current = id;
       assistantContentRef.current = "";
       pendingToolStartsRef.current = [];
       pendingToolResultsRef.current.clear();
-      setMessages((current) => [...current, { id, role: "assistant", content: "", time: nowLabel(), status: "streaming", tools: [] }]);
+      setMessages((current) => existing
+        ? current.map((message) => message.id === existing ? { ...message, status: "streaming" as const } : message)
+        : [...current, { id, role: "assistant", content: "", time: nowLabel(), status: "streaming", tools: [] }]);
       setStatusText("Ethos is working…");
       setPreview({ kind: "status", title: "Ethos is working", lines: ["Preparing response…"], live: true });
     });
@@ -937,8 +915,6 @@ export default function BubbleChatPage() {
       }
       const hadContent = assistantContentRef.current.trim().length > 0;
       updateAssistant((message) => {
-        // Interim context is user-facing text, not hidden reasoning. Keep it
-        // in the normal assistant bubble; tool details remain in the activity timeline.
         if (message.content.trim()) return message;
         assistantContentRef.current = text;
         return { ...message, content: text };
@@ -1188,6 +1164,8 @@ export default function BubbleChatPage() {
       : "";
     const visibleText = `${text}${attachments.length > 0 && !text ? "Please inspect the attached file(s)." : ""}${attachments.length > 0 ? `\n\nAttached: ${attachments.map((attachment) => attachment.name).join(", ")}` : ""}`.trim();
     stickToBottomRef.current = true;
+    assistantIdRef.current = null;
+    assistantContentRef.current = "";
     setMessages((current) => [...current, { id: `user-${Date.now()}`, role: "user", content: visibleText, time: nowLabel(), status: "complete" }]);
     if (!textOverride) setDraft("");
     try {
