@@ -303,8 +303,9 @@ function requiresExecutionTools(text: string): boolean {
 function downloadablePaths(content: string): string[] {
   const extensions = "zip|tar|gz|tgz|pdf|docx?|xlsx?|pptx?|csv|json|md|txt|png|jpe?g|webp|mp3|mp4";
   const absolute = content.match(new RegExp(`(?:\\/[A-Za-z0-9._~:@%+\\-]+)+(?:\\.(?:${extensions}))(?:\\b|$)`, "gi")) ?? [];
+  const relativeArtifact = content.match(new RegExp(`(?:workspace|workspaces|output|outputs|artifacts|downloads|generated)[\\/][A-Za-z0-9._~:@%+\\-/]+\\.(?:${extensions})(?:\\b|$)`, "gi")) ?? [];
   const named = content.match(new RegExp(`(?<![\\w/-])[A-Za-z0-9][A-Za-z0-9._-]*\\.(?:${extensions})(?:\\b|$)`, "gi")) ?? [];
-  const matches = [...absolute, ...named];
+  const matches = [...absolute, ...relativeArtifact, ...named];
   return [...new Set(matches)];
 }
 

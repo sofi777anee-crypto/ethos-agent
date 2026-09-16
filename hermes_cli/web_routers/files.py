@@ -392,12 +392,17 @@ def _managed_readable_file(request: Request, path: str) -> tuple[Any, Path, str,
         raw = str(path or "").replace("\\", "/")
         parts = [part for part in raw.split("/") if part]
         marker = next((i for i in range(len(parts) - 2) if parts[i:i + 3] == [".hermes", "cache", "images"]), None)
+        allowed_relative_roots = {"workspace", "workspaces", "output", "outputs", "artifacts", "downloads", "generated"}
+        is_relative_artifact = bool(parts and parts[0] in allowed_relative_roots and all(part not in {"", ".", ".."} for part in parts))
         if marker is None and len(parts) == 1:
             marker = 0
-        name = parts[-1] if marker is not None else ""
+        name = parts[-1] if marker is not None or is_relative_artifact else ""
         if not name or Path(name).name != name or Path(name).suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg"}:
             raise exc
         candidates = []
+        if is_relative_artifact:
+            relative = Path(*parts)
+            candidates.extend((Path.cwd() / relative, Path.home() / relative))
         try:
             candidates.append(Path(get_hermes_home()) / "cache" / "images" / name)
         except Exception:

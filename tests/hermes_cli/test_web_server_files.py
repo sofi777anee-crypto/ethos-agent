@@ -164,6 +164,20 @@ def test_preview_resolves_agent_visible_image_cache_alias(local_files_client):
     assert response.headers["content-disposition"].startswith("inline;")
 
 
+def test_preview_resolves_workspace_relative_artifact(local_files_client, monkeypatch, tmp_path):
+    client, _home = local_files_client
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    image_path = workspace / "sunset.png"
+    image_path.write_bytes(b"workspace-png")
+    monkeypatch.chdir(tmp_path)
+
+    response = client.get("/api/files/preview", params={"path": "workspace/sunset.png"})
+    assert response.status_code == 200
+    assert response.content == b"workspace-png"
+    assert response.headers["content-type"] == "image/png"
+
+
 def test_stream_requires_header_auth_and_supports_ranges(forced_files_client):
     client, root = forced_files_client
     file_path = _seed_file(client, root, name="out/demo.mp4")
