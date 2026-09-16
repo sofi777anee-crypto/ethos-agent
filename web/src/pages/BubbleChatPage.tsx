@@ -377,16 +377,20 @@ function liveToolText(tool: ToolActivity): string {
   const command = source.match(/(?:npm|pnpm|yarn|python|node|uv|git|curl)\s+[A-Za-z0-9_./:@=-]+(?:\s+[A-Za-z0-9_./:@=-]+)*/i)?.[0];
   const technical = paths[0] || url || command;
   const name = tool.name.trim();
-  if (/read|cat|grep|rg|find|inspect/i.test(name) && technical) return `قراءة \`${technical}\` للتحقق من المحتوى`;
-  if (/write|create/i.test(name) && technical) return `إنشاء \`${technical}\``;
-  if (/edit|patch|modify/i.test(name) && technical) return `تحديث \`${technical}\` وفق الطلب`;
-  if (/browser|navigate|search|web/i.test(name) && technical) return `فتح \`${technical}\` لمراجعة النتيجة`;
-  if (/execute|shell|terminal|command|run|python|node/i.test(name) && technical) return `تشغيل \`${technical}\` للتحقق من النتيجة`;
-  if (/git/i.test(name) && technical) return `مراجعة تغييرات \`${technical}\``;
-  const arabic = [tool.description, tool.preview].find((value) => /[\u0600-\u06ff]/.test(value ?? ""))?.replace(/\s+/g, " ").trim();
-  if (arabic) return technical ? `${arabic.replace(/[.!؟]+$/, "")} — \`${technical}\`` : arabic;
-  if (technical) return `${name || "تنفيذ العملية"} — \`${technical}\``;
-  return name || "تنفيذ خطوة الوكيل";
+  const arabic = [tool.description, tool.preview]
+    .find((value) => /[\u0600-\u06ff]/.test(value ?? ""))
+    ?.replace(/\s+/g, " ").trim();
+  // The model/gateway description is the live sentence for this exact action.
+  // Keep it verbatim; only append a technical token when the live sentence omitted it.
+  if (arabic) {
+    const clean = arabic.replace(/[.!؟]+$/, "");
+    return technical && !clean.includes(technical) ? `${clean} — \`${technical}\`` : clean;
+  }
+  const live = [tool.description, tool.preview, tool.result]
+    .map((value) => (value ?? "").replace(/\s+/g, " ").trim())
+    .find(Boolean);
+  if (live) return live.length > 180 ? `${live.slice(0, 177)}…` : live;
+  return technical ? `\`${technical}\`` : name;
 }
 
 function arabicToolDescription(tool: ToolActivity): string {
