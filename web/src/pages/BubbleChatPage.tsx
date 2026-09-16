@@ -579,7 +579,8 @@ function sanitizeAssistantContent(content: string): string {
 function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (content: string) => void; onRetry: () => void }) {
   const isUser = message.role === "user";
   const isSystem = message.role === "system";
-  const visibleContent = isUser || isSystem ? message.content : sanitizeAssistantContent(message.content);
+  const sanitizedContent = isUser || isSystem ? message.content : sanitizeAssistantContent(message.content);
+  const visibleContent = sanitizedContent || (!isUser && !isSystem && message.status === "complete" && message.content.trim() ? "تعذر إعداد رد نهائي واضح. حاول مرة أخرى." : "");
   const [timelineOpen, setTimelineOpen] = useState(message.status === "streaming");
   const hasFailedTool = (message.tools ?? []).some((tool) => tool.status === "failed");
   const toolSummary = useMemo(() => {
