@@ -2120,6 +2120,7 @@ html[dir="rtl"] {
 .hermes-message-row .ethos-timeline-copy { display:grid; min-width:0; gap:.22rem; text-align:right; }
 .hermes-message-row .ethos-timeline-copy strong { min-width:0; overflow-wrap:anywhere; color:#1e293b; font-size:.79rem; font-weight:650; line-height:1.55; unicode-bidi:plaintext; }
 .hermes-message-row .ethos-timeline-copy small { color:#64748b; font-size:.66rem; }
+.hermes-message-row .ethos-timeline-english { overflow-wrap:anywhere; color:#64748b; font-size:.66rem; font-style:normal; text-align:right; unicode-bidi:isolate; }
 .hermes-message-row .ethos-timeline-kind { direction:ltr; color:#64748b; font-family:var(--theme-font-mono); font-size:.72rem; }
 .hermes-message-row .ethos-timeline-chevron { color:#94a3b8; transition:transform 160ms ease; }
 .hermes-message-row .ethos-timeline-card[open] .ethos-timeline-chevron { transform:rotate(180deg); }
@@ -2138,3 +2139,8 @@ html[dir="rtl"] {
 .hermes-message-row .hermes-tool-step.is-failed .hermes-tool-card { border-inline-start:3px solid #f87171; background:rgb(254 242 242 / 88%); }
 .hermes-message-row .hermes-tool-step.is-running .hermes-tool-dot { animation:ethos-step-pulse 1.2s ease-in-out infinite; }
 @keyframes ethos-step-pulse { 0%,100% { transform:scale(.9); opacity:.65; } 50% { transform:scale(1.12); opacity:1; } }
+.ethos-resume-banner { display:flex; align-items:center; justify-content:space-between; gap:.75rem; margin:.5rem 1rem; border:1px solid #bfdbfe; border-radius:.75rem; padding:.55rem .75rem; color:#1e3a8a; background:#eff6ff; font-size:.75rem; }
+.ethos-resume-banner button { border-radius:.5rem; padding:.35rem .65rem; color:#fff; background:#2563eb; font-size:.7rem; font-weight:650; }
+.ethos-mode-bar { display:flex; align-items:center; justify-content:flex-end; gap:.6rem; margin:0 1rem .35rem; color:#64748b; font-size:.68rem; }
+.ethos-mode-bar button { border:1px solid #cbd5e1; border-radius:.45rem; padding:.25rem .5rem; color:#1e3a8a; background:#f8fafc; font-size:.66rem; }
+.ethos-mode-bar button:hover { border-color:#93c5fd; background:#eff6ff; }
