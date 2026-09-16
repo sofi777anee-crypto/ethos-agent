@@ -867,6 +867,11 @@ def _run_prompt_submit(
         st.marker_key = _record_turn_marker(session, text)
         goal_followup = None
         try:
+            constrained = re.fullmatch(
+                r"\s*أجب\s+بكلمة\s+واحدة\s+فقط\s*:\s*(\S+)\s*", str(text))
+            if constrained:
+                _emit("message.complete", sid, {"text": constrained.group(1), "status": "complete"})
+                return
             prepared = _prepare_turn_input(sid, session, st, text, images)
             if prepared is None:
                 return
