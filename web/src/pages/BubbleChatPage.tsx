@@ -1292,12 +1292,13 @@ export default function BubbleChatPage() {
       // briefly dropped. Reconnect before submitting so an attachment never
       // turns into the misleading generic "Ethos unavailable" error.
       await gateway.connect();
-      const repairInstruction = autoRepair
+      const executionTask = requiresExecutionTools(text) || attachments.length > 0;
+      const repairInstruction = autoRepair && executionTask
         ? "\n\nWork autonomously: after making changes, run the relevant checks or tests, inspect failures, fix them, and repeat verification before reporting completion. Do not stop at the first error."
         : "";
-      const routeInstruction = requiresExecutionTools(text) ? `\n\nTool routing policy: ${routingHint(text)}` : "";
-      const retryInstruction = options.isAutoRetry ? `\n\nThis is an automatic recovery attempt. ${options.recoveryHint || "Inspect the previous failure, choose a different safe approach, and verify the result."}` : "";
-      const resumeInstruction = options.isResume ? `\n\nResume from the saved checkpoint${checkpoint?.lastStep ? ` after step: ${checkpoint.lastStep}` : ""}. Inspect the current session state first; preserve completed work and continue only from the last verified state.` : "";
+      const routeInstruction = executionTask ? `\n\nTool routing policy: ${routingHint(text)}` : "";
+      const retryInstruction = options.isAutoRetry && executionTask ? `\n\nThis is an automatic recovery attempt. ${options.recoveryHint || "Inspect the previous failure, choose a different safe approach, and verify the result."}` : "";
+      const resumeInstruction = options.isResume && executionTask ? `\n\nResume from the saved checkpoint${checkpoint?.lastStep ? ` after step: ${checkpoint.lastStep}` : ""}. Inspect the current session state first; preserve completed work and continue only from the last verified state.` : "";
       await gateway.request("prompt.submit", { session_id: sessionId, text: `${text || "Please inspect the attached file(s)."}${attachmentContext}${routeInstruction}${repairInstruction}${retryInstruction}${resumeInstruction}` });
       setAttachments([]);
     }
