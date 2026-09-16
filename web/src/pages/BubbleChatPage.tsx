@@ -842,7 +842,9 @@ export default function BubbleChatPage() {
       let message = originalMessage;
       if (message.role === "assistant") {
         const cleaned = message.content.replace(genericStatus, "").trim();
-        if (!cleaned && !message.tools?.length && !message.plan) continue;
+        // Keep an empty streaming bubble: Bubble renders the thinking orb while
+        // the first visible text/tool event is still pending.
+        if (!cleaned && !message.tools?.length && !message.plan && message.status !== "streaming") continue;
         if (cleaned !== message.content) message = { ...message, content: cleaned };
       }
       if (message.role !== "assistant" || !message.content.trim()) {
