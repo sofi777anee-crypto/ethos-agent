@@ -13,11 +13,11 @@ describe("Ethos chat UI contract", () => {
     expect(styles).toContain(".hermes-message-row.is-user > .hermes-message-avatar { display:none; }");
   });
 
-  it("keeps the thinking orb inline at the start of an empty agent reply", () => {
-    expect(page).toContain('className="ethos-inline-thinking"');
-    expect(page).toContain('message.status === "streaming" ? <div className="ethos-inline-thinking"');
-    expect(styles).toContain(".ethos-inline-thinking");
-    expect(styles).toContain(".ethos-thinking-orb");
+  it("keeps the working status inline at the start of an empty agent reply", () => {
+    expect(page).toContain('className="ethos-working-status ethos-working-status-empty"');
+    expect(page).toContain('message.status === "streaming" ? <div className="ethos-working-status ethos-working-status-empty"');
+    expect(styles).toContain(".ethos-working-status");
+    expect(styles).toContain(".ethos-working-dots");
     expect(page).not.toContain("ethos-thinking-indicator");
     expect(page).not.toContain("animate-bounce rounded-full bg-current");
   });

@@ -394,11 +394,25 @@ function liveToolText(tool: ToolActivity): string {
 }
 
 function arabicToolDescription(tool: ToolActivity): string {
-  return liveToolText(tool);
+  const live = liveToolText(tool);
+  return /[\u0600-\u06ff]/.test(live) ? live : `تنفيذ خطوة الوكيل: ${live}`;
 }
-
-function arabicToolLines(tool: ToolActivity): string[] {
-  return [liveToolText(tool)];
+function toolTechnicalToken(tool: ToolActivity): string {
+  const source = [tool.name, tool.description, tool.preview, tool.result].filter(Boolean).join(" ");
+  return source.match(/(?:\/home\/ubuntu\/)?(?:workspace|src|web|docs|taskflow)\/[A-Za-z0-9._/-]+/i)?.[0]
+    || source.match(/https?:\/\/[^\s"'}]+/i)?.[0]
+    || source.match(/(?:npm|pnpm|yarn|python|node|uv|git|curl)\s+[A-Za-z0-9_./:@=-]+(?:\s+[A-Za-z0-9_./:@=-]+)*/i)?.[0]
+    || "";
+}
+function arabicToolAction(tool: ToolActivity): string {
+  const source = `${tool.name} ${tool.description ?? ""} ${tool.preview ?? ""}`;
+  if (/write|edit|patch|create|modify/i.test(source)) return "تعديل أو إنشاء ملف";
+  if (/read|file|cat|grep|rg|find/i.test(source)) return "قراءة أو فحص ملف";
+  if (/browser|navigate|web|search|fetch/i.test(source)) return "تصفح أو بحث";
+  if (/git|commit|branch|diff|status/i.test(source)) return "فحص مستودع Git";
+  if (/terminal|command|shell|exec|run/i.test(source)) return "تنفيذ أمر";
+  if (/plan|todo|task/i.test(source)) return "تخطيط المهمة";
+  return "تنفيذ خطوة الوكيل";
 }
 
 function safeMarkdownUrl(value: string): string | null {
@@ -505,8 +519,7 @@ function ToolActivityTimeline({ tools }: { tools: ToolActivity[] }) {
     {tools.map((tool, index) => {
       const done = tool.status === "complete";
       const failed = tool.status === "failed";
-      const lines = arabicToolLines(tool);
-      const label = lines[0] || arabicToolDescription(tool) || tool.name;
+      const technical = toolTechnicalToken(tool);
       const statusLabel = failed ? "فشلت الخطوة" : done ? "اكتملت" : "قيد التنفيذ";
       const StateIcon = failed ? X : done ? Check : Loader2;
       return <div key={tool.id} className={cn("ethos-timeline-step", done && "is-done", failed && "is-failed", !done && !failed && "is-active")}>
@@ -514,12 +527,12 @@ function ToolActivityTimeline({ tools }: { tools: ToolActivity[] }) {
         <details className="ethos-timeline-card" open={!done && !failed}>
           <summary className="ethos-timeline-summary list-none [&::-webkit-details-marker]:hidden">
             <span className="ethos-timeline-index">{String(index + 1).padStart(2, "0")}</span>
-            <span className="ethos-timeline-copy"><strong>{label}</strong><small>{statusLabel} · {formatDuration(tool.durationMs)}</small></span>
+            <span className="ethos-timeline-copy"><strong>{arabicToolAction(tool)}{technical && <> <code dir="ltr" className="ethos-timeline-technical">{technical}</code></>}</strong><small>{statusLabel} · {formatDuration(tool.durationMs)}</small></span>
             <span className="ethos-timeline-kind">{toolGlyph(tool)}</span>
             <ChevronDown className="ethos-timeline-chevron h-4 w-4" />
           </summary>
           <div className="ethos-timeline-details">
-            {tool.description && <p>{tool.description}</p>}
+            <p dir="rtl">{arabicToolDescription(tool)}</p>
             {(done || failed) && tool.result && <pre>{tool.result}</pre>}
             {done && tool.diff && <details className="ethos-timeline-diff"><summary>عرض تغييرات الملفات</summary><pre>{tool.diff}</pre></details>}
           </div>
@@ -553,7 +566,7 @@ function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (conte
           <div className="mb-2 flex items-center gap-2 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-text-tertiary"><span>{isUser ? "You" : isSystem ? "Workspace update" : "Ethos"}</span>{!isUser && !isSystem && <span className="hermes-model-label">Lite</span>}{!isUser && !isSystem && message.status === "streaming" && <><span className="hermes-live-pill">Working</span><span className="hermes-live-indicator" role="status" aria-label="Ethos is thinking"><span className="ethos-thinking-orb" aria-hidden="true" /></span></>}</div>
           {!isUser && !isSystem && message.plan && <div className="hermes-plan-message mb-3" dir="rtl"><p className="hermes-plan-label">خطة العمل</p><div className="text-[0.95rem] leading-7 text-midground"><AssistantContent content={message.plan} /></div></div>}
           {message.status === "complete" && message.tools && message.tools.length > 0 && <div className="hermes-tool-activity mb-4 border-b border-border pb-3">
-            <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "Agent activity"}</span><span className="ms-auto">{message.tools.length} steps</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
+            <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "نشاط الوكيل"}</span><span className="ms-auto">{message.tools.length} خطوات</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
             {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} /></div>}
           </div>}
           {message.content ? <div dir="auto" className={cn(message.status !== "complete" && message.tools && message.tools.length > 0 && "mt-4 border-t border-border pt-4")}>
@@ -564,10 +577,10 @@ function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (conte
             {!isUser && !isSystem && message.status === "streaming" && <div className="ethos-working-status" role="status" aria-live="polite"><span>Ethos working</span><span className="ethos-working-dots" aria-hidden="true"><i /><i /><i /></span></div>}
           </div> : message.status === "streaming" ? <div className="ethos-working-status ethos-working-status-empty" role="status" aria-live="polite"><span>Ethos working</span><span className="ethos-working-dots" aria-hidden="true"><i /><i /><i /></span></div> : null}
           {message.status !== "complete" && message.tools && message.tools.length > 0 && <div className="hermes-tool-activity mt-4 border-t border-border pt-3">
-            <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "Agent activity"}</span><span className="ms-auto">{message.tools.length} steps</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
+            <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "نشاط الوكيل"}</span><span className="ms-auto">{message.tools.length} خطوات</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
             {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} /></div>}
           </div>}
-          {!isUser && !isSystem && message.status === "complete" && (message.tools?.length ?? 0) > 0 && <div className="hermes-task-complete"><span><Check className="h-3.5 w-3.5" /> Task completed</span><button type="button" onClick={() => onCopy(message.content)} aria-label="Copy response"><Copy className="h-3.5 w-3.5" /></button><button type="button" onClick={onRetry} aria-label="Retry task"><RotateCw className="h-3.5 w-3.5" /></button></div>}
+          {!isUser && !isSystem && message.status === "complete" && (message.tools?.length ?? 0) > 0 && <div className="hermes-task-complete"><span><Check className="h-3.5 w-3.5" /> اكتملت المهمة</span><button type="button" onClick={() => onCopy(message.content)} aria-label="نسخ الرد"><Copy className="h-3.5 w-3.5" /></button><button type="button" onClick={onRetry} aria-label="إعادة المحاولة"><RotateCw className="h-3.5 w-3.5" /></button></div>}
         </div>
         <div className={cn("mt-1 flex items-center gap-2 text-[0.68rem] text-text-tertiary", isUser && "justify-end")}><span>{message.time}</span>{!isUser && <><button type="button" onClick={() => onCopy(message.content)} className="rounded p-1 hover:text-midground" aria-label="Copy response" title="Copy response"><Copy className="h-3 w-3" /></button>{(message.status === "error" || hasFailedTool) && <button type="button" onClick={onRetry} className="inline-flex items-center gap-1 rounded px-2 py-1 text-red-200 hover:bg-red-300/10" title="Retry task">إعادة المحاولة</button>}</>}</div>
       </div>
