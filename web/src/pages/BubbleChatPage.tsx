@@ -926,11 +926,17 @@ export default function BubbleChatPage() {
         return;
       }
       ensureAssistant();
+      const opening = (text
+        .split(/\n\s*(?:(?:خطة(?: العمل| التنفيذ)?)|\d+[.)]|[-*•])\s*/i)[0] || text)
+        .split(/\n+/)
+        .map((line) => line.trim())
+        .find(Boolean)
+        ?.replace(/^(?:الافتتاحية|سأبدأ التنفيذ)\s*[:：-]\s*/i, "") || text;
       const hadContent = assistantContentRef.current.trim().length > 0;
       updateAssistant((message) => {
         if (message.content.trim()) return message;
-        assistantContentRef.current = text;
-        return { ...message, content: text };
+        assistantContentRef.current = opening;
+        return { ...message, content: opening };
       });
       if (!hadContent) {
         const queued = pendingToolStartsRef.current.splice(0);
