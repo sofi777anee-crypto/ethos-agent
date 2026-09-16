@@ -572,15 +572,19 @@ function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (conte
       </div>
       <div className={cn("hermes-message-column max-w-[min(760px,86%)]", isUser && "items-end")}>
           <div className={cn("hermes-message-card rounded-2xl border px-4 py-3 shadow-sm", isUser ? "is-user rounded-tr-md border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system rounded-tl-md border-emerald-300/20 bg-emerald-300/[0.06] text-midground" : "is-agent rounded-tl-md border-border bg-card text-midground")}>
-          <div className="mb-2 flex items-center gap-2 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-text-tertiary"><span>{isUser ? "You" : isSystem ? "Workspace update" : "Ethos"}</span>{!isUser && !isSystem && <span className="hermes-model-label">Lite</span>}{!isUser && !isSystem && message.status === "streaming" && <span className="hermes-live-pill">Working</span>}</div>
+          <div className="mb-2 flex items-center gap-2 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-text-tertiary"><span>{isUser ? "You" : isSystem ? "Workspace update" : "Ethos"}</span>{!isUser && !isSystem && <span className="hermes-model-label">Lite</span>}{!isUser && !isSystem && message.status === "streaming" && <><span className="hermes-live-pill">Working</span><span className="hermes-live-indicator" role="status" aria-label="Ethos is thinking"><span className="ethos-thinking-orb" aria-hidden="true" /></span></>}</div>
           {!isUser && !isSystem && message.plan && <div className="hermes-plan-message mb-3" dir="rtl"><p className="hermes-plan-label">خطة العمل</p><div className="text-[0.95rem] leading-7 text-midground"><AssistantContent content={message.plan} /></div></div>}
-          {message.content ? <div dir="auto" className={cn(message.tools && message.tools.length > 0 && "mt-4 border-t border-border pt-4")}>
+          {message.status === "complete" && message.tools && message.tools.length > 0 && <div className="hermes-tool-activity mb-4 border-b border-border pb-3">
+            <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "Agent activity"}</span><span className="ms-auto">{message.tools.length} steps</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
+            {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} /></div>}
+          </div>}
+          {message.content ? <div dir="auto" className={cn(message.status !== "complete" && message.tools && message.tools.length > 0 && "mt-4 border-t border-border pt-4")}>
             {isUser ? <p dir="auto" className="whitespace-pre-wrap text-[0.95rem] leading-7">{message.content}</p> : <AssistantContent content={message.content} />}
             {!isUser && downloadablePaths(message.content).length > 0 && <div className="mt-3 grid gap-2 border-t border-border pt-3">
               {downloadablePaths(message.content).map((filePath) => <FileOutputCard key={filePath} filePath={filePath} />)}
             </div>}
           </div> : message.status === "streaming" ? <div className="ethos-inline-thinking" role="status" aria-live="polite" aria-label="Ethos is thinking"><span className="ethos-thinking-orb" aria-hidden="true" /></div> : null}
-          {message.tools && message.tools.length > 0 && <div className="hermes-tool-activity mt-4 border-t border-border pt-3">
+          {message.status !== "complete" && message.tools && message.tools.length > 0 && <div className="hermes-tool-activity mt-4 border-t border-border pt-3">
             <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "Agent activity"}</span><span className="ms-auto">{message.tools.length} steps</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
             {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} /></div>}
           </div>}
@@ -954,7 +958,7 @@ export default function BubbleChatPage() {
       pendingToolDescriptionRef.current = null;
       const context = textOf(event.payload?.context || event.payload?.args_text);
       const lower = `${name} ${context}`.toLowerCase();
-      const kind = lower.includes("browser") || lower.includes("web") ? "browser" : lower.includes("file") || lower.includes("edit") || lower.includes("code") ? "file" : "terminal";
+      const kind: PendingToolStart["kind"] = lower.includes("browser") || lower.includes("web") ? "browser" : lower.includes("file") || lower.includes("edit") || lower.includes("code") ? "file" : "terminal";
       const candidateUrl = extractPreviewUrl(textOf(event.payload?.url || event.payload?.target_url || event.payload?.page_url) || JSON.stringify(event.payload ?? {}));
       const toolId = textOf(event.payload?.tool_id) || `tool-${Date.now()}`;
       const tool = { id: toolId, name, description, context, kind, url: candidateUrl, filePath: extractPreviewPath(context) || extractPreviewPath(textOf(event.payload?.path || event.payload?.file)) };
