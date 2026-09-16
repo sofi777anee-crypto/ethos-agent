@@ -461,6 +461,14 @@ async def download_managed_file(request: Request, path: str):
     )
 
 
+@router.get("/api/files/preview")
+@router.head("/api/files/preview")
+async def preview_managed_file(request: Request, path: str):
+    """Serve a managed file inline for browser preview without changing download semantics."""
+    return _managed_file_response(
+        request, path, content_disposition_type="inline", media_only=False)
+
+
 @router.get("/api/files/stream")
 @router.head("/api/files/stream")
 async def stream_managed_file(request: Request, path: str):

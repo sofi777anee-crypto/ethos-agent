@@ -329,7 +329,8 @@ function fileKind(filePath: string, mimeType: string): string {
 }
 
 async function openManagedFile(filePath: string, preview: boolean): Promise<void> {
-  const response = await authedFetch(`/api/files/download?path=${encodeURIComponent(filePath)}`);
+  const endpoint = preview ? "/api/files/preview" : "/api/files/download";
+  const response = await authedFetch(`${endpoint}?path=${encodeURIComponent(filePath)}`);
   if (!response.ok) throw new Error(`File download failed (${response.status})`);
   const objectUrl = URL.createObjectURL(await response.blob());
   if (preview) {
@@ -355,7 +356,7 @@ function FileOutputCard({ filePath }: { filePath: string }) {
 
   useEffect(() => {
     let active = true;
-    void authedFetch(`/api/files/download?path=${encodeURIComponent(filePath)}`, { method: "HEAD" }).then((response) => {
+    void authedFetch(`/api/files/preview?path=${encodeURIComponent(filePath)}`, { method: "HEAD" }).then((response) => {
       if (!active || !response.ok) return;
       setMeta({ size: Number(response.headers.get("content-length")) || null, mimeType: response.headers.get("content-type") || "" });
     }).catch(() => undefined);

@@ -133,6 +133,21 @@ def test_download_authenticates_via_query_token(forced_files_client):
     ).status_code == 401
 
 
+def test_preview_is_inline_and_download_remains_attachment(forced_files_client):
+    client, root = forced_files_client
+    file_path = _seed_file(client, root, name="out/report.pdf")
+
+    preview = client.get("/api/files/preview", params={"path": str(file_path)})
+    assert preview.status_code == 200
+    assert preview.content == b"hello"
+    assert preview.headers["content-type"] == "application/pdf"
+    assert preview.headers["content-disposition"].startswith("inline;")
+
+    download = client.get("/api/files/download", params={"path": str(file_path)})
+    assert download.status_code == 200
+    assert download.headers["content-disposition"].startswith("attachment;")
+
+
 def test_stream_requires_header_auth_and_supports_ranges(forced_files_client):
     client, root = forced_files_client
     file_path = _seed_file(client, root, name="out/demo.mp4")
@@ -374,5 +389,4 @@ def test_credential_dir_trees_blocked_on_subdir_descent(forced_files_client):
     # is filtered because the parent component is a credential dir.
     mcp_listing = client.get("/api/files", params={"path": str(mcp_dir)})
     assert [e["name"] for e in mcp_listing.json()["entries"]] == []
-
 
