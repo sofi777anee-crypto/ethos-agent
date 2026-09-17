@@ -25,6 +25,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse
 
 from hermes_cli.config import get_hermes_home
+from hermes_cli.web_routers.website_task_orchestrator import run_task
 
 router = APIRouter()
 _PROJECT_ID = re.compile(r"^[a-f0-9]{16,64}$")
@@ -281,14 +282,16 @@ async def _run_generation(project_id: str, instruction: str) -> dict[str, Any]:
     meta.update(status="Generating", updated_at=time.time(), last_error=None)
     _write_meta(project, meta)
     try:
-        generated = await asyncio.wait_for(
-            asyncio.to_thread(_generate_site_files, instruction, _current_source(project)),
+        engine, generated = await asyncio.wait_for(
+            asyncio.to_thread(run_task, project, instruction, _generate_site_files),
             timeout=_LLM_TIMEOUT + 10,
         )
         for relative, content in generated["files"].items():
             _safe_file(project, relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             _safe_file(project, relative).write_text(content, encoding="utf-8")
-        meta.update(status="Draft", name=str(generated.get("name") or meta.get("name"))[:80], prompt=instruction[:1000], agent_summary=str(generated.get("summary") or "")[:500], updated_at=time.time(), last_error=None)
+        # The engine choice is persisted only for internal diagnostics and is never
+        # included by _project_summary or rendered in the web UI.
+        meta.update(status="Draft", name=str(generated.get("name") or meta.get("name"))[:80], prompt=instruction[:1000], agent_summary=str(generated.get("summary") or "")[:500], routing_engine=engine, updated_at=time.time(), last_error=None)
     except asyncio.TimeoutError:
         meta.update(status="Failed", last_error="انتهت مهلة توليد الموقع.", updated_at=time.time())
         _write_meta(project, meta)
