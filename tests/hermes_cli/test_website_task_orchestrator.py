@@ -48,6 +48,7 @@ def test_opencode_uses_project_directory_and_allowlisted_environment(tmp_path, m
 
 def test_missing_opencode_is_generic_and_does_not_fallback(tmp_path, monkeypatch):
     monkeypatch.setattr(orchestrator.shutil, "which", lambda _binary: None)
+    monkeypatch.setenv("OPENCODE_BIN", "/definitely/missing/opencode")
     with pytest.raises(RuntimeError, match="not available"):
         orchestrator.run_opencode(tmp_path, "create a Vue app")
 

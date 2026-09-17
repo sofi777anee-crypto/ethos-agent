@@ -71,6 +71,15 @@ def _worker_env(project: Path) -> dict[str, str]:
     }
 
 
+def _opencode_binary() -> str | None:
+    configured = os.getenv("OPENCODE_BIN", "").strip()
+    candidates = [configured] if configured else ["opencode", str(Path.home() / ".opencode" / "bin" / "opencode")]
+    for candidate in candidates:
+        if candidate and (Path(candidate).is_file() or shutil.which(candidate)):
+            return str(Path(candidate).expanduser()) if Path(candidate).is_file() else shutil.which(candidate)
+    return None
+
+
 def run_opencode(
     project: Path,
     instruction: str,
@@ -83,8 +92,7 @@ def run_opencode(
     OpenCode edits the workspace directly. We intentionally read the resulting files
     through the Website Builder validator instead of trusting tool output or logs.
     """
-    binary = os.getenv("OPENCODE_BIN", "opencode").strip() or "opencode"
-    resolved = shutil.which(binary)
+    resolved = _opencode_binary()
     if not resolved:
         raise RuntimeError("Complex website tasks are not available on this server")
     source = (project / "source").resolve()
