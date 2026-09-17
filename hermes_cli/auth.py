@@ -1428,6 +1428,19 @@ def resolve_provider(
         return cfg_provider
 
     _scoped_key_env = _scoped_key_env_reader()
+    # An OpenAI key paired with a non-OpenRouter OPENAI_BASE_URL is an explicit
+    # OpenAI-compatible gateway configuration (for example the Hermes/Manus
+    # inference proxy). Prefer that endpoint over generic OpenRouter detection;
+    # both providers use OpenAI-shaped keys, but routing the proxy key to
+    # OpenRouter can produce a misleading 401 such as "Missing Authentication header".
+    configured_openai_base = (
+        _scoped_key_env("OPENAI_BASE_URL") or _scoped_key_env("OPENAI_API_BASE")
+    ).strip()
+    configured_openai_key = _scoped_key_env("OPENAI_API_KEY").strip()
+    if configured_openai_base and configured_openai_key:
+        configured_host = (urlparse(configured_openai_base).hostname or "").lower().rstrip(".")
+        if configured_host and configured_host != "openrouter.ai" and not configured_host.endswith(".openrouter.ai"):
+            return "openai-api"
     if _openrouter_auto_detected(_scoped_key_env):
         _refuse_env_adoption_if_config_corrupt()
         return "openrouter"

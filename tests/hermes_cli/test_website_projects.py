@@ -36,6 +36,23 @@ def test_path_traversal_and_sensitive_files_are_rejected(client):
     assert client.patch(f"/api/website-projects/{project['id']}/files/.env", json={"content": "SECRET=x"}).status_code == 400
 
 
+def test_rollback_switches_preview_to_requested_version(client):
+    project = client.post("/api/website-projects", json={"prompt": "versioned site"}).json()
+    project_id = project["id"]
+    client.patch(f"/api/website-projects/{project_id}/files/index.html", json={"content": "<h1>version one</h1>"})
+    first = client.post(f"/api/website-projects/{project_id}/build").json()
+    first_version = first["active_version"]
+    client.patch(f"/api/website-projects/{project_id}/files/index.html", json={"content": "<h1>version two</h1>"})
+    second = client.post(f"/api/website-projects/{project_id}/build").json()
+    assert second["active_version"] != first_version
+    assert "version two" in client.get(f"/api/website-projects/{project_id}/preview/index.html").text
+
+    rolled_back = client.post(f"/api/website-projects/{project_id}/rollback", json={"version": first_version})
+    assert rolled_back.status_code == 200
+    assert rolled_back.json()["active_version"] == first_version
+    assert "version one" in client.get(f"/api/website-projects/{project_id}/preview/index.html").text
+
+
 def test_agent_generates_and_edits_project_files(client, monkeypatch):
     project = client.post("/api/website-projects", json={"prompt": "coffee shop"}).json()
     calls = []

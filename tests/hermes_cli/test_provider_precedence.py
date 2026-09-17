@@ -30,7 +30,8 @@ def _no_aws(monkeypatch):
 
 def _clear_provider_env(monkeypatch):
     for var in ("OPENAI_API_KEY", "OPENROUTER_API_KEY", "GLM_API_KEY", "ZAI_API_KEY",
-                "KIMI_API_KEY", "MINIMAX_API_KEY", "HERMES_INFERENCE_PROVIDER"):
+                "KIMI_API_KEY", "MINIMAX_API_KEY", "HERMES_INFERENCE_PROVIDER",
+                "OPENAI_BASE_URL", "OPENAI_API_BASE"):
         monkeypatch.delenv(var, raising=False)
 
 
@@ -50,6 +51,24 @@ class TestProviderPrecedence:
         _login(monkeypatch, "anthropic")
         _config(monkeypatch, {"default": "some-model"})  # dict, NO provider key
         monkeypatch.setenv("OPENAI_API_KEY", "sk-test-key")
+        assert resolve_provider("auto") == "openrouter"
+
+    def test_openai_compatible_base_url_beats_openrouter_auto_detection(self, monkeypatch):
+        """A proxy key must stay paired with its configured OpenAI-compatible endpoint."""
+        _clear_provider_env(monkeypatch)
+        _no_aws(monkeypatch)
+        _config(monkeypatch, {"default": "gpt-5-mini"})
+        monkeypatch.setenv("OPENAI_API_KEY", "sk-proxy-key")
+        monkeypatch.setenv("OPENAI_BASE_URL", "https://api.manus.im/api/llm-proxy/v1")
+        assert resolve_provider("auto") == "openai-api"
+
+    def test_openrouter_base_url_keeps_openrouter_provider(self, monkeypatch):
+        """An explicit OpenRouter endpoint is not reclassified as OpenAI API."""
+        _clear_provider_env(monkeypatch)
+        _no_aws(monkeypatch)
+        _config(monkeypatch, {"default": "openrouter/model"})
+        monkeypatch.setenv("OPENAI_API_KEY", "sk-test-key")
+        monkeypatch.setenv("OPENAI_BASE_URL", "https://openrouter.ai/api/v1")
         assert resolve_provider("auto") == "openrouter"
 
 

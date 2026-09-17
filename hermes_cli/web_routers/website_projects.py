@@ -167,9 +167,10 @@ class StaticDeploymentProvider(DeploymentProvider):
             raise RuntimeError("Publishing is not configured on this server")
         meta = _read_meta(project)
         versions = meta.get("versions") or []
-        if not versions:
+        selected_version = _selected_version(meta)
+        if not versions or not selected_version:
             raise RuntimeError("Publishing requires a successful build")
-        snapshot = (project / "versions" / versions[-1]).resolve()
+        snapshot = (project / "versions" / selected_version).resolve()
         files = []
         total = 0
         for path in snapshot.rglob("*"):
@@ -216,9 +217,16 @@ class StaticDeploymentProvider(DeploymentProvider):
         return DeploymentResult(url=deployment_url if deployment_url.startswith("http") else f"https://{deployment_url}", deployment_id=deployment_id)
 
 
+def _selected_version(meta: dict[str, Any]) -> str | None:
+    """Return the active version, falling back safely to the newest build."""
+    versions = meta.get("versions") or []
+    active = str(meta.get("active_version") or "").strip()
+    return active if active in versions else (str(versions[-1]) if versions else None)
+
+
 def _project_summary(project: Path) -> dict[str, Any]:
     meta = _read_meta(project)
-    return {k: meta.get(k) for k in ("id", "name", "prompt", "status", "created_at", "updated_at", "published_url", "versions", "last_error", "agent_summary")}
+    return {k: meta.get(k) for k in ("id", "name", "prompt", "status", "created_at", "updated_at", "published_url", "versions", "active_version", "last_error", "agent_summary")}
 
 
 @router.get("/api/website-projects")
@@ -246,7 +254,7 @@ async def create_project(body: dict[str, Any]) -> dict[str, Any]:
     for rel, content in files.items():
         _safe_file(project, rel).write_text(content, encoding="utf-8")
     now = time.time()
-    meta = {"id": project_id, "name": name, "prompt": prompt, "status": "Draft", "created_at": now, "updated_at": now, "published_url": None, "versions": [], "last_error": None}
+    meta = {"id": project_id, "name": name, "prompt": prompt, "status": "Draft", "created_at": now, "updated_at": now, "published_url": None, "versions": [], "active_version": None, "last_error": None}
     _write_meta(project, meta)
     return _project_summary(project)
 
@@ -341,6 +349,7 @@ async def build_project(project_id: str) -> dict[str, Any]:
         snapshot = project / "versions" / version
         shutil.copytree(output, snapshot)
         meta["versions"] = [*meta.get("versions", []), version][-10:]
+        meta["active_version"] = version
         meta.update(status="Preview ready", updated_at=time.time(), last_error=None)
     except subprocess.TimeoutExpired:
         meta.update(status="Failed", last_error="انتهت مهلة البناء.", updated_at=time.time())
@@ -358,8 +367,8 @@ async def preview_project(project_id: str, file_path: str = "index.html") -> Fil
     meta = _read_meta(project)
     if meta.get("status") not in {"Preview ready", "Published", "Deploying"}:
         raise HTTPException(409, "Build the project before previewing it")
-    versions = meta.get("versions") or []
-    base = project / "versions" / versions[-1] if versions else project / "source"
+    selected_version = _selected_version(meta)
+    base = project / "versions" / selected_version if selected_version else project / "source"
     relative = str(file_path or "index.html").replace("\\", "/")
     if not relative or ".." in relative.split("/") or relative.startswith("."):
         raise HTTPException(400, "Invalid preview path")
