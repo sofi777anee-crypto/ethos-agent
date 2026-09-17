@@ -9,9 +9,12 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import shutil
 import subprocess
+import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Callable, Literal
 
@@ -42,7 +45,7 @@ def choose_engine(instruction: str) -> Engine:
     return "opencode"
 
 
-def _worker_env(project: Path) -> dict[str, str]:
+def _worker_env(project: Path, *, proxy_port: int | None = None) -> dict[str, str]:
     """Return an allowlisted environment; no application secrets enter the worker."""
     home = project / ".worker-home"
     home.mkdir(mode=0o700, exist_ok=True)
@@ -55,6 +58,14 @@ def _worker_env(project: Path) -> dict[str, str]:
         "NODE_ENV": "production",
         "OPENCODE_CONFIG_CONTENT": json.dumps({
             "$schema": "https://opencode.ai/config.json",
+            "provider": {
+                "hermes-proxy": {
+                    "npm": "@ai-sdk/openai-compatible",
+                    "name": "Hermes OpenAI-compatible proxy",
+                    "options": {"baseURL": f"http://127.0.0.1:{proxy_port}/v1", "apiKey": "proxy"},
+                    "models": {"gpt-5-mini": {"name": "GPT-5 mini"}},
+                }
+            } if proxy_port else {},
             "permission": {
                 "*": "deny",
                 "read": "allow",
@@ -69,6 +80,32 @@ def _worker_env(project: Path) -> dict[str, str]:
             },
         }),
     }
+
+
+def _start_compat_proxy() -> tuple[subprocess.Popen[bytes], int] | None:
+    upstream = (os.getenv("OPENAI_BASE_URL") or os.getenv("OPENAI_API_BASE") or "").strip().rstrip("/")
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not upstream or not api_key:
+        return None
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = int(sock.getsockname()[1])
+    proxy_home = tempfile.mkdtemp(prefix="opencode-proxy-home-")
+    proxy_env = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": proxy_home,
+        "OPENCODE_UPSTREAM_BASE_URL": upstream,
+        "OPENCODE_UPSTREAM_API_KEY": api_key,
+        "OPENCODE_PROXY_PORT": str(port),
+    }
+    process = subprocess.Popen(
+        [sys.executable, "-m", "hermes_cli.web_routers.opencode_compat_proxy"],
+        env=proxy_env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    time.sleep(0.1)
+    return process, port
 
 
 def _opencode_binary() -> str | None:
@@ -103,11 +140,13 @@ def run_opencode(
         "Do not install packages. Preserve existing useful files. Ensure index.html or a src entry exists.\n\n"
         f"Task: {instruction}"
     )
+    proxy = _start_compat_proxy() if runner is subprocess.run else None
+    proxy_port = proxy[1] if proxy else None
     try:
         result = runner(
-            [resolved, "run", "--dir", str(source), "--format", "json", "--auto", prompt],
+            [resolved, "run", "--dir", str(source), "--model", "hermes-proxy/gpt-5-mini" if proxy_port else "openai/gpt-5-mini", "--format", "json", "--auto", prompt],
             cwd=source,
-            env=_worker_env(project),
+            env=_worker_env(project, proxy_port=proxy_port),
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -117,6 +156,10 @@ def run_opencode(
         raise RuntimeError("Complex website task timed out") from None
     except subprocess.CalledProcessError:
         raise RuntimeError("Complex website task failed") from None
+    finally:
+        if proxy:
+            proxy[0].terminate()
+            proxy[0].wait(timeout=5)
     files: dict[str, str] = {}
     for path in source.rglob("*"):
         if path.is_file() and not any(part.startswith(".") for part in path.relative_to(source).parts):
