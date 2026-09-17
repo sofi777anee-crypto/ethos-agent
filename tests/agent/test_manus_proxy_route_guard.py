@@ -37,6 +37,17 @@ def test_supported_manual_proxy_model_is_preserved(monkeypatch):
     assert agent.model == "gpt-5.5"
 
 
+def test_openai_api_session_replaces_unsupported_proxy_model(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "proxy-key")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://api.manus.im/api/llm-proxy/v1")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    agent = _agent(provider="openai-api", base_url="https://api.manus.im/api/llm-proxy/v1")
+
+    assert _adopt_configured_manus_proxy(agent) is True
+    assert agent.provider == "openai-api"
+    assert agent.model == "gpt-5-mini"
+
+
 def test_real_openrouter_key_prevents_automatic_override(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "proxy-key")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://api.manus.im/api/llm-proxy/v1")

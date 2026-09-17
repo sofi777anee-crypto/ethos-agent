@@ -836,7 +836,9 @@ def _adopt_configured_manus_proxy(agent) -> bool:
         return False
     current_provider = str(getattr(agent, "provider", "") or "").strip().lower()
     current_base = str(getattr(agent, "base_url", "") or "").strip()
-    if current_provider not in {"", "auto", "openrouter"} and not base_url_host_matches(current_base, "openrouter.ai"):
+    if current_provider not in {"", "auto", "openrouter", "openai-api"} and not (
+        base_url_host_matches(current_base, "openrouter.ai") or base_url_host_matches(current_base, "api.manus.im")
+    ):
         return False
     agent.provider = "openai-api"
     agent.requested_provider = "openai-api"
