@@ -120,12 +120,14 @@ def _validate_generated_files(files: Any) -> dict[str, str]:
 
 def _generate_site_files(prompt: str, existing: dict[str, str]) -> dict[str, Any]:
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
-    base_url = os.getenv("OPENAI_API_BASE", "").strip()
-    if not api_key or not base_url:
+    if not api_key:
         raise RuntimeError("Website generation is not configured on this server")
     try:
         from openai import OpenAI
-        client = OpenAI(api_key=api_key, base_url=base_url, timeout=_LLM_TIMEOUT)
+        # Use the preconfigured Hermes OpenAI-compatible client. It reads the
+        # proxy base URL and auth configuration from the runtime environment;
+        # passing a manually reconstructed base URL can drop proxy auth headers.
+        client = OpenAI(timeout=_LLM_TIMEOUT)
         response = client.chat.completions.create(
             model=os.getenv("HERMES_WEBSITE_BUILDER_MODEL", "gpt-5-mini"),
             messages=[
