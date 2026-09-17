@@ -32,7 +32,7 @@ _PROJECT_ID = re.compile(r"^[a-f0-9]{16,64}$")
 _ALLOWED_STATUS = {"Draft", "Generating", "Building", "Preview ready", "Deploying", "Published", "Failed"}
 _MAX_PROJECT_BYTES = 25 * 1024 * 1024
 _BUILD_TIMEOUT = 90
-_LLM_TIMEOUT = 120
+_LLM_TIMEOUT = 300
 _GENERATED_TEXT_SUFFIXES = {
     ".html", ".htm", ".css", ".scss", ".sass", ".less", ".js", ".mjs", ".cjs",
     ".jsx", ".ts", ".tsx", ".vue", ".svelte", ".astro", ".json", ".map", ".md",

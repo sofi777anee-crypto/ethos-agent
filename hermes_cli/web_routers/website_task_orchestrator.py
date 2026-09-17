@@ -122,7 +122,7 @@ def run_opencode(
     instruction: str,
     *,
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
-    timeout: int = 120,
+    timeout: int = 300,
 ) -> dict[str, Any]:
     """Run OpenCode against only ``project/source`` and return normalized files.
 
