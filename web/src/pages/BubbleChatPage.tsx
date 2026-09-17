@@ -37,6 +37,7 @@ import { GatewayClient, type GatewayEvent } from "@/lib/gatewayClient";
 import { api, authedFetch, fetchJSON, type SessionInfo } from "@/lib/api";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { websiteProjectsApi, type WebsiteProject } from "@/lib/website-projects";
+import { WebsiteProjectResultCard, type WebsiteProjectAction } from "@/components/WebsiteProjectResultCard";
 import { ModelPickerDialog } from "@/components/ModelPickerDialog";
 import { useTheme } from "@/themes";
 import { ProfileContext } from "@/contexts/profile-context";
@@ -827,7 +828,7 @@ export default function BubbleChatPage() {
   const [previewWidth, setPreviewWidth] = useState(528);
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
   const [websiteProject, setWebsiteProject] = useState<WebsiteProject | null>(null);
-  const [websiteBusy, setWebsiteBusy] = useState(false);
+  const [websiteBusy, setWebsiteBusy] = useState<WebsiteProjectAction>(null);
   const autoRepair = true;
   const [resumableTask, setResumableTask] = useState(false);
   const [checkpoint, setCheckpoint] = useState<TaskCheckpoint | null>(null);
@@ -1271,7 +1272,7 @@ export default function BubbleChatPage() {
     if (websiteBusy || !instruction.trim()) return;
     const userId = `website-user-${Date.now()}`;
     const assistantId = `website-assistant-${Date.now()}`;
-    setWebsiteBusy(true);
+    setWebsiteBusy("refresh");
     setError(null);
     setMessages((current) => [...current,
       { id: userId, role: "user", content: instruction, time: nowLabel(), status: "complete" },
@@ -1293,8 +1294,36 @@ export default function BubbleChatPage() {
         ? { ...item, content: `تعذر إنشاء الموقع: ${message}`, status: "error" }
         : item));
     } finally {
-      setWebsiteBusy(false);
+      setWebsiteBusy(null);
     }
+  }
+  async function refreshWebsiteProject() {
+    if (!websiteProject || websiteBusy) return;
+    setWebsiteBusy("refresh");
+    try {
+      setWebsiteProject(await websiteProjectsApi.get(websiteProject.id));
+      setError(null);
+    } catch (reason: unknown) {
+      setError(friendlyError(reason, "تعذر تحديث حالة الموقع."));
+    } finally {
+      setWebsiteBusy(null);
+    }
+  }
+  async function publishWebsiteProject() {
+    if (!websiteProject || websiteBusy || websiteProject.published_url) return;
+    setWebsiteBusy("publish");
+    try {
+      setWebsiteProject(await websiteProjectsApi.deploy(websiteProject.id));
+      setError(null);
+    } catch (reason: unknown) {
+      setError(friendlyError(reason, "تعذر نشر الموقع."));
+    } finally {
+      setWebsiteBusy(null);
+    }
+  }
+  function requestWebsiteEdit() {
+    setDraft("أضف صفحة أسعار واجعل التصميم أكثر فخامة");
+    setComposerFocused(true);
   }
   async function sendMessage(textOverride?: string, options: { suppressUserBubble?: boolean; isAutoRetry?: boolean; isResume?: boolean; recoveryHint?: string } = {}) {
     const text = (textOverride ?? draft).trim();
@@ -1438,7 +1467,7 @@ export default function BubbleChatPage() {
             const element = event.currentTarget;
             stickToBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 96;
           }}>
-            {messages.length === 0 ? <div className="ethos-empty-state"><div className="ethos-home-head"><strong>Ethos 1.6 Lite</strong><button type="button" className="ethos-model-trigger" onClick={() => setModelPickerOpen(true)} aria-label="Choose model">⌄</button></div><div className="ethos-plan-pill"><span>Free plan</span><button type="button" onClick={() => setDraft("Help me understand the available plans")}>Upgrade</button></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p>{suggestionsVisible && <><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)} aria-label="Refresh suggestions" title="Refresh suggestions"><RefreshCw className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSuggestionsVisible(false)} aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions">{visibleSuggestions.map((suggestion) => <button type="button" key={suggestion.title} onClick={() => setDraft(suggestion.draft)}><MessageCircle /><strong>{suggestion.title}</strong><span>↗</span></button>)}</div></>}<div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><span>▣</span>Create slides</button><button type="button" onClick={() => setDraft("أنشئ موقعًا ")}><span>▤</span>Build website</button><button type="button" onClick={() => setDraft("Design ")}><span>⌁</span>Design</button><button type="button" onClick={() => setDraft("Create a browser game about ")}><span>⌾</span>Create games</button><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)}>More</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} />)}{websiteProject && <div className="my-4 overflow-hidden rounded-2xl border border-blue-200 bg-card shadow-sm"><div className="flex flex-wrap items-center justify-between gap-2 border-b border-blue-100 bg-blue-50/60 px-4 py-3"><div><strong className="block">{websiteProject.name}</strong><span className="text-xs text-muted-foreground">{websiteProject.agent_summary || "موقع مولّد من وصفك داخل المحادثة"}</span></div><span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-medium text-blue-700">{websiteProject.status}</span></div><iframe title="معاينة الموقع داخل المحادثة" src={websiteProjectsApi.previewUrl(websiteProject.id)} className="h-[460px] w-full bg-white" sandbox="allow-scripts" /><div className="flex flex-wrap gap-2 border-t border-blue-100 p-3"><button type="button" className="rounded-lg border border-border px-3 py-2 text-sm" onClick={() => setDraft("أضف صفحة أسعار واجعل التصميم أكثر فخامة")}>اطلب تعديلًا</button>{websiteProject.published_url ? <a href={websiteProject.published_url} target="_blank" rel="noreferrer" className="rounded-lg bg-emerald-600 px-3 py-2 text-sm text-white">فتح الموقع المنشور</a> : null}</div></div>}<div ref={bottomRef} /></div>}
+          {messages.length === 0 ? <div className="ethos-empty-state"><div className="ethos-home-head"><strong>Ethos 1.6 Lite</strong><button type="button" className="ethos-model-trigger" onClick={() => setModelPickerOpen(true)} aria-label="Choose model">⌄</button></div><div className="ethos-plan-pill"><span>Free plan</span><button type="button" onClick={() => setDraft("Help me understand the available plans")}>Upgrade</button></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p>{suggestionsVisible && <><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)} aria-label="Refresh suggestions" title="Refresh suggestions"><RefreshCw className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSuggestionsVisible(false)} aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions">{visibleSuggestions.map((suggestion) => <button type="button" key={suggestion.title} onClick={() => setDraft(suggestion.draft)}><MessageCircle /><strong>{suggestion.title}</strong><span>↗</span></button>)}</div></>}<div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><span>▣</span>Create slides</button><button type="button" onClick={() => setDraft("أنشئ موقعًا ")}><span>▤</span>Build website</button><button type="button" onClick={() => setDraft("Design ")}><span>⌁</span>Design</button><button type="button" onClick={() => setDraft("Create a browser game about ")}><span>⌾</span>Create games</button><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)}>More</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} />)}{websiteProject && <WebsiteProjectResultCard project={websiteProject} busy={websiteBusy} onRefresh={() => void refreshWebsiteProject()} onPublish={() => void publishWebsiteProject()} onEdit={requestWebsiteEdit} />}<div ref={bottomRef} /></div>}
           </div>
           {blockingPrompt && <div className="ethos-blocking-prompt" role="dialog" aria-live="assertive" dir="rtl"><div className="ethos-blocking-prompt-copy"><strong>{blockingPrompt.kind === "clarify" ? "يحتاج Ethos إلى توضيح" : blockingPrompt.kind === "sudo" ? "يحتاج Ethos إلى صلاحية" : "يحتاج Ethos إلى معلومة سرية"}</strong><span className="whitespace-pre-wrap">{arabicBlockingQuestion(blockingPrompt)}</span></div>{blockingPrompt.choices && blockingPrompt.choices.length > 0 && <div className="ethos-blocking-choices">{blockingPrompt.choices.map((choice) => <button type="button" key={choice} onClick={() => { setPromptAnswer(choice); void respondToPrompt(choice); }}>{choice}</button>)}</div>}<div className="ethos-blocking-form"><input value={promptAnswer} onChange={(event) => setPromptAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && promptAnswer.trim()) { event.preventDefault(); void respondToPrompt(); } }} placeholder="اكتب الإجابة هنا…" autoFocus /><button type="button" onClick={() => void respondToPrompt()} disabled={!promptAnswer.trim()}>إرسال الإجابة</button></div></div>}
           {resumableTask && !turnRunning && checkpoint && <div className="ethos-resume-banner" role="status" dir="rtl"><span>مهمة محفوظة: {checkpoint.status === "failed" ? "توقفت بعد خطأ ويمكن إصلاحها" : "يمكن استئنافها من آخر حالة"}{checkpoint.lastStep && ` · آخر خطوة: ${checkpoint.lastStep}`}{checkpoint.retryCount > 0 && ` · محاولات الاسترداد: ${checkpoint.retryCount}`}</span><button type="button" onClick={() => { setResumableTask(false); void sendMessage(checkpoint.text, { isResume: true }); }}>استئناف المهمة</button></div>}
