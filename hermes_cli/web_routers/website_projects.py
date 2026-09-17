@@ -7,6 +7,7 @@ small provider interface. Secrets are read only from environment variables.
 from __future__ import annotations
 
 import json
+import asyncio
 import os
 import re
 import shutil
@@ -265,11 +266,18 @@ async def _run_generation(project_id: str, instruction: str) -> dict[str, Any]:
     meta.update(status="Generating", updated_at=time.time(), last_error=None)
     _write_meta(project, meta)
     try:
-        generated = _generate_site_files(instruction, _current_source(project))
+        generated = await asyncio.wait_for(
+            asyncio.to_thread(_generate_site_files, instruction, _current_source(project)),
+            timeout=_LLM_TIMEOUT + 10,
+        )
         for relative, content in generated["files"].items():
             _safe_file(project, relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             _safe_file(project, relative).write_text(content, encoding="utf-8")
         meta.update(status="Draft", name=str(generated.get("name") or meta.get("name"))[:80], prompt=instruction[:1000], agent_summary=str(generated.get("summary") or "")[:500], updated_at=time.time(), last_error=None)
+    except asyncio.TimeoutError:
+        meta.update(status="Failed", last_error="انتهت مهلة توليد الموقع.", updated_at=time.time())
+        _write_meta(project, meta)
+        raise HTTPException(504, "Website generation timed out") from None
     except RuntimeError as exc:
         meta.update(status="Failed", last_error=str(exc), updated_at=time.time())
         _write_meta(project, meta)
