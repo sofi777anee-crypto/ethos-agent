@@ -115,9 +115,9 @@ class StaticDeploymentProvider(DeploymentProvider):
             if total > _MAX_PROJECT_BYTES:
                 raise RuntimeError("Published project is too large")
             files.append({"file": relative, "data": base64.b64encode(data).decode("ascii"), "encoding": "base64"})
-        payload = {"name": f"hermes-{project_id[:16]}", "files": files, "target": "production", "forceNew": True, "projectSettings": {"framework": None}}
+        payload = {"name": f"hermes-{project_id[:16]}", "files": files, "target": "production", "projectSettings": {"framework": None, "buildCommand": None, "installCommand": None, "outputDirectory": "."}}
         request = urllib.request.Request(
-            f"{endpoint}/v13/deployments",
+            f"{endpoint}/v13/deployments?forceNew=1&skipAutoDetectionConfirmation=1",
             data=json.dumps(payload).encode("utf-8"),
             headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
             method="POST",
