@@ -305,8 +305,10 @@ function downloadablePaths(content: string): string[] {
   const absolute = content.match(new RegExp(`(?:\\/[A-Za-z0-9._~:@%+\\-]+)+(?:\\.(?:${extensions}))(?:\\b|$)`, "gi")) ?? [];
   const relativeArtifact = content.match(new RegExp(`(?:workspace|workspaces|output|outputs|artifacts|downloads|generated)[\\/][A-Za-z0-9._~:@%+\\-/]+\\.(?:${extensions})(?:\\b|$)`, "gi")) ?? [];
   const named = content.match(new RegExp(`(?<![\\w/-])[A-Za-z0-9][A-Za-z0-9._-]*\\.(?:${extensions})(?:\\b|$)`, "gi")) ?? [];
-  const matches = [...absolute, ...relativeArtifact, ...named];
-  return [...new Set(matches)];
+  const qualified = [...absolute, ...relativeArtifact];
+  const qualifiedNames = new Set(qualified.map((path) => path.split(/[\\/]/).pop()?.toLowerCase()).filter(Boolean));
+  const aliases = named.filter((path) => !qualifiedNames.has(path.toLowerCase()));
+  return [...new Set([...qualified, ...aliases])];
 }
 
 function isPreviewablePath(filePath: string): boolean {
@@ -566,6 +568,7 @@ function ToolActivityTimeline({ tools }: { tools: ToolActivity[] }) {
 function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (content: string) => void; onRetry: () => void }) {
   const isUser = message.role === "user";
   const isSystem = message.role === "system";
+  const outputPaths = !isUser && !isSystem ? downloadablePaths(message.content) : [];
   const [timelineOpen, setTimelineOpen] = useState(message.status === "streaming");
   const hasFailedTool = (message.tools ?? []).some((tool) => tool.status === "failed");
   const toolSummary = useMemo(() => {
@@ -592,8 +595,8 @@ function Bubble({ message, onCopy, onRetry }: { message: Message; onCopy: (conte
           </div>}
           {message.content ? <div dir="auto" className={cn(message.status !== "complete" && message.tools && message.tools.length > 0 && "mt-4 border-t border-border pt-4")}>
             {isUser ? <p dir="auto" className="whitespace-pre-wrap text-[0.95rem] leading-7">{message.content}</p> : <AssistantContent content={message.content} />}
-            {!isUser && downloadablePaths(message.content).length > 0 && <div className="mt-3 grid gap-2 border-t border-border pt-3">
-              {downloadablePaths(message.content).map((filePath) => <FileOutputCard key={filePath} filePath={filePath} />)}
+            {outputPaths.length > 0 && <div className="mt-3 grid gap-2 border-t border-border pt-3">
+              {outputPaths.map((filePath) => <FileOutputCard key={filePath} filePath={filePath} />)}
             </div>}
             {!isUser && !isSystem && message.status === "streaming" && <div className="ethos-working-status" role="status" aria-live="polite"><span>Ethos working</span><span className="ethos-working-dots" aria-hidden="true"><i /><i /><i /></span></div>}
           </div> : message.status === "streaming" ? <div className="ethos-working-status ethos-working-status-empty" role="status" aria-live="polite"><span>Ethos working</span><span className="ethos-working-dots" aria-hidden="true"><i /><i /><i /></span></div> : null}
