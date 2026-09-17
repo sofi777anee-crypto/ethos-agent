@@ -813,6 +813,41 @@ def _explicit_client_kwargs(agent, api_key, base_url, _provider_timeout) -> Dict
     return client_kwargs
 
 
+_MANUS_PROXY_MODELS = frozenset({
+    "gpt-5-nano", "gpt-5-mini", "gpt-5", "gpt-5.5",
+    "gemini-3-flash-preview", "gemini-3.1-pro-preview",
+})
+
+
+def _adopt_configured_manus_proxy(agent) -> bool:
+    """Repair a stale OpenRouter session when the environment supplies the Manus proxy.
+
+    Older cached gateway sessions can retain ``provider=openrouter`` and an OpenRouter model even
+    after the user configures ``OPENAI_BASE_URL``. The proxy key is not valid at OpenRouter, and
+    proxy-only model names (for example ``z-ai/glm-5.2``) are rejected by the proxy. Adopt the
+    explicit proxy route only when no real OpenRouter key is configured; a user who explicitly has
+    an OpenRouter credential remains free to select and use it.
+    """
+    proxy_base = (os.getenv("OPENAI_BASE_URL") or os.getenv("OPENAI_API_BASE") or "").strip().rstrip("/")
+    proxy_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not proxy_key or not proxy_base or not base_url_host_matches(proxy_base, "api.manus.im"):
+        return False
+    if os.getenv("OPENROUTER_API_KEY", "").strip():
+        return False
+    current_provider = str(getattr(agent, "provider", "") or "").strip().lower()
+    current_base = str(getattr(agent, "base_url", "") or "").strip()
+    if current_provider not in {"", "auto", "openrouter"} and not base_url_host_matches(current_base, "openrouter.ai"):
+        return False
+    agent.provider = "openai-api"
+    agent.requested_provider = "openai-api"
+    agent.api_key = proxy_key
+    agent.base_url = proxy_base
+    if str(getattr(agent, "model", "") or "").strip() not in _MANUS_PROXY_MODELS:
+        agent.model = "gpt-5-mini"
+    logger.info("Adopted configured Manus proxy for stale session (model=%s)", agent.model)
+    return True
+
+
 def _routed_client_kwargs(agent, fallback_model, _provider_timeout) -> Dict[str, Any]:
     """OpenAI-client kwargs via the centralized provider router (no explicit creds).
 
@@ -2244,6 +2279,8 @@ def init_agent(
         if isinstance(requested_provider, str) and requested_provider.strip()
         else agent.provider
     )
+    if _adopt_configured_manus_proxy(agent):
+        api_key, base_url = agent.api_key, agent.base_url
     agent.capabilities = {
         key: value for key, value in (capabilities or {}).items()
         if isinstance(key, str) and isinstance(value, bool)
