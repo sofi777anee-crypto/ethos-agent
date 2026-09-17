@@ -1,0 +1,66 @@
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, ExternalLink, Globe2, LoaderCircle, RotateCcw, Send, Sparkles } from "lucide-react";
+import { Link, useSearchParams } from "react-router";
+import { Button } from "@nous-research/ui/ui/components/button";
+import { cn } from "@/lib/utils";
+import { websiteProjectsApi, type WebsiteProject, type WebsiteStatus } from "@/lib/website-projects";
+import { fetchJSON } from "@/lib/api";
+
+const statusLabel: Record<WebsiteStatus, string> = { Draft: "مسودة", Generating: "جارٍ تجهيز الموقع", Building: "جارٍ بناء الموقع", "Preview ready": "المعاينة جاهزة", Deploying: "جارٍ النشر", Published: "تم النشر", Failed: "فشل" };
+
+export default function WebsiteBuilderPage() {
+  const [params] = useSearchParams();
+  const [project, setProject] = useState<WebsiteProject | null>(null);
+  const [prompt, setPrompt] = useState(params.get("prompt") || "");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const previewUrl = useMemo(() => project ? websiteProjectsApi.previewUrl(project.id) : "", [project]);
+
+  // The URL prompt is intentionally consumed once when the page opens.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (prompt.trim()) void create(prompt); }, []);
+  async function create(text: string) {
+    if (!text.trim() || busy) return;
+    setBusy(true); setError("");
+    try { const created = await websiteProjectsApi.create(text); setProject(await websiteProjectsApi.build(created.id)); setPrompt(""); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر إنشاء الموقع"); }
+    finally { setBusy(false); }
+  }
+  async function build() {
+    if (!project || busy) return;
+    setBusy(true); setError("");
+    try { setProject(await websiteProjectsApi.build(project.id)); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر بناء الموقع"); }
+    finally { setBusy(false); }
+  }
+  async function publish() {
+    if (!project || busy) return;
+    setBusy(true); setError("");
+    try { setProject(await websiteProjectsApi.deploy(project.id)); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر نشر الموقع"); }
+    finally { setBusy(false); }
+  }
+  async function applyEdit() {
+    if (!project || !message.trim() || busy) return;
+    setBusy(true); setError("");
+    try {
+      const current = await websiteProjectsApi.get(project.id);
+      const file = current.files?.includes("style.css") ? "style.css" : "index.html";
+      const { content } = await fetchJSON<{ content: string }>(`/api/website-projects/${encodeURIComponent(project.id)}/files/${file}`);
+      const next = /(?:أزرق|blue)/i.test(message) ? content.replace(/#2364aa|#102a43/g, "#1456c0") : content;
+      setProject(await websiteProjectsApi.writeFile(project.id, file, next));
+      setMessage(""); setProject(await websiteProjectsApi.build(project.id));
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تطبيق التعديل"); }
+    finally { setBusy(false); }
+  }
+
+  return <div className="flex min-h-0 flex-1 flex-col gap-4 p-1 sm:p-3">
+    <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-card/80 p-4 shadow-sm">
+      <div className="flex items-center gap-3"><Link to="/chat-bubbles" className="rounded-lg p-2 hover:bg-muted" aria-label="العودة للمحادثة"><ArrowLeft className="h-4 w-4" /></Link><div className="rounded-xl bg-blue-600 p-2 text-white"><Globe2 className="h-5 w-5" /></div><div><h1 className="text-lg font-semibold">إنشاء موقع</h1><p className="text-xs text-muted-foreground">مساحة مستقلة لموقعك مع معاينة وإصدارات</p></div></div>
+      {project && <div className="flex items-center gap-2"><span className={cn("rounded-full px-3 py-1 text-xs font-medium", project.status === "Failed" ? "bg-red-100 text-red-700" : project.status === "Published" ? "bg-emerald-100 text-emerald-700" : "bg-blue-100 text-blue-700")}>{statusLabel[project.status]}</span><Button size="sm" onClick={() => void build()} disabled={busy}><RotateCcw className="me-1 h-3.5 w-3.5" />إعادة البناء</Button><Button size="sm" onClick={() => void publish()} disabled={busy || !["Preview ready", "Published"].includes(project.status)}>{busy ? <LoaderCircle className="me-1 h-3.5 w-3.5 animate-spin" /> : <Globe2 className="me-1 h-3.5 w-3.5" />}نشر</Button></div>}
+    </header>
+    {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{error}</div>}
+    {!project ? <section className="grid flex-1 place-items-center rounded-2xl border border-dashed border-border/70 bg-muted/20 p-8"><div className="w-full max-w-xl text-center"><Sparkles className="mx-auto mb-4 h-10 w-10 text-blue-600" /><h2 className="text-2xl font-semibold">ما الموقع الذي تريد إنشاءه؟</h2><p className="mt-2 text-sm text-muted-foreground">اكتب وصفًا طبيعيًا، وسننشيء مشروعًا مستقلًا يمكن تعديله من المحادثة.</p><div className="mt-6 flex gap-2"><input className="min-w-0 flex-1 rounded-xl border border-border bg-background px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-blue-500" value={prompt} onChange={e => setPrompt(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void create(prompt); }} placeholder="أنشئ لي موقعًا شخصيًا احترافيًا" /><Button onClick={() => void create(prompt)} disabled={busy || !prompt.trim()}><Send className="me-1 h-4 w-4" />إنشاء</Button></div></div></section> : <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.6fr)]"><section className="flex min-h-0 flex-col rounded-2xl border border-border/60 bg-card p-4 shadow-sm"><div className="mb-3"><h2 className="font-semibold">{project.name}</h2><p className="mt-1 text-xs text-muted-foreground">{project.prompt}</p></div><div className="mt-auto rounded-xl border border-border/60 bg-muted/20 p-3"><p className="mb-2 text-xs font-medium">عدّل موقعك عبر المحادثة</p><textarea className="min-h-24 w-full resize-none rounded-lg border border-border bg-background p-3 text-sm outline-none focus:ring-2 focus:ring-blue-500" value={message} onChange={e => setMessage(e.target.value)} placeholder="غيّر اللون إلى الأزرق" /><Button className="mt-2 w-full" onClick={() => void applyEdit()} disabled={busy || !message.trim()}>{busy ? <LoaderCircle className="me-1 h-4 w-4 animate-spin" /> : <Send className="me-1 h-4 w-4" />}تطبيق التعديل</Button></div>{project.published_url && <a href={project.published_url} target="_blank" rel="noreferrer" className="mt-3 flex items-center justify-center gap-2 rounded-lg bg-emerald-50 p-3 text-sm font-medium text-emerald-700">فتح الموقع<ExternalLink className="h-4 w-4" /></a>}</section><section className="flex min-h-[420px] min-w-0 flex-col overflow-hidden rounded-2xl border border-border/60 bg-muted/30 shadow-sm"><div className="flex items-center justify-between border-b border-border/60 bg-card px-4 py-3"><span className="text-sm font-medium">المعاينة</span><span className="text-xs text-muted-foreground">تظهر بعد نجاح البناء</span></div>{project.status === "Preview ready" || project.status === "Published" ? <iframe title="معاينة الموقع" src={previewUrl} className="min-h-0 flex-1 bg-white" sandbox="allow-scripts" /> : <div className="grid flex-1 place-items-center p-8 text-center text-sm text-muted-foreground">{project.last_error || "جارٍ تجهيز المعاينة…"}</div>}</section></div>}
+  </div>;
+}

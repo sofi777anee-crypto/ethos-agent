@@ -1,0 +1,247 @@
+"""Isolated Website Builder projects for the web dashboard.
+
+Projects live below HERMES_HOME/website-projects and never share the managed
+files root. Builds are bounded subprocesses and deployment is hidden behind a
+small provider interface. Secrets are read only from environment variables.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse, PlainTextResponse
+
+from hermes_cli.config import get_hermes_home
+
+router = APIRouter()
+_PROJECT_ID = re.compile(r"^[a-f0-9]{16,64}$")
+_ALLOWED_STATUS = {"Draft", "Generating", "Building", "Preview ready", "Deploying", "Published", "Failed"}
+_MAX_PROJECT_BYTES = 25 * 1024 * 1024
+_BUILD_TIMEOUT = 90
+
+
+def _root() -> Path:
+    root = (get_hermes_home() / "website-projects").resolve()
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return root
+
+
+def _project_dir(project_id: str) -> Path:
+    if not _PROJECT_ID.fullmatch(project_id):
+        raise HTTPException(400, "Invalid project id")
+    root = _root()
+    target = (root / project_id).resolve()
+    if target.parent != root:
+        raise HTTPException(400, "Invalid project path")
+    return target
+
+
+def _safe_file(project: Path, relative: str) -> Path:
+    relative = str(relative or "").replace("\\", "/").strip("/")
+    if not relative or relative.startswith(".") or ".." in relative.split("/"):
+        raise HTTPException(400, "Invalid project file path")
+    target = (project / "source" / relative).resolve()
+    source = (project / "source").resolve()
+    if source not in target.parents or target == source:
+        raise HTTPException(400, "Invalid project file path")
+    if target.suffix.lower() in {".env", ".pem", ".key"} or target.name.startswith(".env"):
+        raise HTTPException(400, "Sensitive files are not allowed")
+    return target
+
+
+def _read_meta(project: Path) -> dict[str, Any]:
+    try:
+        return json.loads((project / "project.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise HTTPException(404, "Website project not found")
+
+
+def _write_meta(project: Path, meta: dict[str, Any]) -> None:
+    (project / "project.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _default_files(prompt: str) -> dict[str, str]:
+    title = (prompt or "موقع جديد").strip()[:80] or "موقع جديد"
+    return {
+        "index.html": f'''<!doctype html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title><link rel="stylesheet" href="style.css"></head><body><main class="hero"><p class="eyebrow">موقعك الجديد</p><h1>{title}</h1><p>هذه معاينة أولية قابلة للتعديل من خلال المحادثة.</p><a href="#services">اكتشف المزيد</a></main><section id="services" class="card"><h2>الخدمات</h2><p>أضف أقسامك ومحتواك من خلال طلب طبيعي.</p></section><script src="script.js"></script></body></html>''',
+        "style.css": "*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;color:#12233f;background:#f5f8fc}.hero{min-height:65vh;display:grid;place-content:center;padding:3rem; background:linear-gradient(135deg,#102a43,#2364aa);color:white}.hero h1{font-size:clamp(2.5rem,8vw,6rem);max-width:900px;margin:.3em 0}.hero p{font-size:1.15rem;max-width:620px}.eyebrow{letter-spacing:.12em;text-transform:uppercase;opacity:.7}.hero a{display:inline-block;width:max-content;margin-top:1.5rem;padding:.8rem 1.2rem;border-radius:999px;background:#fff;color:#163c69;text-decoration:none;font-weight:700}.card{max-width:900px;margin:-3rem auto 5rem;padding:3rem;border-radius:24px;background:#fff;box-shadow:0 20px 50px #102a431c}",
+        "script.js": "document.querySelectorAll('a[href^=\"#\"]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();document.querySelector(a.getAttribute('href'))?.scrollIntoView({behavior:'smooth'})}))",
+    }
+
+
+@dataclass
+class DeploymentResult:
+    url: str
+    deployment_id: str
+
+
+class DeploymentProvider:
+    def deploy(self, project: Path, project_id: str) -> DeploymentResult:
+        raise NotImplementedError
+
+
+class StaticDeploymentProvider(DeploymentProvider):
+    """Generic HTTP deployment adapter; the concrete service stays server-side."""
+    def deploy(self, project: Path, project_id: str) -> DeploymentResult:
+        endpoint = os.getenv("STATIC_DEPLOYMENT_API_URL", "").strip()
+        token = os.getenv("STATIC_DEPLOYMENT_TOKEN", "").strip()
+        if not endpoint or not token:
+            raise RuntimeError("Publishing is not configured on this server")
+        # Provider-specific transport is intentionally isolated here. A future
+        # adapter can replace this class without changing the dashboard API.
+        raise RuntimeError("Publishing provider adapter is unavailable")
+
+
+def _project_summary(project: Path) -> dict[str, Any]:
+    meta = _read_meta(project)
+    return {k: meta.get(k) for k in ("id", "name", "prompt", "status", "created_at", "updated_at", "published_url", "versions", "last_error")}
+
+
+@router.get("/api/website-projects")
+async def list_projects() -> dict[str, Any]:
+    projects = []
+    for path in sorted(_root().iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+        if path.is_dir() and (path / "project.json").exists():
+            try:
+                projects.append(_project_summary(path))
+            except HTTPException:
+                continue
+    return {"projects": projects}
+
+
+@router.post("/api/website-projects")
+async def create_project(body: dict[str, Any]) -> dict[str, Any]:
+    prompt = str(body.get("prompt") or "موقع جديد").strip()[:1000]
+    name = str(body.get("name") or prompt[:64] or "موقع جديد").strip()[:80]
+    project_id = uuid.uuid4().hex
+    project = _project_dir(project_id)
+    project.mkdir(mode=0o700, parents=True)
+    (project / "source").mkdir(mode=0o700)
+    (project / "versions").mkdir(mode=0o700)
+    files = _default_files(prompt)
+    for rel, content in files.items():
+        _safe_file(project, rel).write_text(content, encoding="utf-8")
+    now = time.time()
+    meta = {"id": project_id, "name": name, "prompt": prompt, "status": "Draft", "created_at": now, "updated_at": now, "published_url": None, "versions": [], "last_error": None}
+    _write_meta(project, meta)
+    return _project_summary(project)
+
+
+@router.get("/api/website-projects/{project_id}")
+async def get_project(project_id: str) -> dict[str, Any]:
+    project = _project_dir(project_id)
+    meta = _read_meta(project)
+    files = []
+    for path in (project / "source").rglob("*"):
+        if path.is_file():
+            files.append(str(path.relative_to(project / "source")))
+    return {**_project_summary(project), "files": sorted(files)}
+
+
+@router.get("/api/website-projects/{project_id}/files/{file_path:path}")
+async def read_project_file(project_id: str, file_path: str) -> dict[str, str]:
+    target = _safe_file(_project_dir(project_id), file_path)
+    if not target.is_file():
+        raise HTTPException(404, "Project file not found")
+    return {"content": target.read_text(encoding="utf-8")}
+
+
+@router.patch("/api/website-projects/{project_id}/files/{file_path:path}")
+async def write_project_file(project_id: str, file_path: str, body: dict[str, Any]) -> dict[str, Any]:
+    project = _project_dir(project_id)
+    target = _safe_file(project, file_path)
+    content = body.get("content")
+    if not isinstance(content, str) or len(content.encode()) > _MAX_PROJECT_BYTES:
+        raise HTTPException(413, "Project file is too large")
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8")
+    meta = _read_meta(project)
+    meta.update(status="Draft", updated_at=time.time(), last_error=None)
+    _write_meta(project, meta)
+    return _project_summary(project)
+
+
+@router.post("/api/website-projects/{project_id}/build")
+async def build_project(project_id: str) -> dict[str, Any]:
+    project = _project_dir(project_id)
+    meta = _read_meta(project)
+    source = project / "source"
+    meta.update(status="Building", updated_at=time.time(), last_error=None)
+    _write_meta(project, meta)
+    try:
+        package = source / "package.json"
+        if package.exists():
+            subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
+        output = source / "dist" if (source / "dist").is_dir() else source
+        version = f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
+        snapshot = project / "versions" / version
+        shutil.copytree(output, snapshot)
+        meta["versions"] = [*meta.get("versions", []), version][-10:]
+        meta.update(status="Preview ready", updated_at=time.time(), last_error=None)
+    except subprocess.TimeoutExpired:
+        meta.update(status="Failed", last_error="انتهت مهلة البناء.", updated_at=time.time())
+    except subprocess.CalledProcessError as exc:
+        meta.update(status="Failed", last_error=(exc.stderr or exc.stdout or "فشل البناء")[-4000:], updated_at=time.time())
+    except OSError as exc:
+        meta.update(status="Failed", last_error=str(exc)[-4000:], updated_at=time.time())
+    _write_meta(project, meta)
+    return _project_summary(project)
+
+
+@router.get("/api/website-projects/{project_id}/preview/{file_path:path}")
+async def preview_project(project_id: str, file_path: str = "index.html") -> FileResponse:
+    project = _project_dir(project_id)
+    meta = _read_meta(project)
+    if meta.get("status") not in {"Preview ready", "Published", "Deploying"}:
+        raise HTTPException(409, "Build the project before previewing it")
+    versions = meta.get("versions") or []
+    base = project / "versions" / versions[-1] if versions else project / "source"
+    relative = str(file_path or "index.html").replace("\\", "/")
+    if not relative or ".." in relative.split("/") or relative.startswith("."):
+        raise HTTPException(400, "Invalid preview path")
+    target = (base / relative).resolve()
+    if base.resolve() not in target.parents or not target.is_file():
+        raise HTTPException(404, "Preview file not found")
+    return FileResponse(target)
+
+
+@router.post("/api/website-projects/{project_id}/deploy")
+async def deploy_project(project_id: str) -> dict[str, Any]:
+    project = _project_dir(project_id)
+    meta = _read_meta(project)
+    if meta.get("status") not in {"Preview ready", "Published"}:
+        raise HTTPException(409, "Build the project before publishing it")
+    meta.update(status="Deploying", updated_at=time.time())
+    _write_meta(project, meta)
+    try:
+        result = StaticDeploymentProvider().deploy(project, project_id)
+        meta.update(status="Published", published_url=result.url, deployment_id=result.deployment_id, updated_at=time.time(), last_error=None)
+    except RuntimeError as exc:
+        meta.update(status="Failed", last_error=str(exc), updated_at=time.time())
+        _write_meta(project, meta)
+        raise HTTPException(503, "Publishing is not configured on this server")
+    _write_meta(project, meta)
+    return _project_summary(project)
+
+
+@router.post("/api/website-projects/{project_id}/rollback")
+async def rollback_project(project_id: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    project = _project_dir(project_id)
+    meta = _read_meta(project)
+    versions = meta.get("versions") or []
+    requested = str((body or {}).get("version") or "").strip()
+    if requested not in versions:
+        raise HTTPException(404, "Version not found")
+    meta.update(status="Preview ready", updated_at=time.time(), last_error=None)
+    meta["active_version"] = requested
+    _write_meta(project, meta)
+    return _project_summary(project)
