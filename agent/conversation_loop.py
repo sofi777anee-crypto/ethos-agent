@@ -1425,6 +1425,15 @@ def run_conversation(
     except Exception:
         logger.debug("per-turn env credential refresh failed", exc_info=True)
 
+    # A gateway restart can restore an agent after its persisted model/provider identity was
+    # loaded, bypassing init_agent's route guard. Re-apply the proxy compatibility guard at the
+    # turn boundary so resumed sessions cannot send an unsupported OpenRouter model to the proxy.
+    try:
+        from agent.agent_init import _adopt_configured_manus_proxy
+        _adopt_configured_manus_proxy(agent)
+    except Exception:
+        logger.debug("per-turn Manus proxy model guard failed", exc_info=True)
+
     # Per-turn setup: build_turn_context mutates ``agent`` and returns the locals the loop reads.
     try:
         _ctx = build_turn_context(
