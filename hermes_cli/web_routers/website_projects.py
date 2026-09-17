@@ -32,7 +32,12 @@ _ALLOWED_STATUS = {"Draft", "Generating", "Building", "Preview ready", "Deployin
 _MAX_PROJECT_BYTES = 25 * 1024 * 1024
 _BUILD_TIMEOUT = 90
 _LLM_TIMEOUT = 120
-_GENERATED_TEXT_SUFFIXES = {".html", ".css", ".js", ".jsx", ".ts", ".tsx", ".json", ".md", ".svg"}
+_GENERATED_TEXT_SUFFIXES = {
+    ".html", ".htm", ".css", ".scss", ".sass", ".less", ".js", ".mjs", ".cjs",
+    ".jsx", ".ts", ".tsx", ".vue", ".svelte", ".astro", ".json", ".map", ".md",
+    ".txt", ".xml", ".svg", ".webmanifest", ".yaml", ".yml", ".toml",
+}
+_GENERATED_TEXT_FILENAMES = {"readme", "robots.txt", "sitemap.xml", "manifest"}
 
 
 def _root() -> Path:
@@ -107,7 +112,7 @@ def _validate_generated_files(files: Any) -> dict[str, str]:
         target = Path(relative)
         if not relative or target.is_absolute() or ".." in target.parts or target.parts[0] in {".", "node_modules", "dist"}:
             raise RuntimeError("The website agent returned an unsafe path")
-        if target.suffix.lower() not in _GENERATED_TEXT_SUFFIXES:
+        if target.suffix.lower() not in _GENERATED_TEXT_SUFFIXES and target.name.lower() not in _GENERATED_TEXT_FILENAMES:
             raise RuntimeError("The website agent returned an unsupported file type")
         total += len(content.encode("utf-8"))
         if total > 8 * 1024 * 1024:

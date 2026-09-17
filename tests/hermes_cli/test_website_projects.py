@@ -36,6 +36,17 @@ def test_path_traversal_and_sensitive_files_are_rejected(client):
     assert client.patch(f"/api/website-projects/{project['id']}/files/.env", json={"content": "SECRET=x"}).status_code == 400
 
 
+def test_generated_files_accept_common_web_text_assets():
+    files = website_projects._validate_generated_files([
+        {"path": "index.html", "content": "<main />"},
+        {"path": "src/App.vue", "content": "<template />"},
+        {"path": "src/main.mjs", "content": "export {};"},
+        {"path": "public/manifest.webmanifest", "content": "{}"},
+        {"path": "public/robots.txt", "content": "User-agent: *"},
+    ])
+    assert set(files) == {"index.html", "src/App.vue", "src/main.mjs", "public/manifest.webmanifest", "public/robots.txt"}
+
+
 def test_rollback_switches_preview_to_requested_version(client):
     project = client.post("/api/website-projects", json={"prompt": "versioned site"}).json()
     project_id = project["id"]
