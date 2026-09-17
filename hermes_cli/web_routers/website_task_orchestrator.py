@@ -144,7 +144,7 @@ def run_opencode(
     proxy_port = proxy[1] if proxy else None
     try:
         result = runner(
-            [resolved, "run", "--dir", str(source), "--model", "hermes-proxy/gpt-5-mini" if proxy_port else "openai/gpt-5-mini", "--format", "json", "--auto", prompt],
+            [resolved, "run", "--dir", str(source), "--model", "hermes-proxy/gpt-5-mini" if proxy_port else "openai/gpt-5-mini", "--variant", "minimal", "--format", "json", "--auto", prompt],
             cwd=source,
             env=_worker_env(project, proxy_port=proxy_port),
             capture_output=True,
