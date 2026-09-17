@@ -51,6 +51,11 @@ _STREAMABLE_MEDIA_EXTENSIONS = frozenset({
     ".avi", ".flac", ".m4a", ".mkv", ".mov", ".mp3", ".mp4", ".ogg", ".opus", ".wav", ".webm",
 })
 
+_ARTIFACT_ROOT_NAMES = frozenset({
+    "workspace", "workspaces", "output", "outputs", "artifact", "artifacts",
+    "download", "downloads", "generated", "results", "files",
+})
+
 _FS_READDIR_HIDDEN = {
     ".git", ".hg", ".svn", ".cache", ".next", ".turbo", ".venv", "__pycache__",
     "build", "dist", "node_modules", "target", "venv",
@@ -385,36 +390,11 @@ def _managed_readable_file(request: Request, path: str) -> tuple[Any, Path, str,
     try:
         policy, target, display_path = _resolve_managed_path(path, request)
     except HTTPException as exc:
-        # Image-generation tools may report the agent-visible cache path when
-        # execution runs in a remote/container environment. The dashboard
-        # still owns the host copy under HERMES_HOME/cache/images; resolve only
-        # that narrow, generated-artifact shape and never arbitrary basenames.
-        raw = str(path or "").replace("\\", "/")
-        parts = [part for part in raw.split("/") if part]
-        marker = next((i for i in range(len(parts) - 2) if parts[i:i + 3] == [".hermes", "cache", "images"]), None)
-        allowed_relative_roots = {"workspace", "workspaces", "output", "outputs", "artifacts", "downloads", "generated"}
-        is_relative_artifact = bool(parts and parts[0] in allowed_relative_roots and all(part not in {"", ".", ".."} for part in parts))
-        if marker is None and len(parts) == 1:
-            marker = 0
-        name = parts[-1] if marker is not None or is_relative_artifact else ""
-        if not name or Path(name).name != name or Path(name).suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg"}:
+        candidates = _artifact_alias_candidates(path)
+        existing = [candidate for candidate in candidates if candidate.is_file()]
+        if len(existing) != 1:
             raise exc
-        candidates = []
-        if is_relative_artifact:
-            relative = Path(*parts)
-            candidates.extend((Path.cwd() / relative, Path.home() / relative))
-        try:
-            candidates.append(Path(get_hermes_home()) / "cache" / "images" / name)
-        except Exception:
-            pass
-        try:
-            candidates.append(Path.home() / ".hermes" / "cache" / "images" / name)
-        except Exception:
-            pass
-        alias = next((candidate.resolve() for candidate in candidates if candidate.is_file()), None)
-        if alias is None:
-            raise exc
-        policy, target, display_path = _resolve_managed_path(str(alias), request)
+        policy, target, display_path = _resolve_managed_path(str(existing[0]), request)
     if not target.exists():
         raise HTTPException(status_code=404, detail="File not found")
     if not target.is_file():
@@ -423,6 +403,38 @@ def _managed_readable_file(request: Request, path: str) -> tuple[Any, Path, str,
         raise HTTPException(status_code=403, detail="Access to sensitive files is not allowed")
     mime_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
     return policy, target, display_path, _MANAGED_FILE_MAX_BYTES, mime_type
+
+
+def _artifact_alias_candidates(raw_path: str | None) -> list[Path]:
+    """Build deterministic local candidates for a remote/relative artifact path."""
+    raw = str(raw_path or "").strip().replace("\\", "/")
+    if not raw or "\x00" in raw:
+        return []
+    parts = [part for part in raw.split("/") if part]
+    if any(part in {".", ".."} for part in parts):
+        return []
+    suffixes: list[Path] = []
+    for index, part in enumerate(parts):
+        if part.lower() == ".hermes" and parts[index:index + 3] == [".hermes", "cache", "images"]:
+            suffixes.append(Path(*parts[index:]))
+        elif part.lower() in _ARTIFACT_ROOT_NAMES:
+            suffixes.append(Path(*parts[index:]))
+    if len(parts) == 1:
+        name = Path(parts[0])
+        suffixes.extend((Path("workspace") / name, Path("outputs") / name, Path("artifacts") / name))
+        suffixes.append(Path(".hermes") / "cache" / "images" / name)
+    roots = [Path.cwd(), Path.home()]
+    try:
+        roots.insert(0, Path(get_hermes_home()).expanduser())
+    except Exception:
+        pass
+    candidates: list[Path] = []
+    for suffix in suffixes:
+        for root in roots:
+            candidate = (root / suffix).resolve(strict=False)
+            if candidate not in candidates:
+                candidates.append(candidate)
+    return candidates
 
 
 def _managed_file_size(target: Path, max_bytes: int) -> int:

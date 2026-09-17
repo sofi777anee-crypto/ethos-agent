@@ -178,6 +178,39 @@ def test_preview_resolves_workspace_relative_artifact(local_files_client, monkey
     assert response.headers["content-type"] == "image/png"
 
 
+@pytest.mark.parametrize(
+    ("relative_path", "content", "mime"),
+    [
+        ("outputs/report.pdf", b"pdf", "application/pdf"),
+        ("artifacts/data.csv", b"a,b\n1,2\n", "text/csv"),
+        ("downloads/archive.zip", b"PK\x03\x04", "application/zip"),
+    ],
+)
+def test_preview_resolves_non_image_artifact_types(local_files_client, monkeypatch, tmp_path, relative_path, content, mime):
+    client, _home = local_files_client
+    target = tmp_path / relative_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(content)
+    monkeypatch.chdir(tmp_path)
+
+    response = client.get("/api/files/preview", params={"path": "/remote/container/" + relative_path})
+    assert response.status_code == 200
+    assert response.content == content
+    assert response.headers["content-type"].split(";")[0] == mime
+
+
+def test_preview_rejects_ambiguous_bare_artifact_name(local_files_client, monkeypatch, tmp_path):
+    client, _home = local_files_client
+    for root in ("outputs", "artifacts"):
+        target = tmp_path / root / "same.pdf"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(root.encode())
+    monkeypatch.chdir(tmp_path)
+
+    assert client.get("/api/files/preview", params={"path": "same.pdf"}).status_code == 400
+    assert client.get("/api/files/preview", params={"path": "../same.pdf"}).status_code == 400
+
+
 def test_stream_requires_header_auth_and_supports_ranges(forced_files_client):
     client, root = forced_files_client
     file_path = _seed_file(client, root, name="out/demo.mp4")
