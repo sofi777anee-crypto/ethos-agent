@@ -36,6 +36,36 @@ def test_path_traversal_and_sensitive_files_are_rejected(client):
     assert client.patch(f"/api/website-projects/{project['id']}/files/.env", json={"content": "SECRET=x"}).status_code == 400
 
 
+def test_agent_generates_and_edits_project_files(client, monkeypatch):
+    project = client.post("/api/website-projects", json={"prompt": "coffee shop"}).json()
+    calls = []
+
+    def fake_generate(prompt, existing):
+        calls.append((prompt, existing))
+        return {"name": "Coffee Atelier", "summary": "A warm coffee landing page", "files": {"index.html": "<main><h1>Coffee Atelier</h1></main>", "style.css": ":root{--accent:#b45309}"}}
+
+    monkeypatch.setattr(website_projects, "_generate_site_files", fake_generate)
+    generated = client.post(f"/api/website-projects/{project['id']}/generate", json={"prompt": "create an editorial coffee site"})
+    assert generated.status_code == 200
+    assert generated.json()["name"] == "Coffee Atelier"
+    edited = client.post(f"/api/website-projects/{project['id']}/agent-edit", json={"message": "make it more premium"})
+    assert edited.status_code == 200
+    assert len(calls) == 2
+    assert "index.html" in calls[1][1]
+
+
+def test_agent_generation_failure_preserves_existing_versions(client, monkeypatch):
+    project = client.post("/api/website-projects", json={"prompt": "stable site"}).json()
+    client.post(f"/api/website-projects/{project['id']}/build")
+    monkeypatch.setattr(website_projects, "_generate_site_files", lambda *_args: (_ for _ in ()).throw(RuntimeError("Website generation failed")))
+    response = client.post(f"/api/website-projects/{project['id']}/generate", json={"prompt": "break it"})
+    assert response.status_code == 503
+    state = client.get(f"/api/website-projects/{project['id']}").json()
+    assert state["status"] == "Failed"
+    assert state["versions"]
+    assert "Website generation failed" in state["last_error"]
+
+
 def test_publish_keeps_previous_state_when_provider_is_unconfigured(client):
     project = client.post("/api/website-projects", json={"prompt": "safe"}).json()
     client.post(f"/api/website-projects/{project['id']}/build")

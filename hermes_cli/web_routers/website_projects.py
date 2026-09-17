@@ -30,6 +30,8 @@ _PROJECT_ID = re.compile(r"^[a-f0-9]{16,64}$")
 _ALLOWED_STATUS = {"Draft", "Generating", "Building", "Preview ready", "Deploying", "Published", "Failed"}
 _MAX_PROJECT_BYTES = 25 * 1024 * 1024
 _BUILD_TIMEOUT = 90
+_LLM_TIMEOUT = 120
+_GENERATED_TEXT_SUFFIXES = {".html", ".css", ".js", ".jsx", ".ts", ".tsx", ".json", ".md", ".svg"}
 
 
 def _root() -> Path:
@@ -79,6 +81,67 @@ def _default_files(prompt: str) -> dict[str, str]:
         "style.css": "*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;color:#12233f;background:#f5f8fc}.hero{min-height:65vh;display:grid;place-content:center;padding:3rem; background:linear-gradient(135deg,#102a43,#2364aa);color:white}.hero h1{font-size:clamp(2.5rem,8vw,6rem);max-width:900px;margin:.3em 0}.hero p{font-size:1.15rem;max-width:620px}.eyebrow{letter-spacing:.12em;text-transform:uppercase;opacity:.7}.hero a{display:inline-block;width:max-content;margin-top:1.5rem;padding:.8rem 1.2rem;border-radius:999px;background:#fff;color:#163c69;text-decoration:none;font-weight:700}.card{max-width:900px;margin:-3rem auto 5rem;padding:3rem;border-radius:24px;background:#fff;box-shadow:0 20px 50px #102a431c}",
         "script.js": "document.querySelectorAll('a[href^=\"#\"]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();document.querySelector(a.getAttribute('href'))?.scrollIntoView({behavior:'smooth'})}))",
     }
+
+
+def _current_source(project: Path) -> dict[str, str]:
+    files: dict[str, str] = {}
+    for path in (project / "source").rglob("*"):
+        if path.is_file() and path.stat().st_size <= 80_000:
+            files[str(path.relative_to(project / "source")).replace(os.sep, "/")] = path.read_text(encoding="utf-8", errors="replace")
+    return files
+
+
+def _validate_generated_files(files: Any) -> dict[str, str]:
+    if not isinstance(files, list) or not files:
+        raise RuntimeError("The website agent returned no files")
+    result: dict[str, str] = {}
+    total = 0
+    for item in files:
+        if not isinstance(item, dict):
+            raise RuntimeError("The website agent returned an invalid file")
+        relative = str(item.get("path") or "")
+        content = item.get("content")
+        if not isinstance(content, str) or len(content.encode("utf-8")) > 1_000_000:
+            raise RuntimeError("The website agent returned an oversized file")
+        target = Path(relative)
+        if not relative or target.is_absolute() or ".." in target.parts or target.parts[0] in {".", "node_modules", "dist"}:
+            raise RuntimeError("The website agent returned an unsafe path")
+        if target.suffix.lower() not in _GENERATED_TEXT_SUFFIXES:
+            raise RuntimeError("The website agent returned an unsupported file type")
+        total += len(content.encode("utf-8"))
+        if total > 8 * 1024 * 1024:
+            raise RuntimeError("The website agent returned too much content")
+        result[relative.replace("\\", "/")] = content
+    if "index.html" not in result and not any(path.startswith("src/") for path in result):
+        raise RuntimeError("The website agent must return an entry page")
+    return result
+
+
+def _generate_site_files(prompt: str, existing: dict[str, str]) -> dict[str, Any]:
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    base_url = os.getenv("OPENAI_API_BASE", "").strip()
+    if not api_key or not base_url:
+        raise RuntimeError("Website generation is not configured on this server")
+    try:
+        from openai import OpenAI
+        client = OpenAI(api_key=api_key, base_url=base_url, timeout=_LLM_TIMEOUT)
+        response = client.chat.completions.create(
+            model=os.getenv("HERMES_WEBSITE_BUILDER_MODEL", "gpt-5-mini"),
+            messages=[
+                {"role": "system", "content": "You are Hermes Website Builder. Generate a complete, polished, responsive website from the user's brief. Return only JSON matching the schema. Prefer self-contained HTML, CSS, and JS with no external network dependencies. Preserve useful existing files when editing. Never include secrets, environment files, node_modules, or binary assets."},
+                {"role": "user", "content": json.dumps({"brief": prompt, "existing_files": existing}, ensure_ascii=False)},
+            ],
+            max_completion_tokens=12000,
+            response_format={"type": "json_schema", "json_schema": {"name": "website_project", "strict": True, "schema": {"type": "object", "properties": {"name": {"type": "string"}, "summary": {"type": "string"}, "files": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"], "additionalProperties": False}}}, "required": ["name", "summary", "files"], "additionalProperties": False}}},
+        )
+        content = response.choices[0].message.content or "{}"
+        result = json.loads(content)
+        result["files"] = _validate_generated_files(result.get("files"))
+        return result
+    except RuntimeError:
+        raise
+    except Exception:
+        raise RuntimeError("Website generation failed") from None
 
 
 @dataclass
@@ -152,7 +215,7 @@ class StaticDeploymentProvider(DeploymentProvider):
 
 def _project_summary(project: Path) -> dict[str, Any]:
     meta = _read_meta(project)
-    return {k: meta.get(k) for k in ("id", "name", "prompt", "status", "created_at", "updated_at", "published_url", "versions", "last_error")}
+    return {k: meta.get(k) for k in ("id", "name", "prompt", "status", "created_at", "updated_at", "published_url", "versions", "last_error", "agent_summary")}
 
 
 @router.get("/api/website-projects")
@@ -194,6 +257,39 @@ async def get_project(project_id: str) -> dict[str, Any]:
         if path.is_file():
             files.append(str(path.relative_to(project / "source")))
     return {**_project_summary(project), "files": sorted(files)}
+
+
+async def _run_generation(project_id: str, instruction: str) -> dict[str, Any]:
+    project = _project_dir(project_id)
+    meta = _read_meta(project)
+    meta.update(status="Generating", updated_at=time.time(), last_error=None)
+    _write_meta(project, meta)
+    try:
+        generated = _generate_site_files(instruction, _current_source(project))
+        for relative, content in generated["files"].items():
+            _safe_file(project, relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            _safe_file(project, relative).write_text(content, encoding="utf-8")
+        meta.update(status="Draft", name=str(generated.get("name") or meta.get("name"))[:80], prompt=instruction[:1000], agent_summary=str(generated.get("summary") or "")[:500], updated_at=time.time(), last_error=None)
+    except RuntimeError as exc:
+        meta.update(status="Failed", last_error=str(exc), updated_at=time.time())
+        _write_meta(project, meta)
+        raise HTTPException(503, str(exc)) from None
+    _write_meta(project, meta)
+    return _project_summary(project)
+
+
+@router.post("/api/website-projects/{project_id}/generate")
+async def generate_project(project_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    instruction = str(body.get("prompt") or body.get("message") or "أنشئ موقعًا احترافيًا").strip()[:4000]
+    return await _run_generation(project_id, instruction)
+
+
+@router.post("/api/website-projects/{project_id}/agent-edit")
+async def agent_edit_project(project_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    instruction = str(body.get("message") or body.get("prompt") or "").strip()[:4000]
+    if not instruction:
+        raise HTTPException(400, "Edit instruction is required")
+    return await _run_generation(project_id, instruction)
 
 
 @router.get("/api/website-projects/{project_id}/files/{file_path:path}")
