@@ -1,4 +1,6 @@
 from pathlib import Path
+import json
+import urllib.error
 
 import pytest
 from fastapi import FastAPI
@@ -43,3 +45,47 @@ def test_publish_keeps_previous_state_when_provider_is_unconfigured(client):
     assert state["status"] == "Failed"
     assert state["published_url"] is None
     assert state["versions"]
+
+
+def test_publish_success_returns_public_url_without_storing_token(client, monkeypatch):
+    project = client.post("/api/website-projects", json={"prompt": "public site"}).json()
+    client.post(f"/api/website-projects/{project['id']}/build")
+    secret = "not-written-anywhere"
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return json.dumps({"id": "dpl_test", "readyState": "READY", "url": "demo.example.test"}).encode()
+
+    captured = []
+    monkeypatch.setenv("STATIC_DEPLOYMENT_TOKEN", secret)
+    monkeypatch.setattr(website_projects.urllib.request, "urlopen", lambda request, timeout: captured.append(request) or Response())
+    response = client.post(f"/api/website-projects/{project['id']}/deploy")
+    assert response.status_code == 200
+    assert response.json()["published_url"] == "https://demo.example.test"
+    assert secret not in json.dumps(response.json())
+    assert secret not in (Path(website_projects._root()) / project["id"] / "project.json").read_text()
+    assert captured and captured[0].headers.get("Authorization") == f"Bearer {secret}"
+
+
+def test_publish_auth_failure_is_generic_and_preserves_versions(client, monkeypatch):
+    project = client.post("/api/website-projects", json={"prompt": "protected site"}).json()
+    client.post(f"/api/website-projects/{project['id']}/build")
+    secret = "do-not-leak"
+    monkeypatch.setenv("STATIC_DEPLOYMENT_TOKEN", secret)
+
+    def unauthorized(_request, timeout):
+        raise urllib.error.HTTPError("https://deployment.invalid", 401, "unauthorized", {}, None)
+
+    monkeypatch.setattr(website_projects.urllib.request, "urlopen", unauthorized)
+    response = client.post(f"/api/website-projects/{project['id']}/deploy")
+    assert response.status_code == 503
+    assert secret not in response.text
+    state = client.get(f"/api/website-projects/{project['id']}").json()
+    assert state["versions"]
+    assert state["published_url"] is None

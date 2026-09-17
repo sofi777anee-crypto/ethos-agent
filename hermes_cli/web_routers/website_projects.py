@@ -13,6 +13,9 @@ import shutil
 import subprocess
 import time
 import uuid
+import base64
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -90,15 +93,61 @@ class DeploymentProvider:
 
 
 class StaticDeploymentProvider(DeploymentProvider):
-    """Generic HTTP deployment adapter; the concrete service stays server-side."""
+    """Deploy a static snapshot through the configured server-side provider."""
     def deploy(self, project: Path, project_id: str) -> DeploymentResult:
-        endpoint = os.getenv("STATIC_DEPLOYMENT_API_URL", "").strip()
+        endpoint = os.getenv("STATIC_DEPLOYMENT_API_URL", "https://api.vercel.com").strip().rstrip("/")
         token = os.getenv("STATIC_DEPLOYMENT_TOKEN", "").strip()
-        if not endpoint or not token:
+        if not token:
             raise RuntimeError("Publishing is not configured on this server")
-        # Provider-specific transport is intentionally isolated here. A future
-        # adapter can replace this class without changing the dashboard API.
-        raise RuntimeError("Publishing provider adapter is unavailable")
+        meta = _read_meta(project)
+        versions = meta.get("versions") or []
+        if not versions:
+            raise RuntimeError("Publishing requires a successful build")
+        snapshot = (project / "versions" / versions[-1]).resolve()
+        files = []
+        total = 0
+        for path in snapshot.rglob("*"):
+            if not path.is_file():
+                continue
+            relative = str(path.relative_to(snapshot)).replace(os.sep, "/")
+            data = path.read_bytes()
+            total += len(data)
+            if total > _MAX_PROJECT_BYTES:
+                raise RuntimeError("Published project is too large")
+            files.append({"file": relative, "data": base64.b64encode(data).decode("ascii"), "encoding": "base64"})
+        payload = {"name": f"hermes-{project_id[:16]}", "files": files, "target": "production", "forceNew": True, "projectSettings": {"framework": None}}
+        request = urllib.request.Request(
+            f"{endpoint}/v13/deployments",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                result = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if exc.code in {401, 403}:
+                raise RuntimeError("Publishing authorization failed") from None
+            raise RuntimeError("Publishing request failed") from None
+        except (urllib.error.URLError, TimeoutError, ValueError):
+            raise RuntimeError("Publishing request failed") from None
+        deployment_id = str(result.get("id") or "")
+        deployment_url = str(result.get("url") or "").strip()
+        state = str(result.get("readyState") or "")
+        deadline = time.monotonic() + 90
+        while deployment_id and state not in {"READY", "ERROR", "CANCELED"} and time.monotonic() < deadline:
+            time.sleep(1)
+            status_request = urllib.request.Request(f"{endpoint}/v13/deployments/{deployment_id}", headers={"Authorization": f"Bearer {token}"})
+            try:
+                with urllib.request.urlopen(status_request, timeout=15) as response:
+                    result = json.loads(response.read().decode("utf-8"))
+                state = str(result.get("readyState") or "")
+                deployment_url = str(result.get("url") or deployment_url).strip()
+            except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, ValueError):
+                raise RuntimeError("Publishing status could not be verified") from None
+        if state != "READY" or not deployment_id or not deployment_url:
+            raise RuntimeError("Publishing did not complete")
+        return DeploymentResult(url=deployment_url if deployment_url.startswith("http") else f"https://{deployment_url}", deployment_id=deployment_id)
 
 
 def _project_summary(project: Path) -> dict[str, Any]:
