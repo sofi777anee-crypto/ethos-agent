@@ -23,10 +23,12 @@ _SIMPLE_MARKERS = (
     "تغيير اللون", "تعديل css", "قسم ثابت", "الوصف",
 )
 _COMPLEX_MARKERS = (
-    "react", "vue", "svelte", "typescript", "npm install", "npm run build",
+    "react", "vue", "svelte", "typescript", "npm install", "npm run build", "build",
     "test", "tests", "typescript error", "refactor", "multiple files", "interactive",
+    "component", "form validation", "dark mode", "responsive", "filterable",
     "إعادة هيكلة", "إصلاح فشل البناء", "اختبارات", "تثبيت مكتبات", "عدة ملفات",
-    "تطبيق تفاعلي", "react", "vue", "svelte",
+    "تطبيق تفاعلي", "مكوّن تفاعلي", "نموذج تسجيل", "وضع داكن", "متجاوب",
+    "قائمة قابلة للفلترة", "تحقق من البناء", "نفّذ build", "تنفيذ build",
 )
 
 

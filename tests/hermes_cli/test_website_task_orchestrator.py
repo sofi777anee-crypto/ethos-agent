@@ -14,6 +14,15 @@ def test_complex_task_routes_to_opencode():
     assert orchestrator.choose_engine("create a React app with tests") == "opencode"
 
 
+def test_complex_arabic_website_task_routes_to_opencode():
+    instruction = (
+        "أنشئ موقعًا عربيًا RTL لمنصة تعليمية باسم مسار. أضف مكوّن تفاعلي "
+        "ونموذج تسجيل مع تحقق من الحقول ووضع داكن وتصميم متجاوب، ثم نفّذ build "
+        "وتحقق من عدم وجود أخطاء."
+    )
+    assert orchestrator.choose_engine(instruction) == "opencode"
+
+
 def test_opencode_uses_project_directory_and_allowlisted_environment(tmp_path, monkeypatch):
     source = tmp_path / "source"
     source.mkdir()
