@@ -42,7 +42,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onPublish, 
         <span className="website-result-version">Version {version}</span>
       </div>
       <div className="website-result-preview-wrap">
-        <iframe title={`معاينة ${project.name}`} src={previewUrl} className="website-result-preview" sandbox="allow-scripts allow-forms allow-popups" />
+        <iframe title={`معاينة ${project.name}`} src={previewUrl} className="website-result-preview" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" />
       </div>
       <footer className="website-result-footer">
         <div className="website-result-actions">
