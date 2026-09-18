@@ -20,5 +20,12 @@ export const websiteProjectsApi = {
   deploy: (id: string, background = false) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/deploy`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ background }) }),
   rollback: (id: string, version: string) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/rollback`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version }) }),
   writeFile: (id: string, path: string, content: string) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/files/${path.split("/").map(encodeURIComponent).join("/")}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content }) }),
-  previewUrl: (id: string, path = "index.html", version?: string | null) => `${HERMES_BASE_PATH}/api/website-projects/${encodeURIComponent(id)}/preview/${path.split("/").map(encodeURIComponent).join("/")}${version ? `?version=${encodeURIComponent(version)}` : ""}`,
+  previewUrl: (id: string, path = "index.html", version?: string | null) => {
+    const params = new URLSearchParams();
+    if (version) params.set("version", version);
+    const token = window.__HERMES_SESSION_TOKEN__;
+    if (token) params.set("token", token);
+    const query = params.toString();
+    return `${HERMES_BASE_PATH}/api/website-projects/${encodeURIComponent(id)}/preview/${path.split("/").map(encodeURIComponent).join("/")}${query ? `?${query}` : ""}`;
+  },
 };

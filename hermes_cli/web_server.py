@@ -396,7 +396,8 @@ _QUERY_TOKEN_API_PATHS: frozenset[str] = frozenset({"/api/files/download"})
 
 
 def _has_valid_query_token(request: Request, path: str) -> bool:
-    if path not in _QUERY_TOKEN_API_PATHS:
+    is_website_preview = path.startswith("/api/website-projects/") and "/preview/" in path
+    if path not in _QUERY_TOKEN_API_PATHS and not is_website_preview:
         return False
     token = request.query_params.get("token", "")
     return bool(token) and hmac.compare_digest(token.encode(), _SESSION_TOKEN.encode())
