@@ -1,0 +1,95 @@
+"""Small process-local worker queue for website jobs.
+
+The queue is deliberately independent from HTTP request lifetimes. Job state is
+also mirrored by the website project metadata, so clients can recover by polling
+/api/website-projects/{id} after a worker restart. Production deployments can
+replace this module with Redis/Celery without changing the router contract.
+"""
+from __future__ import annotations
+
+import queue
+import threading
+import time
+import uuid
+from dataclasses import dataclass
+from typing import Any, Callable
+
+
+@dataclass
+class Job:
+    id: str
+    project_id: str
+    owner_id: str
+    kind: str
+    status: str = "queued"
+    error: str | None = None
+    created_at: float = 0.0
+    updated_at: float = 0.0
+
+    def as_dict(self) -> dict[str, Any]:
+        return self.__dict__.copy()
+
+
+_jobs: dict[str, Job] = {}
+_pending: queue.Queue[tuple[Job, Callable[[], None]]] = queue.Queue()
+_lock = threading.RLock()
+_started = False
+
+
+def _worker() -> None:
+    while True:
+        job, callback = _pending.get()
+        try:
+            with _lock:
+                job.status = "running"
+                job.updated_at = time.time()
+            callback()
+            with _lock:
+                job.status = "succeeded"
+                job.updated_at = time.time()
+        except Exception as exc:  # the router callback persists project failure state
+            with _lock:
+                job.status = "failed"
+                job.error = str(exc)[-4000:]
+                job.updated_at = time.time()
+        finally:
+            _pending.task_done()
+
+
+def _ensure_worker() -> None:
+    global _started
+    with _lock:
+        if _started:
+            return
+        threading.Thread(target=_worker, name="hermes-website-worker", daemon=True).start()
+        _started = True
+
+
+def enqueue(project_id: str, owner_id: str, kind: str, callback: Callable[[], None]) -> Job:
+    _ensure_worker()
+    now = time.time()
+    job = Job(uuid.uuid4().hex, project_id, owner_id, kind, created_at=now, updated_at=now)
+    with _lock:
+        _jobs[job.id] = job
+    _pending.put((job, callback))
+    return job
+
+
+def get(job_id: str) -> Job | None:
+    with _lock:
+        return _jobs.get(job_id)
+
+
+def list_for_project(project_id: str, owner_id: str) -> list[dict[str, Any]]:
+    with _lock:
+        return [j.as_dict() for j in _jobs.values() if j.project_id == project_id and j.owner_id == owner_id]
+
+
+def wait(job: Job, timeout: float = 0) -> None:
+    """Compatibility helper for local/test callers that want synchronous behavior."""
+    deadline = time.monotonic() + timeout if timeout else None
+    while job.status in {"queued", "running"} and (deadline is None or time.monotonic() < deadline):
+        time.sleep(0.01)
+
+
+__all__ = ["Job", "enqueue", "get", "list_for_project", "wait"]

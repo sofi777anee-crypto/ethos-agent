@@ -26,6 +26,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 
 from hermes_cli.config import get_hermes_home
 from hermes_cli.web_routers.website_task_orchestrator import run_task
+from hermes_cli.web_routers import website_job_queue
 
 router = APIRouter()
 _PROJECT_ID = re.compile(r"^[a-f0-9]{16,64}$")
@@ -75,6 +76,18 @@ def _read_meta(project: Path) -> dict[str, Any]:
         return json.loads((project / "project.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         raise HTTPException(404, "Website project not found")
+
+
+def _owner_id(request: Request) -> str:
+    session = getattr(request.state, "session", None)
+    return str(getattr(session, "user_id", "") or "").strip() or "local"
+
+
+def _require_owned(project: Path, request: Request) -> dict[str, Any]:
+    meta = _read_meta(project)
+    if str(meta.get("owner_id") or "local") != _owner_id(request):
+        raise HTTPException(404, "Website project not found")
+    return meta
 
 
 def _write_meta(project: Path, meta: dict[str, Any]) -> None:
@@ -232,23 +245,24 @@ def _selected_version(meta: dict[str, Any]) -> str | None:
 
 def _project_summary(project: Path) -> dict[str, Any]:
     meta = _read_meta(project)
-    return {k: meta.get(k) for k in ("id", "name", "prompt", "status", "created_at", "updated_at", "published_url", "versions", "active_version", "last_error", "agent_summary")}
+    return {k: meta.get(k) for k in ("id", "name", "prompt", "status", "created_at", "updated_at", "published_url", "versions", "active_version", "last_error", "agent_summary", "job_id")}
 
 
 @router.get("/api/website-projects")
-async def list_projects() -> dict[str, Any]:
+async def list_projects(request: Request) -> dict[str, Any]:
     projects = []
     for path in sorted(_root().iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
         if path.is_dir() and (path / "project.json").exists():
             try:
-                projects.append(_project_summary(path))
+                if str(_read_meta(path).get("owner_id") or "local") == _owner_id(request):
+                    projects.append(_project_summary(path))
             except HTTPException:
                 continue
     return {"projects": projects}
 
 
 @router.post("/api/website-projects")
-async def create_project(body: dict[str, Any]) -> dict[str, Any]:
+async def create_project(request: Request, body: dict[str, Any]) -> dict[str, Any]:
     prompt = str(body.get("prompt") or "موقع جديد").strip()[:1000]
     name = str(body.get("name") or prompt[:64] or "موقع جديد").strip()[:80]
     project_id = uuid.uuid4().hex
@@ -260,15 +274,15 @@ async def create_project(body: dict[str, Any]) -> dict[str, Any]:
     for rel, content in files.items():
         _safe_file(project, rel).write_text(content, encoding="utf-8")
     now = time.time()
-    meta = {"id": project_id, "name": name, "prompt": prompt, "status": "Draft", "created_at": now, "updated_at": now, "published_url": None, "versions": [], "active_version": None, "last_error": None}
+    meta = {"id": project_id, "owner_id": _owner_id(request), "name": name, "prompt": prompt, "status": "Draft", "created_at": now, "updated_at": now, "published_url": None, "versions": [], "active_version": None, "last_error": None}
     _write_meta(project, meta)
     return _project_summary(project)
 
 
 @router.get("/api/website-projects/{project_id}")
-async def get_project(project_id: str) -> dict[str, Any]:
+async def get_project(request: Request, project_id: str) -> dict[str, Any]:
     project = _project_dir(project_id)
-    meta = _read_meta(project)
+    meta = _require_owned(project, request)
     files = []
     for path in (project / "source").rglob("*"):
         if path.is_file():
@@ -276,59 +290,80 @@ async def get_project(project_id: str) -> dict[str, Any]:
     return {**_project_summary(project), "files": sorted(files)}
 
 
-async def _run_generation(project_id: str, instruction: str) -> dict[str, Any]:
+async def _run_generation(project_id: str, instruction: str, owner_id: str, *, background: bool = False) -> dict[str, Any]:
     project = _project_dir(project_id)
     meta = _read_meta(project)
+    if str(meta.get("owner_id") or "local") != owner_id:
+        raise HTTPException(404, "Website project not found")
     meta.update(status="Generating", updated_at=time.time(), last_error=None)
     _write_meta(project, meta)
+    def work() -> None:
+        try:
+            engine, generated = run_task(project, instruction, _generate_site_files)
+            for relative, content in generated["files"].items():
+                _safe_file(project, relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                _safe_file(project, relative).write_text(content, encoding="utf-8")
+            meta.update(status="Draft", name=str(generated.get("name") or meta.get("name"))[:80], prompt=instruction[:1000], agent_summary=str(generated.get("summary") or "")[:500], routing_engine=engine, updated_at=time.time(), last_error=None)
+        except asyncio.TimeoutError:
+            meta.update(status="Failed", last_error="انتهت مهلة توليد الموقع.", updated_at=time.time())
+            raise RuntimeError("Website generation timed out") from None
+        except RuntimeError as exc:
+            meta.update(status="Failed", last_error=str(exc), updated_at=time.time())
+            raise
+        finally:
+            meta["job_id"] = _read_meta(project).get("job_id") or meta.get("job_id")
+            _write_meta(project, meta)
+    if background:
+        job = website_job_queue.enqueue(project_id, owner_id, "generate", work)
+        latest = _read_meta(project)
+        latest["job_id"] = job.id
+        _write_meta(project, latest)
+        return _project_summary(project)
     try:
-        engine, generated = await asyncio.wait_for(
-            asyncio.to_thread(run_task, project, instruction, _generate_site_files),
-            timeout=_LLM_TIMEOUT + 10,
-        )
-        for relative, content in generated["files"].items():
-            _safe_file(project, relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            _safe_file(project, relative).write_text(content, encoding="utf-8")
-        # The engine choice is persisted only for internal diagnostics and is never
-        # included by _project_summary or rendered in the web UI.
-        meta.update(status="Draft", name=str(generated.get("name") or meta.get("name"))[:80], prompt=instruction[:1000], agent_summary=str(generated.get("summary") or "")[:500], routing_engine=engine, updated_at=time.time(), last_error=None)
-    except asyncio.TimeoutError:
-        meta.update(status="Failed", last_error="انتهت مهلة توليد الموقع.", updated_at=time.time())
-        _write_meta(project, meta)
-        raise HTTPException(504, "Website generation timed out") from None
+        await asyncio.to_thread(work)
     except RuntimeError as exc:
-        meta.update(status="Failed", last_error=str(exc), updated_at=time.time())
-        _write_meta(project, meta)
         raise HTTPException(503, str(exc)) from None
-    _write_meta(project, meta)
     return _project_summary(project)
 
 
 @router.post("/api/website-projects/{project_id}/generate")
-async def generate_project(project_id: str, body: dict[str, Any]) -> dict[str, Any]:
+async def generate_project(request: Request, project_id: str, body: dict[str, Any]) -> dict[str, Any]:
     instruction = str(body.get("prompt") or body.get("message") or "أنشئ موقعًا احترافيًا").strip()[:4000]
-    return await _run_generation(project_id, instruction)
+    return await _run_generation(project_id, instruction, _owner_id(request), background=bool(body.get("background")))
 
 
 @router.post("/api/website-projects/{project_id}/agent-edit")
-async def agent_edit_project(project_id: str, body: dict[str, Any]) -> dict[str, Any]:
+async def agent_edit_project(request: Request, project_id: str, body: dict[str, Any]) -> dict[str, Any]:
     instruction = str(body.get("message") or body.get("prompt") or "").strip()[:4000]
     if not instruction:
         raise HTTPException(400, "Edit instruction is required")
-    return await _run_generation(project_id, instruction)
+    return await _run_generation(project_id, instruction, _owner_id(request), background=bool(body.get("background")))
+
+
+@router.get("/api/website-projects/{project_id}/jobs/{job_id}")
+async def get_project_job(request: Request, project_id: str, job_id: str) -> dict[str, Any]:
+    project = _project_dir(project_id)
+    _require_owned(project, request)
+    job = website_job_queue.get(job_id)
+    if job is None or job.project_id != project_id or job.owner_id != _owner_id(request):
+        raise HTTPException(404, "Job not found")
+    return job.as_dict()
 
 
 @router.get("/api/website-projects/{project_id}/files/{file_path:path}")
-async def read_project_file(project_id: str, file_path: str) -> dict[str, str]:
-    target = _safe_file(_project_dir(project_id), file_path)
+async def read_project_file(request: Request, project_id: str, file_path: str) -> dict[str, str]:
+    project = _project_dir(project_id)
+    _require_owned(project, request)
+    target = _safe_file(project, file_path)
     if not target.is_file():
         raise HTTPException(404, "Project file not found")
     return {"content": target.read_text(encoding="utf-8")}
 
 
 @router.patch("/api/website-projects/{project_id}/files/{file_path:path}")
-async def write_project_file(project_id: str, file_path: str, body: dict[str, Any]) -> dict[str, Any]:
+async def write_project_file(request: Request, project_id: str, file_path: str, body: dict[str, Any]) -> dict[str, Any]:
     project = _project_dir(project_id)
+    _require_owned(project, request)
     target = _safe_file(project, file_path)
     content = body.get("content")
     if not isinstance(content, str) or len(content.encode()) > _MAX_PROJECT_BYTES:
@@ -342,37 +377,47 @@ async def write_project_file(project_id: str, file_path: str, body: dict[str, An
 
 
 @router.post("/api/website-projects/{project_id}/build")
-async def build_project(project_id: str) -> dict[str, Any]:
+async def build_project(request: Request, project_id: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
     project = _project_dir(project_id)
-    meta = _read_meta(project)
+    meta = _require_owned(project, request)
     source = project / "source"
     meta.update(status="Building", updated_at=time.time(), last_error=None)
     _write_meta(project, meta)
-    try:
-        package = source / "package.json"
-        if package.exists():
-            subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
-        output = source / "dist" if (source / "dist").is_dir() else source
-        version = f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
-        snapshot = project / "versions" / version
-        shutil.copytree(output, snapshot)
-        meta["versions"] = [*meta.get("versions", []), version][-10:]
-        meta["active_version"] = version
-        meta.update(status="Preview ready", updated_at=time.time(), last_error=None)
-    except subprocess.TimeoutExpired:
-        meta.update(status="Failed", last_error="انتهت مهلة البناء.", updated_at=time.time())
-    except subprocess.CalledProcessError as exc:
-        meta.update(status="Failed", last_error=(exc.stderr or exc.stdout or "فشل البناء")[-4000:], updated_at=time.time())
-    except OSError as exc:
-        meta.update(status="Failed", last_error=str(exc)[-4000:], updated_at=time.time())
-    _write_meta(project, meta)
+    def work() -> None:
+        try:
+            package = source / "package.json"
+            if package.exists():
+                subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
+            output = source / "dist" if (source / "dist").is_dir() else source
+            version = f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
+            snapshot = project / "versions" / version
+            shutil.copytree(output, snapshot)
+            meta["versions"] = [*meta.get("versions", []), version][-10:]
+            meta["active_version"] = version
+            meta.update(status="Preview ready", updated_at=time.time(), last_error=None)
+        except subprocess.TimeoutExpired:
+            meta.update(status="Failed", last_error="انتهت مهلة البناء.", updated_at=time.time())
+        except subprocess.CalledProcessError as exc:
+            meta.update(status="Failed", last_error=(exc.stderr or exc.stdout or "فشل البناء")[-4000:], updated_at=time.time())
+        except OSError as exc:
+            meta.update(status="Failed", last_error=str(exc)[-4000:], updated_at=time.time())
+        finally:
+            meta["job_id"] = _read_meta(project).get("job_id") or meta.get("job_id")
+            _write_meta(project, meta)
+    if body and body.get("background"):
+        job = website_job_queue.enqueue(project_id, _owner_id(request), "build", work)
+        latest = _read_meta(project)
+        latest["job_id"] = job.id
+        _write_meta(project, latest)
+        return _project_summary(project)
+    work()
     return _project_summary(project)
 
 
 @router.get("/api/website-projects/{project_id}/preview/{file_path:path}")
-async def preview_project(project_id: str, file_path: str = "index.html") -> FileResponse:
+async def preview_project(request: Request, project_id: str, file_path: str = "index.html") -> FileResponse:
     project = _project_dir(project_id)
-    meta = _read_meta(project)
+    meta = _require_owned(project, request)
     if meta.get("status") not in {"Preview ready", "Published", "Deploying"}:
         raise HTTPException(409, "Build the project before previewing it")
     selected_version = _selected_version(meta)
@@ -387,28 +432,40 @@ async def preview_project(project_id: str, file_path: str = "index.html") -> Fil
 
 
 @router.post("/api/website-projects/{project_id}/deploy")
-async def deploy_project(project_id: str) -> dict[str, Any]:
+async def deploy_project(request: Request, project_id: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
     project = _project_dir(project_id)
-    meta = _read_meta(project)
+    meta = _require_owned(project, request)
     if meta.get("status") not in {"Preview ready", "Published"}:
         raise HTTPException(409, "Build the project before publishing it")
     meta.update(status="Deploying", updated_at=time.time())
     _write_meta(project, meta)
+    def work() -> None:
+        try:
+            result = StaticDeploymentProvider().deploy(project, project_id)
+            meta.update(status="Published", published_url=result.url, deployment_id=result.deployment_id, updated_at=time.time(), last_error=None)
+        except RuntimeError as exc:
+            meta.update(status="Failed", last_error=str(exc), updated_at=time.time())
+            raise RuntimeError("Publishing is not configured on this server") from exc
+        finally:
+            meta["job_id"] = _read_meta(project).get("job_id") or meta.get("job_id")
+            _write_meta(project, meta)
+    if body and body.get("background"):
+        job = website_job_queue.enqueue(project_id, _owner_id(request), "deploy", work)
+        latest = _read_meta(project)
+        latest["job_id"] = job.id
+        _write_meta(project, latest)
+        return _project_summary(project)
     try:
-        result = StaticDeploymentProvider().deploy(project, project_id)
-        meta.update(status="Published", published_url=result.url, deployment_id=result.deployment_id, updated_at=time.time(), last_error=None)
-    except RuntimeError as exc:
-        meta.update(status="Failed", last_error=str(exc), updated_at=time.time())
-        _write_meta(project, meta)
-        raise HTTPException(503, "Publishing is not configured on this server")
-    _write_meta(project, meta)
+        work()
+    except RuntimeError:
+        raise HTTPException(503, "Publishing is not configured on this server") from None
     return _project_summary(project)
 
 
 @router.post("/api/website-projects/{project_id}/rollback")
-async def rollback_project(project_id: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+async def rollback_project(request: Request, project_id: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
     project = _project_dir(project_id)
-    meta = _read_meta(project)
+    meta = _require_owned(project, request)
     versions = meta.get("versions") or []
     requested = str((body or {}).get("version") or "").strip()
     if requested not in versions:

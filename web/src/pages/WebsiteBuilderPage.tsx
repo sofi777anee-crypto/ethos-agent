@@ -20,6 +20,15 @@ export default function WebsiteBuilderPage() {
   const [error, setError] = useState("");
   const previewUrl = useMemo(() => project ? websiteProjectsApi.previewUrl(project.id, "index.html", project.active_version) : "", [project]);
 
+  async function waitForProject(id: string): Promise<WebsiteProject> {
+    for (let attempt = 0; attempt < 720; attempt += 1) {
+      const current = await websiteProjectsApi.get(id);
+      if (!["Generating", "Building", "Deploying"].includes(current.status)) return current;
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    throw new Error("انتهت مهلة المهمة الخلفية");
+  }
+
   // The URL prompt is intentionally consumed once when the page opens.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (prompt.trim()) void create(prompt); }, []);
@@ -27,21 +36,21 @@ export default function WebsiteBuilderPage() {
   async function create(text: string) {
     if (!text.trim() || busy) return;
     setBusy(true); setError("");
-    try { const created = await websiteProjectsApi.create(text); const generated = await websiteProjectsApi.generate(created.id, text); setProject(await websiteProjectsApi.build(generated.id)); setPrompt(""); }
+    try { const created = await websiteProjectsApi.create(text); const generated = await websiteProjectsApi.generate(created.id, text, true); const ready = await waitForProject(generated.id); const building = await websiteProjectsApi.build(ready.id, true); setProject(await waitForProject(building.id)); setPrompt(""); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر إنشاء الموقع"); }
     finally { setBusy(false); }
   }
   async function build() {
     if (!project || busy) return;
     setBusy(true); setError("");
-    try { setProject(await websiteProjectsApi.build(project.id)); }
+    try { const queued = await websiteProjectsApi.build(project.id, true); setProject(await waitForProject(queued.id)); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر بناء الموقع"); }
     finally { setBusy(false); }
   }
   async function publish() {
     if (!project || busy) return;
     setBusy(true); setError("");
-    try { setProject(await websiteProjectsApi.deploy(project.id)); }
+    try { const queued = await websiteProjectsApi.deploy(project.id, true); setProject(await waitForProject(queued.id)); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر نشر الموقع"); }
     finally { setBusy(false); }
   }
@@ -53,8 +62,9 @@ export default function WebsiteBuilderPage() {
     if (!project || !message.trim() || busy) return;
     setBusy(true); setError("");
     try {
-      const edited = await websiteProjectsApi.agentEdit(project.id, message);
-      setMessage(""); setProject(await websiteProjectsApi.build(edited.id));
+      const edited = await websiteProjectsApi.agentEdit(project.id, message, true);
+      const ready = await waitForProject(edited.id); const building = await websiteProjectsApi.build(ready.id, true);
+      setMessage(""); setProject(await waitForProject(building.id));
     } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر تطبيق التعديل"); }
     finally { setBusy(false); }
   }

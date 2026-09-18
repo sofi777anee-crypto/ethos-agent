@@ -129,7 +129,32 @@ def run_opencode(
     OpenCode edits the workspace directly. We intentionally read the resulting files
     through the Website Builder validator instead of trusting tool output or logs.
     """
+    sandbox_mode = os.getenv("HERMES_OPENCODE_SANDBOX", "process").strip().lower()
     resolved = _opencode_binary()
+    if sandbox_mode == "docker":
+        image = os.getenv("HERMES_OPENCODE_SANDBOX_IMAGE", "hermes-opencode-sandbox:latest").strip()
+        source = (project / "source").resolve()
+        source.mkdir(mode=0o700, parents=True, exist_ok=True)
+        prompt = (
+            "Work only inside /workspace. Implement the requested website change. "
+            "Do not access outside the workspace, credentials, or the network. "
+            "Do not install packages. Preserve useful files and ensure an entry page exists.\n\n"
+            f"Task: {instruction}"
+        )
+        docker_env = {"HOME": "/tmp/opencode-home", "TMPDIR": "/tmp", "NODE_ENV": "production"}
+        command = ["docker", "run", "--rm", "--network", "none", "--cpus", "0.75", "--memory", "1536m", "--pids-limit", "128", "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=512m", "--mount", f"type=bind,src={source},dst=/workspace", "--workdir", "/workspace"]
+        for key, value in docker_env.items():
+            command.extend(["--env", f"{key}={value}"])
+        command.extend([image, "opencode", "run", "--dir", "/workspace", "--model", "openai/gpt-5-mini", "--variant", "minimal", "--format", "json", "--auto", prompt])
+        try:
+            result = runner(command, cwd=source, env=_worker_env(project), capture_output=True, text=True, timeout=timeout, check=True)
+        except FileNotFoundError:
+            raise RuntimeError("OpenCode Docker sandbox is unavailable") from None
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("Complex website task timed out") from None
+        except subprocess.CalledProcessError:
+            raise RuntimeError("Complex website task failed inside sandbox") from None
+        return {"name": "Website project", "summary": "Website task completed in sandbox", "files": {str(p.relative_to(source)).replace(os.sep, "/"): p.read_text(encoding="utf-8", errors="replace") for p in source.rglob("*") if p.is_file() and p.stat().st_size <= 1_000_000 and not any(part.startswith(".") for part in p.relative_to(source).parts)}, "worker_output": (result.stdout or "")[-4000:]}
     if not resolved:
         raise RuntimeError("Complex website tasks are not available on this server")
     source = (project / "source").resolve()
