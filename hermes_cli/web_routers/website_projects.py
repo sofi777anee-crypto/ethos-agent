@@ -40,6 +40,7 @@ _GENERATED_TEXT_SUFFIXES = {
     ".txt", ".xml", ".svg", ".webmanifest", ".yaml", ".yml", ".toml",
 }
 _GENERATED_TEXT_FILENAMES = {"readme", "robots.txt", "sitemap.xml", "manifest"}
+_RECOVERED_ROOTS: set[str] = set()
 
 
 def _root() -> Path:
@@ -92,18 +93,57 @@ def _require_owned(project: Path, request: Request) -> dict[str, Any]:
 
 
 def _write_meta(project: Path, meta: dict[str, Any]) -> None:
-    (project / "project.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    target = project / "project.json"
+    temporary = project / ".project.json.tmp"
+    temporary.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(target)
+
+
+def _run_persisted_job(project: Path, kind: str, instruction: str) -> None:
+    """Resume a persisted website job using the same bounded operations as the router."""
+    meta = _read_meta(project)
+    try:
+        if kind == "generate":
+            engine, generated = run_task(project, instruction, _generate_site_files)
+            for relative, content in generated["files"].items():
+                target = _safe_file(project, relative)
+                target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+            meta.update(status="Draft", name=str(generated.get("name") or meta.get("name"))[:80], prompt=instruction[:1000], agent_summary=str(generated.get("summary") or "")[:500], routing_engine=engine, updated_at=time.time(), last_error=None)
+        elif kind == "build":
+            source = project / "source"
+            package = source / "package.json"
+            if package.exists():
+                subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
+            output = source / "dist" if (source / "dist").is_dir() else source
+            version = f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
+            shutil.copytree(output, project / "versions" / version)
+            meta["versions"] = [*meta.get("versions", []), version][-10:]
+            meta["active_version"] = version
+            meta.update(status="Preview ready", updated_at=time.time(), last_error=None)
+        else:
+            raise RuntimeError("Publishing jobs must be retried explicitly after restart")
+    except subprocess.TimeoutExpired:
+        meta.update(status="Failed", last_error="The resumed website job timed out.", updated_at=time.time())
+        raise RuntimeError("Website job timed out") from None
+    except (subprocess.CalledProcessError, OSError, RuntimeError) as exc:
+        meta.update(status="Failed", last_error=str(exc)[-4000:], updated_at=time.time())
+        raise
+    finally:
+        _write_meta(project, meta)
 
 
 def _recover_interrupted_projects(root: Path) -> None:
-    """Fail jobs interrupted by a process restart instead of leaving them stuck.
+    """Restore jobs interrupted by a process restart instead of leaving them stuck.
 
-    The lightweight worker queue is intentionally process-local. If the gateway
-    exits while a background job is running, its persisted project status must
-    not remain ``Generating``/``Building``/``Deploying`` forever. Marking the
-    job as recoverable failure keeps the previous preview/version intact and
-    lets the client retry explicitly after restart.
+    The queue is process-local, so the durable project metadata is the source of
+    truth across restarts. Jobs with enough persisted intent are re-enqueued;
+    legacy/incomplete records are marked retryable instead of staying stuck.
     """
+    root_key = str(root)
+    if root_key in _RECOVERED_ROOTS:
+        return
+    _RECOVERED_ROOTS.add(root_key)
     try:
         projects = list(root.iterdir())
     except OSError:
@@ -119,6 +159,21 @@ def _recover_interrupted_projects(root: Path) -> None:
             continue
         if meta.get("status") not in interrupted or not meta.get("job_id"):
             continue
+        kind = str(meta.get("job_kind") or "")
+        instruction = str(meta.get("job_instruction") or "")
+        if kind in {"generate", "build", "deploy"} and (kind != "generate" or instruction):
+            job = website_job_queue.enqueue(
+                str(meta.get("id") or project.name),
+                str(meta.get("owner_id") or "local"),
+                kind,
+                lambda p=project, k=kind, i=instruction: _run_persisted_job(p, k, i),
+            )
+            meta["job_id"] = job.id
+            try:
+                _write_meta(project, meta)
+            except OSError:
+                continue
+            continue
         meta.update(
             status="Failed",
             last_error="The background worker restarted before this job completed; retry the operation.",
@@ -126,7 +181,7 @@ def _recover_interrupted_projects(root: Path) -> None:
             job_id=None,
         )
         try:
-            metadata.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+            _write_meta(project, meta)
         except OSError:
             continue
 
@@ -351,6 +406,9 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
             meta["job_id"] = _read_meta(project).get("job_id") or meta.get("job_id")
             _write_meta(project, meta)
     if background:
+        meta["job_kind"] = "generate"
+        meta["job_instruction"] = instruction
+        _write_meta(project, meta)
         job = website_job_queue.enqueue(project_id, owner_id, "generate", work)
         latest = _read_meta(project)
         latest["job_id"] = job.id
@@ -442,6 +500,9 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
             meta["job_id"] = _read_meta(project).get("job_id") or meta.get("job_id")
             _write_meta(project, meta)
     if body and body.get("background"):
+        meta["job_kind"] = "build"
+        meta["job_instruction"] = ""
+        _write_meta(project, meta)
         job = website_job_queue.enqueue(project_id, _owner_id(request), "build", work)
         latest = _read_meta(project)
         latest["job_id"] = job.id
@@ -487,6 +548,9 @@ async def deploy_project(request: Request, project_id: str, body: dict[str, Any]
             meta["job_id"] = _read_meta(project).get("job_id") or meta.get("job_id")
             _write_meta(project, meta)
     if body and body.get("background"):
+        meta["job_kind"] = "deploy"
+        meta["job_instruction"] = ""
+        _write_meta(project, meta)
         job = website_job_queue.enqueue(project_id, _owner_id(request), "deploy", work)
         latest = _read_meta(project)
         latest["job_id"] = job.id

@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import time
 import urllib.error
 
 import pytest
@@ -163,3 +164,27 @@ def test_interrupted_background_job_is_marked_retryable_after_restart(tmp_path, 
     assert recovered["status"] == "Failed"
     assert recovered["job_id"] is None
     assert "retry" in recovered["last_error"].lower()
+
+
+def test_interrupted_build_job_is_resumed_after_restart(tmp_path, monkeypatch):
+    monkeypatch.setattr(website_projects, "get_hermes_home", lambda: tmp_path)
+    project_id = "b" * 16
+    project = tmp_path / "website-projects" / project_id
+    (project / "source").mkdir(parents=True)
+    (project / "versions").mkdir()
+    (project / "source" / "index.html").write_text("<h1>recovered</h1>", encoding="utf-8")
+    (project / "project.json").write_text(json.dumps({
+        "id": project_id, "owner_id": "local", "status": "Building", "job_id": "stale-build",
+        "job_kind": "build", "job_instruction": "", "versions": [], "active_version": None,
+    }), encoding="utf-8")
+
+    website_projects._root()
+    for _ in range(200):
+        state = json.loads((project / "project.json").read_text(encoding="utf-8"))
+        if state.get("status") != "Building":
+            break
+        time.sleep(0.01)
+    state = json.loads((project / "project.json").read_text(encoding="utf-8"))
+    assert state["status"] == "Preview ready"
+    assert state["versions"]
+    assert (project / "versions" / state["active_version"] / "index.html").exists()
