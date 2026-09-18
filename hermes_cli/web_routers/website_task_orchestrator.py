@@ -211,7 +211,7 @@ def _current_source(project: Path) -> dict[str, str]:
     return {
         str(path.relative_to(source)).replace(os.sep, "/"): path.read_text(encoding="utf-8", errors="replace")
         for path in source.rglob("*")
-        if path.is_file() and path.stat().st_size <= 80_000 and not any(part.startswith(".") for part in path.relative_to(source).parts)
+        if path.is_file() and path.stat().st_size <= 80_000 and not any(part.startswith(".") for part in path.relative_to(source).parts) and not any(part == "dist" for part in path.relative_to(source).parts)
     }
 
 
