@@ -9,6 +9,7 @@ type Props = {
   project: WebsiteProject;
   busy: WebsiteProjectAction;
   onRefresh: () => void;
+  onBuild: () => void;
   onPublish: () => void;
   onEdit: () => void;
   progress?: string | null;
@@ -18,7 +19,7 @@ type Props = {
   onRollback: (version: string) => void;
 };
 
-export function WebsiteProjectResultCard({ project, busy, onRefresh, onPublish, onEdit, progress, onRetry, onPause, onResume, onRollback }: Props) {
+export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, onPublish, onEdit, progress, onRetry, onPause, onResume, onRollback }: Props) {
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [fileContent, setFileContent] = useState<string>("");
   const [compareVersion, setCompareVersion] = useState<string>("");
@@ -86,6 +87,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onPublish, 
           <button type="button" className="website-result-action" onClick={onEdit}><Sparkles className="h-4 w-4" />Ask for changes</button>
           {project.status === "Paused" ? <button type="button" className="website-result-action" onClick={onResume} disabled={busy !== null}><RotateCw className={cn("h-4 w-4", busy === "resume" && "animate-spin")} />Resume</button> : null}
           {project.job_id && ["Generating", "Building", "Deploying"].includes(project.status) ? <button type="button" className="website-result-action" onClick={onPause} disabled={busy !== null}><RotateCw className={cn("h-4 w-4", busy === "pause" && "animate-spin")} />Pause</button> : null}
+          {project.status === "Draft" ? <button type="button" className="website-result-action website-result-action-primary" onClick={onBuild} disabled={busy !== null}><RotateCw className={cn("h-4 w-4", busy === "refresh" && "animate-spin")} />Build preview</button> : null}
           <button type="button" className="website-result-action" onClick={project.status === "Failed" ? onRetry : onRefresh} disabled={busy !== null}><RotateCw className={cn("h-4 w-4", busy === "refresh" && "animate-spin")} />{project.status === "Failed" ? "Retry" : "Refresh"}</button>
         </div>
         <span className="website-result-hint">Your site is ready to review. Changes stay in this conversation.</span>
