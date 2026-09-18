@@ -94,9 +94,15 @@ def _require_owned(project: Path, request: Request) -> dict[str, Any]:
 
 def _write_meta(project: Path, meta: dict[str, Any]) -> None:
     target = project / "project.json"
-    temporary = project / ".project.json.tmp"
-    temporary.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-    temporary.replace(target)
+    # Multiple background transitions can persist the same project concurrently. A shared
+    # temporary pathname lets one writer replace the other writer's file before its own
+    # replace(), producing an intermittent FileNotFoundError and a visible HTTP 500.
+    temporary = project / f".project.json.{uuid.uuid4().hex}.tmp"
+    try:
+        temporary.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def _run_persisted_job(project: Path, kind: str, instruction: str) -> None:

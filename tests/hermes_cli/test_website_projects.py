@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import threading
 import time
 import urllib.error
 
@@ -29,6 +30,28 @@ def test_projects_are_isolated_and_buildable(client):
     assert preview.status_code == 200
     assert "personal site" in preview.text
     assert client.get(f"/api/website-projects/{second['id']}/files/index.html").status_code == 200
+
+
+def test_metadata_writes_are_safe_when_background_transitions_overlap(tmp_path, monkeypatch):
+    monkeypatch.setattr(website_projects, "get_hermes_home", lambda: tmp_path)
+    project = website_projects._project_dir("c" * 16)
+    project.mkdir(parents=True)
+    errors = []
+
+    def write(index):
+        try:
+            website_projects._write_meta(project, {"status": "Building", "index": index})
+        except Exception as exc:  # pragma: no cover - assertion reports the concrete race
+            errors.append(exc)
+
+    threads = [threading.Thread(target=write, args=(index,)) for index in range(20)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert json.loads((project / "project.json").read_text(encoding="utf-8"))["status"] == "Building"
 
 
 def test_path_traversal_and_sensitive_files_are_rejected(client):
