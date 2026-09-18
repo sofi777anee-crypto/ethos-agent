@@ -147,3 +147,19 @@ def test_publish_auth_failure_is_generic_and_preserves_versions(client, monkeypa
     state = client.get(f"/api/website-projects/{project['id']}").json()
     assert state["versions"]
     assert state["published_url"] is None
+
+
+def test_interrupted_background_job_is_marked_retryable_after_restart(tmp_path, monkeypatch):
+    monkeypatch.setattr(website_projects, "get_hermes_home", lambda: tmp_path)
+    project = tmp_path / "website-projects" / ("a" * 16)
+    project.mkdir(parents=True)
+    (project / "project.json").write_text(
+        json.dumps({"status": "Generating", "job_id": "stale-job", "versions": []}),
+        encoding="utf-8",
+    )
+
+    root = website_projects._root()
+    recovered = json.loads((root / ("a" * 16) / "project.json").read_text(encoding="utf-8"))
+    assert recovered["status"] == "Failed"
+    assert recovered["job_id"] is None
+    assert "retry" in recovered["last_error"].lower()

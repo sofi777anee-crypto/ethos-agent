@@ -45,6 +45,7 @@ _GENERATED_TEXT_FILENAMES = {"readme", "robots.txt", "sitemap.xml", "manifest"}
 def _root() -> Path:
     root = (get_hermes_home() / "website-projects").resolve()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    _recover_interrupted_projects(root)
     return root
 
 
@@ -92,6 +93,42 @@ def _require_owned(project: Path, request: Request) -> dict[str, Any]:
 
 def _write_meta(project: Path, meta: dict[str, Any]) -> None:
     (project / "project.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _recover_interrupted_projects(root: Path) -> None:
+    """Fail jobs interrupted by a process restart instead of leaving them stuck.
+
+    The lightweight worker queue is intentionally process-local. If the gateway
+    exits while a background job is running, its persisted project status must
+    not remain ``Generating``/``Building``/``Deploying`` forever. Marking the
+    job as recoverable failure keeps the previous preview/version intact and
+    lets the client retry explicitly after restart.
+    """
+    try:
+        projects = list(root.iterdir())
+    except OSError:
+        return
+    interrupted = {"Generating", "Building", "Deploying"}
+    for project in projects:
+        if not project.is_dir():
+            continue
+        metadata = project / "project.json"
+        try:
+            meta = json.loads(metadata.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            continue
+        if meta.get("status") not in interrupted or not meta.get("job_id"):
+            continue
+        meta.update(
+            status="Failed",
+            last_error="The background worker restarted before this job completed; retry the operation.",
+            updated_at=time.time(),
+            job_id=None,
+        )
+        try:
+            metadata.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError:
+            continue
 
 
 def _default_files(prompt: str) -> dict[str, str]:
