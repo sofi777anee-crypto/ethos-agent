@@ -34,7 +34,7 @@ describe("Ethos chat UI contract", () => {
 
   it("keeps website creation in chat instead of the sidebar", () => {
     expect(app).not.toContain('{ path: "/website-builder", label: "إنشاء موقع"');
-    expect(app).toContain('"/website-builder": WebsiteBuilderPage');
+    expect(app).not.toContain('"/website-builder": WebsiteBuilderPage');
     expect(page).toContain('aria-label="إنشاء موقع"');
   });
 

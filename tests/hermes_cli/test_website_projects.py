@@ -71,6 +71,22 @@ def test_generated_files_accept_common_web_text_assets():
     assert set(files) == {"index.html", "src/App.vue", "src/main.mjs", "public/manifest.webmanifest", "public/robots.txt"}
 
 
+def test_project_manifest_describes_multifile_node_projects():
+    manifest = website_projects._infer_project_manifest({
+        "package.json": '{"scripts":{"build":"vite build"}}',
+        "src/main.tsx": "export {};",
+        "src/App.tsx": "export {};",
+        "public/robots.txt": "User-agent: *",
+    })
+    assert manifest == {
+        "project_type": "node",
+        "entry_file": "src/App.tsx",
+        "build_command": "npm run build",
+        "output_directory": ".",
+        "file_count": 4,
+    }
+
+
 def test_rollback_switches_preview_to_requested_version(client):
     project = client.post("/api/website-projects", json={"prompt": "versioned site"}).json()
     project_id = project["id"]

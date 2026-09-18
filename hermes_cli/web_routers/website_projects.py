@@ -115,13 +115,16 @@ def _run_persisted_job(project: Path, kind: str, instruction: str) -> None:
                 target = _safe_file(project, relative)
                 target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 target.write_text(content, encoding="utf-8")
-            meta.update(status="Draft", name=str(generated.get("name") or meta.get("name"))[:80], prompt=instruction[:1000], agent_summary=str(generated.get("summary") or "")[:500], routing_engine=engine, updated_at=time.time(), last_error=None)
+            meta.update(status="Draft", name=str(generated.get("name") or meta.get("name"))[:80], prompt=instruction[:1000], agent_summary=str(generated.get("summary") or "")[:500], routing_engine=engine, project_manifest=generated.get("manifest") or _infer_project_manifest(generated["files"]), updated_at=time.time(), last_error=None)
         elif kind == "build":
             source = project / "source"
             package = source / "package.json"
             if package.exists():
                 subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
             output = source / "dist" if (source / "dist").is_dir() else source
+            source_manifest = _infer_project_manifest({path: content for path, content in _current_source(project).items() if not path.startswith("dist/")})
+            source_manifest["output_directory"] = "dist" if output == source / "dist" else "."
+            meta["project_manifest"] = source_manifest
             version = f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
             shutil.copytree(output, project / "versions" / version)
             meta["versions"] = [*meta.get("versions", []), version][-10:]
@@ -229,6 +232,32 @@ def _fallback_edit_files(prompt: str, existing: dict[str, str]) -> list[dict[str
     return [{"path": path, "content": content} for path, content in files.items()]
 
 
+def _infer_project_manifest(files: dict[str, str]) -> dict[str, Any]:
+    """Describe a generated project without constraining its file layout."""
+    paths = set(files)
+    package_data: dict[str, Any] = {}
+    if "package.json" in files:
+        try:
+            parsed = json.loads(files["package.json"])
+            if isinstance(parsed, dict):
+                package_data = parsed
+        except (TypeError, ValueError):
+            package_data = {}
+    scripts = package_data.get("scripts") if isinstance(package_data.get("scripts"), dict) else {}
+    entry_file = "index.html" if "index.html" in paths else next(
+        (path for path in sorted(paths) if path.startswith("src/") and Path(path).suffix.lower() in {".js", ".jsx", ".ts", ".tsx", ".vue", ".svelte"}),
+        None,
+    )
+    project_type = "node" if package_data else ("source" if any(path.startswith("src/") for path in paths) else "static")
+    return {
+        "project_type": project_type,
+        "entry_file": entry_file,
+        "build_command": "npm run build" if "build" in scripts else None,
+        "output_directory": "dist" if "dist/index.html" in paths else ".",
+        "file_count": len(paths),
+    }
+
+
 def _current_source(project: Path) -> dict[str, str]:
     files: dict[str, str] = {}
     for path in (project / "source").rglob("*"):
@@ -277,7 +306,7 @@ def _generate_site_files(prompt: str, existing: dict[str, str]) -> dict[str, Any
             response = client.chat.completions.create(
                 model=os.getenv("HERMES_WEBSITE_BUILDER_MODEL", "gpt-5-mini"),
                 messages=[
-                    {"role": "system", "content": "You are Hermes Website Builder. Generate a complete, polished, responsive website from the user's brief. Return only JSON matching the schema. Prefer self-contained HTML, CSS, and JS with no external network dependencies. Preserve useful existing files when editing. Never include secrets, environment files, node_modules, or binary assets."},
+                    {"role": "system", "content": "You are Hermes Website Builder. Generate a complete, polished, responsive website from the user's brief. Return only JSON matching the schema. Choose the project structure that fits the brief: a simple static site may use a few files, while an app or complex site should use as many HTML/CSS/JS/TS/Vue/Svelte/source/config files as needed. Preserve useful existing files when editing. Never include secrets, environment files, node_modules, or binary assets."},
                     {"role": "user", "content": json.dumps({"brief": prompt, "existing_files": existing}, ensure_ascii=False)},
                 ],
                 max_completion_tokens=12000,
@@ -286,6 +315,7 @@ def _generate_site_files(prompt: str, existing: dict[str, str]) -> dict[str, Any
             content = response.choices[0].message.content or "{}"
             result = json.loads(content)
             result["files"] = _validate_generated_files(result.get("files"))
+            result["manifest"] = _infer_project_manifest(result["files"])
             return result
         except RuntimeError:
             if attempt == 1:
@@ -293,10 +323,12 @@ def _generate_site_files(prompt: str, existing: dict[str, str]) -> dict[str, Any
         except Exception as exc:
             if attempt == 1:
                 if "APIConnectionError" in type(exc).__name__ or "Connection error" in str(exc) or "Codex Responses stream" in str(exc):
+                    fallback_files = _validate_generated_files(_fallback_edit_files(prompt, existing) if existing else _fallback_complex_files(prompt))
                     return {
                         "name": "موقع نواة - منصة إدارة المشاريع",
                         "summary": "تم تطبيق التعديل محليًا بسبب انقطاع مؤقت في خدمة التوليد.",
-                        "files": _validate_generated_files(_fallback_edit_files(prompt, existing) if existing else _fallback_complex_files(prompt)),
+                        "files": fallback_files,
+                        "manifest": _infer_project_manifest(fallback_files),
                     }
                 detail = " ".join(str(exc).split())[:300]
                 raise RuntimeError(f"Website generation failed ({type(exc).__name__}): {detail}") from None
@@ -383,7 +415,7 @@ def _selected_version(meta: dict[str, Any]) -> str | None:
 def _project_summary(project: Path) -> dict[str, Any]:
     meta = _read_meta(project)
     files = sorted(str(path.relative_to(project / "source")).replace(os.sep, "/") for path in (project / "source").rglob("*") if path.is_file())
-    return {**{k: meta.get(k) for k in ("id", "name", "prompt", "status", "created_at", "updated_at", "published_url", "versions", "active_version", "last_error", "agent_summary", "job_id")}, "files": files}
+    return {**{k: meta.get(k) for k in ("id", "name", "prompt", "status", "created_at", "updated_at", "published_url", "versions", "active_version", "last_error", "agent_summary", "job_id", "routing_engine", "project_manifest")}, "files": files}
 
 
 @router.get("/api/website-projects")
@@ -412,7 +444,7 @@ async def create_project(request: Request, body: dict[str, Any]) -> dict[str, An
     for rel, content in files.items():
         _safe_file(project, rel).write_text(content, encoding="utf-8")
     now = time.time()
-    meta = {"id": project_id, "owner_id": _owner_id(request), "name": name, "prompt": prompt, "status": "Draft", "created_at": now, "updated_at": now, "published_url": None, "versions": [], "active_version": None, "last_error": None}
+    meta = {"id": project_id, "owner_id": _owner_id(request), "name": name, "prompt": prompt, "status": "Draft", "created_at": now, "updated_at": now, "published_url": None, "versions": [], "active_version": None, "last_error": None, "project_manifest": _infer_project_manifest(files)}
     _write_meta(project, meta)
     return _project_summary(project)
 
@@ -604,6 +636,9 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
             if package.exists():
                 subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
             output = source / "dist" if (source / "dist").is_dir() else source
+            source_manifest = _infer_project_manifest({path: content for path, content in _current_source(project).items() if not path.startswith("dist/")})
+            source_manifest["output_directory"] = "dist" if output == source / "dist" else "."
+            meta["project_manifest"] = source_manifest
             version = f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
             snapshot = project / "versions" / version
             shutil.copytree(output, snapshot)
