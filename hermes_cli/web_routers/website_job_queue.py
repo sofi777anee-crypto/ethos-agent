@@ -106,6 +106,8 @@ def pause(job_id: str) -> Job | None:
         job = _jobs.get(job_id)
         if job is None or job.status in {"succeeded", "failed"}:
             return job
+        if job.status != "queued":
+            return job
         job.pause_requested = True
         job.status = "paused"
         job.updated_at = time.time()

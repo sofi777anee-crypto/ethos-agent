@@ -121,8 +121,11 @@ def _run_persisted_job(project: Path, kind: str, instruction: str) -> None:
             meta["versions"] = [*meta.get("versions", []), version][-10:]
             meta["active_version"] = version
             meta.update(status="Preview ready", updated_at=time.time(), last_error=None)
+        elif kind == "deploy":
+            result = StaticDeploymentProvider().deploy(project, str(meta.get("id") or project.name))
+            meta.update(status="Published", published_url=result.url, deployment_id=result.deployment_id, updated_at=time.time(), last_error=None)
         else:
-            raise RuntimeError("Publishing jobs must be retried explicitly after restart")
+            raise RuntimeError(f"Unsupported persisted website job: {kind}")
     except subprocess.TimeoutExpired:
         meta.update(status="Failed", last_error="The resumed website job timed out.", updated_at=time.time())
         raise RuntimeError("Website job timed out") from None
@@ -453,7 +456,9 @@ async def pause_project_job(request: Request, project_id: str, job_id: str) -> d
     job = website_job_queue.get(job_id)
     if job is None or job.project_id != project_id or job.owner_id != _owner_id(request):
         raise HTTPException(404, "Job not found")
-    website_job_queue.pause(job_id)
+    paused = website_job_queue.pause(job_id)
+    if paused is None or paused.status != "paused":
+        raise HTTPException(409, "This job is already running and cannot be paused safely")
     meta.update(status="Paused", updated_at=time.time(), last_error=None)
     _write_meta(project, meta)
     return _project_summary(project)

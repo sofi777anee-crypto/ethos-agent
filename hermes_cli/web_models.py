@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, SecretStr, field_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator
 
 
 class ConfigUpdate(BaseModel):
@@ -39,7 +39,7 @@ class TaskCheckpointRequest(BaseModel):
 
 class TaskProgressRequest(BaseModel):
     session_id: str
-    events: List[Dict[str, Any]] = []
+    events: List[Dict[str, Any]] = Field(default_factory=list)
 
 class CustomEndpointUpdate(BaseModel):
     id: str = ""
