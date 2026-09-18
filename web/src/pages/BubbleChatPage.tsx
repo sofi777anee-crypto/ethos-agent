@@ -1459,7 +1459,15 @@ export default function BubbleChatPage() {
     if (!websiteProject || websiteBusy) return;
     setWebsiteBusy("refresh");
     setWebsiteProgress("يبني الموقع ويتحقق من المعاينة…");
-    try { persistWebsiteProject(await websiteProjectsApi.build(websiteProject.id, true)); setError(null); }
+    try {
+      // Building is bounded and the user explicitly requested a preview. Keep this
+      // action synchronous so the card receives Preview ready instead of a stale
+      // Draft/Building snapshot from the process-local queue.
+      const built = await websiteProjectsApi.build(websiteProject.id, false);
+      persistWebsiteProject(built);
+      setWebsiteProgress(null);
+      setError(null);
+    }
     catch (reason: unknown) { setError(friendlyError(reason, "تعذر بناء المعاينة.")); }
     finally { setWebsiteBusy(null); }
   }

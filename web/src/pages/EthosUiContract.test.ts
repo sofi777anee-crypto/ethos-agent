@@ -63,4 +63,9 @@ describe("Ethos chat UI contract", () => {
     expect(page).toContain('if (built.status === "Paused")');
     expect(page).toContain("اضغط Resume للمتابعة");
   });
+
+  it("waits for a synchronous preview build from the result card", () => {
+    expect(page).toContain("const built = await websiteProjectsApi.build(websiteProject.id, false);");
+    expect(page).toContain("setWebsiteProgress(null);");
+  });
 });
