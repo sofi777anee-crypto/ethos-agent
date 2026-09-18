@@ -37,6 +37,10 @@ class TaskCheckpointRequest(BaseModel):
     session_id: str
     checkpoint: Optional[Dict[str, Any]] = None
 
+class TaskProgressRequest(BaseModel):
+    session_id: str
+    events: List[Dict[str, Any]] = []
+
 class CustomEndpointUpdate(BaseModel):
     id: str = ""
     name: str

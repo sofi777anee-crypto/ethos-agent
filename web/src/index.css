@@ -2128,6 +2128,11 @@ html[dir="rtl"] {
 .ethos-inline-thinking { display:flex; width:100%; min-height:1.65rem; align-items:center; justify-content:flex-end; direction:rtl; }
 .ethos-working-status { display:flex; align-items:center; gap:.45rem; color:#64748b; font-size:.72rem; line-height:1.25rem; }
 .ethos-working-status-empty { min-height:1.65rem; }
+.hermes-progress-history { border:1px solid #e5e7eb; border-radius:.65rem; background:#fafafa; padding:.55rem .7rem; font-size:.72rem; }
+.hermes-progress-history summary { cursor:pointer; color:#64748b; font-weight:600; }
+.hermes-progress-history ol { display:grid; gap:.35rem; margin:.55rem 0 0; padding:0; list-style:none; }
+.hermes-progress-history li { display:flex; align-items:baseline; justify-content:space-between; gap:.75rem; color:#475569; }
+.hermes-progress-history time { flex:0 0 auto; color:#94a3b8; font-size:.65rem; direction:ltr; }
 .ethos-working-dots { display:inline-flex; align-items:center; gap:.18rem; }
 .ethos-working-dots i { width:.28rem; height:.28rem; border-radius:999px; background:#3b82f6; animation:ethos-working-dot 1s ease-in-out infinite; }
 .ethos-working-dots i:nth-child(2) { animation-delay:.14s; }

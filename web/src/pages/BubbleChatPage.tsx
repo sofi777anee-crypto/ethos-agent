@@ -76,6 +76,7 @@ type Message = {
   tools?: ToolActivity[];
   plan?: string;
   status?: "streaming" | "complete" | "error";
+  progress?: Array<{ text: string; at: number }>;
 };
 
 type SessionCreateResponse = {
@@ -609,6 +610,7 @@ function Bubble({ message, onCopy, onRetry, statusText }: { message: Message; on
           <div className={cn("hermes-message-card rounded-2xl border px-4 py-3 shadow-sm", isUser ? "is-user rounded-tr-md border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system rounded-tl-md border-emerald-300/20 bg-emerald-300/[0.06] text-midground" : "is-agent rounded-tl-md border-border bg-card text-midground")}>
           <div className="mb-2 flex items-center gap-2 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-text-tertiary"><span>{isUser ? "You" : isSystem ? "Workspace update" : "Ethos"}</span>{!isUser && !isSystem && <span className="hermes-model-label">Lite</span>}{!isUser && !isSystem && message.status === "streaming" && <><span className="hermes-live-pill">Working</span><span className="hermes-live-indicator" role="status" aria-label="Ethos is thinking"><span className="ethos-thinking-orb" aria-hidden="true" /></span></>}</div>
           {!isUser && !isSystem && message.plan && <div className="hermes-plan-message mb-3" dir="rtl"><p className="hermes-plan-label">خطة العمل</p><div className="text-[0.95rem] leading-7 text-midground"><AssistantContent content={message.plan} /></div></div>}
+          {!isUser && !isSystem && message.status === "complete" && (message.progress?.length ?? 0) > 0 && <details className="hermes-progress-history mb-3" dir="rtl"><summary>سجل مراحل التنفيذ ({message.progress?.length})</summary><ol>{message.progress?.map((step, index) => <li key={`${step.at}-${index}`}><span>{step.text}</span><time dateTime={new Date(step.at).toISOString()}>{new Date(step.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time></li>)}</ol></details>}
           {message.status === "complete" && message.tools && message.tools.length > 0 && <div className="hermes-tool-activity mb-4 border-b border-border pb-3">
             <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "نشاط الوكيل"}</span><span className="ms-auto">{message.tools.length} خطوات</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
             {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} /></div>}
@@ -862,6 +864,7 @@ export default function BubbleChatPage() {
   const autoRetryCountRef = useRef(0);
   const toolStartTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const speechRecognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const progressEventsRef = useRef<Array<{ text: string; at: number }>>([]);
   const canSend = (draft.trim().length > 0 || attachments.length > 0) && connection === "ready" && !!sessionId;
   const websiteProjectKey = (id: string) => `hermes.bubbles.website-project.${id}`;
   const websiteSessionKey = (id: string) => `hermes.bubbles.website-session.${id}`;
@@ -979,6 +982,7 @@ export default function BubbleChatPage() {
       const seenTools = new Set((previous.tools ?? []).map((tool) => tool.id));
       previous.tools = [...(previous.tools ?? []), ...(message.tools ?? []).filter((tool) => !seenTools.has(tool.id))];
       previous.plan = previous.plan || message.plan;
+      previous.progress = [...(previous.progress ?? []), ...(message.progress ?? [])].slice(-40);
       previous.status = previous.status === "error" ? previous.status : message.status;
     }
     return merged;
@@ -1027,12 +1031,25 @@ export default function BubbleChatPage() {
       assistantContentRef.current = "";
       pendingToolStartsRef.current = [];
       pendingToolResultsRef.current.clear();
+      progressEventsRef.current = [];
       setMessages((current) => existing
         ? current.map((message) => message.id === existing ? { ...message, status: "streaming" as const } : message)
-        : [...current, { id, role: "assistant", content: "", time: nowLabel(), status: "streaming", tools: [] }]);
+        : [...current, { id, role: "assistant", content: "", time: nowLabel(), status: "streaming", tools: [], progress: [] }]);
       setStatusText("Ethos is working…");
       setPreview({ kind: "status", title: "Ethos is working", lines: ["Preparing response…"], live: true });
     });
+    const saveProgress = (text: string) => {
+      const session = sessionIdRef.current;
+      if (!session || !text.trim()) return;
+      const event = { text: text.trim(), at: Date.now() };
+      if (progressEventsRef.current.at(-1)?.text === event.text) return;
+      progressEventsRef.current = [...progressEventsRef.current, event].slice(-200);
+      void authedFetch(`/api/ops/task-progress/${encodeURIComponent(session)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: session, events: progressEventsRef.current }),
+      }).catch(() => { /* local history remains the fallback */ });
+    };
     const ensureAssistant = () => {
       if (assistantIdRef.current) return;
       const id = `assistant-${Date.now()}`;
@@ -1057,14 +1074,25 @@ export default function BubbleChatPage() {
       if (sessionIdRef.current) persistCheckpoint(sessionIdRef.current, null);
       setPreview((current) => current ? { ...current, live: false, lines: [...current.lines, "Response completed."] } : current);
     });
-    const offStatus = on<EventPayload>("status.update", (event) => {
-      const text = textOf(event.payload?.text);
-      setStatusText(text);
-      if (text) setPreview((current) => current ? { ...current, lines: [...current.lines, text].slice(-PREVIEW_LINE_LIMIT), live: true } : current);
-    });
+      const offStatus = on<EventPayload>("status.update", (event) => {
+        const text = textOf(event.payload?.text);
+        setStatusText(text);
+        if (text) {
+          saveProgress(text);
+          updateAssistant((message) => {
+            const previous = message.progress ?? [];
+            if (previous.at(-1)?.text === text) return message;
+            return { ...message, progress: [...previous, { text, at: Date.now() }].slice(-40) };
+          });
+          setPreview((current) => current ? { ...current, lines: [...current.lines, text].slice(-PREVIEW_LINE_LIMIT), live: true } : current);
+        }
+      });
     const offReasoning = on<EventPayload>("reasoning.available", () => {
-      setStatusText("Ethos finished analyzing and is preparing the response");
-      setPreview((current) => current ? { ...current, lines: [...current.lines, "Ethos finished analyzing and is preparing the response"].slice(-PREVIEW_LINE_LIMIT) } : current);
+      const text = "Ethos finished analyzing and is preparing the response";
+      setStatusText(text);
+      saveProgress(text);
+      updateAssistant((message) => ({ ...message, progress: [...(message.progress ?? []), { text, at: Date.now() }].slice(-40) }));
+      setPreview((current) => current ? { ...current, lines: [...current.lines, text].slice(-PREVIEW_LINE_LIMIT) } : current);
     });
     const offInterim = on<EventPayload>("message.interim", (event) => {
       const text = textOf(event.payload?.text).replace(/\s+/g, " ").trim();
@@ -1214,12 +1242,13 @@ export default function BubbleChatPage() {
           time: "",
           status: "complete" as const,
           tools: sessionMessageTools(item),
+          progress: [],
         }));
       let restoredHistory = history;
-      if (requestedSessionId && !history.some((message) => (message.tools ?? []).length > 0)) {
+      if (requestedSessionId && !history.some((message) => (message.tools ?? []).length > 0 || (message.progress ?? []).length > 0)) {
         try {
           const cached = JSON.parse(window.localStorage.getItem(`hermes.bubbles.history.${requestedSessionId}`) || "null");
-          if (Array.isArray(cached) && cached.some((message) => Array.isArray(message?.tools) && message.tools.length > 0)) {
+          if (Array.isArray(cached) && cached.some((message) => (Array.isArray(message?.tools) && message.tools.length > 0) || (Array.isArray(message?.progress) && message.progress.length > 0))) {
             restoredHistory = cached
               .filter((message) => message && (message.role === "user" || message.role === "assistant"))
               .map((message, index) => ({
@@ -1229,11 +1258,27 @@ export default function BubbleChatPage() {
                 time: String(message.time ?? ""),
                 status: "complete" as const,
                 tools: Array.isArray(message.tools) ? message.tools as ToolActivity[] : [],
+                progress: Array.isArray(message.progress) ? message.progress.filter((item: unknown): item is { text: string; at: number } => Boolean(item && typeof item === "object" && typeof (item as { text?: unknown }).text === "string")) : [],
               }));
           }
         } catch { /* cached history is optional */ }
       }
       setMessages(restoredHistory);
+      if (id) {
+        void authedFetch(`/api/ops/task-progress/${encodeURIComponent(id)}`)
+          .then((response) => response.ok ? response.json() as Promise<{ events?: Array<{ text?: unknown; at?: unknown }> }> : null)
+          .then((payload) => {
+            const events = (payload?.events ?? []).filter((event): event is { text: string; at: number } => typeof event?.text === "string").map((event) => ({ text: event.text, at: Number(event.at) || Date.now() }));
+            if (!events.length) return;
+            progressEventsRef.current = events;
+            setMessages((current) => {
+              const index = [...current].map((message) => message.role).lastIndexOf("assistant");
+              if (index < 0) return current;
+              return current.map((message, messageIndex) => messageIndex === index ? { ...message, progress: [...(message.progress ?? []), ...events].slice(-200) } : message);
+            });
+          })
+          .catch(() => { /* local history remains available */ });
+      }
     }).catch((reason: unknown) => {
       if (!cancelled) {
         setConnection("error");
@@ -1246,7 +1291,7 @@ export default function BubbleChatPage() {
   }, [newTaskParam, resumeParam, scopedProfile, updateAssistant, autoRepair, persistCheckpoint, readCheckpoint]);
 
   useEffect(() => {
-    if (!sessionId || !messages.some((message) => (message.tools ?? []).length > 0)) return;
+    if (!sessionId || !messages.some((message) => (message.tools ?? []).length > 0 || (message.progress ?? []).length > 0)) return;
     try { window.localStorage.setItem(`hermes.bubbles.history.${sessionId}`, JSON.stringify(messages.slice(-40))); } catch { /* local history is optional */ }
   }, [messages, sessionId]);
 
