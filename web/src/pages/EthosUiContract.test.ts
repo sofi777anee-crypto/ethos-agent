@@ -32,6 +32,12 @@ describe("Ethos chat UI contract", () => {
     expect(styles).not.toContain("ethos-desktop-action");
   });
 
+  it("keeps website creation in chat instead of the sidebar", () => {
+    expect(app).not.toContain('{ path: "/website-builder", label: "إنشاء موقع"');
+    expect(app).toContain('"/website-builder": WebsiteBuilderPage');
+    expect(page).toContain('aria-label="إنشاء موقع"');
+  });
+
   it("keeps the collapsed desktop sidebar at 48px", () => {
     expect(styles).toContain('.manus-sidebar[class~="lg:w-14"] { width:48px');
     expect(app).toContain('collapsed && "lg:w-14"');

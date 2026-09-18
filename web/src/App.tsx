@@ -190,7 +190,6 @@ const BUILTIN_NAV_REST: NavItem[] = [
     icon: SquarePen,
   },
   { path: "/chat-bubbles", label: "Agent", icon: Bot },
-  { path: "/website-builder", label: "إنشاء موقع", icon: Globe },
   { path: "/skills", labelKey: "skills", label: "Skills", icon: Puzzle },
   { path: "/plugins", label: "Plugins", icon: Boxes },
   { path: "/channels", label: "Channels", icon: Radio },
