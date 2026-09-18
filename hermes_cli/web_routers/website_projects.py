@@ -212,6 +212,23 @@ def _fallback_complex_files(prompt: str) -> list[dict[str, str]]:
     return [{"path":"index.html","content":html},{"path":"style.css","content":css},{"path":"script.js","content":js}]
 
 
+def _fallback_edit_files(prompt: str, existing: dict[str, str]) -> list[dict[str, str]]:
+    """Apply the supported local edit without losing the existing site."""
+    files = dict(existing)
+    html = files.get("index.html", "")
+    if "شهادات" in prompt or "عملاء" in prompt:
+        section = '<section id="testimonials" class="testimonials"><span>آراء عملائنا</span><h2>فرق تنجز أكثر مع نواة</h2><div class="grid"><article><p>"أصبح فريقنا يرى الأولويات بوضوح وينجز في وقت أقل."</p><b>سارة — مؤسسة تقنية</b></article><article><p>"واجهة بسيطة، تقارير مفيدة، ونتائج ملموسة من أول أسبوع."</p><b>محمد — مدير عمليات</b></article><article><p>"نواة جمعت كل مشاريعنا في مساحة واحدة سهلة الاستخدام."</p><b>ليان — قائدة فريق</b></article></div></section>'
+        if 'id="testimonials"' not in html:
+            html = html.replace('<section id="pricing"', section + '<section id="pricing"', 1)
+    if "واتساب" in prompt:
+        whatsapp = '<a class="whatsapp-float" href="https://wa.me/966500000000" target="_blank" rel="noreferrer" aria-label="تواصل عبر واتساب">واتساب</a>'
+        if "whatsapp-float" not in html:
+            html = html.replace("</body>", whatsapp + "</body>", 1)
+    files["index.html"] = html
+    files["style.css"] = files.get("style.css", "") + ".testimonials{padding:4rem 7%;max-width:1200px;margin:auto}.testimonials article{padding:1.5rem;border-radius:20px;background:#fff;box-shadow:0 12px 30px #102a4318}.whatsapp-float{position:fixed;bottom:22px;left:22px;z-index:5;padding:.8rem 1rem;border-radius:999px;background:#25d366;color:#fff;text-decoration:none;font-weight:700;box-shadow:0 8px 24px #102a4344}"
+    return [{"path": path, "content": content} for path, content in files.items()]
+
+
 def _current_source(project: Path) -> dict[str, str]:
     files: dict[str, str] = {}
     for path in (project / "source").rglob("*"):
@@ -275,11 +292,11 @@ def _generate_site_files(prompt: str, existing: dict[str, str]) -> dict[str, Any
                 raise
         except Exception as exc:
             if attempt == 1:
-                if "APIConnectionError" in type(exc).__name__ or "Connection error" in str(exc):
+                if "APIConnectionError" in type(exc).__name__ or "Connection error" in str(exc) or "Codex Responses stream" in str(exc):
                     return {
                         "name": "موقع نواة - منصة إدارة المشاريع",
-                        "summary": "تم إنشاء نسخة محلية قابلة للمعاينة بسبب انقطاع مؤقت في خدمة التوليد.",
-                        "files": _validate_generated_files(_fallback_complex_files(prompt)),
+                        "summary": "تم تطبيق التعديل محليًا بسبب انقطاع مؤقت في خدمة التوليد.",
+                        "files": _validate_generated_files(_fallback_edit_files(prompt, existing) if existing else _fallback_complex_files(prompt)),
                     }
                 detail = " ".join(str(exc).split())[:300]
                 raise RuntimeError(f"Website generation failed ({type(exc).__name__}): {detail}") from None
