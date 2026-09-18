@@ -1,7 +1,8 @@
 import { fetchJSON, HERMES_BASE_PATH } from "@/lib/api";
 
 export type WebsiteStatus = "Draft" | "Generating" | "Building" | "Preview ready" | "Deploying" | "Published" | "Failed";
-export type WebsiteProject = { id: string; name: string; prompt: string; status: WebsiteStatus; created_at: number; updated_at: number; published_url?: string | null; versions: string[]; active_version?: string | null; last_error?: string | null; agent_summary?: string | null; files?: string[] };
+export type WebsiteProject = { id: string; name: string; prompt: string; status: WebsiteStatus; created_at: number; updated_at: number; published_url?: string | null; versions: string[]; active_version?: string | null; last_error?: string | null; agent_summary?: string | null; job_id?: string | null; files?: string[] };
+export type WebsiteJob = { id: string; project_id: string; owner_id: string; kind: string; status: "queued" | "running" | "succeeded" | "failed"; error?: string | null; created_at: number; updated_at: number };
 
 export const websiteProjectsApi = {
   list: () => fetchJSON<{ projects: WebsiteProject[] }>("/api/website-projects"),
@@ -9,6 +10,7 @@ export const websiteProjectsApi = {
   generate: (id: string, prompt: string, background = false) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/generate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, background }) }),
   agentEdit: (id: string, message: string, background = false) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/agent-edit`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message, background }) }),
   get: (id: string) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}`),
+  getJob: (id: string, jobId: string) => fetchJSON<WebsiteJob>(`/api/website-projects/${encodeURIComponent(id)}/jobs/${encodeURIComponent(jobId)}`),
   build: (id: string, background = false) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/build`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ background }) }),
   deploy: (id: string, background = false) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/deploy`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ background }) }),
   rollback: (id: string, version: string) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/rollback`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version }) }),

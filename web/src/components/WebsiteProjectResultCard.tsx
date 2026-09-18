@@ -10,9 +10,10 @@ type Props = {
   onRefresh: () => void;
   onPublish: () => void;
   onEdit: () => void;
+  progress?: string | null;
 };
 
-export function WebsiteProjectResultCard({ project, busy, onRefresh, onPublish, onEdit }: Props) {
+export function WebsiteProjectResultCard({ project, busy, onRefresh, onPublish, onEdit, progress }: Props) {
   const previewUrl = websiteProjectsApi.previewUrl(project.id, "index.html", project.active_version);
   const version = project.active_version || project.versions.at(-1) || "1";
   const published = Boolean(project.published_url) || project.status === "Published";
@@ -41,6 +42,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onPublish, 
         <span className="website-result-status"><span className="website-status-dot" />{status}</span>
         <span className="website-result-version">Version {version}</span>
       </div>
+      {progress ? <div className="website-result-progress" role="status" aria-live="polite"><Loader2 className="h-4 w-4 animate-spin" /><span>{progress}</span></div> : null}
       <div className="website-result-preview-wrap">
         <iframe title={`معاينة ${project.name}`} src={previewUrl} className="website-result-preview" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" />
       </div>

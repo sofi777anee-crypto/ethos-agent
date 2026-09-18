@@ -1839,6 +1839,7 @@ html[dir="rtl"] {
 .website-publish-button:hover:not(:disabled) { background:#111116; }
 .website-publish-button:disabled { cursor:default; opacity:.65; }
 .website-result-toolbar { display:flex; align-items:center; justify-content:space-between; padding:.6rem 1rem; color:#73737d; font-size:.7rem; }
+.website-result-progress { display:flex; align-items:center; gap:.5rem; padding:.65rem 1rem; border-top:1px solid #ececf1; border-bottom:1px solid #ececf1; color:#315d9b; font-size:.78rem; }
 .website-result-status { display:inline-flex; align-items:center; gap:.35rem; }
 .website-status-dot { width:.42rem; height:.42rem; border-radius:999px; background:#20b77a; box-shadow:0 0 0 3px #20b77a1f; }
 .website-result-version { color:#9b9ba4; }
