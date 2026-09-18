@@ -265,9 +265,10 @@ def _generate_site_files(prompt: str, existing: dict[str, str]) -> dict[str, Any
         except RuntimeError:
             if attempt == 1:
                 raise
-        except Exception:
+        except Exception as exc:
             if attempt == 1:
-                raise RuntimeError("Website generation failed") from None
+                detail = " ".join(str(exc).split())[:300]
+                raise RuntimeError(f"Website generation failed ({type(exc).__name__}): {detail}") from None
     raise RuntimeError("Website generation failed")
 
 
