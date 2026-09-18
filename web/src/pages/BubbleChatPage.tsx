@@ -1321,6 +1321,18 @@ export default function BubbleChatPage() {
       setError({ message: "اضغط Ctrl+V أو Cmd+V الآن للصق القيمة داخل الحقل المحدد. المتصفح لا يسمح باللصق التلقائي دون إجراء لوحة المفاتيح." });
     }
   }
+  async function waitForWebsiteProject(project: WebsiteProject, progress: string): Promise<WebsiteProject> {
+    let current = project;
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      if (["Preview ready", "Published"].includes(current.status)) return current;
+      if (current.status === "Failed") throw new Error(current.last_error || "Website task failed");
+      setWebsiteProgress(progress);
+      await new Promise((resolve) => window.setTimeout(resolve, 1000));
+      current = await websiteProjectsApi.get(project.id);
+      persistWebsiteProject(current);
+    }
+    throw new Error("انتهت مهلة تنفيذ مهمة الموقع. يمكنك إعادة المحاولة.");
+  }
   async function runWebsiteBuilderRequest(instruction: string) {
     if (websiteBusy || !instruction.trim()) return;
     const userId = `website-user-${Date.now()}`;
@@ -1334,12 +1346,13 @@ export default function BubbleChatPage() {
     ]);
     try {
       const draftProject = websiteProject
-        ? await websiteProjectsApi.agentEdit(websiteProject.id, instruction)
-        : await websiteProjectsApi.generate((await websiteProjectsApi.create(instruction)).id, instruction);
+        ? await websiteProjectsApi.agentEdit(websiteProject.id, instruction, true)
+        : await websiteProjectsApi.generate((await websiteProjectsApi.create(instruction)).id, instruction, true);
       persistWebsiteProject(draftProject);
-      setWebsiteProgress("ينشئ الملفات ويجهز البناء…");
-      const built = await websiteProjectsApi.build(draftProject.id);
-      persistWebsiteProject(built);
+      const generated = await waitForWebsiteProject(draftProject, "ينشئ الملفات ويجهز البناء…");
+      const building = await websiteProjectsApi.build(generated.id, true);
+      persistWebsiteProject(building);
+      const built = await waitForWebsiteProject(building, "يبني الموقع ويتحقق من المعاينة…");
       setWebsiteProgress(null);
       setMessages((current) => current.map((message) => message.id === assistantId
         ? { ...message, content: `تم إنشاء الموقع وتجهيز المعاينة: ${built.name}. يمكنك طلب أي تعديل هنا مباشرة.`, status: "complete" }

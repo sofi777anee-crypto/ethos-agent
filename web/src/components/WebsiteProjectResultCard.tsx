@@ -62,13 +62,13 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onPublish, 
         <span className="website-result-version">Version {version}</span>
       </div>
       {progress ? <div className="website-result-progress" role="status" aria-live="polite"><Loader2 className="h-4 w-4 animate-spin" /><span>{progress}</span></div> : null}
-      <div className="website-result-preview-wrap">
+      {project.status === "Preview ready" || project.status === "Published" ? <div className="website-result-preview-wrap">
         <iframe title={`معاينة ${project.name}`} src={previewUrl} className="website-result-preview" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" />
-      </div>
+      </div> : <div className="website-result-preview-wrap website-result-preview-pending" role="status">ستظهر المعاينة بعد اكتمال البناء.</div>}
       <footer className="website-result-footer">
         {project.files?.length ? <details className="website-files-panel"><summary><FileCode2 className="h-4 w-4" />Files and versions</summary><div className="website-files-list">{project.files.slice(0, 80).map((file) => <button type="button" key={file} onClick={() => setSelectedFile(file)}>{file}</button>)}</div>{selectedFile ? <pre className="website-file-viewer">{fileContent}</pre> : null}{selectedFile && project.versions.length > 1 ? <div className="website-compare"><label>Compare with <select value={compareVersion} onChange={(event) => setCompareVersion(event.target.value)}><option value="">Choose version</option>{project.versions.filter((item) => item !== project.active_version).map((item) => <option key={item} value={item}>{item}</option>)}</select></label>{compareVersion ? <pre className="website-file-viewer">{compareContent}</pre> : null}</div> : null}<div className="website-version-list">{project.versions.map((item) => <button type="button" key={item} onClick={() => onRollback(item)} disabled={busy !== null || item === project.active_version}><Undo2 className="h-3.5 w-3.5" />{item === project.active_version ? `Active ${item}` : `Rollback ${item}`}</button>)}</div></details> : null}
         <div className="website-result-actions">
-          <a href={previewUrl} target="_blank" rel="noreferrer" className="website-result-action website-result-action-primary"><Eye className="h-4 w-4" />Open preview</a>
+          {project.status === "Preview ready" || project.status === "Published" ? <a href={previewUrl} target="_blank" rel="noreferrer" className="website-result-action website-result-action-primary"><Eye className="h-4 w-4" />Open preview</a> : null}
           {project.published_url ? <a href={project.published_url} target="_blank" rel="noreferrer" className="website-result-action website-result-action-success"><Globe className="h-4 w-4" />Open published site</a> : null}
           <button type="button" className="website-result-action" onClick={onEdit}><Sparkles className="h-4 w-4" />Ask for changes</button>
           <button type="button" className="website-result-action" onClick={project.status === "Failed" ? onRetry : onRefresh} disabled={busy !== null}><RotateCw className={cn("h-4 w-4", busy === "refresh" && "animate-spin")} />{project.status === "Failed" ? "Retry" : "Refresh"}</button>
