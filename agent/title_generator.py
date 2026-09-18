@@ -225,6 +225,17 @@ def _report_failure(failure_callback: Optional[FailureCallback], exc: BaseExcept
     _safe_callback(failure_callback, ("title generation", exc), "%s failure_callback raised", label)
 
 
+def _is_nonfatal_title_transport_failure(exc: BaseException) -> bool:
+    """Return True for a known auxiliary-only stream shutdown with a safe derived fallback.
+
+    Codex Responses can close an auxiliary title stream without emitting its terminal event. The
+    instant derived title is already persisted, so surfacing this expected transport condition as
+    a user-visible warning adds noise without changing the session outcome. Other failures remain
+    observable through the normal failure callback.
+    """
+    return "did not emit a terminal response" in str(exc).lower()
+
+
 def _notify_title(title_callback: Optional[TitleCallback], title: str, source: str, label: str) -> None:
     _safe_callback(title_callback, (title, source), "%s callback failed", label)
 
@@ -281,9 +292,13 @@ def generate_title(
         return title
     except Exception as e:
         # WARNING so it shows in agent.log without debug mode; stack at debug.
-        logger.warning("Title generation failed: %s", e)
+        if _is_nonfatal_title_transport_failure(e):
+            logger.debug("Title generation stream ended before terminal response; using derived title", exc_info=True)
+        else:
+            logger.warning("Title generation failed: %s", e)
         logger.debug("Title generation traceback", exc_info=True)
-        _report_failure(failure_callback, e, "Title generation")
+        if not _is_nonfatal_title_transport_failure(e):
+            _report_failure(failure_callback, e, "Title generation")
         return None
 
 

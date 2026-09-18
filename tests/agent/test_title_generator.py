@@ -241,6 +241,28 @@ class TestAutoTitleSession:
             )
         assert seen == [("title generation", boom)]
 
+    def test_codex_non_terminal_stream_failure_is_silent(self):
+        db = MagicMock()
+        db.get_session_title.return_value = None
+        db.get_session_title_source.return_value = None
+        seen = []
+
+        with patch(
+            "agent.title_generator.call_llm",
+            side_effect=RuntimeError("Codex Responses stream did not emit a terminal response"),
+        ):
+            auto_title_session(
+                db,
+                "sess-1",
+                "Fix the login button on mobile",
+                failure_callback=lambda task, exc: seen.append((task, exc)),
+            )
+
+        assert seen == []
+        db.set_auto_title.assert_called_once_with(
+            "sess-1", "Fix the login button on mobile", source="derived"
+        )
+
 
 
 class TestMaybeAutoTitle:
