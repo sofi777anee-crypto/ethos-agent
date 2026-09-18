@@ -68,4 +68,8 @@ describe("Ethos chat UI contract", () => {
     expect(page).toContain("const built = await websiteProjectsApi.build(websiteProject.id, false);");
     expect(page).toContain("setWebsiteProgress(null);");
   });
+
+  it("advances a completed Draft generation into the build stage", () => {
+    expect(page).toContain('current.status === "Draft" && progress.includes("ينشئ الملفات")');
+  });
 });

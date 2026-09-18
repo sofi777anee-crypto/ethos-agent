@@ -1385,6 +1385,10 @@ export default function BubbleChatPage() {
     let current = project;
     for (let attempt = 0; attempt < 120; attempt += 1) {
       if (["Preview ready", "Published"].includes(current.status)) return current;
+      // Generation intentionally produces a Draft first; the caller then starts
+      // the separate build stage. Do not wait for a preview that generation does
+      // not create itself.
+      if (current.status === "Draft" && progress.includes("ينشئ الملفات")) return current;
       // A paused job is a deliberate user action, not an in-flight state.
       // Return immediately so callers do not keep polling for two minutes and
       // accidentally start the next pipeline stage while the user is paused.
