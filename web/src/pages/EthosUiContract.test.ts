@@ -22,6 +22,11 @@ describe("Ethos chat UI contract", () => {
     expect(page).not.toContain("animate-bounce rounded-full bg-current");
   });
 
+  it("surfaces the current gateway step in the live status", () => {
+    expect(page).toContain("const liveStep = runningTool ? arabicToolDescription(runningTool) : statusText?.trim()");
+    expect(page).toContain("statusText={statusText}");
+  });
+
   it("does not reintroduce desktop branding into the web composer", () => {
     expect(page).not.toContain("Manus Desktop");
     expect(styles).not.toContain("ethos-desktop-action");
