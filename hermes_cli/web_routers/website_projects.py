@@ -33,7 +33,7 @@ _PROJECT_ID = re.compile(r"^[a-f0-9]{16,64}$")
 _ALLOWED_STATUS = {"Draft", "Generating", "Building", "Paused", "Preview ready", "Deploying", "Published", "Failed"}
 _MAX_PROJECT_BYTES = 25 * 1024 * 1024
 _BUILD_TIMEOUT = 90
-_LLM_TIMEOUT = 300
+_LLM_TIMEOUT = 30
 _GENERATED_TEXT_SUFFIXES = {
     ".html", ".htm", ".css", ".scss", ".sass", ".less", ".js", ".mjs", ".cjs",
     ".jsx", ".ts", ".tsx", ".vue", ".svelte", ".astro", ".json", ".map", ".md",
@@ -296,7 +296,10 @@ def _generate_site_files(prompt: str, existing: dict[str, str]) -> dict[str, Any
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("Website generation is not configured on this server")
-    for attempt in range(2):
+    # A website task must never leave the chat in Generating indefinitely. One
+    # bounded model attempt is enough; the local fallback can still finish the
+    # requested site and move it into the normal build/preview pipeline.
+    for attempt in range(1):
         try:
             from openai import OpenAI
             # Use the preconfigured Hermes OpenAI-compatible client. It reads the
@@ -318,11 +321,11 @@ def _generate_site_files(prompt: str, existing: dict[str, str]) -> dict[str, Any
             result["manifest"] = _infer_project_manifest(result["files"])
             return result
         except RuntimeError:
-            if attempt == 1:
+            if attempt == 0:
                 raise
         except Exception as exc:
-            if attempt == 1:
-                if "APIConnectionError" in type(exc).__name__ or "Connection error" in str(exc) or "Codex Responses stream" in str(exc):
+            if attempt == 0:
+                if "APIConnectionError" in type(exc).__name__ or "Timeout" in type(exc).__name__ or "Connection error" in str(exc) or "Codex Responses stream" in str(exc):
                     fallback_files = _validate_generated_files(_fallback_edit_files(prompt, existing) if existing else _fallback_complex_files(prompt))
                     return {
                         "name": "موقع نواة - منصة إدارة المشاريع",
