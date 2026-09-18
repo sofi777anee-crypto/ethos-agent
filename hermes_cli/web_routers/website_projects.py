@@ -261,8 +261,9 @@ def _infer_project_manifest(files: dict[str, str]) -> dict[str, Any]:
 def _current_source(project: Path) -> dict[str, str]:
     files: dict[str, str] = {}
     for path in (project / "source").rglob("*"):
-        if path.is_file() and path.stat().st_size <= 80_000:
-            files[str(path.relative_to(project / "source")).replace(os.sep, "/")] = path.read_text(encoding="utf-8", errors="replace")
+        relative = str(path.relative_to(project / "source")).replace(os.sep, "/")
+        if path.is_file() and not relative.startswith("dist/") and path.stat().st_size <= 80_000:
+            files[relative] = path.read_text(encoding="utf-8", errors="replace")
     return files
 
 

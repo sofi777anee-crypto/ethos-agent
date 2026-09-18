@@ -87,6 +87,14 @@ def test_project_manifest_describes_multifile_node_projects():
     }
 
 
+def test_current_source_excludes_previous_dist_output(tmp_path):
+    source = tmp_path / "source"
+    (source / "dist").mkdir(parents=True)
+    (source / "index.html").write_text("<main />", encoding="utf-8")
+    (source / "dist" / "index.html").write_text("<old />", encoding="utf-8")
+    assert website_projects._current_source(tmp_path) == {"index.html": "<main />"}
+
+
 def test_rollback_switches_preview_to_requested_version(client):
     project = client.post("/api/website-projects", json={"prompt": "versioned site"}).json()
     project_id = project["id"]
