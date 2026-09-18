@@ -337,7 +337,8 @@ def _selected_version(meta: dict[str, Any]) -> str | None:
 
 def _project_summary(project: Path) -> dict[str, Any]:
     meta = _read_meta(project)
-    return {k: meta.get(k) for k in ("id", "name", "prompt", "status", "created_at", "updated_at", "published_url", "versions", "active_version", "last_error", "agent_summary", "job_id")}
+    files = sorted(str(path.relative_to(project / "source")).replace(os.sep, "/") for path in (project / "source").rglob("*") if path.is_file())
+    return {**{k: meta.get(k) for k in ("id", "name", "prompt", "status", "created_at", "updated_at", "published_url", "versions", "active_version", "last_error", "agent_summary", "job_id")}, "files": files}
 
 
 @router.get("/api/website-projects")
@@ -448,8 +449,21 @@ async def get_project_job(request: Request, project_id: str, job_id: str) -> dic
 @router.get("/api/website-projects/{project_id}/files/{file_path:path}")
 async def read_project_file(request: Request, project_id: str, file_path: str) -> dict[str, str]:
     project = _project_dir(project_id)
-    _require_owned(project, request)
-    target = _safe_file(project, file_path)
+    meta = _require_owned(project, request)
+    requested_version = str(request.query_params.get("version") or "").strip()
+    if requested_version:
+        if requested_version not in (meta.get("versions") or []):
+            raise HTTPException(404, "Project version not found")
+        relative = str(file_path or "").replace("\\", "/").strip("/")
+        candidate = Path(relative)
+        if not relative or candidate.is_absolute() or ".." in candidate.parts or relative.startswith("."):
+            raise HTTPException(400, "Invalid project file path")
+        target = (project / "versions" / requested_version / relative).resolve()
+        base = (project / "versions" / requested_version).resolve()
+        if base not in target.parents:
+            raise HTTPException(400, "Invalid project file path")
+    else:
+        target = _safe_file(project, file_path)
     if not target.is_file():
         raise HTTPException(404, "Project file not found")
     return {"content": target.read_text(encoding="utf-8")}

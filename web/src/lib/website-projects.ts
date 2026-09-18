@@ -11,6 +11,7 @@ export const websiteProjectsApi = {
   agentEdit: (id: string, message: string, background = false) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/agent-edit`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message, background }) }),
   get: (id: string) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}`),
   getJob: (id: string, jobId: string) => fetchJSON<WebsiteJob>(`/api/website-projects/${encodeURIComponent(id)}/jobs/${encodeURIComponent(jobId)}`),
+  readFile: (id: string, path: string, version?: string) => fetchJSON<{ content: string }>(`/api/website-projects/${encodeURIComponent(id)}/files/${path.split("/").map(encodeURIComponent).join("/")}${version ? `?version=${encodeURIComponent(version)}` : ""}`),
   build: (id: string, background = false) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/build`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ background }) }),
   deploy: (id: string, background = false) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/deploy`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ background }) }),
   rollback: (id: string, version: string) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/rollback`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version }) }),
