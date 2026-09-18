@@ -62,6 +62,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onPublish, 
         <span className="website-result-version">Version {version}</span>
       </div>
       {progress ? <div className="website-result-progress" role="status" aria-live="polite"><Loader2 className="h-4 w-4 animate-spin" /><span>{progress}</span></div> : null}
+      {project.status === "Failed" && project.last_error ? <div className="website-result-error" role="alert"><strong>تعذر إكمال العملية</strong><span>{project.last_error}</span><small>راجع إعدادات النشر ثم اضغط Retry لإعادة المحاولة.</small></div> : null}
       {project.status === "Preview ready" || project.status === "Published" ? <div className="website-result-preview-wrap">
         <iframe title={`معاينة ${project.name}`} src={previewUrl} className="website-result-preview" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" />
       </div> : <div className="website-result-preview-wrap website-result-preview-pending" role="status">ستظهر المعاينة بعد اكتمال البناء.</div>}

@@ -129,6 +129,17 @@ type PreviewState = {
 
 type BrowserTab = { id: string; title: string; url: string };
 
+type SpeechRecognitionLike = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  start: () => void;
+  stop: () => void;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onend: (() => void) | null;
+  onerror: (() => void) | null;
+};
+
 type UploadedAttachment = {
   name: string;
   path: string;
@@ -830,6 +841,7 @@ export default function BubbleChatPage() {
   const [websiteProject, setWebsiteProject] = useState<WebsiteProject | null>(null);
   const [websiteBusy, setWebsiteBusy] = useState<WebsiteProjectAction>(null);
   const [websiteProgress, setWebsiteProgress] = useState<string | null>(null);
+  const [voiceListening, setVoiceListening] = useState(false);
   const autoRepair = true;
   const [resumableTask, setResumableTask] = useState(false);
   const [checkpoint, setCheckpoint] = useState<TaskCheckpoint | null>(null);
@@ -847,6 +859,7 @@ export default function BubbleChatPage() {
   const lastRequestRef = useRef<{ text: string; attachmentContext: string } | null>(null);
   const autoRetryCountRef = useRef(0);
   const toolStartTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const speechRecognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const canSend = (draft.trim().length > 0 || attachments.length > 0) && connection === "ready" && !!sessionId;
   const websiteProjectKey = (id: string) => `hermes.bubbles.website-project.${id}`;
   const websiteSessionKey = (id: string) => `hermes.bubbles.website-session.${id}`;
@@ -1413,6 +1426,32 @@ export default function BubbleChatPage() {
     setDraft("أضف صفحة أسعار واجعل التصميم أكثر فخامة");
     setComposerFocused(true);
   }
+  function toggleVoiceInput() {
+    if (voiceListening) {
+      speechRecognitionRef.current?.stop();
+      setVoiceListening(false);
+      return;
+    }
+    const speechWindow = window as typeof window & { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike };
+    const Recognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+    if (!Recognition) {
+      setToast("الإدخال الصوتي غير مدعوم في هذا المتصفح");
+      return;
+    }
+    const recognition = new Recognition();
+    recognition.lang = document.documentElement.lang?.startsWith("ar") ? "ar-SA" : "en-US";
+    recognition.interimResults = false;
+    recognition.continuous = false;
+    recognition.onresult = (event) => {
+      const transcript = Array.from(event.results).map((result) => result[0]?.transcript || "").join(" ").trim();
+      if (transcript) setDraft((current) => `${current}${current.trim() ? " " : ""}${transcript}`);
+    };
+    recognition.onend = () => { setVoiceListening(false); speechRecognitionRef.current = null; };
+    recognition.onerror = () => { setVoiceListening(false); speechRecognitionRef.current = null; setToast("تعذر التقاط الصوت. تحقق من إذن الميكروفون وحاول مرة أخرى."); };
+    speechRecognitionRef.current = recognition;
+    setVoiceListening(true);
+    recognition.start();
+  }
   async function sendMessage(textOverride?: string, options: { suppressUserBubble?: boolean; isAutoRetry?: boolean; isResume?: boolean; recoveryHint?: string } = {}) {
     const text = (textOverride ?? draft).trim();
     if (!textOverride && isWebsiteBuilderRequest(text)) {
@@ -1561,7 +1600,7 @@ export default function BubbleChatPage() {
           {resumableTask && !turnRunning && checkpoint && <div className="ethos-resume-banner" role="status" dir="rtl"><span>مهمة محفوظة: {checkpoint.status === "failed" ? "توقفت بعد خطأ ويمكن إصلاحها" : "يمكن استئنافها من آخر حالة"}{checkpoint.lastStep && ` · آخر خطوة: ${checkpoint.lastStep}`}{checkpoint.retryCount > 0 && ` · محاولات الاسترداد: ${checkpoint.retryCount}`}</span><button type="button" onClick={() => { setResumableTask(false); void sendMessage(checkpoint.text, { isResume: true }); }}>استئناف المهمة</button></div>}
           {error && <div className="ethos-error" role="alert"><span>{error.message}</span>{connection === "error" && <button type="button" onClick={() => window.location.reload()}>Reconnect</button>}<button type="button" onClick={() => setError(null)}>Dismiss</button></div>}
           {chatSetup && <div className="ethos-setup"><strong>{chatSetup.kind === "schedule" ? "Create a scheduled task" : "Connect a service"}</strong><span>Review the request in the composer before sending it.</span><button type="button" onClick={() => void applyChatSetup()}>Use in message</button><button type="button" onClick={() => setChatSetup(null)}>Cancel</button></div>}
-          <div className="ethos-composer-wrap"><div className={cn("ethos-composer", (composerFocused || draft.trim() || attachments.length > 0) && "is-focused")}>{attachments.length > 0 && <div className="ethos-attachment-list" aria-label="المرفقات"><span className="ethos-attachment-label">مرفقات جاهزة للإرسال</span>{attachments.map((attachment) => <span className="ethos-attachment-chip" key={attachment.path}><FileText className="h-3.5 w-3.5" /><span title={attachment.name}>{attachment.name}</span><button type="button" onClick={() => setAttachments((current) => current.filter((item) => item.path !== attachment.path))} aria-label={`إزالة ${attachment.name}`}><X className="h-3.5 w-3.5" /></button></span>)}</div>}<textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} onFocus={() => setComposerFocused(true)} onBlur={() => setComposerFocused(false)} placeholder={connection === "ready" ? "Assign a task or type / for more" : "Connecting to Ethos…"} disabled={!sessionId || connection !== "ready"} rows={2} /><div className="ethos-composer-toolbar"><div className="ethos-composer-tools"><input ref={fileInputRef} type="file" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void attachFile(file); event.currentTarget.value = ""; }} /><button type="button" onClick={() => fileInputRef.current?.click()} disabled={!sessionId || connection !== "ready"} aria-label="إرفاق ملف"><Paperclip className="h-4 w-4" /></button><button type="button" onClick={() => setDraft("أنشئ موقعًا ")} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50" aria-label="إنشاء موقع"><Globe className="h-3.5 w-3.5" />إنشاء موقع</button><button type="button" onClick={() => setChatSetup({ kind: "integration", service: "", task: "", timing: "" })} aria-label="إضافة ملف أو تكامل">＋</button><button type="button" onClick={() => setChatSetup({ kind: "schedule", service: "", task: "", timing: "" })} aria-label="جدولة مهمة">Schedule</button><button type="button" className={cn("ethos-preview-action", previewOpen && "is-open", !preview && "is-empty")} onClick={() => preview && setPreviewOpen((value) => !value)} disabled={!preview} aria-pressed={previewOpen} aria-label={preview ? "فتح المعاينة" : "لا توجد معاينة بعد"}><Monitor className="h-3.5 w-3.5" /><span>{preview ? (preview.kind === "browser" ? "Browser" : preview.kind === "terminal" ? "Terminal" : preview.kind === "file" ? "Files" : preview.live ? "Working" : "Preview") : "Preview"}</span></button><button type="button" className="ethos-activity-toggle" onClick={() => setDetailsOpen((value) => !value)} aria-pressed={detailsOpen} aria-label="عرض نشاط الوكيل"><PanelRight className="h-4 w-4" /><span>نشاط الوكيل</span></button></div><span className="ethos-send-hint">Enter to send · Shift+Enter for newline</span><button type="button" className="ethos-voice-action" aria-label="Voice input" onClick={() => setToast("Voice input is not connected yet")}><Mic className="h-4 w-4" /></button><Button size="icon" className="ethos-send" disabled={!canSend} onClick={() => void sendMessage()} aria-label="Send message"><ArrowUp className="h-4 w-4" /></Button></div></div><p className="ethos-disclaimer">Ethos can make mistakes. Review important actions before approving important actions.</p></div>
+          <div className="ethos-composer-wrap"><div className={cn("ethos-composer", (composerFocused || draft.trim() || attachments.length > 0) && "is-focused")}>{attachments.length > 0 && <div className="ethos-attachment-list" aria-label="المرفقات"><span className="ethos-attachment-label">مرفقات جاهزة للإرسال</span>{attachments.map((attachment) => <span className="ethos-attachment-chip" key={attachment.path}><FileText className="h-3.5 w-3.5" /><span title={attachment.name}>{attachment.name}</span><button type="button" onClick={() => setAttachments((current) => current.filter((item) => item.path !== attachment.path))} aria-label={`إزالة ${attachment.name}`}><X className="h-3.5 w-3.5" /></button></span>)}</div>}<textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} onFocus={() => setComposerFocused(true)} onBlur={() => setComposerFocused(false)} placeholder={connection === "ready" ? "Assign a task or type / for more" : "Connecting to Ethos…"} disabled={!sessionId || connection !== "ready"} rows={2} /><div className="ethos-composer-toolbar"><div className="ethos-composer-tools"><input ref={fileInputRef} type="file" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void attachFile(file); event.currentTarget.value = ""; }} /><button type="button" onClick={() => fileInputRef.current?.click()} disabled={!sessionId || connection !== "ready"} aria-label="إرفاق ملف"><Paperclip className="h-4 w-4" /></button><button type="button" onClick={() => setDraft("أنشئ موقعًا ")} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50" aria-label="إنشاء موقع"><Globe className="h-3.5 w-3.5" />إنشاء موقع</button><button type="button" onClick={() => setChatSetup({ kind: "integration", service: "", task: "", timing: "" })} aria-label="إضافة ملف أو تكامل">＋</button><button type="button" onClick={() => setChatSetup({ kind: "schedule", service: "", task: "", timing: "" })} aria-label="جدولة مهمة">Schedule</button><button type="button" className={cn("ethos-preview-action", previewOpen && "is-open", !preview && "is-empty")} onClick={() => preview && setPreviewOpen((value) => !value)} disabled={!preview} aria-pressed={previewOpen} aria-label={preview ? "فتح المعاينة" : "لا توجد معاينة بعد"}><Monitor className="h-3.5 w-3.5" /><span>{preview ? (preview.kind === "browser" ? "Browser" : preview.kind === "terminal" ? "Terminal" : preview.kind === "file" ? "Files" : preview.live ? "Working" : "Preview") : "Preview"}</span></button><button type="button" className="ethos-activity-toggle" onClick={() => setDetailsOpen((value) => !value)} aria-pressed={detailsOpen} aria-label="عرض نشاط الوكيل"><PanelRight className="h-4 w-4" /><span>نشاط الوكيل</span></button></div><span className="ethos-send-hint">Enter to send · Shift+Enter for newline</span><button type="button" className={cn("ethos-voice-action", voiceListening && "is-listening")} aria-label={voiceListening ? "Stop voice input" : "Voice input"} onClick={toggleVoiceInput}><Mic className="h-4 w-4" /></button><Button size="icon" className="ethos-send" disabled={!canSend} onClick={() => void sendMessage()} aria-label="Send message"><ArrowUp className="h-4 w-4" /></Button></div></div><p className="ethos-disclaimer">Ethos can make mistakes. Review important actions before approving important actions.</p></div>
         </section>
       </main>
       {preview && previewOpen && <PreviewPanel preview={preview} width={previewWidth} onWidthChange={setPreviewWidth} onClose={() => setPreviewOpen(false)} />}
