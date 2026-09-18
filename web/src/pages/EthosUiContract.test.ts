@@ -50,4 +50,11 @@ describe("Ethos chat UI contract", () => {
     expect(page).toContain("stickToBottomRef.current = true");
     expect(page).toContain("stickToBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 96");
   });
+
+  it("does not advance a website task after the user pauses it", () => {
+    expect(page).toContain('if (current.status === "Paused") return current;');
+    expect(page).toContain('if (generated.status === "Paused")');
+    expect(page).toContain('if (built.status === "Paused")');
+    expect(page).toContain("اضغط Resume للمتابعة");
+  });
 });

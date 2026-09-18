@@ -1385,6 +1385,10 @@ export default function BubbleChatPage() {
     let current = project;
     for (let attempt = 0; attempt < 120; attempt += 1) {
       if (["Preview ready", "Published"].includes(current.status)) return current;
+      // A paused job is a deliberate user action, not an in-flight state.
+      // Return immediately so callers do not keep polling for two minutes and
+      // accidentally start the next pipeline stage while the user is paused.
+      if (current.status === "Paused") return current;
       if (current.status === "Failed") throw new Error(current.last_error || "Website task failed");
       setWebsiteProgress(progress);
       await new Promise((resolve) => window.setTimeout(resolve, 1000));
@@ -1410,9 +1414,21 @@ export default function BubbleChatPage() {
         : await websiteProjectsApi.generate((await websiteProjectsApi.create(instruction)).id, instruction, true);
       persistWebsiteProject(draftProject);
       const generated = await waitForWebsiteProject(draftProject, "ينشئ الملفات ويجهز البناء…");
+      if (generated.status === "Paused") {
+        setMessages((current) => current.map((message) => message.id === assistantId
+          ? { ...message, content: "أوقفت مهمة الموقع مؤقتًا. اضغط Resume للمتابعة من المرحلة الحالية.", status: "complete" }
+          : message));
+        return;
+      }
       const building = await websiteProjectsApi.build(generated.id, true);
       persistWebsiteProject(building);
       const built = await waitForWebsiteProject(building, "يبني الموقع ويتحقق من المعاينة…");
+      if (built.status === "Paused") {
+        setMessages((current) => current.map((message) => message.id === assistantId
+          ? { ...message, content: "أوقفت مهمة الموقع مؤقتًا أثناء البناء. اضغط Resume للمتابعة.", status: "complete" }
+          : message));
+        return;
+      }
       setWebsiteProgress(null);
       setMessages((current) => current.map((message) => message.id === assistantId
         ? { ...message, content: `تم إنشاء الموقع وتجهيز المعاينة: ${built.name}. يمكنك طلب أي تعديل هنا مباشرة.`, status: "complete" }
