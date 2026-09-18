@@ -242,29 +242,33 @@ def _generate_site_files(prompt: str, existing: dict[str, str]) -> dict[str, Any
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("Website generation is not configured on this server")
-    try:
-        from openai import OpenAI
-        # Use the preconfigured Hermes OpenAI-compatible client. It reads the
-        # proxy base URL and auth configuration from the runtime environment;
-        # passing a manually reconstructed base URL can drop proxy auth headers.
-        client = OpenAI(timeout=_LLM_TIMEOUT)
-        response = client.chat.completions.create(
-            model=os.getenv("HERMES_WEBSITE_BUILDER_MODEL", "gpt-5-mini"),
-            messages=[
-                {"role": "system", "content": "You are Hermes Website Builder. Generate a complete, polished, responsive website from the user's brief. Return only JSON matching the schema. Prefer self-contained HTML, CSS, and JS with no external network dependencies. Preserve useful existing files when editing. Never include secrets, environment files, node_modules, or binary assets."},
-                {"role": "user", "content": json.dumps({"brief": prompt, "existing_files": existing}, ensure_ascii=False)},
-            ],
-            max_completion_tokens=12000,
-            response_format={"type": "json_schema", "json_schema": {"name": "website_project", "strict": True, "schema": {"type": "object", "properties": {"name": {"type": "string"}, "summary": {"type": "string"}, "files": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"], "additionalProperties": False}}}, "required": ["name", "summary", "files"], "additionalProperties": False}}},
-        )
-        content = response.choices[0].message.content or "{}"
-        result = json.loads(content)
-        result["files"] = _validate_generated_files(result.get("files"))
-        return result
-    except RuntimeError:
-        raise
-    except Exception:
-        raise RuntimeError("Website generation failed") from None
+    for attempt in range(2):
+        try:
+            from openai import OpenAI
+            # Use the preconfigured Hermes OpenAI-compatible client. It reads the
+            # proxy base URL and auth configuration from the runtime environment;
+            # passing a manually reconstructed base URL can drop proxy auth headers.
+            client = OpenAI(timeout=_LLM_TIMEOUT)
+            response = client.chat.completions.create(
+                model=os.getenv("HERMES_WEBSITE_BUILDER_MODEL", "gpt-5-mini"),
+                messages=[
+                    {"role": "system", "content": "You are Hermes Website Builder. Generate a complete, polished, responsive website from the user's brief. Return only JSON matching the schema. Prefer self-contained HTML, CSS, and JS with no external network dependencies. Preserve useful existing files when editing. Never include secrets, environment files, node_modules, or binary assets."},
+                    {"role": "user", "content": json.dumps({"brief": prompt, "existing_files": existing}, ensure_ascii=False)},
+                ],
+                max_completion_tokens=12000,
+                response_format={"type": "json_schema", "json_schema": {"name": "website_project", "strict": True, "schema": {"type": "object", "properties": {"name": {"type": "string"}, "summary": {"type": "string"}, "files": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"], "additionalProperties": False}}}, "required": ["name", "summary", "files"], "additionalProperties": False}}},
+            )
+            content = response.choices[0].message.content or "{}"
+            result = json.loads(content)
+            result["files"] = _validate_generated_files(result.get("files"))
+            return result
+        except RuntimeError:
+            if attempt == 1:
+                raise
+        except Exception:
+            if attempt == 1:
+                raise RuntimeError("Website generation failed") from None
+    raise RuntimeError("Website generation failed")
 
 
 @dataclass
