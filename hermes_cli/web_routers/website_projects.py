@@ -437,7 +437,19 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
     _write_meta(project, meta)
     def work() -> None:
         try:
-            engine, generated = run_task(project, instruction, _generate_site_files)
+            try:
+                engine, generated = run_task(project, instruction, _generate_site_files)
+            except Exception as exc:
+                detail = str(exc)
+                if "Codex Responses stream" not in detail:
+                    raise
+                existing = _current_source(project)
+                generated = {
+                    "name": str(meta.get("name") or "موقع جديد"),
+                    "summary": "تم تطبيق التعديل محليًا بعد تعذر إكمال بث Codex.",
+                    "files": _validate_generated_files(_fallback_edit_files(instruction, existing)),
+                }
+                engine = "local-fallback"
             for relative, content in generated["files"].items():
                 _safe_file(project, relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 _safe_file(project, relative).write_text(content, encoding="utf-8")
