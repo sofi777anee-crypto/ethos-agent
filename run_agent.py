@@ -487,6 +487,12 @@ class AIAgent(
 
     def _emit_auxiliary_failure(self, task: str, exc: BaseException) -> None:
         """Surface a compact warning for failed auxiliary work."""
+        if task == "title generation" and "did not emit a terminal response" in str(exc).lower():
+            # Title generation already has a persisted deterministic fallback. A Codex Responses
+            # stream that closes without its terminal event is therefore harmless and should not
+            # interrupt the user's conversation with a warning.
+            logger.debug("Suppressing non-terminal auxiliary title stream failure", exc_info=True)
+            return
         try:
             detail = self._summarize_api_error(exc)
         except Exception:
