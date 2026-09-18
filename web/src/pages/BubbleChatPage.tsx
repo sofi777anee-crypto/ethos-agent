@@ -316,7 +316,7 @@ function requiresExecutionTools(text: string): boolean {
 }
 
 function isWebsiteBuilderRequest(text: string): boolean {
-  return /(?:أنشئ|اصنع|ابنِ|بناء|إنشاء|صمّم|صمم|create|build|make)\s+(?:لي\s+)?(?:موقع|website|site)|(?:موقع|website|site)\s+(?:شخصي|احترافي|personal|landing)/i.test(text.trim());
+  return /(?:أنشئ|اصنع|ابنِ|بناء|إنشاء|صمّم|صمم|create|build|make)\s+(?:لي\s+)?(?:موقع|website|site|صفحة\s+هبوط|landing\s+page)|(?:موقع|website|site|صفحة\s+هبوط|landing\s+page)\s+(?:شخصي|احترافي|personal|professional)?/i.test(text.trim());
 }
 
 function downloadablePaths(content: string): string[] {
