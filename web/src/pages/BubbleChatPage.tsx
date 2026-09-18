@@ -1420,7 +1420,7 @@ export default function BubbleChatPage() {
           : message));
         return;
       }
-      const building = await websiteProjectsApi.build(generated.id, true);
+      const building = await websiteProjectsApi.build(generated.id, false);
       persistWebsiteProject(building);
       const built = await waitForWebsiteProject(building, "يبني الموقع ويتحقق من المعاينة…");
       if (built.status === "Paused") {
