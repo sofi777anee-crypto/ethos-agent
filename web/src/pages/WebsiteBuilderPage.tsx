@@ -8,7 +8,7 @@ import { copyTextToClipboard } from "@/lib/clipboard";
 
 const statusLabel: Record<WebsiteStatus, string> = {
   Draft: "مسودة", Generating: "جارٍ تجهيز الموقع", Building: "جارٍ بناء الموقع",
-  "Preview ready": "المعاينة جاهزة", Deploying: "جارٍ النشر", Published: "تم النشر", Failed: "فشل",
+  Paused: "متوقف مؤقتًا", "Preview ready": "المعاينة جاهزة", Deploying: "جارٍ النشر", Published: "تم النشر", Failed: "فشل",
 };
 
 export default function WebsiteBuilderPage() {

@@ -30,7 +30,7 @@ from hermes_cli.web_routers import website_job_queue
 
 router = APIRouter()
 _PROJECT_ID = re.compile(r"^[a-f0-9]{16,64}$")
-_ALLOWED_STATUS = {"Draft", "Generating", "Building", "Preview ready", "Deploying", "Published", "Failed"}
+_ALLOWED_STATUS = {"Draft", "Generating", "Building", "Paused", "Preview ready", "Deploying", "Published", "Failed"}
 _MAX_PROJECT_BYTES = 25 * 1024 * 1024
 _BUILD_TIMEOUT = 90
 _LLM_TIMEOUT = 300
@@ -444,6 +444,53 @@ async def get_project_job(request: Request, project_id: str, job_id: str) -> dic
     if job is None or job.project_id != project_id or job.owner_id != _owner_id(request):
         raise HTTPException(404, "Job not found")
     return job.as_dict()
+
+
+@router.post("/api/website-projects/{project_id}/jobs/{job_id}/pause")
+async def pause_project_job(request: Request, project_id: str, job_id: str) -> dict[str, Any]:
+    project = _project_dir(project_id)
+    meta = _require_owned(project, request)
+    job = website_job_queue.get(job_id)
+    if job is None or job.project_id != project_id or job.owner_id != _owner_id(request):
+        raise HTTPException(404, "Job not found")
+    website_job_queue.pause(job_id)
+    meta.update(status="Paused", updated_at=time.time(), last_error=None)
+    _write_meta(project, meta)
+    return _project_summary(project)
+
+
+@router.post("/api/website-projects/{project_id}/jobs/{job_id}/resume")
+async def resume_project_job(request: Request, project_id: str, job_id: str) -> dict[str, Any]:
+    project = _project_dir(project_id)
+    meta = _require_owned(project, request)
+    job = website_job_queue.get(job_id)
+    if job is None or job.project_id != project_id or job.owner_id != _owner_id(request):
+        raise HTTPException(404, "Job not found")
+    website_job_queue.resume(job_id)
+    status_by_kind = {"generate": "Generating", "build": "Building", "deploy": "Deploying"}
+    meta.update(status=status_by_kind.get(job.kind, "Generating"), updated_at=time.time())
+    _write_meta(project, meta)
+    return _project_summary(project)
+
+
+@router.post("/api/website-projects/{project_id}/jobs/{job_id}/retry")
+async def retry_project_job(request: Request, project_id: str, job_id: str) -> dict[str, Any]:
+    project = _project_dir(project_id)
+    meta = _require_owned(project, request)
+    old = website_job_queue.get(job_id)
+    if old is None or old.project_id != project_id or old.owner_id != _owner_id(request):
+        raise HTTPException(404, "Job not found")
+    if old.status not in {"failed", "paused"}:
+        raise HTTPException(409, "Only failed or paused jobs can be retried")
+    instruction = str(meta.get("job_instruction") or meta.get("prompt") or "").strip()
+    if old.kind == "generate" and not instruction:
+        raise HTTPException(409, "The original generation instruction is missing")
+    callback = lambda p=project, k=old.kind, i=instruction: _run_persisted_job(p, k, i)
+    job = website_job_queue.enqueue(project_id, _owner_id(request), old.kind, callback)
+    status_by_kind = {"generate": "Generating", "build": "Building", "deploy": "Deploying"}
+    meta.update(status=status_by_kind.get(old.kind, "Generating"), job_id=job.id, updated_at=time.time(), last_error=None)
+    _write_meta(project, meta)
+    return _project_summary(project)
 
 
 @router.get("/api/website-projects/{project_id}/files/{file_path:path}")

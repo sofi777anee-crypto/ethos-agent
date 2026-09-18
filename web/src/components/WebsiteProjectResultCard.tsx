@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { websiteProjectsApi, type WebsiteProject } from "@/lib/website-projects";
 
-export type WebsiteProjectAction = "refresh" | "publish" | null;
+export type WebsiteProjectAction = "refresh" | "publish" | "pause" | "resume" | "retry" | null;
 
 type Props = {
   project: WebsiteProject;
@@ -13,14 +13,17 @@ type Props = {
   onEdit: () => void;
   progress?: string | null;
   onRetry: () => void;
+  onPause: () => void;
+  onResume: () => void;
   onRollback: (version: string) => void;
 };
 
-export function WebsiteProjectResultCard({ project, busy, onRefresh, onPublish, onEdit, progress, onRetry, onRollback }: Props) {
+export function WebsiteProjectResultCard({ project, busy, onRefresh, onPublish, onEdit, progress, onRetry, onPause, onResume, onRollback }: Props) {
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [fileContent, setFileContent] = useState<string>("");
   const [compareVersion, setCompareVersion] = useState<string>("");
   const [compareContent, setCompareContent] = useState<string>("");
+  const [savingFile, setSavingFile] = useState(false);
   const previewUrl = websiteProjectsApi.previewUrl(project.id, "index.html", project.active_version);
   const version = project.active_version || project.versions.at(-1) || "1";
   const published = Boolean(project.published_url) || project.status === "Published";
@@ -41,6 +44,12 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onPublish, 
     void websiteProjectsApi.readFile(project.id, selectedFile, compareVersion).then((result) => { if (!cancelled) setCompareContent(result.content); }).catch(() => { if (!cancelled) setCompareContent("تعذر قراءة الإصدار"); });
     return () => { cancelled = true; };
   }, [project.id, selectedFile, compareVersion]);
+  async function saveSelectedFile() {
+    if (!selectedFile || savingFile) return;
+    setSavingFile(true);
+    try { await websiteProjectsApi.writeFile(project.id, selectedFile, fileContent); onRefresh(); }
+    finally { setSavingFile(false); }
+  }
 
   return (
     <section className="website-result-card" aria-label={`نتيجة إنشاء الموقع: ${project.name}`}>
@@ -52,7 +61,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onPublish, 
             <span>{published ? "Published" : "Not published"}{time ? ` · ${time}` : ""}</span>
           </div>
         </div>
-        <button type="button" className="website-publish-button" onClick={onPublish} disabled={busy !== null || published}>
+        <button type="button" className="website-publish-button" onClick={onPublish} disabled={busy !== null || published || project.status === "Paused"}>
           {busy === "publish" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           {published ? "Published" : "Publish"}
         </button>
@@ -67,11 +76,13 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onPublish, 
         <iframe title={`معاينة ${project.name}`} src={previewUrl} className="website-result-preview" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" />
       </div> : <div className="website-result-preview-wrap website-result-preview-pending" role="status">ستظهر المعاينة بعد اكتمال البناء.</div>}
       <footer className="website-result-footer">
-        {project.files?.length ? <details className="website-files-panel"><summary><FileCode2 className="h-4 w-4" />Files and versions</summary><div className="website-files-list">{project.files.slice(0, 80).map((file) => <button type="button" key={file} onClick={() => setSelectedFile(file)}>{file}</button>)}</div>{selectedFile ? <pre className="website-file-viewer">{fileContent}</pre> : null}{selectedFile && project.versions.length > 1 ? <div className="website-compare"><label>Compare with <select value={compareVersion} onChange={(event) => setCompareVersion(event.target.value)}><option value="">Choose version</option>{project.versions.filter((item) => item !== project.active_version).map((item) => <option key={item} value={item}>{item}</option>)}</select></label>{compareVersion ? <pre className="website-file-viewer">{compareContent}</pre> : null}</div> : null}<div className="website-version-list">{project.versions.map((item) => <button type="button" key={item} onClick={() => onRollback(item)} disabled={busy !== null || item === project.active_version}><Undo2 className="h-3.5 w-3.5" />{item === project.active_version ? `Active ${item}` : `Rollback ${item}`}</button>)}</div></details> : null}
+        {project.files?.length ? <details className="website-files-panel"><summary><FileCode2 className="h-4 w-4" />Files and versions</summary><div className="website-files-list">{project.files.slice(0, 80).map((file) => <button type="button" key={file} onClick={() => setSelectedFile(file)}>{file}</button>)}</div>{selectedFile ? <div className="website-editor"><textarea value={fileContent} onChange={(event) => setFileContent(event.target.value)} spellCheck={false} aria-label={`تحرير ${selectedFile}`} /><button type="button" onClick={() => void saveSelectedFile()} disabled={savingFile || busy !== null}>{savingFile ? "Saving…" : "Save file"}</button></div> : null}{selectedFile && project.versions.length > 1 ? <div className="website-compare"><label>Compare with <select value={compareVersion} onChange={(event) => setCompareVersion(event.target.value)}><option value="">Choose version</option>{project.versions.filter((item) => item !== project.active_version).map((item) => <option key={item} value={item}>{item}</option>)}</select></label>{compareVersion ? <div className="website-diff-grid"><div><strong>Current</strong><pre className="website-file-viewer">{fileContent}</pre></div><div><strong>{compareVersion}</strong><pre className="website-file-viewer">{compareContent}</pre></div></div> : null}</div> : null}<div className="website-version-list">{project.versions.map((item) => <button type="button" key={item} onClick={() => onRollback(item)} disabled={busy !== null || item === project.active_version}><Undo2 className="h-3.5 w-3.5" />{item === project.active_version ? `Active ${item}` : `Rollback ${item}`}</button>)}</div></details> : null}
         <div className="website-result-actions">
           {project.status === "Preview ready" || project.status === "Published" ? <a href={previewUrl} target="_blank" rel="noreferrer" className="website-result-action website-result-action-primary"><Eye className="h-4 w-4" />Open preview</a> : null}
           {project.published_url ? <a href={project.published_url} target="_blank" rel="noreferrer" className="website-result-action website-result-action-success"><Globe className="h-4 w-4" />Open published site</a> : null}
           <button type="button" className="website-result-action" onClick={onEdit}><Sparkles className="h-4 w-4" />Ask for changes</button>
+          {project.status === "Paused" ? <button type="button" className="website-result-action" onClick={onResume} disabled={busy !== null}><RotateCw className={cn("h-4 w-4", busy === "resume" && "animate-spin")} />Resume</button> : null}
+          {project.job_id && ["Generating", "Building", "Deploying"].includes(project.status) ? <button type="button" className="website-result-action" onClick={onPause} disabled={busy !== null}><RotateCw className={cn("h-4 w-4", busy === "pause" && "animate-spin")} />Pause</button> : null}
           <button type="button" className="website-result-action" onClick={project.status === "Failed" ? onRetry : onRefresh} disabled={busy !== null}><RotateCw className={cn("h-4 w-4", busy === "refresh" && "animate-spin")} />{project.status === "Failed" ? "Retry" : "Refresh"}</button>
         </div>
         <span className="website-result-hint">Your site is ready to review. Changes stay in this conversation.</span>

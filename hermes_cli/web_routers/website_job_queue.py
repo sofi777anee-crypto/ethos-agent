@@ -25,6 +25,7 @@ class Job:
     error: str | None = None
     created_at: float = 0.0
     updated_at: float = 0.0
+    pause_requested: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         return self.__dict__.copy()
@@ -43,6 +44,14 @@ def _worker() -> None:
             with _lock:
                 job.status = "running"
                 job.updated_at = time.time()
+            while True:
+                with _lock:
+                    paused = job.pause_requested
+                    if not paused:
+                        break
+                    job.status = "paused"
+                    job.updated_at = time.time()
+                time.sleep(0.1)
             callback()
             with _lock:
                 job.status = "succeeded"
@@ -92,4 +101,27 @@ def wait(job: Job, timeout: float = 0) -> None:
         time.sleep(0.01)
 
 
-__all__ = ["Job", "enqueue", "get", "list_for_project", "wait"]
+def pause(job_id: str) -> Job | None:
+    with _lock:
+        job = _jobs.get(job_id)
+        if job is None or job.status in {"succeeded", "failed"}:
+            return job
+        job.pause_requested = True
+        job.status = "paused"
+        job.updated_at = time.time()
+        return job
+
+
+def resume(job_id: str) -> Job | None:
+    with _lock:
+        job = _jobs.get(job_id)
+        if job is None or job.status in {"succeeded", "failed"}:
+            return job
+        job.pause_requested = False
+        if job.status == "paused":
+            job.status = "queued"
+        job.updated_at = time.time()
+        return job
+
+
+__all__ = ["Job", "enqueue", "get", "list_for_project", "pause", "resume", "wait"]
