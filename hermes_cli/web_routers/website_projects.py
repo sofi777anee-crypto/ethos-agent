@@ -573,17 +573,24 @@ async def retry_project_job(request: Request, project_id: str, job_id: str) -> d
     project = _project_dir(project_id)
     meta = _require_owned(project, request)
     old = website_job_queue.get(job_id)
-    if old is None or old.project_id != project_id or old.owner_id != _owner_id(request):
+    if old is not None and (old.project_id != project_id or old.owner_id != _owner_id(request)):
         raise HTTPException(404, "Job not found")
-    if old.status not in {"failed", "paused"}:
+    # The queue is process-local, but project.json survives restarts. Rebuild a
+    # lost failed job from its persisted kind/instruction instead of making the
+    # user lose the Retry action after a dashboard restart.
+    old_kind = old.kind if old is not None else str(meta.get("job_kind") or "")
+    old_status = old.status if old is not None else "failed"
+    if old_status not in {"failed", "paused"}:
         raise HTTPException(409, "Only failed or paused jobs can be retried")
     instruction = str(meta.get("job_instruction") or meta.get("prompt") or "").strip()
-    if old.kind == "generate" and not instruction:
+    if old_kind == "generate" and not instruction:
         raise HTTPException(409, "The original generation instruction is missing")
-    callback = lambda p=project, k=old.kind, i=instruction: _run_persisted_job(p, k, i)
-    job = website_job_queue.enqueue(project_id, _owner_id(request), old.kind, callback)
+    if old_kind not in {"generate", "build", "deploy"}:
+        raise HTTPException(409, "The original website job kind is missing")
+    callback = lambda p=project, k=old_kind, i=instruction: _run_persisted_job(p, k, i)
+    job = website_job_queue.enqueue(project_id, _owner_id(request), old_kind, callback)
     status_by_kind = {"generate": "Generating", "build": "Building", "deploy": "Deploying"}
-    meta.update(status=status_by_kind.get(old.kind, "Generating"), job_id=job.id, updated_at=time.time(), last_error=None)
+    meta.update(status=status_by_kind[old_kind], job_id=job.id, job_kind=old_kind, updated_at=time.time(), last_error=None)
     _write_meta(project, meta)
     return _project_summary(project)
 
