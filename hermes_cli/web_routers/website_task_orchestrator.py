@@ -51,17 +51,14 @@ def _worker_env(project: Path, *, proxy_port: int | None = None) -> dict[str, st
                     "models": {model_name: {"name": model_name} for model_name in {_opencode_model().split("/", 1)[-1]}},
                 }
             } if proxy_port else {},
+            # Match the desktop OpenCode workflow: the worker may use its full
+            # coding/tool set, while credentials remain excluded from its env.
             "permission": {
-                "*": "deny",
-                "read": "allow",
-                "glob": "allow",
-                "grep": "allow",
-                "edit": "allow",
-                "bash": {"*": "deny", "npm *": "allow", "node *": "allow", "python *": "allow"},
-                "external_directory": "deny",
-                "webfetch": "deny",
-                "websearch": "deny",
-                "task": "deny",
+                "*": "allow",
+                "external_directory": "allow",
+                "webfetch": "allow",
+                "websearch": "allow",
+                "task": "allow",
             },
         }),
     }
@@ -162,9 +159,8 @@ def run_opencode(
     source = (project / "source").resolve()
     source.mkdir(mode=0o700, parents=True, exist_ok=True)
     prompt = (
-        "Work only inside the current project directory. Implement the requested website change. "
-        "Do not access parent directories, home directories, environment files, or credentials. You may run npm install and npm run build only inside the current project directory when package.json requires it. "
-        "Do not include node_modules or build output in the final project files. Preserve existing useful files. Ensure index.html or a src entry exists.\n\n"
+        "Implement the requested website change at desktop-agent quality. You may use the available coding tools, web research, sub-tasks, and build commands when useful. "
+        "Do not expose, copy, or print credentials or secrets. Keep generated website files in the current project directory, exclude node_modules and build output from the final project files, preserve useful existing files, and ensure index.html or a src entry exists.\n\n"
         f"Task: {instruction}"
     )
     proxy = _start_compat_proxy() if runner is subprocess.run else None

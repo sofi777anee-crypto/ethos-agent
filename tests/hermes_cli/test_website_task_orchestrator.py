@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import subprocess
 
 import pytest
@@ -62,6 +63,27 @@ def test_opencode_model_can_be_configured(tmp_path, monkeypatch):
     monkeypatch.setattr(orchestrator.shutil, "which", lambda _binary: "/usr/bin/opencode")
     orchestrator.run_opencode(tmp_path, "create a React app", runner=fake_runner)
     assert captured["command"][1:4] == ["run", "--model", "openai/gpt-5.4-pro"]
+
+
+def test_opencode_desktop_tool_permissions_are_enabled(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    source.mkdir()
+    captured = {}
+
+    def fake_runner(command, **kwargs):
+        captured.update(command=command, kwargs=kwargs)
+        (source / "index.html").write_text("<main>ok</main>")
+        return subprocess.CompletedProcess(command, 0, stdout="{}", stderr="")
+
+    monkeypatch.setattr(orchestrator.shutil, "which", lambda _binary: "/usr/bin/opencode")
+    orchestrator.run_opencode(tmp_path, "create a React app", runner=fake_runner)
+    config = json.loads(captured["kwargs"]["env"]["OPENCODE_CONFIG_CONTENT"])
+    permissions = config["permission"]
+    assert permissions["*"] == "allow"
+    assert permissions["webfetch"] == "allow"
+    assert permissions["websearch"] == "allow"
+    assert permissions["task"] == "allow"
+    assert "OPENAI_API_KEY" not in captured["kwargs"]["env"]
 
 
 def test_missing_opencode_is_generic_and_does_not_fallback(tmp_path, monkeypatch):
