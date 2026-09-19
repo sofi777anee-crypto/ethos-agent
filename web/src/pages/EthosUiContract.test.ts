@@ -54,6 +54,8 @@ describe("Ethos chat UI contract", () => {
     expect(page).toContain('className="ethos-approval-prompt"')
     expect(page).toContain("موافقة مرة واحدة")
     expect(styles).toContain(".ethos-approval-prompt")
+    expect(styles).toContain("position: sticky")
+    expect(styles).toContain("max-height: min(42vh, 22rem)")
   });
 
   it("offers an accessible reconnect action when the gateway fails", () => {
