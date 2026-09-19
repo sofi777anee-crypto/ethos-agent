@@ -92,6 +92,10 @@ type ApprovalRequest = {
   requestId: string;
   description: string;
   command?: string;
+  tool?: string;
+  risk?: "low" | "medium" | "high" | "critical";
+  scope?: string;
+  resources?: string[];
   choices: string[];
 };
 
@@ -106,6 +110,29 @@ function arabicBlockingQuestion(prompt: BlockingPrompt): string {
   if (prompt.kind === "clarify") return `ما الذي تريد من Ethos أن يفعله تحديدًا؟\n\nتفاصيل الوكيل: ${prompt.question}`;
   if (prompt.kind === "sudo") return `هل تريد منح Ethos الصلاحية الإدارية المطلوبة لإكمال المهمة؟\n\nالتفاصيل: ${prompt.question}`;
   return `يرجى إدخال المعلومة السرية المطلوبة حتى يتمكن Ethos من المتابعة.\n\nالتفاصيل: ${prompt.question}`;
+}
+
+function approvalRiskLabel(risk: ApprovalRequest["risk"]): string {
+  if (risk === "critical") return "خطورة حرجة";
+  if (risk === "high") return "خطورة مرتفعة";
+  if (risk === "medium") return "خطورة متوسطة";
+  return "طلب يحتاج مراجعة";
+}
+
+function approvalChoiceLabel(choice: string): string {
+  if (choice === "once") return "موافقة مرة واحدة";
+  if (choice === "session") return "السماح لهذه الجلسة";
+  if (choice === "always") return "السماح دائمًا لهذا النوع";
+  if (choice === "deny") return "رفض الطلب";
+  return choice;
+}
+
+function approvalChoiceHint(choice: string): string {
+  if (choice === "once") return "ينفّذ هذه العملية فقط.";
+  if (choice === "session") return "يسمح بالعمليات المطابقة حتى نهاية الجلسة.";
+  if (choice === "always") return "يحفظ قاعدة سماح مستقبلية لهذا النوع من العمليات.";
+  if (choice === "deny") return "لا ينفّذ العملية ويعيد القرار إلى الوكيل.";
+  return "";
 }
 
 type ChatSetupKind = "integration" | "schedule";
@@ -832,6 +859,8 @@ export default function BubbleChatPage() {
   const [suggestionsVisible, setSuggestionsVisible] = useState(true);
   const [suggestionSeed, setSuggestionSeed] = useState(0);
   const [approval, setApproval] = useState<ApprovalRequest | null>(null);
+  const [approvalBusy, setApprovalBusy] = useState<string | null>(null);
+  const [approvalError, setApprovalError] = useState("");
   const [blockingPrompt, setBlockingPrompt] = useState<BlockingPrompt | null>(null);
   const [promptAnswer, setPromptAnswer] = useState("");
   const [activeGateway, setActiveGateway] = useState<GatewayClient | null>(null);
@@ -1163,12 +1192,24 @@ export default function BubbleChatPage() {
     const offInfo = on<EventPayload>("session.info", (event) => { setModel(textOf(event.payload?.model)); setCwd(textOf(event.payload?.cwd)); });
     const offApproval = on<EventPayload>("approval.request", (event) => {
       const payload = event.payload ?? {};
+      const rawRisk = textOf(payload.risk || payload.severity).toLowerCase();
+      const risk = ["low", "medium", "high", "critical"].includes(rawRisk)
+        ? rawRisk as ApprovalRequest["risk"]
+        : undefined;
+      const rawResources = payload.resources || payload.files || payload.paths || payload.urls;
+      const resources = Array.isArray(rawResources) ? rawResources.map(textOf).filter(Boolean).slice(0, 12) : [];
       setApproval({
         requestId: textOf(payload.request_id),
         description: textOf(payload.description) || "Ethos needs your approval before continuing.",
         command: textOf(payload.command) || undefined,
+        tool: textOf(payload.tool || payload.name) || undefined,
+        risk,
+        scope: textOf(payload.scope || payload.context) || undefined,
+        resources,
         choices: Array.isArray(payload.choices) ? payload.choices.map(textOf) : ["once", "session", "always", "deny"],
       });
+      setApprovalBusy(null);
+      setApprovalError("");
     });
     const makeBlockingPrompt = (kind: BlockingPrompt["kind"]) => (event: GatewayEvent<EventPayload>) => {
       const payload = event.payload ?? {};
@@ -1626,11 +1667,16 @@ export default function BubbleChatPage() {
 
   async function respondToApproval(choice: string) {
     const gateway = gatewayRef.current;
-    if (!gateway || !sessionId || !approval) return;
+    if (!gateway || !sessionId || !approval || approvalBusy) return;
+    setApprovalBusy(choice);
+    setApprovalError("");
     try {
       await gateway.request("approval.respond", { session_id: sessionId, request_id: approval.requestId, choice });
       setApproval(null);
+      setApprovalBusy(null);
     } catch (reason: unknown) {
+      setApprovalBusy(null);
+      setApprovalError(friendlyError(reason, "تعذر تسجيل الموافقة. يمكنك المحاولة مرة أخرى." ).message);
       setError(friendlyError(reason, "تعذر تسجيل الموافقة."));
     }
   }
@@ -1713,7 +1759,7 @@ export default function BubbleChatPage() {
           }}>
           {messages.length === 0 ? <div className="ethos-empty-state"><div className="ethos-home-head"><strong>Ethos 1.6 Lite</strong><button type="button" className="ethos-model-trigger" onClick={() => setModelPickerOpen(true)} aria-label="Choose model">⌄</button></div><div className="ethos-plan-pill"><span>Free plan</span><button type="button" onClick={() => setDraft("Help me understand the available plans")}>Upgrade</button></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p>{suggestionsVisible && <><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)} aria-label="Refresh suggestions" title="Refresh suggestions"><RefreshCw className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSuggestionsVisible(false)} aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions">{visibleSuggestions.map((suggestion) => <button type="button" key={suggestion.title} onClick={() => setDraft(suggestion.draft)}><MessageCircle /><strong>{suggestion.title}</strong><span>↗</span></button>)}</div></>}<div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><span>▣</span>Create slides</button><button type="button" onClick={() => setDraft("أنشئ موقعًا ")}><span>▤</span>Build website</button><button type="button" onClick={() => setDraft("Design ")}><span>⌁</span>Design</button><button type="button" onClick={() => setDraft("Create a browser game about ")}><span>⌾</span>Create games</button><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)}>More</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} statusText={statusText} />)}{websiteProject && <WebsiteProjectResultCard project={websiteProject} busy={websiteBusy} progress={websiteProgress} onRefresh={() => void refreshWebsiteProject()} onBuild={() => void buildWebsiteProject()} onPublish={() => void publishWebsiteProject()} onEdit={requestWebsiteEdit} onRetry={() => void retryWebsiteProject()} onPause={() => void pauseWebsiteProject()} onCancel={() => void cancelWebsiteProject()} onResume={() => void resumeWebsiteProject()} onRollback={(version) => void rollbackWebsiteProject(version)} />}<div ref={bottomRef} /></div>}
           </div>
-          {approval && <div className="ethos-approval-prompt" role="dialog" aria-live="assertive" dir="rtl"><div className="ethos-blocking-prompt-copy"><strong>يحتاج Ethos إلى موافقتك</strong><span className="whitespace-pre-wrap">{approval.description}{approval.command ? `\n\nالأمر المطلوب: ${approval.command}` : ""}</span></div><div className="ethos-blocking-choices">{approval.choices.map((choice) => <button type="button" key={choice} onClick={() => void respondToApproval(choice)}>{choice === "once" ? "موافقة مرة واحدة" : choice === "session" ? "موافقة لهذه الجلسة" : choice === "always" ? "السماح دائمًا لهذا النوع" : choice === "deny" ? "رفض" : choice}</button>)}</div></div>}
+          {approval && <div className="ethos-approval-prompt" role="dialog" aria-live="assertive" aria-label="طلب موافقة" dir="rtl"><div className="ethos-approval-header"><div><strong>يحتاج Ethos إلى موافقتك</strong><span className={cn("ethos-approval-risk", approval.risk || "unknown")}>{approvalRiskLabel(approval.risk)}</span></div><span className="ethos-approval-lock">لا يُنفّذ قبل قرارك</span></div><div className="ethos-approval-details"><p className="whitespace-pre-wrap">{approval.description}</p>{approval.tool && <div><b>الأداة:</b> {approval.tool}</div>}{approval.scope && <div><b>النطاق:</b> {approval.scope}</div>}{approval.command && <pre>{approval.command}</pre>}{approval.resources && approval.resources.length > 0 && <div><b>الموارد:</b><ul>{approval.resources.map((resource) => <li key={resource}>{resource}</li>)}</ul></div>}</div>{approvalError && <div className="ethos-approval-error" role="alert">{approvalError}</div>}<div className="ethos-blocking-choices" aria-label="خيارات الموافقة">{approval.choices.map((choice) => <button type="button" key={choice} className={cn(choice === "deny" && "is-deny", approvalBusy === choice && "is-busy")} disabled={Boolean(approvalBusy)} onClick={() => void respondToApproval(choice)}><span>{approvalBusy === choice ? "جارٍ التسجيل…" : approvalChoiceLabel(choice)}</span><small>{approvalChoiceHint(choice)}</small></button>)}</div></div>}
           {blockingPrompt && <div className="ethos-blocking-prompt" role="dialog" aria-live="assertive" dir="rtl"><div className="ethos-blocking-prompt-copy"><strong>{blockingPrompt.kind === "clarify" ? "يحتاج Ethos إلى توضيح" : blockingPrompt.kind === "sudo" ? "يحتاج Ethos إلى صلاحية" : "يحتاج Ethos إلى معلومة سرية"}</strong><span className="whitespace-pre-wrap">{arabicBlockingQuestion(blockingPrompt)}</span></div>{blockingPrompt.choices && blockingPrompt.choices.length > 0 && <div className="ethos-blocking-choices">{blockingPrompt.choices.map((choice) => <button type="button" key={choice} onClick={() => { setPromptAnswer(choice); void respondToPrompt(choice); }}>{choice}</button>)}</div>}<div className="ethos-blocking-form"><input value={promptAnswer} onChange={(event) => setPromptAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && promptAnswer.trim()) { event.preventDefault(); void respondToPrompt(); } }} placeholder="اكتب الإجابة هنا…" autoFocus /><button type="button" onClick={() => void respondToPrompt()} disabled={!promptAnswer.trim()}>إرسال الإجابة</button></div></div>}
           {resumableTask && !turnRunning && checkpoint && <div className="ethos-resume-banner" role="status" dir="rtl"><span>مهمة محفوظة: {checkpoint.status === "failed" ? "توقفت بعد خطأ ويمكن إصلاحها" : "يمكن استئنافها من آخر حالة"}{checkpoint.lastStep && ` · آخر خطوة: ${checkpoint.lastStep}`}{checkpoint.retryCount > 0 && ` · محاولات الاسترداد: ${checkpoint.retryCount}`}</span><button type="button" onClick={() => { setResumableTask(false); void sendMessage(checkpoint.text, { isResume: true }); }}>استئناف المهمة</button></div>}
           {error && <div className="ethos-error" role="alert"><span>{error.message}</span>{connection === "error" && <button type="button" onClick={() => window.location.reload()}>Reconnect</button>}<button type="button" onClick={() => setError(null)}>Dismiss</button></div>}

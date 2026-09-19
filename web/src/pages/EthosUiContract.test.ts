@@ -55,7 +55,24 @@ describe("Ethos chat UI contract", () => {
     expect(page).toContain("موافقة مرة واحدة")
     expect(styles).toContain(".ethos-approval-prompt")
     expect(styles).toContain("position: sticky")
-    expect(styles).toContain("max-height: min(42vh, 22rem)")
+    expect(styles).toContain("max-height: min(48vh, 27rem)")
+  });
+
+  it("keeps approval visible while the gateway confirms the decision", () => {
+    expect(page).toContain("const [approvalBusy, setApprovalBusy] = useState<string | null>(null)");
+    expect(page).toContain("if (!gateway || !sessionId || !approval || approvalBusy) return;");
+    expect(page).toContain("setApprovalBusy(choice)");
+    expect(page).toContain("setApprovalError(friendlyError(reason, \"تعذر تسجيل الموافقة. يمكنك المحاولة مرة أخرى.\" ).message)");
+    expect(page).toContain("disabled={Boolean(approvalBusy)}");
+  });
+
+  it("shows approval scope and risk instead of an opaque command-only prompt", () => {
+    expect(page).toContain("approvalRiskLabel(approval.risk)");
+    expect(page).toContain("approval.tool");
+    expect(page).toContain("approval.scope");
+    expect(page).toContain("approval.resources");
+    expect(styles).toContain(".ethos-approval-risk.critical");
+    expect(styles).toContain(".ethos-approval-error");
   });
 
   it("offers an accessible reconnect action when the gateway fails", () => {
