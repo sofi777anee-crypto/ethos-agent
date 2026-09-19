@@ -83,6 +83,7 @@ def test_opencode_desktop_tool_permissions_are_enabled(tmp_path, monkeypatch):
     assert permissions["webfetch"] == "allow"
     assert permissions["websearch"] == "allow"
     assert permissions["task"] == "allow"
+    assert permissions["external_directory"] == "deny"
     assert "OPENAI_API_KEY" not in captured["kwargs"]["env"]
 
 
@@ -117,3 +118,21 @@ def test_timeout_is_normalized(tmp_path, monkeypatch):
     monkeypatch.setattr(orchestrator.shutil, "which", lambda _binary: "/usr/bin/opencode")
     with pytest.raises(RuntimeError, match="timed out"):
         orchestrator.run_opencode(tmp_path, "create an app", runner=timeout_runner)
+
+
+def test_worker_rejects_sensitive_output(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / ".env").write_text("TOKEN=secret")
+    with pytest.raises(RuntimeError, match="Sensitive worker file"):
+        orchestrator._validate_worker_files(source)
+
+
+def test_worker_rejects_executable_output(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    script = source / "run.sh"
+    script.write_text("#!/bin/sh\n")
+    script.chmod(0o700)
+    with pytest.raises(RuntimeError, match="Executable website artifact"):
+        orchestrator._validate_worker_files(source)

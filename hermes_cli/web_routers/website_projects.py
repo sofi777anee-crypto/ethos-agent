@@ -586,7 +586,7 @@ def _project_summary(project: Path) -> dict[str, Any]:
     job_id = meta.get("job_id")
     job = website_job_queue.get(str(job_id)) if job_id else None
     job_status = job.status if job else None
-    return {**{k: meta.get(k) for k in ("id", "name", "prompt", "status", "phase", "progress", "created_at", "updated_at", "published_url", "versions", "active_version", "last_good_version", "last_good_verification", "verification_comparison", "last_good_deployment", "last_error", "agent_summary", "generation_fallback", "job_id", "routing_engine", "project_manifest", "last_change")}, "job_status": job_status, "version_details": [_version_info(meta, version) for version in versions], "files": files}
+    return {**{k: meta.get(k) for k in ("id", "name", "prompt", "status", "phase", "progress", "created_at", "updated_at", "published_url", "versions", "active_version", "last_good_version", "last_good_verification", "verification_comparison", "last_good_deployment", "last_error", "agent_summary", "generation_fallback", "job_id", "routing_engine", "project_manifest", "last_change")}, "job_status": job_status, "queue_stats": website_job_queue.stats(), "version_details": [_version_info(meta, version) for version in versions], "files": files}
 
 
 def _record_project_event(project: Path, event_type: str, message: str, *, phase: str | None = None, details: dict[str, Any] | None = None) -> None:

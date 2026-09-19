@@ -57,7 +57,7 @@ def _worker_env(project: Path, *, proxy_port: int | None = None) -> dict[str, st
             # coding/tool set, while credentials remain excluded from its env.
             "permission": {
                 "*": "allow",
-                "external_directory": "allow",
+                "external_directory": "deny",
                 "webfetch": "allow",
                 "websearch": "allow",
                 "task": "allow",
@@ -121,6 +121,22 @@ def _reject_source_symlinks(source: Path) -> None:
     for path in source.rglob("*"):
         if path.is_symlink():
             raise RuntimeError(f"Symlinked website files are not allowed: {path.name}")
+
+
+def _validate_worker_files(source: Path) -> None:
+    """Reject credentials, private keys, and executable artifacts from worker output."""
+    blocked_names = {".env", ".env.local", ".env.production", "id_rsa", "id_ed25519", "credentials.json"}
+    blocked_suffixes = {".pem", ".key", ".p12", ".pfx"}
+    for path in source.rglob("*"):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(source)
+        if any(part in {".git", ".ssh", ".aws", ".config"} for part in relative.parts):
+            raise RuntimeError(f"Protected worker path is not allowed: {relative}")
+        if path.name in blocked_names or path.suffix.lower() in blocked_suffixes:
+            raise RuntimeError(f"Sensitive worker file is not allowed: {relative}")
+        if path.stat().st_mode & 0o111:
+            raise RuntimeError(f"Executable website artifact is not allowed: {relative}")
 
 
 def _terminate_process(process: subprocess.Popen[str]) -> None:
@@ -214,6 +230,7 @@ def run_opencode(
             raise RuntimeError("Complex website task failed inside sandbox") from None
         _prune_worker_artifacts(source)
         _reject_source_symlinks(source)
+        _validate_worker_files(source)
         return {"name": "Website project", "summary": "Website task completed in sandbox", "files": {str(p.relative_to(source)).replace(os.sep, "/"): p.read_text(encoding="utf-8", errors="replace") for p in source.rglob("*") if p.is_file() and p.stat().st_size <= 1_000_000 and not any(part.startswith(".") or part in {"node_modules", "dist"} for part in p.relative_to(source).parts)}, "worker_output": (result.stdout or "")[-4000:]}
     if not resolved:
         raise RuntimeError("Complex website tasks are not available on this server")
@@ -239,6 +256,7 @@ def run_opencode(
             proxy[0].wait(timeout=5)
     _prune_worker_artifacts(source)
     _reject_source_symlinks(source)
+    _validate_worker_files(source)
     files: dict[str, str] = {}
     for path in source.rglob("*"):
         if path.is_file() and not any(part.startswith(".") or part in {"node_modules", "dist"} for part in path.relative_to(source).parts):
