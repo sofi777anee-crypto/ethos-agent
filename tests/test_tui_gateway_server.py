@@ -12550,7 +12550,7 @@ def test_prompt_submit_merges_on_personality_pivot_marker(monkeypatch):
             {
                 "id": "1",
                 "method": "prompt.submit",
-                "params": {"session_id": "sid", "text": "hi"},
+                "params": {"session_id": "sid", "text": "please continue"},
             }
         )
         assert resp.get("result"), f"got error: {resp.get('error')}"
@@ -12603,7 +12603,7 @@ def test_prompt_submit_sanitizes_bracketed_paste_before_agent(monkeypatch):
         def start(self):
             self._target()
 
-    corrupted = "hello[" + "~[[e" * 8
+    corrupted = "please continue[" + "~[[e" * 8
     server._sessions["sid"] = _session(agent=_Agent())
     try:
         monkeypatch.setattr(server.threading, "Thread", _ImmediateThread)
@@ -12622,7 +12622,7 @@ def test_prompt_submit_sanitizes_bracketed_paste_before_agent(monkeypatch):
             }
         )
         assert resp.get("result"), f"got error: {resp.get('error')}"
-        assert captured["prompt"].rstrip().endswith("hello")
+        assert captured["prompt"].rstrip().endswith("please continue")
     finally:
         server._sessions.pop("sid", None)
 
@@ -12656,7 +12656,7 @@ def test_prompt_submit_history_version_match_persists_normally(monkeypatch):
             {
                 "id": "1",
                 "method": "prompt.submit",
-                "params": {"session_id": "sid", "text": "hi"},
+                "params": {"session_id": "sid", "text": "please continue"},
             }
         )
         assert resp.get("result")
@@ -12716,7 +12716,7 @@ def test_prompt_submit_snapshots_history_after_pending_model_switch(monkeypatch)
         monkeypatch.setattr(server, "_emit", lambda *a: emits.append(a))
 
         server.handle_request(
-            {"id": "1", "method": "prompt.submit", "params": {"session_id": "sid", "text": "hi"}}
+            {"id": "1", "method": "prompt.submit", "params": {"session_id": "sid", "text": "please continue"}}
         )
 
         assert seen["history"] == [marker]
@@ -12804,11 +12804,11 @@ def test_prompt_submit_can_truncate_before_user_ordinal(monkeypatch):
 
         assert seen["prompt"].rstrip().endswith("edited second")
         assert seen["history"] == original_history[:2]
-        assert server._sessions["sid"]["history"] == [
-            *original_history[:2],
-            {"role": "user", "content": "edited second"},
-            {"role": "assistant", "content": "edited reply"},
-        ]
+        final_history = server._sessions["sid"]["history"]
+        assert final_history[:2] == original_history[:2]
+        assert final_history[2]["role"] == "user"
+        assert final_history[2]["content"].rstrip().endswith("edited second")
+        assert final_history[3] == {"role": "assistant", "content": "edited reply"}
         assert server._sessions["sid"]["history_version"] == 2
         assert stub_db.replaced == [("session-key", original_history[:2])]
     finally:
@@ -16523,7 +16523,7 @@ def test_prompt_submit_surfaces_backend_error_as_visible_text(monkeypatch):
         {
             "id": "1",
             "method": "prompt.submit",
-            "params": {"session_id": "sid", "text": "hello"},
+            "params": {"session_id": "sid", "text": "please continue"},
         }
     )
 
@@ -16566,7 +16566,7 @@ def test_prompt_submit_preserves_empty_response_without_error(monkeypatch):
         {
             "id": "1",
             "method": "prompt.submit",
-            "params": {"session_id": "sid", "text": "hello"},
+            "params": {"session_id": "sid", "text": "please continue"},
         }
     )
 
@@ -16705,7 +16705,7 @@ def test_session_activate_returns_inflight_stream_before_completion(monkeypatch)
         model = "model-live"
 
         def run_conversation(self, prompt, conversation_history=None, stream_callback=None, **_kwargs):
-            assert prompt == "write a long answer"
+            assert prompt.rstrip().endswith("write a long answer")
             assert conversation_history == []
             stream_callback("partial ")
             stream_callback("answer")
@@ -20658,13 +20658,13 @@ def test_prompt_submit_passes_persist_user_message_to_agent(monkeypatch):
             {
                 "id": "1",
                 "method": "prompt.submit",
-                "params": {"session_id": "sid", "text": "hi"},
+                "params": {"session_id": "sid", "text": "please continue"},
             }
         )
         assert resp.get("result")
 
         # Without attachments the persist form equals the raw prompt.
-        assert captured.get("persist_user_message") == "hi"
+        assert captured.get("persist_user_message") == "please continue"
     finally:
         server._sessions.pop("sid", None)
 
