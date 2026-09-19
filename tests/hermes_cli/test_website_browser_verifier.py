@@ -56,7 +56,8 @@ def test_quality_checks_report_accessibility_errors():
     assert any("alt" in error for error in report["errors"])
     assert any("accessible label" in error for error in report["errors"])
     assert any("accessible name" in error for error in report["errors"])
-    assert report["warnings"] == ["Document direction is not explicitly declared"]
+    assert "Document direction is not explicitly declared" in report["warnings"]
+    assert "Viewport meta tag is missing; mobile layout may not adapt" in report["warnings"]
 
 
 def test_published_verification_checks_both_viewports(tmp_path, monkeypatch):

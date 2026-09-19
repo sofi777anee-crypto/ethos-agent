@@ -29,11 +29,17 @@ class _QualityParser(HTMLParser):
         self.buttons: list[str] = []
         self._button_text: list[str] = []
         self.html_attrs: dict[str, str] = {}
+        self.has_viewport_meta = False
+        self.has_title = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         data = {key: value or "" for key, value in attrs}
         if tag == "html":
             self.html_attrs = data
+        elif tag == "title":
+            self.has_title = True
+        elif tag == "meta" and data.get("name", "").lower() == "viewport":
+            self.has_viewport_meta = True
         elif tag == "h1":
             self.h1_count += 1
         elif tag == "img" and "alt" not in data:
@@ -72,7 +78,14 @@ def _quality_checks(dom: str, *, viewport: str) -> dict[str, Any]:
         errors.append("A button has no accessible name")
     if viewport == "mobile" and parser.html_attrs.get("dir") not in {"rtl", "ltr"}:
         warnings.append("Document direction is not explicitly declared")
-    return {"errors": errors, "warnings": warnings, "h1_count": parser.h1_count, "viewport": viewport}
+    if not parser.has_viewport_meta:
+        warnings.append("Viewport meta tag is missing; mobile layout may not adapt")
+    if not parser.has_title:
+        warnings.append("Document title is missing")
+    fixed_widths = [int(value) for value in re.findall(r"(?:min-width|width)\s*:\s*(\d{4,})px", dom, flags=re.IGNORECASE)]
+    if fixed_widths:
+        warnings.append(f"Large fixed width detected ({max(fixed_widths)}px)")
+    return {"errors": errors, "warnings": warnings, "h1_count": parser.h1_count, "viewport": viewport, "visual": {"viewport_meta": parser.has_viewport_meta, "title": parser.has_title, "large_fixed_widths": fixed_widths}}
 
 
 def _http_metrics(url: str, timeout: int) -> dict[str, Any]:

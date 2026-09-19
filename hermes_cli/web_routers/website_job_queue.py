@@ -7,6 +7,7 @@ when the process starts again.
 from __future__ import annotations
 
 import json
+import os
 import queue
 import sqlite3
 import threading
@@ -23,6 +24,7 @@ _TERMINAL = {"succeeded", "failed", "cancelled"}
 _pending: queue.Queue[tuple["Job", Callable[[threading.Event], None]]] = queue.Queue()
 _lock = threading.RLock()
 _events: dict[str, threading.Event] = {}
+_project_locks: dict[str, threading.Lock] = {}
 _started = False
 _initialized: set[str] = set()
 
@@ -186,6 +188,7 @@ def _worker() -> None:
         job, callback = _pending.get()
         heartbeat_stop = threading.Event()
         heartbeat_thread: threading.Thread | None = None
+        project_lock = None
         try:
             latest = _read(job.id) or job
             if latest.cancel_requested:
@@ -193,6 +196,14 @@ def _worker() -> None:
                 record_event(job.id, "cancelled", "Website job cancelled before execution", phase="cancelled")
                 continue
             now = time.time()
+            with _lock:
+                project_lock = _project_locks.setdefault(job.project_id, threading.Lock())
+            project_lock.acquire()
+            latest = _read(job.id) or job
+            if latest.cancel_requested:
+                _update(job.id, status="cancelled", lease_until=None)
+                record_event(job.id, "cancelled", "Website job cancelled before execution", phase="cancelled")
+                continue
             _update(job.id, status="running", heartbeat_at=now, lease_until=now + _LEASE_SECONDS)
             record_event(job.id, "started", "Website worker started", phase="running")
             heartbeat_thread = threading.Thread(target=_heartbeat_loop, args=(job, heartbeat_stop), daemon=True)
@@ -208,6 +219,8 @@ def _worker() -> None:
             heartbeat_stop.set()
             if heartbeat_thread is not None:
                 heartbeat_thread.join(timeout=1)
+            if project_lock is not None and project_lock.locked():
+                project_lock.release()
             _pending.task_done()
 
 
@@ -216,12 +229,15 @@ def _ensure_worker() -> None:
     with _lock:
         if _started:
             return
-        threading.Thread(target=_worker, name="hermes-website-worker", daemon=True).start()
+        worker_count = max(1, min(int(os.getenv("HERMES_WEBSITE_MAX_WORKERS", "2")), 8))
+        for index in range(worker_count):
+            threading.Thread(target=_worker, name=f"hermes-website-worker-{index + 1}", daemon=True).start()
         _started = True
 
 
 def enqueue(project_id: str, owner_id: str, kind: str, callback: Callable[[threading.Event], None]) -> Job:
     _ensure_worker()
+    cleanup_terminal()
     now = time.time()
     job = Job(uuid.uuid4().hex, project_id, owner_id, kind, created_at=now, updated_at=now)
     with _lock:
@@ -247,6 +263,30 @@ def list_for_project(project_id: str, owner_id: str) -> list[dict[str, Any]]:
             (project_id, owner_id),
         ).fetchall()
     return [_row_to_job(row).as_dict() for row in rows]
+
+
+def cleanup_terminal(max_age_seconds: float = 7 * 24 * 3600) -> int:
+    """Delete old terminal jobs and their events while retaining active work."""
+    cutoff = time.time() - max(60.0, float(max_age_seconds))
+    with _connect() as conn:
+        rows = conn.execute("SELECT id FROM website_jobs WHERE status IN ('succeeded', 'failed', 'cancelled') AND updated_at < ?", (cutoff,)).fetchall()
+        ids = [str(row["id"]) for row in rows]
+        if ids:
+            marks = ",".join("?" for _ in ids)
+            conn.execute(f"DELETE FROM website_job_events WHERE job_id IN ({marks})", ids)
+            conn.execute(f"DELETE FROM website_jobs WHERE id IN ({marks})", ids)
+    with _lock:
+        for job_id in ids:
+            _events.pop(job_id, None)
+    return len(ids)
+
+
+def stats() -> dict[str, int]:
+    with _connect() as conn:
+        rows = conn.execute("SELECT status, COUNT(*) AS count FROM website_jobs GROUP BY status").fetchall()
+    result = {str(row["status"]): int(row["count"]) for row in rows}
+    result["workers"] = max(1, min(int(os.getenv("HERMES_WEBSITE_MAX_WORKERS", "2")), 8))
+    return result
 
 
 def wait(job: Job, timeout: float = 0) -> None:
