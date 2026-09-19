@@ -20,28 +20,8 @@ from typing import Any, Callable, Literal
 
 Engine = Literal["hermes", "opencode"]
 
-_SIMPLE_MARKERS = (
-    "change text", "update title", "change color", "small css", "css tweak",
-    "add a static section", "modify description", "تغيير النص", "تعديل العنوان",
-    "تغيير اللون", "تعديل css", "قسم ثابت", "الوصف",
-)
-_COMPLEX_MARKERS = (
-    "react", "vue", "svelte", "typescript", "npm install", "npm run build", "build",
-    "test", "tests", "typescript error", "refactor", "multiple files", "interactive",
-    "component", "form validation", "dark mode", "responsive", "filterable",
-    "إعادة هيكلة", "إصلاح فشل البناء", "اختبارات", "تثبيت مكتبات", "عدة ملفات",
-    "تطبيق تفاعلي", "مكوّن تفاعلي", "نموذج تسجيل", "وضع داكن", "متجاوب",
-    "قائمة قابلة للفلترة", "تحقق من البناء", "نفّذ build", "تنفيذ build",
-)
-
-
 def choose_engine(instruction: str) -> Engine:
-    """Route simple copy/style edits to Hermes and coding work to OpenCode."""
-    text = " ".join(str(instruction or "").lower().split())
-    if any(marker in text for marker in _COMPLEX_MARKERS):
-        return "opencode"
-    if any(marker in text for marker in _SIMPLE_MARKERS) or len(text) <= 240:
-        return "hermes"
+    """Use OpenCode for every website coding task, regardless of complexity."""
     return "opencode"
 
 
@@ -207,12 +187,11 @@ def run_task(project: Path, instruction: str, hermes_generator: Callable[[str, d
     engine = choose_engine(instruction)
     current = _current_source(project) if existing is None else existing
     if engine == "opencode":
-        # OpenCode is the preferred isolated coding worker, but it is optional on
-        # lightweight deployments. Keep complex website creation usable by falling
-        # back to the configured Hermes generator instead of returning a hard 500.
+        # OpenCode is the sole coding worker. Never silently label Hermes output as
+        # OpenCode when the worker is unavailable.
         sandbox_mode = os.getenv("HERMES_OPENCODE_SANDBOX", "process").strip().lower()
         if sandbox_mode != "docker" and not _opencode_binary():
-            return "hermes", hermes_generator(instruction, current)
+            raise RuntimeError("OpenCode is required for website coding tasks but is not available on this server")
         return engine, run_opencode(project, instruction)
     return engine, hermes_generator(instruction, current)
 

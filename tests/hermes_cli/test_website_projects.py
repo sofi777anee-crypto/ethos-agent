@@ -150,7 +150,11 @@ def test_agent_generates_and_edits_project_files(client, monkeypatch):
         calls.append((prompt, existing))
         return {"name": "Coffee Atelier", "summary": "A warm coffee landing page", "files": {"index.html": "<main><h1>Coffee Atelier</h1></main>", "style.css": ":root{--accent:#b45309}"}}
 
-    monkeypatch.setattr(website_projects, "_generate_site_files", fake_generate)
+    def fake_run_task(project_path, prompt, _hermes_generator, *, existing=None):
+        source = website_projects._current_source(project_path) if existing is None else existing
+        return "opencode", fake_generate(prompt, source)
+
+    monkeypatch.setattr(website_projects, "run_task", fake_run_task)
     generated = client.post(f"/api/website-projects/{project['id']}/generate", json={"prompt": "create an editorial coffee site"})
     assert generated.status_code == 200
     assert generated.json()["name"] == "Coffee Atelier"
@@ -163,7 +167,7 @@ def test_agent_generates_and_edits_project_files(client, monkeypatch):
 def test_agent_generation_failure_preserves_existing_versions(client, monkeypatch):
     project = client.post("/api/website-projects", json={"prompt": "stable site"}).json()
     client.post(f"/api/website-projects/{project['id']}/build")
-    monkeypatch.setattr(website_projects, "_generate_site_files", lambda *_args: (_ for _ in ()).throw(RuntimeError("Website generation failed")))
+    monkeypatch.setattr(website_projects, "run_task", lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("Website generation failed")))
     response = client.post(f"/api/website-projects/{project['id']}/generate", json={"prompt": "break it"})
     assert response.status_code == 503
     state = client.get(f"/api/website-projects/{project['id']}").json()
