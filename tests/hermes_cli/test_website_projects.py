@@ -417,3 +417,18 @@ def test_verification_report_and_asset_are_read_from_latest_attempt(client):
     asset = client.get(f"/api/website-projects/{project['id']}/versions/{version}/verification/desktop.png")
     assert asset.status_code == 200
     assert asset.content == b"png"
+
+
+def test_verification_comparison_detects_performance_regression():
+    base = {"status": "passed", "performance": {"ttfb_ms": 100, "total_asset_bytes": 1000}, "viewports": {}}
+    current = {"status": "passed", "performance": {"ttfb_ms": 180, "total_asset_bytes": 1100}, "viewports": {}}
+    comparison = website_projects._compare_verification_reports(base, current)
+    assert comparison["status"] == "regressed"
+    assert any("ttfb_ms" in issue for issue in comparison["issues"])
+
+
+def test_project_summary_exposes_last_good_version_after_build(client):
+    project = client.post("/api/website-projects", json={"prompt": "baseline"}).json()
+    built = client.post(f"/api/website-projects/{project['id']}/build")
+    assert built.status_code == 200
+    assert built.json()["last_good_version"] == built.json()["active_version"]

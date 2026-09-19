@@ -522,6 +522,42 @@ def _version_info(meta: dict[str, Any], version: str) -> dict[str, Any]:
     return {"id": version, "label": str(labels.get(version) or version), "created_at": created.get(version)}
 
 
+def _load_verification_report(project: Path, version: str) -> dict[str, Any] | None:
+    directory = project / "versions" / version / "verification"
+    reports = sorted(directory.glob("attempt-*/report.json")) if directory.is_dir() else []
+    if not reports:
+        return None
+    try:
+        value = json.loads(reports[-1].read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _compare_verification_reports(base: dict[str, Any] | None, current: dict[str, Any]) -> dict[str, Any]:
+    if not base:
+        return {"status": "baseline_missing", "issues": [], "metrics": {}}
+    issues: list[str] = []
+    base_perf = base.get("performance") or {}
+    current_perf = current.get("performance") or {}
+    metrics: dict[str, Any] = {}
+    for key in ("total_asset_bytes", "ttfb_ms", "body_bytes"):
+        before, after = base_perf.get(key), current_perf.get(key)
+        if isinstance(before, (int, float)) and isinstance(after, (int, float)) and before > 0:
+            change = round((after - before) / before * 100, 1)
+            metrics[key] = {"before": before, "after": after, "change_percent": change}
+            if change >= 50:
+                issues.append(f"{key} increased by {change}%")
+    for viewport, result in (current.get("viewports") or {}).items():
+        quality = result.get("quality") or {}
+        if quality.get("errors"):
+            issues.append(f"{viewport} has accessibility errors")
+    if current.get("status") != "passed":
+        issues.append("Current verification did not pass")
+    status = "regressed" if issues else ("warning" if current_perf.get("recommendations") else "passed")
+    return {"status": status, "issues": issues, "metrics": metrics, "base_status": base.get("status"), "current_status": current.get("status")}
+
+
 def _record_change(meta: dict[str, Any], before: set[str], after: set[str], *, operation: str) -> None:
     common = before & after
     meta["last_change"] = {
@@ -548,7 +584,7 @@ def _project_summary(project: Path) -> dict[str, Any]:
     job_id = meta.get("job_id")
     job = website_job_queue.get(str(job_id)) if job_id else None
     job_status = job.status if job else None
-    return {**{k: meta.get(k) for k in ("id", "name", "prompt", "status", "phase", "progress", "created_at", "updated_at", "published_url", "versions", "active_version", "last_error", "agent_summary", "generation_fallback", "job_id", "routing_engine", "project_manifest", "last_change")}, "job_status": job_status, "version_details": [_version_info(meta, version) for version in versions], "files": files}
+    return {**{k: meta.get(k) for k in ("id", "name", "prompt", "status", "phase", "progress", "created_at", "updated_at", "published_url", "versions", "active_version", "last_good_version", "last_good_verification", "verification_comparison", "last_good_deployment", "last_error", "agent_summary", "generation_fallback", "job_id", "routing_engine", "project_manifest", "last_change")}, "job_status": job_status, "version_details": [_version_info(meta, version) for version in versions], "files": files}
 
 
 def _record_project_event(project: Path, event_type: str, message: str, *, phase: str | None = None, details: dict[str, Any] | None = None) -> None:
@@ -819,6 +855,20 @@ async def get_verification_asset(request: Request, project_id: str, version: str
     return FileResponse(target, media_type=media_type)
 
 
+@router.get("/api/website-projects/{project_id}/versions/{version}/compare/{base_version}")
+async def compare_project_versions(request: Request, project_id: str, version: str, base_version: str) -> dict[str, Any]:
+    project = _project_dir(project_id)
+    meta = _require_owned(project, request)
+    versions = meta.get("versions") or []
+    if version not in versions or base_version not in versions:
+        raise HTTPException(404, "Project version not found")
+    current = _load_verification_report(project, version)
+    base = _load_verification_report(project, base_version)
+    if current is None:
+        raise HTTPException(404, "Current verification report not found")
+    return {"base_version": base_version, "version": version, "comparison": _compare_verification_reports(base, current)}
+
+
 @router.get("/api/website-projects/{project_id}/files/{file_path:path}")
 async def read_project_file(request: Request, project_id: str, file_path: str) -> dict[str, str]:
     project = _project_dir(project_id)
@@ -863,6 +913,7 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
     project = _project_dir(project_id)
     meta = _require_owned(project, request)
     source = project / "source"
+    baseline_version = str(meta.get("last_good_version") or "").strip() or None
     meta.update(status="Building", phase="building", progress=75, updated_at=time.time(), last_error=None)
     _write_meta(project, meta)
     def work(_cancel_event: threading.Event | None = None) -> None:
@@ -903,6 +954,14 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
             labels[version] = str((body or {}).get("version_label") or f"Version {len(meta['versions'])}")[:80]
             created[version] = time.time()
             meta["version_labels"], meta["version_created_at"] = labels, created
+            baseline_report = _load_verification_report(project, baseline_version) if baseline_version else None
+            comparison = _compare_verification_reports(baseline_report, browser_report)
+            if comparison["status"] == "regressed":
+                _record_project_event(project, "verification_regressed", "New version failed the quality baseline", phase="regressed", details=comparison)
+                raise RuntimeError(f"Verification regression: {'; '.join(comparison['issues'])}")
+            meta["verification_comparison"] = {"base_version": baseline_version, "current_version": version, **comparison}
+            meta["last_good_version"] = version
+            meta["last_good_verification"] = browser_report
             meta["active_version"] = version
             meta.update(status="Preview ready", phase="preview_ready", progress=100, updated_at=time.time(), last_error=None)
             _record_project_event(project, "preview_ready", "Website preview is ready", phase="preview_ready", details={"version": version})
@@ -972,6 +1031,7 @@ async def deploy_project(request: Request, project_id: str, body: dict[str, Any]
             verification_dir = project / "versions" / active_version / "deployment-verification" if active_version else project / "deployment-verification"
             published_report = verify_published(result.url, timeout=_BUILD_TIMEOUT, artifact_dir=verification_dir)
             _record_project_event(project, "published_verified", "Published website verification completed", phase="published_verified", details=published_report)
+            meta["last_good_deployment"] = {"version": active_version, "url": result.url, "deployment_id": result.deployment_id, "verification": published_report, "updated_at": time.time()}
             meta.update(status="Published", published_url=result.url, deployment_id=result.deployment_id, updated_at=time.time(), last_error=None)
             _record_project_event(project, "published", "Website published successfully", phase="published", details={"url": result.url})
         except RuntimeError as exc:

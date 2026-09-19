@@ -98,6 +98,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
       <div className="website-result-toolbar">
         <span className="website-result-status"><span className="website-status-dot" />{status}</span>
         <span className="website-result-version">Version {version}</span>
+        {project.verification_comparison ? <span className={cn("text-xs", project.verification_comparison.status === "regressed" ? "text-red-600" : project.verification_comparison.status === "warning" ? "text-amber-600" : "text-emerald-600")}>Quality: {project.verification_comparison.status}</span> : null}
       </div>
       {progress ? <div className="website-result-progress" role="status" aria-live="polite"><Loader2 className="h-4 w-4 animate-spin" /><span>{progress}</span></div> : null}
       {project.generation_fallback ? <div className="website-result-fallback" role="status"><strong>معاينة احتياطية</strong><span>تعذر الوصول إلى مولّد المواقع؛ هذه المعاينة مرتبطة بطلبك وليست نتيجة التوليد الكامل.</span><small>أعد المحاولة بعد عودة خدمة التوليد أو اطلب تعديلاً محدداً.</small></div> : null}
