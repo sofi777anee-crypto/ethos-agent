@@ -4963,7 +4963,11 @@ def _vision_main_provider_client(
     if main_provider in _PROVIDERS_WITHOUT_VISION:  # endpoint rejects image input entirely
         logger.debug("Vision auto-detect: skipping main provider %s (no vision support) — falling through to aggregator chain", main_provider)
         return None, None
-    if not _main_model_supports_vision(main_provider, vision_model):
+    # Custom endpoints do not have a trustworthy provider catalog, so the model
+    # capability probe would incorrectly reject valid multimodal models before
+    # their recorded runtime endpoint is forwarded to the client builder.
+    is_custom_endpoint = main_provider == "custom" or main_provider.startswith("custom:")
+    if not is_custom_endpoint and not _main_model_supports_vision(main_provider, vision_model):
         # Known text-only model. Log only the provider name (CodeQL clear-text-logging FPs).
         logger.debug(
             "Vision auto-detect: skipping main provider %s (reports no vision capability) — falling through to aggregator chain",
