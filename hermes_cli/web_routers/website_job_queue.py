@@ -6,6 +6,7 @@ when the process starts again.
 """
 from __future__ import annotations
 
+import json
 import queue
 import sqlite3
 import threading
@@ -95,6 +96,17 @@ def _connect() -> sqlite3.Connection:
                 );
                 CREATE INDEX IF NOT EXISTS idx_website_jobs_project
                     ON website_jobs(project_id, owner_id, created_at);
+                CREATE TABLE IF NOT EXISTS website_job_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    job_id TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    phase TEXT,
+                    message TEXT NOT NULL,
+                    details TEXT,
+                    created_at REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_website_job_events_job
+                    ON website_job_events(job_id, created_at, id);
                 """
             )
             _initialized.add(key)
@@ -144,6 +156,31 @@ def _heartbeat_loop(job: Job, stop: threading.Event) -> None:
         _update(job.id, heartbeat_at=now, lease_until=now + _LEASE_SECONDS)
 
 
+def record_event(job_id: str, event_type: str, message: str, *, phase: str | None = None, details: dict[str, Any] | None = None) -> None:
+    with _connect() as conn:
+        conn.execute(
+            "INSERT INTO website_job_events (job_id, event_type, phase, message, details, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (job_id, event_type, phase, message[:2000], json.dumps(details, ensure_ascii=False) if details else None, time.time()),
+        )
+
+
+def list_events(job_id: str, *, limit: int = 200) -> list[dict[str, Any]]:
+    safe_limit = max(1, min(int(limit), 500))
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT id, job_id, event_type, phase, message, details, created_at FROM website_job_events WHERE job_id = ? ORDER BY created_at, id LIMIT ?",
+            (job_id, safe_limit),
+        ).fetchall()
+    events = []
+    for row in rows:
+        try:
+            details = json.loads(row["details"]) if row["details"] else None
+        except (TypeError, ValueError):
+            details = None
+        events.append({"id": row["id"], "job_id": row["job_id"], "event_type": row["event_type"], "phase": row["phase"], "message": row["message"], "details": details, "created_at": row["created_at"]})
+    return events
+
+
 def _worker() -> None:
     while True:
         job, callback = _pending.get()
@@ -153,16 +190,20 @@ def _worker() -> None:
             latest = _read(job.id) or job
             if latest.cancel_requested:
                 _update(job.id, status="cancelled", lease_until=None)
+                record_event(job.id, "cancelled", "Website job cancelled before execution", phase="cancelled")
                 continue
             now = time.time()
             _update(job.id, status="running", heartbeat_at=now, lease_until=now + _LEASE_SECONDS)
+            record_event(job.id, "started", "Website worker started", phase="running")
             heartbeat_thread = threading.Thread(target=_heartbeat_loop, args=(job, heartbeat_stop), daemon=True)
             heartbeat_thread.start()
             callback(job.cancel_event)
             final_status = "cancelled" if job.cancel_requested or job.cancel_event.is_set() else "succeeded"
             _update(job.id, status=final_status, heartbeat_at=time.time(), lease_until=None)
+            record_event(job.id, final_status, "Website job cancelled" if final_status == "cancelled" else "Website job completed", phase=final_status)
         except Exception as exc:
             _update(job.id, status="failed", error=str(exc)[-4000:], lease_until=None)
+            record_event(job.id, "failed", str(exc)[-2000:], phase="failed")
         finally:
             heartbeat_stop.set()
             if heartbeat_thread is not None:
@@ -190,6 +231,7 @@ def enqueue(project_id: str, owner_id: str, kind: str, callback: Callable[[threa
             "INSERT INTO website_jobs (id, project_id, owner_id, kind, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'queued', ?, ?)",
             (job.id, project_id, owner_id, kind, now, now),
         )
+    record_event(job.id, "queued", "Website job queued", phase="queued", details={"kind": kind})
     _pending.put((job, callback))
     return job
 
@@ -225,6 +267,7 @@ def pause(job_id: str) -> Job | None:
     if job.status != "queued":
         return job
     _update(job_id, status="paused", pause_requested=1)
+    record_event(job_id, "paused", "Website job paused", phase="paused")
     return get(job_id)
 
 
@@ -235,6 +278,7 @@ def cancel(job_id: str) -> Job | None:
     with _lock:
         _events.setdefault(job_id, threading.Event()).set()
     _update(job_id, status="cancelled" if job.status == "queued" else "cancelling", cancel_requested=1)
+    record_event(job_id, "cancel_requested", "Website job cancellation requested", phase="cancelling")
     return get(job_id)
 
 
@@ -243,6 +287,7 @@ def resume(job_id: str) -> Job | None:
     if job is None or job.status in _TERMINAL:
         return job
     _update(job_id, status="queued", pause_requested=0)
+    record_event(job_id, "resumed", "Website job resumed", phase="queued")
     return get(job_id)
 
 
@@ -252,7 +297,8 @@ def mark_interrupted(job_id: str) -> Job | None:
     if job is None or job.status in _TERMINAL:
         return job
     _update(job_id, status="failed", error="Worker restarted before the website job completed.", lease_until=None)
+    record_event(job_id, "interrupted", "Worker restarted before the website job completed", phase="failed")
     return get(job_id)
 
 
-__all__ = ["Job", "cancel", "enqueue", "get", "list_for_project", "mark_interrupted", "pause", "resume", "wait"]
+__all__ = ["Job", "cancel", "enqueue", "get", "list_events", "list_for_project", "mark_interrupted", "pause", "record_event", "resume", "wait"]

@@ -673,6 +673,20 @@ async def get_project_job(request: Request, project_id: str, job_id: str) -> dic
     return job.as_dict()
 
 
+@router.get("/api/website-projects/{project_id}/jobs/{job_id}/events")
+async def get_project_job_events(request: Request, project_id: str, job_id: str) -> dict[str, Any]:
+    project = _project_dir(project_id)
+    _require_owned(project, request)
+    job = website_job_queue.get(job_id)
+    if job is None or job.project_id != project_id or job.owner_id != _owner_id(request):
+        raise HTTPException(404, "Job not found")
+    try:
+        limit = int(request.query_params.get("limit", "200"))
+    except ValueError:
+        limit = 200
+    return {"job_id": job_id, "events": website_job_queue.list_events(job_id, limit=limit)}
+
+
 @router.post("/api/website-projects/{project_id}/jobs/{job_id}/pause")
 async def pause_project_job(request: Request, project_id: str, job_id: str) -> dict[str, Any]:
     project = _project_dir(project_id)

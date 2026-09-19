@@ -366,3 +366,15 @@ def test_running_job_can_be_cancelled(client):
     assert response.status_code == 200
     assert response.json()["status"] == "Failed"
     assert response.json()["job_id"] is None
+
+
+def test_job_events_are_persisted_and_exposed(client):
+    project = client.post("/api/website-projects", json={"prompt": "events"}).json()
+    job = website_projects.website_job_queue.enqueue(project["id"], "local", "build", lambda _event: None)
+    website_projects.website_job_queue.wait(job, timeout=2)
+    response = client.get(f"/api/website-projects/{project['id']}/jobs/{job.id}/events")
+    assert response.status_code == 200
+    event_types = [event["event_type"] for event in response.json()["events"]]
+    assert event_types[0] == "queued"
+    assert "started" in event_types
+    assert "succeeded" in event_types
