@@ -20,6 +20,11 @@ from typing import Any, Callable, Literal
 
 Engine = Literal["hermes", "opencode"]
 
+
+def _opencode_model() -> str:
+    """Select the coding model without hard-coding a low-capability default."""
+    return os.getenv("HERMES_OPENCODE_MODEL", "openai/gpt-5.5").strip() or "openai/gpt-5.5"
+
 def choose_engine(instruction: str) -> Engine:
     """Use OpenCode for every website coding task, regardless of complexity."""
     return "opencode"
@@ -43,7 +48,7 @@ def _worker_env(project: Path, *, proxy_port: int | None = None) -> dict[str, st
                     "npm": "@ai-sdk/openai-compatible",
                     "name": "Hermes OpenAI-compatible proxy",
                     "options": {"baseURL": f"http://127.0.0.1:{proxy_port}/v1", "apiKey": "proxy"},
-                    "models": {"gpt-5-mini": {"name": "GPT-5 mini"}},
+                    "models": {model_name: {"name": model_name} for model_name in {_opencode_model().split("/", 1)[-1]}},
                 }
             } if proxy_port else {},
             "permission": {
@@ -141,7 +146,7 @@ def run_opencode(
         command = ["docker", "run", "--rm", "--network", "none", "--cpus", "0.75", "--memory", "1536m", "--pids-limit", "128", "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=512m", "--mount", f"type=bind,src={source},dst=/workspace", "--workdir", "/workspace"]
         for key, value in docker_env.items():
             command.extend(["--env", f"{key}={value}"])
-        command.extend([image, "opencode", "run", "--model", "openai/gpt-5-mini", "--format", "json", "--auto", prompt])
+        command.extend([image, "opencode", "run", "--model", _opencode_model(), "--format", "json", "--auto", prompt])
         try:
             result = runner(command, cwd=source, env=_worker_env(project), capture_output=True, text=True, timeout=timeout, check=True)
         except FileNotFoundError:
@@ -166,7 +171,7 @@ def run_opencode(
     proxy_port = proxy[1] if proxy else None
     try:
         result = runner(
-            [resolved, "run", "--model", "hermes-proxy/gpt-5-mini" if proxy_port else "openai/gpt-5-mini", "--format", "json", "--auto", prompt],
+                [resolved, "run", "--model", f"hermes-proxy/{_opencode_model().split('/', 1)[-1]}" if proxy_port else _opencode_model(), "--format", "json", "--auto", prompt],
             cwd=source,
             env=_worker_env(project, proxy_port=proxy_port),
             capture_output=True,

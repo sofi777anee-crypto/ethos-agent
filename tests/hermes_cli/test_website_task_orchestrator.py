@@ -44,8 +44,24 @@ def test_opencode_uses_project_directory_and_allowlisted_environment(tmp_path, m
     assert "--dir" not in captured["command"]
     assert "--variant" not in captured["command"]
     assert captured["command"][0] == "/usr/bin/opencode"
-    assert captured["command"][1:4] == ["run", "--model", "openai/gpt-5-mini"]
+    assert captured["command"][1:4] == ["run", "--model", "openai/gpt-5.5"]
     assert env["OPENCODE_CONFIG_CONTENT"]
+
+
+def test_opencode_model_can_be_configured(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    source.mkdir()
+    captured = {}
+
+    def fake_runner(command, **kwargs):
+        captured.update(command=command, kwargs=kwargs)
+        (source / "index.html").write_text("<main>ok</main>")
+        return subprocess.CompletedProcess(command, 0, stdout="{}", stderr="")
+
+    monkeypatch.setenv("HERMES_OPENCODE_MODEL", "openai/gpt-5.4-pro")
+    monkeypatch.setattr(orchestrator.shutil, "which", lambda _binary: "/usr/bin/opencode")
+    orchestrator.run_opencode(tmp_path, "create a React app", runner=fake_runner)
+    assert captured["command"][1:4] == ["run", "--model", "openai/gpt-5.4-pro"]
 
 
 def test_missing_opencode_is_generic_and_does_not_fallback(tmp_path, monkeypatch):
