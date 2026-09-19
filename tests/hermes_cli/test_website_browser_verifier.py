@@ -1,4 +1,5 @@
 import subprocess
+import threading
 
 import pytest
 
@@ -27,8 +28,11 @@ def test_browser_verification_rejects_console_errors(tmp_path, monkeypatch):
     def runner(command, **kwargs):
         return subprocess.CompletedProcess(command, 0, stdout="<html><body>Broken</body></html>", stderr="CONSOLE(1): SEVERE JavaScript error")
 
+    artifacts = tmp_path / "artifacts"
     with pytest.raises(RuntimeError, match="runtime errors"):
-        verifier.verify_preview(tmp_path, runner=runner)
+        verifier.verify_preview(tmp_path, artifact_dir=artifacts, runner=runner)
+    assert (artifacts / "report.json").is_file()
+    assert '"status": "failed"' in (artifacts / "report.json").read_text(encoding="utf-8")
 
 
 def test_browser_verification_can_be_disabled(tmp_path, monkeypatch):
@@ -36,3 +40,12 @@ def test_browser_verification_can_be_disabled(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_WEBSITE_BROWSER_VERIFY", "off")
     report = verifier.verify_preview(tmp_path)
     assert report == {"status": "skipped", "reason": "browser verification disabled"}
+
+
+def test_preview_repair_stops_when_cancelled(tmp_path):
+    from hermes_cli.web_routers import website_projects
+
+    cancelled = threading.Event()
+    cancelled.set()
+    with pytest.raises(RuntimeError, match="cancelled"):
+        website_projects._repair_preview_with_opencode(tmp_path, "broken script", cancelled)

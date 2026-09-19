@@ -38,6 +38,7 @@ _PROJECT_ID = re.compile(r"^[a-f0-9]{16,64}$")
 _ALLOWED_STATUS = {"Draft", "Generating", "Building", "Paused", "Preview ready", "Deploying", "Published", "Failed"}
 _MAX_PROJECT_BYTES = 25 * 1024 * 1024
 _BUILD_TIMEOUT = 90
+_MAX_BROWSER_REPAIR_ATTEMPTS = 1
 _LLM_TIMEOUT = 30
 _GENERATED_TEXT_SUFFIXES = {
     ".html", ".htm", ".css", ".scss", ".sass", ".less", ".js", ".mjs", ".cjs",
@@ -556,6 +557,17 @@ def _record_project_event(project: Path, event_type: str, message: str, *, phase
         website_job_queue.record_event(str(job_id), event_type, message, phase=phase, details=details)
 
 
+def _repair_preview_with_opencode(project: Path, failure: str, cancel_event: threading.Event | None) -> None:
+    if cancel_event is not None and cancel_event.is_set():
+        raise RuntimeError("Website job cancelled")
+    instruction = (
+        "The generated website failed its headless Chromium preview verification. Fix the existing project in place. "
+        "Do not delete useful files, do not add dependencies unless necessary, keep all changes inside the project, and do not expose secrets. "
+        f"Verification failure: {failure[:4000]}"
+    )
+    run_task(project, instruction, _generate_site_files, existing=_current_source(project), cancel_event=cancel_event)
+
+
 @router.get("/api/website-projects")
 async def list_projects(request: Request) -> dict[str, Any]:
     projects = []
@@ -826,7 +838,22 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
             _verify_preview_output(output)
             version = f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
             snapshot = project / "versions" / version
-            browser_report = verify_preview(output, timeout=_BUILD_TIMEOUT, artifact_dir=snapshot / "verification")
+            browser_report = None
+            for repair_attempt in range(_MAX_BROWSER_REPAIR_ATTEMPTS + 1):
+                try:
+                    browser_report = verify_preview(output, timeout=_BUILD_TIMEOUT, artifact_dir=snapshot / "verification" / f"attempt-{repair_attempt}")
+                    break
+                except RuntimeError as browser_error:
+                    if repair_attempt >= _MAX_BROWSER_REPAIR_ATTEMPTS:
+                        raise
+                    _record_project_event(project, "browser_verification_failed", "Browser verification failed; starting automatic repair", phase="browser_verification_failed", details={"attempt": repair_attempt, "error": str(browser_error)})
+                    _repair_preview_with_opencode(project, str(browser_error), _cancel_event)
+                    if package.exists():
+                        subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
+                    output = source / "dist" if (source / "dist").is_dir() else source
+                    _verify_preview_output(output)
+                    _record_project_event(project, "browser_repair_applied", "Automatic preview repair completed; retrying verification", phase="repairing", details={"attempt": repair_attempt + 1})
+            assert browser_report is not None
             _record_project_event(project, "browser_verified", "Browser smoke verification completed", phase="browser_verified", details=browser_report)
             source_manifest = _infer_project_manifest({path: content for path, content in _current_source(project).items() if not path.startswith("dist/")})
             source_manifest["output_directory"] = "dist" if output == source / "dist" else "."

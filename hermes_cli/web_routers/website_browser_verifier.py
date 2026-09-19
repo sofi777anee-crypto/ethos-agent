@@ -109,7 +109,12 @@ def verify_preview(
     report: dict[str, Any] = {"status": "passed", "url": f"http://127.0.0.1:{port}/index.html", "viewports": {}}
     try:
         for name, (width, height) in _VIEWPORTS.items():
-            report["viewports"][name] = _run_viewport(binary, report["url"], name, width, height, artifact_dir / f"{name}.png", timeout=timeout, runner=runner)
+            try:
+                report["viewports"][name] = _run_viewport(binary, report["url"], name, width, height, artifact_dir / f"{name}.png", timeout=timeout, runner=runner)
+            except RuntimeError as exc:
+                report.update(status="failed", error=str(exc), failed_viewport=name)
+                (artifact_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+                raise
         (artifact_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         report["report"] = "report.json"
         return report
