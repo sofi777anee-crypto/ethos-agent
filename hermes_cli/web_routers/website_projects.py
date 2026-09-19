@@ -534,7 +534,8 @@ def _record_change(meta: dict[str, Any], before: set[str], after: set[str], *, o
 def _copy_version_snapshot(source: Path, output: Path, snapshot: Path) -> None:
     """Persist source files alongside built assets so users can inspect all files."""
     snapshot.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    shutil.copytree(source, snapshot, ignore=shutil.ignore_patterns("node_modules", "dist"))
+    snapshot.mkdir(mode=0o700, parents=True, exist_ok=True)
+    shutil.copytree(source, snapshot, dirs_exist_ok=True, ignore=shutil.ignore_patterns("node_modules", "dist"))
     if output != source and output.is_dir():
         shutil.copytree(output, snapshot, dirs_exist_ok=True)
 
@@ -823,13 +824,13 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
                 subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
             output = source / "dist" if (source / "dist").is_dir() else source
             _verify_preview_output(output)
-            browser_report = verify_preview(output, timeout=_BUILD_TIMEOUT)
+            version = f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
+            snapshot = project / "versions" / version
+            browser_report = verify_preview(output, timeout=_BUILD_TIMEOUT, artifact_dir=snapshot / "verification")
             _record_project_event(project, "browser_verified", "Browser smoke verification completed", phase="browser_verified", details=browser_report)
             source_manifest = _infer_project_manifest({path: content for path, content in _current_source(project).items() if not path.startswith("dist/")})
             source_manifest["output_directory"] = "dist" if output == source / "dist" else "."
             meta["project_manifest"] = source_manifest
-            version = f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
-            snapshot = project / "versions" / version
             _copy_version_snapshot(source, output, snapshot)
             meta["versions"] = [*meta.get("versions", []), version][-10:]
             labels = dict(meta.get("version_labels") or {})

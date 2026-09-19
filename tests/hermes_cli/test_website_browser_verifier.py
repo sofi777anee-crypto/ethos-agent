@@ -10,11 +10,14 @@ def test_browser_verification_passes_with_rendered_dom(tmp_path, monkeypatch):
     monkeypatch.setattr(verifier, "_chromium_binary", lambda: "/usr/bin/chromium")
 
     def runner(command, **kwargs):
+        screenshot = next(value for value in command if value.startswith("--screenshot=")).split("=", 1)[1]
+        open(screenshot, "wb").write(b"png")
         return subprocess.CompletedProcess(command, 0, stdout="<html><body>Ready</body></html>", stderr="")
 
     report = verifier.verify_preview(tmp_path, runner=runner)
     assert report["status"] == "passed"
-    assert report["dom_bytes"] > 0
+    assert set(report["viewports"]) == {"desktop", "mobile"}
+    assert report["viewports"]["mobile"]["screenshot"] == "mobile.png"
 
 
 def test_browser_verification_rejects_console_errors(tmp_path, monkeypatch):

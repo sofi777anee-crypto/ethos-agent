@@ -1,6 +1,7 @@
-"""Headless browser smoke verification for generated website previews."""
+"""Headless browser smoke and visual verification for generated website previews."""
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import socket
@@ -10,6 +11,8 @@ import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
+
+_VIEWPORTS = {"desktop": (1440, 900), "mobile": (390, 844)}
 
 
 class _QuietHandler(SimpleHTTPRequestHandler):
@@ -30,8 +33,59 @@ def _free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def verify_preview(output: Path, *, timeout: int = 30, runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run) -> dict[str, Any]:
-    """Open ``index.html`` in Chromium and return a bounded smoke-test report."""
+def _run_viewport(
+    binary: str,
+    url: str,
+    name: str,
+    width: int,
+    height: int,
+    screenshot: Path,
+    *,
+    timeout: int,
+    runner: Callable[..., subprocess.CompletedProcess[str]],
+) -> dict[str, Any]:
+    command = [
+        binary,
+        "--headless=new",
+        "--no-sandbox",
+        "--disable-gpu",
+        "--disable-dev-shm-usage",
+        "--disable-extensions",
+        "--enable-logging=stderr",
+        f"--window-size={width},{height}",
+        "--dump-dom",
+        f"--screenshot={screenshot}",
+        "--virtual-time-budget=3000",
+        url,
+    ]
+    try:
+        result = runner(command, capture_output=True, text=True, timeout=timeout, check=False)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"Browser verification timed out for {name}") from None
+    stderr = (result.stderr or "")[-8000:]
+    dom = result.stdout or ""
+    console_errors = [line.strip() for line in stderr.splitlines() if "CONSOLE" in line and ("SEVERE" in line or "error" in line.lower())]
+    resource_errors = [line.strip() for line in stderr.splitlines() if "Failed to load resource" in line]
+    if result.returncode != 0:
+        raise RuntimeError(f"Browser verification failed for {name} with exit code {result.returncode}")
+    if "<html" not in dom.lower() or "<body" not in dom.lower():
+        raise RuntimeError(f"Browser verification did not render an HTML document at {name}")
+    if console_errors or resource_errors:
+        details = "; ".join((console_errors + resource_errors)[:5])
+        raise RuntimeError(f"Browser verification found runtime errors at {name}: {details}")
+    if not screenshot.is_file():
+        raise RuntimeError(f"Browser verification did not produce a screenshot at {name}")
+    return {"status": "passed", "viewport": {"width": width, "height": height}, "screenshot": screenshot.name, "dom_bytes": len(dom.encode("utf-8"))}
+
+
+def verify_preview(
+    output: Path,
+    *,
+    timeout: int = 30,
+    artifact_dir: Path | None = None,
+    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+) -> dict[str, Any]:
+    """Open ``index.html`` in Chromium at desktop and mobile sizes."""
     mode = os.getenv("HERMES_WEBSITE_BROWSER_VERIFY", "auto").strip().lower()
     if mode in {"off", "false", "0"}:
         return {"status": "skipped", "reason": "browser verification disabled"}
@@ -47,44 +101,24 @@ def verify_preview(output: Path, *, timeout: int = 30, runner: Callable[..., sub
     server = ThreadingHTTPServer(("127.0.0.1", port), lambda *args, **kwargs: _QuietHandler(*args, directory=str(output), **kwargs))
     thread = threading.Thread(target=server.serve_forever, name="hermes-website-preview", daemon=True)
     thread.start()
-    screenshot_fd, screenshot_path = tempfile.mkstemp(prefix="hermes-preview-", suffix=".png")
-    os.close(screenshot_fd)
-    screenshot = Path(screenshot_path)
-    command = [
-        binary,
-        "--headless=new",
-        "--no-sandbox",
-        "--disable-gpu",
-        "--disable-dev-shm-usage",
-        "--disable-extensions",
-        "--enable-logging=stderr",
-        "--dump-dom",
-        f"--screenshot={screenshot}",
-        "--virtual-time-budget=3000",
-        f"http://127.0.0.1:{port}/index.html",
-    ]
+    temporary_dir: Path | None = None
+    if artifact_dir is None:
+        temporary_dir = Path(tempfile.mkdtemp(prefix="hermes-preview-"))
+        artifact_dir = temporary_dir
+    artifact_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    report: dict[str, Any] = {"status": "passed", "url": f"http://127.0.0.1:{port}/index.html", "viewports": {}}
     try:
-        try:
-            result = runner(command, capture_output=True, text=True, timeout=timeout, check=False)
-        except subprocess.TimeoutExpired:
-            raise RuntimeError("Browser verification timed out") from None
-        stderr = (result.stderr or "")[-8000:]
-        dom = result.stdout or ""
-        console_errors = [line.strip() for line in stderr.splitlines() if "CONSOLE" in line and ("SEVERE" in line or "error" in line.lower())]
-        resource_errors = [line.strip() for line in stderr.splitlines() if "Failed to load resource" in line]
-        if result.returncode != 0:
-            raise RuntimeError(f"Browser verification failed with exit code {result.returncode}")
-        if "<html" not in dom.lower() or "<body" not in dom.lower():
-            raise RuntimeError("Browser verification did not render an HTML document")
-        if console_errors or resource_errors:
-            details = "; ".join((console_errors + resource_errors)[:5])
-            raise RuntimeError(f"Browser verification found runtime errors: {details}")
-        return {"status": "passed", "url": f"http://127.0.0.1:{port}/index.html", "screenshot_created": screenshot.is_file(), "dom_bytes": len(dom.encode("utf-8"))}
+        for name, (width, height) in _VIEWPORTS.items():
+            report["viewports"][name] = _run_viewport(binary, report["url"], name, width, height, artifact_dir / f"{name}.png", timeout=timeout, runner=runner)
+        (artifact_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        report["report"] = "report.json"
+        return report
     finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=1)
-        screenshot.unlink(missing_ok=True)
+        if temporary_dir is not None:
+            shutil.rmtree(temporary_dir, ignore_errors=True)
 
 
 __all__ = ["verify_preview"]
