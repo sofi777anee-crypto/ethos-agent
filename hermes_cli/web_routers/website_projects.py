@@ -128,7 +128,7 @@ def _run_persisted_job(project: Path, kind: str, instruction: str) -> None:
             source_manifest["output_directory"] = "dist" if output == source / "dist" else "."
             meta["project_manifest"] = source_manifest
             version = f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
-            shutil.copytree(output, project / "versions" / version)
+            _copy_version_snapshot(source, output, project / "versions" / version)
             meta["versions"] = [*meta.get("versions", []), version][-10:]
             meta["active_version"] = version
             meta.update(status="Preview ready", updated_at=time.time(), last_error=None)
@@ -453,6 +453,14 @@ def _selected_version(meta: dict[str, Any]) -> str | None:
     return active if active in versions else (str(versions[-1]) if versions else None)
 
 
+def _copy_version_snapshot(source: Path, output: Path, snapshot: Path) -> None:
+    """Persist source files alongside built assets so users can inspect all files."""
+    snapshot.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    shutil.copytree(source, snapshot, ignore=shutil.ignore_patterns("node_modules", "dist"))
+    if output != source and output.is_dir():
+        shutil.copytree(output, snapshot, dirs_exist_ok=True)
+
+
 def _project_summary(project: Path) -> dict[str, Any]:
     meta = _read_meta(project)
     files = sorted(str(path.relative_to(project / "source")).replace(os.sep, "/") for path in (project / "source").rglob("*") if path.is_file())
@@ -690,7 +698,7 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
             meta["project_manifest"] = source_manifest
             version = f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
             snapshot = project / "versions" / version
-            shutil.copytree(output, snapshot)
+            _copy_version_snapshot(source, output, snapshot)
             meta["versions"] = [*meta.get("versions", []), version][-10:]
             meta["active_version"] = version
             meta.update(status="Preview ready", updated_at=time.time(), last_error=None)

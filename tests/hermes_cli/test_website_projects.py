@@ -142,6 +142,26 @@ def test_rollback_switches_preview_to_requested_version(client):
     assert "version one" in client.get(f"/api/website-projects/{project_id}/preview/index.html").text
 
 
+def test_version_snapshot_keeps_source_files_when_build_output_exists(tmp_path):
+    source = tmp_path / "source"
+    dist = source / "dist"
+    source.mkdir()
+    dist.mkdir()
+    (source / "index.html").write_text("<script type=module src=\"/assets/app.js\"></script>", encoding="utf-8")
+    (source / "src").mkdir()
+    (source / "src" / "App.tsx").write_text("export default function App() {}", encoding="utf-8")
+    (dist / "index.html").write_text("<h1>built</h1>", encoding="utf-8")
+    (dist / "assets").mkdir()
+    (dist / "assets" / "app.js").write_text("console.log('built')", encoding="utf-8")
+
+    snapshot = tmp_path / "versions" / "v1"
+    website_projects._copy_version_snapshot(source, dist, snapshot)
+
+    assert (snapshot / "src" / "App.tsx").exists()
+    assert (snapshot / "assets" / "app.js").exists()
+    assert (snapshot / "index.html").read_text(encoding="utf-8") == "<h1>built</h1>"
+
+
 def test_agent_generates_and_edits_project_files(client, monkeypatch):
     project = client.post("/api/website-projects", json={"prompt": "coffee shop"}).json()
     calls = []
