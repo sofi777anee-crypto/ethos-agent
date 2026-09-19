@@ -75,6 +75,19 @@ describe("Ethos chat UI contract", () => {
     expect(styles).toContain(".ethos-approval-error");
   });
 
+  it("renders explicit task states instead of leaving stale running work", () => {
+    expect(page).toContain('type TaskStatus = "idle" | "running" | "timeout" | "stopped" | "failed" | "completed"');
+    expect(page).toContain("function taskStatusFromEvent");
+    expect(page).toContain('setTaskStatus("running")');
+    expect(page).toContain("taskStatusLabel(taskStatus)");
+    expect(page).toContain('`is-${taskStatus}`');
+    expect(page).toContain('taskStatus === "timeout"');
+    expect(page).toContain('taskStatus === "stopped"');
+    expect(page).toContain('taskStatus === "failed"');
+    expect(styles).toContain(".ethos-task-state.is-running");
+    expect(styles).toContain(".ethos-task-state.is-timeout");
+  });
+
   it("offers an accessible reconnect action when the gateway fails", () => {
     expect(page).toContain('className="ethos-error" role="alert"');
     expect(page).toContain('connection === "error"');

@@ -87,6 +87,7 @@ type SessionCreateResponse = {
 };
 
 type EventPayload = Record<string, unknown>;
+type TaskStatus = "idle" | "running" | "timeout" | "stopped" | "failed" | "completed";
 
 type ApprovalRequest = {
   requestId: string;
@@ -133,6 +134,25 @@ function approvalChoiceHint(choice: string): string {
   if (choice === "always") return "يحفظ قاعدة سماح مستقبلية لهذا النوع من العمليات.";
   if (choice === "deny") return "لا ينفّذ العملية ويعيد القرار إلى الوكيل.";
   return "";
+}
+
+function taskStatusFromEvent(payload: EventPayload): TaskStatus | null {
+  const value = textOf(payload.task_state || payload.status || payload.kind || payload.text).toLowerCase();
+  if (/timeout|timed out|deadline|مهلة|انتهت المهلة/.test(value)) return "timeout";
+  if (/stopped|stop|cancelled|canceled|interrupted|إيقاف|متوقف|ملغى|مقاطع/.test(value)) return "stopped";
+  if (/failed|error|failure|فشل|خطأ/.test(value)) return "failed";
+  if (/completed|complete|success|نجح|اكتمل|مكتمل/.test(value)) return "completed";
+  if (/running|working|starting|started|queued|جار|يعمل|يبدأ/.test(value)) return "running";
+  return null;
+}
+
+function taskStatusLabel(status: TaskStatus): string {
+  if (status === "running") return "جارٍ التنفيذ";
+  if (status === "timeout") return "انتهت المهلة وتم إيقاف المهمة";
+  if (status === "stopped") return "تم إيقاف المهمة";
+  if (status === "failed") return "فشلت المهمة";
+  if (status === "completed") return "اكتملت المهمة";
+  return "جاهز";
 }
 
 type ChatSetupKind = "integration" | "schedule";
@@ -847,6 +867,7 @@ export default function BubbleChatPage() {
   const [model, setModel] = useState("");
   const [cwd, setCwd] = useState("");
   const [connection, setConnection] = useState<"connecting" | "ready" | "error">("connecting");
+  const [taskStatus, setTaskStatus] = useState<TaskStatus>("idle");
   const [error, setError] = useState<UserFacingError | null>(null);
   const [statusText, setStatusText] = useState("");
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
@@ -1029,6 +1050,7 @@ export default function BubbleChatPage() {
 
     const offState = gateway.onState((state) => { if (state === "open") setConnection("ready"); else if (state === "error") setConnection("error"); });
     const offError = on<EventPayload>("error", (event) => {
+      setTaskStatus("failed");
       const failure = friendlyError(textOf(event.payload?.message), "تعذر تنفيذ خطوة الوكيل.");
       setError(failure);
       updateAssistant((message) => ({
@@ -1051,6 +1073,7 @@ export default function BubbleChatPage() {
       }
     });
     const offStart = on<EventPayload>("message.start", () => {
+      setTaskStatus("running");
       const existing = assistantIdRef.current;
       const id = existing || `assistant-${Date.now()}`;
       assistantIdRef.current = id;
@@ -1090,10 +1113,12 @@ export default function BubbleChatPage() {
       updateAssistant((message) => ({ ...message, content: message.content + text }));
     });
     const offComplete = on<EventPayload>("message.complete", (event) => {
+      const completedStatus = taskStatusFromEvent(event.payload ?? {}) || "completed";
+      setTaskStatus(completedStatus);
       updateAssistant((message) => ({
         ...message,
         content: textOf(event.payload?.text) || message.content || (event.payload?.status === "error" ? "تعذر إكمال الرد." : ""),
-        status: event.payload?.status === "error" ? "error" : "complete",
+        status: completedStatus === "failed" || completedStatus === "timeout" ? "error" : "complete",
       }));
       assistantIdRef.current = null;
       setStatusText("");
@@ -1102,6 +1127,8 @@ export default function BubbleChatPage() {
     });
       const offStatus = on<EventPayload>("status.update", (event) => {
         const text = textOf(event.payload?.text);
+        const nextTaskStatus = taskStatusFromEvent(event.payload ?? {});
+        if (nextTaskStatus) setTaskStatus(nextTaskStatus);
         setStatusText(text);
         if (text) {
           saveProgress(text);
@@ -1629,6 +1656,7 @@ export default function BubbleChatPage() {
     if ((!text && attachments.length === 0) || !gateway || !sessionId) return;
     pendingToolDescriptionRef.current = null;
     casualRequestRef.current = !requiresExecutionTools(text);
+    setTaskStatus("running");
     setError(null);
     const attachmentContext = attachments.length > 0
       ? `\n\nAttached files (already uploaded and available to inspect):\n${attachments.map((attachment) => `- ${attachment.path}`).join("\n")}`
@@ -1724,7 +1752,7 @@ export default function BubbleChatPage() {
     void copyText(transcript);
     setActionsOpen(false);
   };
-  const turnRunning = messages.some((message) => message.status === "streaming" || (message.tools ?? []).some((tool) => tool.status === "running"));
+  const turnRunning = taskStatus === "running" || messages.some((message) => message.status === "streaming" || (message.tools ?? []).some((tool) => tool.status === "running"));
   useEffect(() => {
     if (!sessionId) return;
     const key = `hermes.bubbles.running.${sessionId}`;
@@ -1759,6 +1787,7 @@ export default function BubbleChatPage() {
           }}>
           {messages.length === 0 ? <div className="ethos-empty-state"><div className="ethos-home-head"><strong>Ethos 1.6 Lite</strong><button type="button" className="ethos-model-trigger" onClick={() => setModelPickerOpen(true)} aria-label="Choose model">⌄</button></div><div className="ethos-plan-pill"><span>Free plan</span><button type="button" onClick={() => setDraft("Help me understand the available plans")}>Upgrade</button></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p>{suggestionsVisible && <><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)} aria-label="Refresh suggestions" title="Refresh suggestions"><RefreshCw className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSuggestionsVisible(false)} aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions">{visibleSuggestions.map((suggestion) => <button type="button" key={suggestion.title} onClick={() => setDraft(suggestion.draft)}><MessageCircle /><strong>{suggestion.title}</strong><span>↗</span></button>)}</div></>}<div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><span>▣</span>Create slides</button><button type="button" onClick={() => setDraft("أنشئ موقعًا ")}><span>▤</span>Build website</button><button type="button" onClick={() => setDraft("Design ")}><span>⌁</span>Design</button><button type="button" onClick={() => setDraft("Create a browser game about ")}><span>⌾</span>Create games</button><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)}>More</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} statusText={statusText} />)}{websiteProject && <WebsiteProjectResultCard project={websiteProject} busy={websiteBusy} progress={websiteProgress} onRefresh={() => void refreshWebsiteProject()} onBuild={() => void buildWebsiteProject()} onPublish={() => void publishWebsiteProject()} onEdit={requestWebsiteEdit} onRetry={() => void retryWebsiteProject()} onPause={() => void pauseWebsiteProject()} onCancel={() => void cancelWebsiteProject()} onResume={() => void resumeWebsiteProject()} onRollback={(version) => void rollbackWebsiteProject(version)} />}<div ref={bottomRef} /></div>}
           </div>
+          {taskStatus !== "idle" && <div className={cn("ethos-task-state", `is-${taskStatus}`)} role="status" aria-live="polite" dir="rtl"><span className="ethos-task-state-dot" aria-hidden="true" /><strong>{taskStatusLabel(taskStatus)}</strong>{statusText && taskStatus === "running" && <span>{statusText}</span>}{(taskStatus === "timeout" || taskStatus === "stopped" || taskStatus === "failed") && <button type="button" onClick={retryLastRequest}>إعادة المحاولة</button>}</div>}
           {approval && <div className="ethos-approval-prompt" role="dialog" aria-live="assertive" aria-label="طلب موافقة" dir="rtl"><div className="ethos-approval-header"><div><strong>يحتاج Ethos إلى موافقتك</strong><span className={cn("ethos-approval-risk", approval.risk || "unknown")}>{approvalRiskLabel(approval.risk)}</span></div><span className="ethos-approval-lock">لا يُنفّذ قبل قرارك</span></div><div className="ethos-approval-details"><p className="whitespace-pre-wrap">{approval.description}</p>{approval.tool && <div><b>الأداة:</b> {approval.tool}</div>}{approval.scope && <div><b>النطاق:</b> {approval.scope}</div>}{approval.command && <pre>{approval.command}</pre>}{approval.resources && approval.resources.length > 0 && <div><b>الموارد:</b><ul>{approval.resources.map((resource) => <li key={resource}>{resource}</li>)}</ul></div>}</div>{approvalError && <div className="ethos-approval-error" role="alert">{approvalError}</div>}<div className="ethos-blocking-choices" aria-label="خيارات الموافقة">{approval.choices.map((choice) => <button type="button" key={choice} className={cn(choice === "deny" && "is-deny", approvalBusy === choice && "is-busy")} disabled={Boolean(approvalBusy)} onClick={() => void respondToApproval(choice)}><span>{approvalBusy === choice ? "جارٍ التسجيل…" : approvalChoiceLabel(choice)}</span><small>{approvalChoiceHint(choice)}</small></button>)}</div></div>}
           {blockingPrompt && <div className="ethos-blocking-prompt" role="dialog" aria-live="assertive" dir="rtl"><div className="ethos-blocking-prompt-copy"><strong>{blockingPrompt.kind === "clarify" ? "يحتاج Ethos إلى توضيح" : blockingPrompt.kind === "sudo" ? "يحتاج Ethos إلى صلاحية" : "يحتاج Ethos إلى معلومة سرية"}</strong><span className="whitespace-pre-wrap">{arabicBlockingQuestion(blockingPrompt)}</span></div>{blockingPrompt.choices && blockingPrompt.choices.length > 0 && <div className="ethos-blocking-choices">{blockingPrompt.choices.map((choice) => <button type="button" key={choice} onClick={() => { setPromptAnswer(choice); void respondToPrompt(choice); }}>{choice}</button>)}</div>}<div className="ethos-blocking-form"><input value={promptAnswer} onChange={(event) => setPromptAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && promptAnswer.trim()) { event.preventDefault(); void respondToPrompt(); } }} placeholder="اكتب الإجابة هنا…" autoFocus /><button type="button" onClick={() => void respondToPrompt()} disabled={!promptAnswer.trim()}>إرسال الإجابة</button></div></div>}
           {resumableTask && !turnRunning && checkpoint && <div className="ethos-resume-banner" role="status" dir="rtl"><span>مهمة محفوظة: {checkpoint.status === "failed" ? "توقفت بعد خطأ ويمكن إصلاحها" : "يمكن استئنافها من آخر حالة"}{checkpoint.lastStep && ` · آخر خطوة: ${checkpoint.lastStep}`}{checkpoint.retryCount > 0 && ` · محاولات الاسترداد: ${checkpoint.retryCount}`}</span><button type="button" onClick={() => { setResumableTask(false); void sendMessage(checkpoint.text, { isResume: true }); }}>استئناف المهمة</button></div>}
