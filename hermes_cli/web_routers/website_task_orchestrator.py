@@ -110,13 +110,21 @@ def run_opencode(
     instruction: str,
     *,
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
-    timeout: int = 300,
+    timeout: int | None = None,
 ) -> dict[str, Any]:
     """Run OpenCode against only ``project/source`` and return normalized files.
 
     OpenCode edits the workspace directly. We intentionally read the resulting files
     through the Website Builder validator instead of trusting tool output or logs.
     """
+    # Complex website tasks may install dependencies, create many files, and run
+    # a build before returning. Keep the default generous while allowing a
+    # deployment to tune it without changing source code.
+    if timeout is None:
+        try:
+            timeout = max(60, int(os.getenv("HERMES_OPENCODE_TIMEOUT_SECONDS", "1800")))
+        except ValueError:
+            timeout = 1800
     sandbox_mode = os.getenv("HERMES_OPENCODE_SANDBOX", "process").strip().lower()
     resolved = _opencode_binary()
     if sandbox_mode == "docker":
