@@ -44,7 +44,7 @@ def test_opencode_uses_project_directory_and_allowlisted_environment(tmp_path, m
     assert "--dir" not in captured["command"]
     assert "--variant" not in captured["command"]
     assert captured["command"][0] == "/usr/bin/opencode"
-    assert captured["command"][1:4] == ["run", "--standalone", "--model"]
+    assert captured["command"][1:4] == ["run", "--model", "openai/gpt-5-mini"]
     assert env["OPENCODE_CONFIG_CONTENT"]
 
 

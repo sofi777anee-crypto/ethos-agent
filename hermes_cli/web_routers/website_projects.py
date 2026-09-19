@@ -453,6 +453,22 @@ def _selected_version(meta: dict[str, Any]) -> str | None:
     return active if active in versions else (str(versions[-1]) if versions else None)
 
 
+def _version_info(meta: dict[str, Any], version: str) -> dict[str, Any]:
+    labels = meta.get("version_labels") or {}
+    created = meta.get("version_created_at") or {}
+    return {"id": version, "label": str(labels.get(version) or version), "created_at": created.get(version)}
+
+
+def _record_change(meta: dict[str, Any], before: set[str], after: set[str], *, operation: str) -> None:
+    common = before & after
+    meta["last_change"] = {
+        "operation": operation,
+        "changed_files": sorted(before ^ after) or sorted(common),
+        "preserved_files": len(common),
+        "updated_at": time.time(),
+    }
+
+
 def _copy_version_snapshot(source: Path, output: Path, snapshot: Path) -> None:
     """Persist source files alongside built assets so users can inspect all files."""
     snapshot.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -464,7 +480,8 @@ def _copy_version_snapshot(source: Path, output: Path, snapshot: Path) -> None:
 def _project_summary(project: Path) -> dict[str, Any]:
     meta = _read_meta(project)
     files = sorted(str(path.relative_to(project / "source")).replace(os.sep, "/") for path in (project / "source").rglob("*") if path.is_file())
-    return {**{k: meta.get(k) for k in ("id", "name", "prompt", "status", "created_at", "updated_at", "published_url", "versions", "active_version", "last_error", "agent_summary", "generation_fallback", "job_id", "routing_engine", "project_manifest")}, "files": files}
+    versions = [str(version) for version in (meta.get("versions") or [])]
+    return {**{k: meta.get(k) for k in ("id", "name", "prompt", "status", "phase", "progress", "created_at", "updated_at", "published_url", "versions", "active_version", "last_error", "agent_summary", "generation_fallback", "job_id", "routing_engine", "project_manifest", "last_change")}, "version_details": [_version_info(meta, version) for version in versions], "files": files}
 
 
 @router.get("/api/website-projects")
@@ -493,7 +510,7 @@ async def create_project(request: Request, body: dict[str, Any]) -> dict[str, An
     for rel, content in files.items():
         _safe_file(project, rel).write_text(content, encoding="utf-8")
     now = time.time()
-    meta = {"id": project_id, "owner_id": _owner_id(request), "name": name, "prompt": prompt, "status": "Draft", "created_at": now, "updated_at": now, "published_url": None, "versions": [], "active_version": None, "last_error": None, "project_manifest": _infer_project_manifest(files)}
+    meta = {"id": project_id, "owner_id": _owner_id(request), "name": name, "prompt": prompt, "status": "Draft", "phase": "ready", "progress": 0, "created_at": now, "updated_at": now, "published_url": None, "versions": [], "version_labels": {}, "version_created_at": {}, "active_version": None, "last_error": None, "project_manifest": _infer_project_manifest(files)}
     _write_meta(project, meta)
     return _project_summary(project)
 
@@ -514,10 +531,13 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
     meta = _read_meta(project)
     if str(meta.get("owner_id") or "local") != owner_id:
         raise HTTPException(404, "Website project not found")
-    meta.update(status="Generating", updated_at=time.time(), last_error=None)
+    meta.update(status="Generating", phase="analyzing", progress=5, updated_at=time.time(), last_error=None)
     _write_meta(project, meta)
     def work() -> None:
         try:
+            meta.update(phase="generating", progress=25, updated_at=time.time())
+            _write_meta(project, meta)
+            before_files = set(_current_source(project))
             try:
                 is_first_generation = not (meta.get("versions") or []) and str(meta.get("prompt") or "") == instruction
                 engine, generated = run_task(project, instruction, _generate_site_files, existing={} if is_first_generation else None)
@@ -535,12 +555,14 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
             for relative, content in generated["files"].items():
                 _safe_file(project, relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 _safe_file(project, relative).write_text(content, encoding="utf-8")
-            meta.update(status="Draft", name=str(generated.get("name") or meta.get("name"))[:80], prompt=instruction[:1000], agent_summary=str(generated.get("summary") or "")[:500], generation_fallback=bool(generated.get("fallback")), routing_engine=engine, updated_at=time.time(), last_error=None)
+            after_files = set(_current_source(project))
+            _record_change(meta, before_files, after_files, operation="generate" if not before_files else "edit")
+            meta.update(status="Draft", phase="draft_ready", progress=60, name=str(generated.get("name") or meta.get("name"))[:80], prompt=instruction[:1000], agent_summary=str(generated.get("summary") or "")[:500], generation_fallback=bool(generated.get("fallback")), routing_engine=engine, updated_at=time.time(), last_error=None)
         except asyncio.TimeoutError:
-            meta.update(status="Failed", last_error="انتهت مهلة توليد الموقع.", updated_at=time.time())
+            meta.update(status="Failed", phase="timed_out", progress=0, last_error="انتهت مهلة توليد الموقع. يمكنك استكمال المشروع أو إعادة المحاولة.", updated_at=time.time())
             raise RuntimeError("Website generation timed out") from None
         except RuntimeError as exc:
-            meta.update(status="Failed", last_error=str(exc), updated_at=time.time())
+            meta.update(status="Failed", phase="failed", progress=0, last_error=str(exc), updated_at=time.time())
             raise
         finally:
             meta["job_id"] = _read_meta(project).get("job_id") or meta.get("job_id")
@@ -685,7 +707,7 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
     project = _project_dir(project_id)
     meta = _require_owned(project, request)
     source = project / "source"
-    meta.update(status="Building", updated_at=time.time(), last_error=None)
+    meta.update(status="Building", phase="building", progress=75, updated_at=time.time(), last_error=None)
     _write_meta(project, meta)
     def work() -> None:
         try:
@@ -700,14 +722,19 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
             snapshot = project / "versions" / version
             _copy_version_snapshot(source, output, snapshot)
             meta["versions"] = [*meta.get("versions", []), version][-10:]
+            labels = dict(meta.get("version_labels") or {})
+            created = dict(meta.get("version_created_at") or {})
+            labels[version] = str((body or {}).get("version_label") or f"Version {len(meta['versions'])}")[:80]
+            created[version] = time.time()
+            meta["version_labels"], meta["version_created_at"] = labels, created
             meta["active_version"] = version
-            meta.update(status="Preview ready", updated_at=time.time(), last_error=None)
+            meta.update(status="Preview ready", phase="preview_ready", progress=100, updated_at=time.time(), last_error=None)
         except subprocess.TimeoutExpired:
-            meta.update(status="Failed", last_error="انتهت مهلة البناء.", updated_at=time.time())
+            meta.update(status="Failed", phase="timed_out", progress=0, last_error="انتهت مهلة البناء. يمكنك إعادة المحاولة.", updated_at=time.time())
         except subprocess.CalledProcessError as exc:
-            meta.update(status="Failed", last_error=(exc.stderr or exc.stdout or "فشل البناء")[-4000:], updated_at=time.time())
+            meta.update(status="Failed", phase="failed", progress=0, last_error=(exc.stderr or exc.stdout or "فشل البناء")[-4000:], updated_at=time.time())
         except OSError as exc:
-            meta.update(status="Failed", last_error=str(exc)[-4000:], updated_at=time.time())
+            meta.update(status="Failed", phase="failed", progress=0, last_error=str(exc)[-4000:], updated_at=time.time())
         finally:
             meta["job_id"] = _read_meta(project).get("job_id") or meta.get("job_id")
             _write_meta(project, meta)

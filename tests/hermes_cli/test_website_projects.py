@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from hermes_cli.web_routers import website_projects
+from hermes_cli.web_routers import website_versions
 
 
 def test_generation_fallback_preserves_requested_brand_and_language(monkeypatch):
@@ -46,6 +47,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(website_projects, "get_hermes_home", lambda: tmp_path)
     app = FastAPI()
     app.include_router(website_projects.router)
+    app.include_router(website_versions.router)
     return TestClient(app)
 
 
@@ -140,6 +142,24 @@ def test_rollback_switches_preview_to_requested_version(client):
     assert rolled_back.status_code == 200
     assert rolled_back.json()["active_version"] == first_version
     assert "version one" in client.get(f"/api/website-projects/{project_id}/preview/index.html").text
+
+
+def test_version_details_diff_label_and_restore(client):
+    project = client.post("/api/website-projects", json={"prompt": "version tools"}).json()
+    project_id = project["id"]
+    client.patch(f"/api/website-projects/{project_id}/files/index.html", json={"content": "<h1>one</h1>"})
+    first = client.post(f"/api/website-projects/{project_id}/build", json={"version_label": "Initial"}).json()
+    client.patch(f"/api/website-projects/{project_id}/files/index.html", json={"content": "<h1>two</h1>"})
+    second = client.post(f"/api/website-projects/{project_id}/build", json={"version_label": "Updated"}).json()
+    versions = client.get(f"/api/website-projects/{project_id}/versions").json()
+    assert [item["label"] for item in versions["versions"][-2:]] == ["Initial", "Updated"]
+    diff = client.get(f"/api/website-projects/{project_id}/versions/diff", params={"from_version": first["active_version"], "to_version": second["active_version"]}).json()
+    assert "index.html" in diff["changed_files"]
+    labeled = client.patch(f"/api/website-projects/{project_id}/versions/{first['active_version']}/label", json={"label": "Stable"})
+    assert labeled.status_code == 200
+    restored = client.post(f"/api/website-projects/{project_id}/versions/{first['active_version']}/restore")
+    assert restored.status_code == 200
+    assert "one" in client.get(f"/api/website-projects/{project_id}/files/index.html").json()["content"]
 
 
 def test_version_snapshot_keeps_source_files_when_build_output_exists(tmp_path):
