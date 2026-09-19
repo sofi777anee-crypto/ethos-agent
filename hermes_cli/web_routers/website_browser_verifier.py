@@ -9,10 +9,67 @@ import subprocess
 import tempfile
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Callable
 
 _VIEWPORTS = {"desktop": (1440, 900), "mobile": (390, 844)}
+
+
+class _QualityParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.h1_count = 0
+        self.missing_alt = 0
+        self.controls: list[dict[str, str]] = []
+        self.labels: set[str] = set()
+        self.buttons: list[str] = []
+        self._button_text: list[str] = []
+        self.html_attrs: dict[str, str] = {}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        data = {key: value or "" for key, value in attrs}
+        if tag == "html":
+            self.html_attrs = data
+        elif tag == "h1":
+            self.h1_count += 1
+        elif tag == "img" and "alt" not in data:
+            self.missing_alt += 1
+        elif tag == "label" and data.get("for"):
+            self.labels.add(data["for"])
+        elif tag in {"input", "select", "textarea"} and data.get("type") != "hidden":
+            self.controls.append(data)
+        elif tag == "button":
+            self._button_text.append("")
+
+    def handle_data(self, data: str) -> None:
+        if self._button_text:
+            self._button_text[-1] += data
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "button" and self._button_text:
+            self.buttons.append(self._button_text.pop().strip())
+
+
+def _quality_checks(dom: str, *, viewport: str) -> dict[str, Any]:
+    parser = _QualityParser()
+    parser.feed(dom)
+    errors: list[str] = []
+    warnings: list[str] = []
+    if parser.h1_count == 0:
+        warnings.append("No h1 heading was found")
+    if parser.h1_count > 1:
+        warnings.append("Multiple h1 headings were found")
+    if parser.missing_alt:
+        errors.append(f"{parser.missing_alt} image(s) are missing alt text")
+    unlabeled = [control for control in parser.controls if not (control.get("id") and control["id"] in parser.labels) and not control.get("aria-label") and not control.get("aria-labelledby")]
+    if unlabeled:
+        errors.append(f"{len(unlabeled)} form control(s) have no accessible label")
+    if any(not text for text in parser.buttons):
+        errors.append("A button has no accessible name")
+    if viewport == "mobile" and parser.html_attrs.get("dir") not in {"rtl", "ltr"}:
+        warnings.append("Document direction is not explicitly declared")
+    return {"errors": errors, "warnings": warnings, "h1_count": parser.h1_count, "viewport": viewport}
 
 
 class _QuietHandler(SimpleHTTPRequestHandler):
@@ -75,7 +132,10 @@ def _run_viewport(
         raise RuntimeError(f"Browser verification found runtime errors at {name}: {details}")
     if not screenshot.is_file():
         raise RuntimeError(f"Browser verification did not produce a screenshot at {name}")
-    return {"status": "passed", "viewport": {"width": width, "height": height}, "screenshot": screenshot.name, "dom_bytes": len(dom.encode("utf-8"))}
+    quality = _quality_checks(dom, viewport=name)
+    if quality["errors"]:
+        raise RuntimeError(f"Accessibility verification failed at {name}: {'; '.join(quality['errors'])}")
+    return {"status": "passed", "viewport": {"width": width, "height": height}, "screenshot": screenshot.name, "dom_bytes": len(dom.encode("utf-8")), "quality": quality}
 
 
 def verify_preview(

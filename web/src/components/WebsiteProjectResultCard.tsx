@@ -115,7 +115,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
         <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium"><Eye className="h-4 w-4 text-blue-600" />تقرير التحقق<span className={cn("ms-auto text-xs", verificationReport.status === "passed" ? "text-emerald-600" : "text-red-600")}>{verificationReport.status === "passed" ? "نجح" : "فشل"}</span></summary>
         <div className="grid gap-3 border-t border-border/60 px-3 py-3 text-xs">
           {verificationReport.error ? <p className="text-red-600">{verificationReport.error}</p> : null}
-          <div className="grid gap-3 sm:grid-cols-2">{Object.entries(verificationReport.viewports || {}).map(([name, result]) => <figure key={name} className="overflow-hidden rounded-lg border border-border/60"><img src={websiteProjectsApi.verificationUrl(project.id, version, `${name}.png`)} alt={`نتيجة فحص ${name}`} className="w-full" /><figcaption className="px-2 py-1">{name === "mobile" ? "هاتف" : "سطح المكتب"} · {result.status}</figcaption></figure>)}</div>
+          <div className="grid gap-3 sm:grid-cols-2">{Object.entries(verificationReport.viewports || {}).map(([name, result]) => <figure key={name} className="overflow-hidden rounded-lg border border-border/60"><img src={websiteProjectsApi.verificationUrl(project.id, version, `${name}.png`)} alt={`نتيجة فحص ${name}`} className="w-full" /><figcaption className="px-2 py-1">{name === "mobile" ? "هاتف" : "سطح المكتب"} · {result.status}{result.quality?.warnings.length ? <span className="block text-amber-600">{result.quality.warnings.join(" · ")}</span> : null}</figcaption></figure>)}</div>
         </div>
       </details> : null}
       <footer className="website-result-footer">

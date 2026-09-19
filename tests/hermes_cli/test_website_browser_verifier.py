@@ -49,3 +49,11 @@ def test_preview_repair_stops_when_cancelled(tmp_path):
     cancelled.set()
     with pytest.raises(RuntimeError, match="cancelled"):
         website_projects._repair_preview_with_opencode(tmp_path, "broken script", cancelled)
+
+
+def test_quality_checks_report_accessibility_errors():
+    report = verifier._quality_checks('<html><body><h1>Home</h1><img src="hero.png"><input type="email"><button></button></body></html>', viewport="mobile")
+    assert any("alt" in error for error in report["errors"])
+    assert any("accessible label" in error for error in report["errors"])
+    assert any("accessible name" in error for error in report["errors"])
+    assert report["warnings"] == ["Document direction is not explicitly declared"]
