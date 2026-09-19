@@ -61,6 +61,7 @@ def test_quality_checks_report_accessibility_errors():
 
 def test_published_verification_checks_both_viewports(tmp_path, monkeypatch):
     monkeypatch.setattr(verifier, "_chromium_binary", lambda: "/usr/bin/chromium")
+    monkeypatch.setattr(verifier, "_http_metrics", lambda *_args: {"http_status": 200, "ttfb_ms": 42.0, "body_bytes": 123})
 
     def runner(command, **kwargs):
         screenshot = next(value for value in command if value.startswith("--screenshot=")).split("=", 1)[1]

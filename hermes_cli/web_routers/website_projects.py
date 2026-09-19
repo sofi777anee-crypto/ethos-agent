@@ -792,7 +792,11 @@ async def get_verification_report(request: Request, project_id: str, version: st
     if not reports:
         raise HTTPException(404, "Verification report not found")
     try:
-        return json.loads(reports[-1].read_text(encoding="utf-8"))
+        report = json.loads(reports[-1].read_text(encoding="utf-8"))
+        deployment_report = project / "versions" / version / "deployment-verification" / "report.json"
+        if deployment_report.is_file():
+            report["published"] = json.loads(deployment_report.read_text(encoding="utf-8"))
+        return report
     except (OSError, ValueError):
         raise HTTPException(500, "Verification report is invalid") from None
 

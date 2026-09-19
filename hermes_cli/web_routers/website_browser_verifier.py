@@ -8,6 +8,8 @@ import socket
 import subprocess
 import tempfile
 import threading
+import time
+import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from html.parser import HTMLParser
 from pathlib import Path
@@ -70,6 +72,27 @@ def _quality_checks(dom: str, *, viewport: str) -> dict[str, Any]:
     if viewport == "mobile" and parser.html_attrs.get("dir") not in {"rtl", "ltr"}:
         warnings.append("Document direction is not explicitly declared")
     return {"errors": errors, "warnings": warnings, "h1_count": parser.h1_count, "viewport": viewport}
+
+
+def _http_metrics(url: str, timeout: int) -> dict[str, Any]:
+    started = time.perf_counter()
+    request = urllib.request.Request(url, headers={"User-Agent": "HermesWebsiteVerifier/1.0"})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        body = response.read()
+        status = getattr(response, "status", 200)
+    return {"http_status": status, "ttfb_ms": round((time.perf_counter() - started) * 1000, 1), "body_bytes": len(body)}
+
+
+def _local_performance(output: Path) -> dict[str, Any]:
+    files = [path for path in output.rglob("*") if path.is_file() and path.stat().st_size <= 25 * 1024 * 1024]
+    sizes = sorted(((path.name, path.stat().st_size) for path in files), key=lambda item: item[1], reverse=True)
+    recommendations = []
+    if sizes and sizes[0][1] > 500_000:
+        recommendations.append(f"Asset {sizes[0][0]} is larger than 500 KB")
+    total = sum(size for _, size in sizes)
+    if total > 3_000_000:
+        recommendations.append("Preview assets exceed 3 MB")
+    return {"total_asset_bytes": total, "file_count": len(files), "largest_assets": sizes[:5], "recommendations": recommendations}
 
 
 class _QuietHandler(SimpleHTTPRequestHandler):
@@ -166,7 +189,7 @@ def verify_preview(
         temporary_dir = Path(tempfile.mkdtemp(prefix="hermes-preview-"))
         artifact_dir = temporary_dir
     artifact_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    report: dict[str, Any] = {"status": "passed", "url": f"http://127.0.0.1:{port}/index.html", "viewports": {}}
+    report: dict[str, Any] = {"status": "passed", "url": f"http://127.0.0.1:{port}/index.html", "viewports": {}, "performance": _local_performance(output)}
     try:
         for name, (width, height) in _VIEWPORTS.items():
             try:
@@ -204,7 +227,12 @@ def verify_published(
         temporary_dir = Path(tempfile.mkdtemp(prefix="hermes-published-"))
         artifact_dir = temporary_dir
     artifact_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    report: dict[str, Any] = {"status": "passed", "url": url, "viewports": {}}
+    try:
+        performance = _http_metrics(url, timeout)
+    except Exception as exc:
+        raise RuntimeError(f"Published performance request failed: {exc}") from None
+    performance["recommendations"] = ["Initial response is slower than 1500 ms"] if performance["ttfb_ms"] > 1500 else []
+    report: dict[str, Any] = {"status": "passed", "url": url, "viewports": {}, "performance": performance}
     try:
         for name, (width, height) in _VIEWPORTS.items():
             try:
