@@ -4,6 +4,7 @@ import { isWebsiteBuilderRequest } from "./website-request";
 describe("isWebsiteBuilderRequest", () => {
   it("recognizes explicit Arabic and English build requests", () => {
     expect(isWebsiteBuilderRequest("أنشئ موقعًا إلكترونيًا لمقهى اسمه Blue Bean")).toBe(true);
+    expect(isWebsiteBuilderRequest("أنشئ لي موقعا لالة حاسبة")).toBe(true);
     expect(isWebsiteBuilderRequest("Create a landing page for a warm cafe")).toBe(true);
     expect(isWebsiteBuilderRequest("موقع شخصي لمصور")).toBe(true);
   });

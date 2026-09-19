@@ -1,5 +1,5 @@
 const WEBSITE_VERB = "(?:أنشئ|اصنع|ابنِ|بناء|إنشاء|صمّم|صمم|أريد|اريد|create|build|make|want|need)";
-const WEBSITE_NOUN = "(?:موقع(?:ًا|اً)?|website|site|صفحة\\s+هبوط|landing\\s+page)";
+const WEBSITE_NOUN = "(?:موقع(?:ا|ًا|اً)?|website|site|صفحة\\s+هبوط|landing\\s+page)";
 const WEBSITE_CONTEXT = "(?:شخصي|احترافي|إلكتروني|إلكترونية|personal|professional|for|ل(?:ـ|ل)?|لمقهى|لشركة|لمنتج)";
 
 /** Return true only for an explicit website-building request, not any mention of a site. */
