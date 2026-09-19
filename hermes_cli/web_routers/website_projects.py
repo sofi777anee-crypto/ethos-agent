@@ -31,6 +31,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from hermes_cli.config import get_hermes_home
 from hermes_cli.web_routers.website_task_orchestrator import run_task
 from hermes_cli.web_routers import website_job_queue
+from hermes_cli.web_routers.website_browser_verifier import verify_preview
 
 router = APIRouter()
 _PROJECT_ID = re.compile(r"^[a-f0-9]{16,64}$")
@@ -822,6 +823,8 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
                 subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
             output = source / "dist" if (source / "dist").is_dir() else source
             _verify_preview_output(output)
+            browser_report = verify_preview(output, timeout=_BUILD_TIMEOUT)
+            _record_project_event(project, "browser_verified", "Browser smoke verification completed", phase="browser_verified", details=browser_report)
             source_manifest = _infer_project_manifest({path: content for path, content in _current_source(project).items() if not path.startswith("dist/")})
             source_manifest["output_directory"] = "dist" if output == source / "dist" else "."
             meta["project_manifest"] = source_manifest
@@ -843,6 +846,8 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
             meta.update(status="Failed", phase="failed", progress=0, last_error=(exc.stderr or exc.stdout or "فشل البناء")[-4000:], updated_at=time.time())
         except OSError as exc:
             meta.update(status="Failed", phase="failed", progress=0, last_error=str(exc)[-4000:], updated_at=time.time())
+        except RuntimeError as exc:
+            meta.update(status="Failed", phase="browser_verification_failed", progress=0, last_error=str(exc)[-4000:], updated_at=time.time())
         finally:
             meta["job_id"] = None
             _write_meta(project, meta)

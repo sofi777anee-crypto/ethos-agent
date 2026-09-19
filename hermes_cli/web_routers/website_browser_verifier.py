@@ -1,0 +1,90 @@
+"""Headless browser smoke verification for generated website previews."""
+from __future__ import annotations
+
+import os
+import shutil
+import socket
+import subprocess
+import tempfile
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Callable
+
+
+class _QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, _format: str, *_args: Any) -> None:
+        return
+
+
+def _chromium_binary() -> str | None:
+    configured = os.getenv("HERMES_CHROMIUM_BIN", "").strip()
+    if configured and Path(configured).is_file():
+        return configured
+    return shutil.which("chromium") or shutil.which("chromium-browser") or shutil.which("google-chrome")
+
+
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def verify_preview(output: Path, *, timeout: int = 30, runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run) -> dict[str, Any]:
+    """Open ``index.html`` in Chromium and return a bounded smoke-test report."""
+    mode = os.getenv("HERMES_WEBSITE_BROWSER_VERIFY", "auto").strip().lower()
+    if mode in {"off", "false", "0"}:
+        return {"status": "skipped", "reason": "browser verification disabled"}
+    binary = _chromium_binary()
+    if not binary:
+        if mode in {"required", "on", "true", "1"}:
+            raise RuntimeError("Chromium is required for website preview verification but is not available")
+        return {"status": "skipped", "reason": "Chromium is not available"}
+    if not (output / "index.html").is_file():
+        raise RuntimeError("Browser verification requires index.html")
+
+    port = _free_port()
+    server = ThreadingHTTPServer(("127.0.0.1", port), lambda *args, **kwargs: _QuietHandler(*args, directory=str(output), **kwargs))
+    thread = threading.Thread(target=server.serve_forever, name="hermes-website-preview", daemon=True)
+    thread.start()
+    screenshot_fd, screenshot_path = tempfile.mkstemp(prefix="hermes-preview-", suffix=".png")
+    os.close(screenshot_fd)
+    screenshot = Path(screenshot_path)
+    command = [
+        binary,
+        "--headless=new",
+        "--no-sandbox",
+        "--disable-gpu",
+        "--disable-dev-shm-usage",
+        "--disable-extensions",
+        "--enable-logging=stderr",
+        "--dump-dom",
+        f"--screenshot={screenshot}",
+        "--virtual-time-budget=3000",
+        f"http://127.0.0.1:{port}/index.html",
+    ]
+    try:
+        try:
+            result = runner(command, capture_output=True, text=True, timeout=timeout, check=False)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("Browser verification timed out") from None
+        stderr = (result.stderr or "")[-8000:]
+        dom = result.stdout or ""
+        console_errors = [line.strip() for line in stderr.splitlines() if "CONSOLE" in line and ("SEVERE" in line or "error" in line.lower())]
+        resource_errors = [line.strip() for line in stderr.splitlines() if "Failed to load resource" in line]
+        if result.returncode != 0:
+            raise RuntimeError(f"Browser verification failed with exit code {result.returncode}")
+        if "<html" not in dom.lower() or "<body" not in dom.lower():
+            raise RuntimeError("Browser verification did not render an HTML document")
+        if console_errors or resource_errors:
+            details = "; ".join((console_errors + resource_errors)[:5])
+            raise RuntimeError(f"Browser verification found runtime errors: {details}")
+        return {"status": "passed", "url": f"http://127.0.0.1:{port}/index.html", "screenshot_created": screenshot.is_file(), "dom_bytes": len(dom.encode("utf-8"))}
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=1)
+        screenshot.unlink(missing_ok=True)
+
+
+__all__ = ["verify_preview"]
