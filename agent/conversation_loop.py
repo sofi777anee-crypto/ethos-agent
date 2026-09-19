@@ -55,6 +55,13 @@ from utils import base_url_host_matches
 
 logger = logging.getLogger(__name__)
 
+
+def _two_phase_opening_enabled(agent: Any) -> bool:
+    """Whether this turn should persist a tool-call opening before its final answer."""
+    return bool(getattr(agent, "tools", None)) and not getattr(
+        agent, "_skip_two_phase_opening", False)
+
+
 # Must mirror _STALE_TOOL_CALL_MARKER_RE in hermes_state.py; kept local so importing
 # hermes_state (module-level DEFAULT_DB_PATH) is not forced at load time.
 _STALE_MARKER_RE = re.compile(r"^\[[A-Za-z_][A-Za-z0-9_.-]*\]$")
@@ -1470,9 +1477,10 @@ def run_conversation(
     agent._ephemeral_reasoning_off = False
     agent._auth_pool_refresh_counts = {}
     agent._last_turn_usage = None
-    # Gateway agents are cached between turns, so reset this per turn. The first
-    # request is commentary-only; the next request restores the full tool list.
-    agent._two_phase_opening_pending = bool(getattr(agent, "tools", None))
+    # Gateway agents are cached between turns, so reset this per turn. Ordinary
+    # conversation opts out: persisting its commentary opening creates a second
+    # assistant row before the actual answer.
+    agent._two_phase_opening_pending = _two_phase_opening_enabled(agent)
 
     s = _LoopState(
         system_message=system_message, moa_config=moa_config,

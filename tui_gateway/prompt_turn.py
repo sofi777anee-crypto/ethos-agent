@@ -578,7 +578,8 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
 
 def _invoke_agent(
     sid: str, session: dict, st: _TurnRun, prompt: Any, run_message: Any, streamer,
-    images: list[str], display_kind: str | None, display_metadata: dict | None) -> None:
+    images: list[str], display_kind: str | None, display_metadata: dict | None,
+    *, skip_opening: bool = False) -> None:
     """Wire the streaming callbacks and run the conversation into ``st.result``."""
     agent = st.agent
 
@@ -600,6 +601,9 @@ def _invoke_agent(
         _interim_assistant_cb if _load_interim_assistant_messages() else None)
     # A synthesized turn is typed at turn START so a crash persist writes a timeline event,
     # not a raw user bubble; the post-turn stamp is the fallback for an older agent.
+    # Keep the gateway's ordinary-conversation decision on the cached agent for this
+    # synchronous turn; conversation_loop otherwise re-enables the opening whenever tools exist.
+    agent._skip_two_phase_opening = skip_opening
     st.run_kwargs = run_kwargs = {
         "conversation_history": list(st.history),
         "stream_callback": _stream,
@@ -622,6 +626,7 @@ def _invoke_agent(
     try:
         st.result = agent.run_conversation(run_message, **st.run_kwargs)
     finally:
+        agent._skip_two_phase_opening = False
         # Stop AND join before anything emits: a tick surviving past message.complete would
         # roll the client's usage back to a stale snapshot (unbounded join: same worst case).
         _usage_stop.set()
@@ -895,7 +900,7 @@ def _run_prompt_submit(
                             or session.pop("casual_conversation", False))
             _invoke_agent(
                 sid, session, st, prompt, run_message, streamer, images, display_kind,
-                display_metadata)
+                display_metadata, skip_opening=skip_opening)
             status_note = _absorb_turn_result(
                 sid, session, st, text, display_kind, display_metadata)
             payload, raw, status = _complete_turn_payload(session, st, status_note, cols)
