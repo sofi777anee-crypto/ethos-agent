@@ -144,6 +144,9 @@ def _run_persisted_job(project: Path, kind: str, instruction: str) -> None:
         meta.update(status="Failed", last_error=str(exc)[-4000:], updated_at=time.time())
         raise
     finally:
+        # The queue owns the transient job id. Do not leave a completed worker
+        # looking active after a restart or after a successful retry.
+        meta["job_id"] = None
         _write_meta(project, meta)
 
 
@@ -481,7 +484,10 @@ def _project_summary(project: Path) -> dict[str, Any]:
     meta = _read_meta(project)
     files = sorted(str(path.relative_to(project / "source")).replace(os.sep, "/") for path in (project / "source").rglob("*") if path.is_file())
     versions = [str(version) for version in (meta.get("versions") or [])]
-    return {**{k: meta.get(k) for k in ("id", "name", "prompt", "status", "phase", "progress", "created_at", "updated_at", "published_url", "versions", "active_version", "last_error", "agent_summary", "generation_fallback", "job_id", "routing_engine", "project_manifest", "last_change")}, "version_details": [_version_info(meta, version) for version in versions], "files": files}
+    job_id = meta.get("job_id")
+    job = website_job_queue.get(str(job_id)) if job_id else None
+    job_status = job.status if job else None
+    return {**{k: meta.get(k) for k in ("id", "name", "prompt", "status", "phase", "progress", "created_at", "updated_at", "published_url", "versions", "active_version", "last_error", "agent_summary", "generation_fallback", "job_id", "routing_engine", "project_manifest", "last_change")}, "job_status": job_status, "version_details": [_version_info(meta, version) for version in versions], "files": files}
 
 
 @router.get("/api/website-projects")
@@ -565,7 +571,7 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
             meta.update(status="Failed", phase="failed", progress=0, last_error=str(exc), updated_at=time.time())
             raise
         finally:
-            meta["job_id"] = _read_meta(project).get("job_id") or meta.get("job_id")
+            meta["job_id"] = None
             _write_meta(project, meta)
     if background:
         meta["job_kind"] = "generate"
@@ -573,7 +579,7 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
         _write_meta(project, meta)
         job = website_job_queue.enqueue(project_id, owner_id, "generate", work)
         latest = _read_meta(project)
-        latest["job_id"] = job.id
+        latest["job_id"] = job.id if job.status in {"queued", "running", "paused"} else None
         _write_meta(project, latest)
         return _project_summary(project)
     try:
@@ -736,7 +742,7 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
         except OSError as exc:
             meta.update(status="Failed", phase="failed", progress=0, last_error=str(exc)[-4000:], updated_at=time.time())
         finally:
-            meta["job_id"] = _read_meta(project).get("job_id") or meta.get("job_id")
+            meta["job_id"] = None
             _write_meta(project, meta)
     if body and body.get("background"):
         meta["job_kind"] = "build"
@@ -744,7 +750,7 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
         _write_meta(project, meta)
         job = website_job_queue.enqueue(project_id, _owner_id(request), "build", work)
         latest = _read_meta(project)
-        latest["job_id"] = job.id
+        latest["job_id"] = job.id if job.status in {"queued", "running", "paused"} else None
         _write_meta(project, latest)
         return _project_summary(project)
     work()
@@ -793,7 +799,7 @@ async def deploy_project(request: Request, project_id: str, body: dict[str, Any]
             meta.update(status="Failed", last_error=str(exc), updated_at=time.time())
             raise RuntimeError("Publishing is not configured on this server") from exc
         finally:
-            meta["job_id"] = _read_meta(project).get("job_id") or meta.get("job_id")
+            meta["job_id"] = None
             _write_meta(project, meta)
     if body and body.get("background"):
         meta["job_kind"] = "deploy"
@@ -801,7 +807,7 @@ async def deploy_project(request: Request, project_id: str, body: dict[str, Any]
         _write_meta(project, meta)
         job = website_job_queue.enqueue(project_id, _owner_id(request), "deploy", work)
         latest = _read_meta(project)
-        latest["job_id"] = job.id
+        latest["job_id"] = job.id if job.status in {"queued", "running", "paused"} else None
         _write_meta(project, latest)
         return _project_summary(project)
     try:

@@ -309,3 +309,16 @@ def test_interrupted_build_job_is_resumed_after_restart(tmp_path, monkeypatch):
     assert state["status"] == "Preview ready"
     assert state["versions"]
     assert (project / "versions" / state["active_version"] / "index.html").exists()
+
+
+def test_completed_background_build_clears_transient_job_id(client):
+    project = client.post("/api/website-projects", json={"prompt": "background site"}).json()
+    client.post(f"/api/website-projects/{project['id']}/build", json={"background": True})
+    for _ in range(200):
+        current = client.get(f"/api/website-projects/{project['id']}").json()
+        if current["status"] != "Building":
+            break
+        time.sleep(0.01)
+    assert current["status"] == "Preview ready"
+    assert current["job_id"] is None
+    assert current["job_status"] is None
