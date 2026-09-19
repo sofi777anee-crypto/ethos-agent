@@ -885,11 +885,7 @@ export default function BubbleChatPage() {
         try {
           const savedId = window.localStorage.getItem(websiteSessionKey(sessionId));
           if (savedId) restored = await websiteProjectsApi.get(savedId);
-        } catch { /* fall back to the server's latest project */ }
-        if (!restored) {
-          const listed = await websiteProjectsApi.list();
-          restored = listed.projects?.[0] ?? null;
-        }
+        } catch { /* a session may not have a website project */ }
         if (!cancelled && restored) persistWebsiteProject(restored);
       } catch { /* a website project is optional for ordinary conversations */ }
     })();
