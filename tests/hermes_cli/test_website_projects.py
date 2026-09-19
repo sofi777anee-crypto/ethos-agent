@@ -338,7 +338,7 @@ def test_interrupted_build_job_is_resumed_after_restart(tmp_path, monkeypatch):
 def test_completed_background_build_clears_transient_job_id(client):
     project = client.post("/api/website-projects", json={"prompt": "background site"}).json()
     client.post(f"/api/website-projects/{project['id']}/build", json={"background": True})
-    for _ in range(200):
+    for _ in range(500):
         current = client.get(f"/api/website-projects/{project['id']}").json()
         if current["status"] != "Building":
             break

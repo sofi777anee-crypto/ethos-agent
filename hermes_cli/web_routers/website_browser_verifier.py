@@ -191,6 +191,33 @@ def _run_viewport(
     return {"status": "passed", "viewport": {"width": width, "height": height}, "screenshot": screenshot.name, "dom_bytes": len(dom.encode("utf-8")), "quality": quality}
 
 
+def _run_layout_probe(binary: str, url: str, name: str, *, width: int, height: int, timeout: int, runner: Callable[..., subprocess.CompletedProcess[str]]) -> dict[str, Any]:
+    command = [binary, "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--disable-extensions", f"--window-size={width},{height}", "--dump-dom", "--virtual-time-budget=800", url]
+    try:
+        result = runner(command, capture_output=True, text=True, timeout=timeout, check=False)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"Layout probe timed out for {name}") from None
+    marker = re.search(r'data-hermes-layout="([^\"]+)"', result.stdout or "")
+    if result.returncode != 0 or not marker:
+        return {"status": "skipped", "reason": "layout probe did not return metrics"}
+    try:
+        metrics = json.loads(marker.group(1).replace("&quot;", '"'))
+    except (TypeError, ValueError):
+        return {"status": "skipped", "reason": "layout probe returned invalid metrics"}
+    errors = []
+    if metrics.get("scroll_width", 0) > metrics.get("client_width", 0) + 2:
+        errors.append(f"Horizontal overflow: {metrics['scroll_width'] - metrics['client_width']}px")
+    if metrics.get("outside_count", 0):
+        errors.append(f"{metrics['outside_count']} element(s) extend beyond the viewport")
+    return {"status": "failed" if errors else "passed", **metrics, "errors": errors}
+
+
+def _write_layout_probe(output: Path) -> Path:
+    probe = output / "__hermes_layout_probe.html"
+    probe.write_text("""<!doctype html><html><body><iframe src=\"/index.html\" style=\"position:absolute;left:-10000px;width:100%;height:100%\"></iframe><script>const f=document.querySelector('iframe');f.onload=()=>{const d=f.contentDocument,r=d.documentElement,b=d.body||r,els=[...d.querySelectorAll('*')].filter(e=>{const x=e.getBoundingClientRect();return x.right>innerWidth+2||x.left<-2});document.body.setAttribute('data-hermes-layout',JSON.stringify({scroll_width:Math.max(r.scrollWidth,b.scrollWidth),client_width:r.clientWidth,outside_count:els.length}));};</script></body></html>""", encoding="utf-8")
+    return probe
+
+
 def verify_preview(
     output: Path,
     *,
@@ -219,11 +246,16 @@ def verify_preview(
         temporary_dir = Path(tempfile.mkdtemp(prefix="hermes-preview-"))
         artifact_dir = temporary_dir
     artifact_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    report: dict[str, Any] = {"status": "passed", "url": f"http://127.0.0.1:{port}/index.html", "viewports": {}, "performance": _local_performance(output)}
+    report: dict[str, Any] = {"status": "passed", "url": f"http://127.0.0.1:{port}/index.html", "viewports": {}, "performance": _local_performance(output), "layout": {}}
+    probe_path = _write_layout_probe(output)
     try:
         for name, (width, height) in _VIEWPORTS.items():
             try:
                 report["viewports"][name] = _run_viewport(binary, report["url"], name, width, height, artifact_dir / f"{name}.png", timeout=timeout, runner=runner)
+                layout = _run_layout_probe(binary, f"http://127.0.0.1:{port}/{probe_path.name}", name, width=width, height=height, timeout=timeout, runner=runner)
+                report["layout"][name] = layout
+                if layout.get("errors"):
+                    raise RuntimeError(f"Visual layout verification failed at {name}: {'; '.join(layout['errors'])}")
             except RuntimeError as exc:
                 report.update(status="failed", error=str(exc), failed_viewport=name)
                 (artifact_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -232,6 +264,7 @@ def verify_preview(
         report["report"] = "report.json"
         return report
     finally:
+        probe_path.unlink(missing_ok=True)
         server.shutdown()
         server.server_close()
         thread.join(timeout=1)

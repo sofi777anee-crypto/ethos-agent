@@ -11,13 +11,18 @@ def test_browser_verification_passes_with_rendered_dom(tmp_path, monkeypatch):
     monkeypatch.setattr(verifier, "_chromium_binary", lambda: "/usr/bin/chromium")
 
     def runner(command, **kwargs):
-        screenshot = next(value for value in command if value.startswith("--screenshot=")).split("=", 1)[1]
-        open(screenshot, "wb").write(b"png")
+        screenshot = next((value for value in command if value.startswith("--screenshot=")), None)
+        if screenshot:
+            open(screenshot.split("=", 1)[1], "wb").write(b"png")
+        else:
+            return subprocess.CompletedProcess(command, 0, stdout='<html><body data-hermes-layout="{&quot;scroll_width&quot;:390,&quot;client_width&quot;:390,&quot;outside_count&quot;:0}"></body></html>', stderr="")
         return subprocess.CompletedProcess(command, 0, stdout="<html><body>Ready</body></html>", stderr="")
 
     report = verifier.verify_preview(tmp_path, runner=runner)
     assert report["status"] == "passed"
     assert set(report["viewports"]) == {"desktop", "mobile"}
+    assert set(report["layout"]) == {"desktop", "mobile"}
+    assert report["layout"]["mobile"]["status"] == "passed"
     assert report["viewports"]["mobile"]["screenshot"] == "mobile.png"
 
 
