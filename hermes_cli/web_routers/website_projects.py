@@ -781,6 +781,40 @@ async def retry_project_job(request: Request, project_id: str, job_id: str) -> d
     return _project_summary(project)
 
 
+@router.get("/api/website-projects/{project_id}/versions/{version}/verification/report")
+async def get_verification_report(request: Request, project_id: str, version: str) -> dict[str, Any]:
+    project = _project_dir(project_id)
+    meta = _require_owned(project, request)
+    if version not in (meta.get("versions") or []):
+        raise HTTPException(404, "Project version not found")
+    report = (project / "versions" / version / "verification").resolve()
+    reports = sorted(report.glob("attempt-*/report.json")) if report.is_dir() else []
+    if not reports:
+        raise HTTPException(404, "Verification report not found")
+    try:
+        return json.loads(reports[-1].read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise HTTPException(500, "Verification report is invalid") from None
+
+
+@router.get("/api/website-projects/{project_id}/versions/{version}/verification/{asset_path:path}")
+async def get_verification_asset(request: Request, project_id: str, version: str, asset_path: str) -> FileResponse:
+    project = _project_dir(project_id)
+    meta = _require_owned(project, request)
+    if version not in (meta.get("versions") or []):
+        raise HTTPException(404, "Project version not found")
+    relative = Path(asset_path)
+    if relative.is_absolute() or ".." in relative.parts or relative.suffix.lower() not in {".png", ".json"}:
+        raise HTTPException(400, "Invalid verification asset")
+    base = (project / "versions" / version / "verification").resolve()
+    attempts = sorted(base.glob("attempt-*")) if base.is_dir() else []
+    target = ((attempts[-1] if attempts else base) / relative).resolve()
+    if base not in target.parents or not target.is_file():
+        raise HTTPException(404, "Verification asset not found")
+    media_type = "image/png" if target.suffix.lower() == ".png" else "application/json"
+    return FileResponse(target, media_type=media_type)
+
+
 @router.get("/api/website-projects/{project_id}/files/{file_path:path}")
 async def read_project_file(request: Request, project_id: str, file_path: str) -> dict[str, str]:
     project = _project_dir(project_id)

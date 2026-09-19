@@ -398,3 +398,21 @@ def test_interrupted_job_claim_is_atomic(tmp_path, monkeypatch):
     assert website_projects.website_job_queue.claim_interrupted(job.id) is False
     released.set()
     website_projects.website_job_queue.cancel(job.id)
+
+
+def test_verification_report_and_asset_are_read_from_latest_attempt(client):
+    project = client.post("/api/website-projects", json={"prompt": "report"}).json()
+    version = "1-test"
+    root = website_projects._root() / project["id"]
+    attempt = root / "versions" / version / "verification" / "attempt-1"
+    attempt.mkdir(parents=True)
+    (attempt / "desktop.png").write_bytes(b"png")
+    (attempt / "report.json").write_text(json.dumps({"status": "passed", "viewports": {"desktop": {"status": "passed"}}}), encoding="utf-8")
+    metadata_path = root / "project.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    metadata.update(versions=[version], active_version=version)
+    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+    assert client.get(f"/api/website-projects/{project['id']}/versions/{version}/verification/report").json()["status"] == "passed"
+    asset = client.get(f"/api/website-projects/{project['id']}/versions/{version}/verification/desktop.png")
+    assert asset.status_code == 200
+    assert asset.content == b"png"

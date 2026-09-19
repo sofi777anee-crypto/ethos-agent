@@ -5,6 +5,7 @@ export type WebsiteProjectManifest = { project_type: "static" | "source" | "node
 export type WebsiteProject = { id: string; name: string; prompt: string; status: WebsiteStatus; created_at: number; updated_at: number; published_url?: string | null; versions: string[]; active_version?: string | null; last_error?: string | null; agent_summary?: string | null; generation_fallback?: boolean; job_id?: string | null; job_status?: "queued" | "running" | "paused" | "cancelling" | "cancelled" | "succeeded" | "failed" | null; routing_engine?: string | null; project_manifest?: WebsiteProjectManifest | null; files?: string[] };
 export type WebsiteJob = { id: string; project_id: string; owner_id: string; kind: string; status: "queued" | "running" | "paused" | "cancelling" | "cancelled" | "succeeded" | "failed"; error?: string | null; created_at: number; updated_at: number };
 export type WebsiteJobEvent = { id: number; job_id: string; event_type: string; phase?: string | null; message: string; details?: Record<string, unknown> | null; created_at: number };
+export type WebsiteVerificationReport = { status: "passed" | "failed" | "skipped"; url?: string; error?: string; failed_viewport?: string; report?: string; viewports?: Record<string, { status: string; viewport: { width: number; height: number }; screenshot: string; dom_bytes: number }> };
 
 export const websiteProjectsApi = {
   list: () => fetchJSON<{ projects: WebsiteProject[] }>("/api/website-projects"),
@@ -14,6 +15,7 @@ export const websiteProjectsApi = {
   get: (id: string) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}`),
   getJob: (id: string, jobId: string) => fetchJSON<WebsiteJob>(`/api/website-projects/${encodeURIComponent(id)}/jobs/${encodeURIComponent(jobId)}`),
   getJobEvents: (id: string, jobId: string) => fetchJSON<{ job_id: string; events: WebsiteJobEvent[] }>(`/api/website-projects/${encodeURIComponent(id)}/jobs/${encodeURIComponent(jobId)}/events`),
+  getVerificationReport: (id: string, version: string) => fetchJSON<WebsiteVerificationReport>(`/api/website-projects/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}/verification/report`),
   pauseJob: (id: string, jobId: string) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/jobs/${encodeURIComponent(jobId)}/pause`, { method: "POST" }),
   cancelJob: (id: string, jobId: string) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/jobs/${encodeURIComponent(jobId)}/cancel`, { method: "POST" }),
   resumeJob: (id: string, jobId: string) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/jobs/${encodeURIComponent(jobId)}/resume`, { method: "POST" }),
@@ -30,5 +32,10 @@ export const websiteProjectsApi = {
     if (token) params.set("token", token);
     const query = params.toString();
     return `${HERMES_BASE_PATH}/api/website-projects/${encodeURIComponent(id)}/preview/${path.split("/").map(encodeURIComponent).join("/")}${query ? `?${query}` : ""}`;
+  },
+  verificationUrl: (id: string, version: string, assetPath: string) => {
+    const token = window.__HERMES_SESSION_TOKEN__;
+    const query = token ? `?token=${encodeURIComponent(token)}` : "";
+    return `${HERMES_BASE_PATH}/api/website-projects/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}/verification/${assetPath.split("/").map(encodeURIComponent).join("/")}${query}`;
   },
 };

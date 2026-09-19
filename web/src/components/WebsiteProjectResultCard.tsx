@@ -1,7 +1,7 @@
 import { Clock3, Eye, FileCode2, Globe, Loader2, RotateCw, Sparkles, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
-import { websiteProjectsApi, type WebsiteJobEvent, type WebsiteProject } from "@/lib/website-projects";
+import { websiteProjectsApi, type WebsiteJobEvent, type WebsiteProject, type WebsiteVerificationReport } from "@/lib/website-projects";
 
 export type WebsiteProjectAction = "refresh" | "publish" | "pause" | "resume" | "cancel" | "retry" | null;
 
@@ -28,6 +28,8 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
   const [savingFile, setSavingFile] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [events, setEvents] = useState<WebsiteJobEvent[]>([]);
+  const [verificationReport, setVerificationReport] = useState<WebsiteVerificationReport | null>(null);
+  const [verificationLoading, setVerificationLoading] = useState(false);
   const previewUrl = websiteProjectsApi.previewUrl(project.id, "index.html", project.active_version);
   const version = project.active_version || project.versions.at(-1) || "1";
   const published = Boolean(project.published_url) || project.status === "Published";
@@ -62,6 +64,13 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
     const timer = window.setInterval(() => void refreshEvents(), 2000);
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [project.id, project.job_id]);
+  async function loadVerificationReport() {
+    if (!version || verificationLoading) return;
+    setVerificationLoading(true);
+    try { setVerificationReport(await websiteProjectsApi.getVerificationReport(project.id, version)); }
+    catch { setVerificationReport({ status: "failed", error: "تعذر تحميل تقرير التحقق." }); }
+    finally { setVerificationLoading(false); }
+  }
   async function saveSelectedFile() {
     if (!selectedFile || savingFile) return;
     setSavingFile(true);
@@ -102,11 +111,19 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
           {events.slice(-12).map((event) => <li key={event.id} className="flex gap-2 text-xs"><span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-blue-500" /><span className="min-w-0 flex-1"><strong className="block font-medium">{event.message}</strong><span className="text-muted-foreground">{event.phase || event.event_type} · {new Date(event.created_at * 1000).toLocaleTimeString()}</span></span></li>)}
         </ol>
       </details> : null}
+      {verificationReport ? <details className="mx-4 my-3 rounded-xl border border-border/60 bg-card/70" open>
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium"><Eye className="h-4 w-4 text-blue-600" />تقرير التحقق<span className={cn("ms-auto text-xs", verificationReport.status === "passed" ? "text-emerald-600" : "text-red-600")}>{verificationReport.status === "passed" ? "نجح" : "فشل"}</span></summary>
+        <div className="grid gap-3 border-t border-border/60 px-3 py-3 text-xs">
+          {verificationReport.error ? <p className="text-red-600">{verificationReport.error}</p> : null}
+          <div className="grid gap-3 sm:grid-cols-2">{Object.entries(verificationReport.viewports || {}).map(([name, result]) => <figure key={name} className="overflow-hidden rounded-lg border border-border/60"><img src={websiteProjectsApi.verificationUrl(project.id, version, `${name}.png`)} alt={`نتيجة فحص ${name}`} className="w-full" /><figcaption className="px-2 py-1">{name === "mobile" ? "هاتف" : "سطح المكتب"} · {result.status}</figcaption></figure>)}</div>
+        </div>
+      </details> : null}
       <footer className="website-result-footer">
         {project.files?.length ? <details className="website-files-panel"><summary><FileCode2 className="h-4 w-4" />Files and versions</summary><div className="website-files-list">{project.files.slice(0, 80).map((file) => <button type="button" key={file} onClick={() => { setSelectedFile(file); setFileError(null); }}>{file}</button>)}</div>{selectedFile ? <div className="website-editor"><textarea value={fileContent} onChange={(event) => setFileContent(event.target.value)} spellCheck={false} aria-label={`تحرير ${selectedFile}`} /><button type="button" onClick={() => void saveSelectedFile()} disabled={savingFile || busy !== null}>{savingFile ? "Saving…" : "Save file"}</button>{fileError ? <span className="website-file-error" role="alert">{fileError}</span> : null}</div> : null}{selectedFile && project.versions.length > 1 ? <div className="website-compare"><label>Compare with <select value={compareVersion} onChange={(event) => setCompareVersion(event.target.value)}><option value="">Choose version</option>{project.versions.filter((item) => item !== project.active_version).map((item) => <option key={item} value={item}>{item}</option>)}</select></label>{compareVersion ? <div className="website-diff-grid"><div><strong>Current</strong><pre className="website-file-viewer">{fileContent}</pre></div><div><strong>{compareVersion}</strong><pre className="website-file-viewer">{compareContent}</pre></div></div> : null}</div> : null}<div className="website-version-list">{project.versions.map((item) => <button type="button" key={item} onClick={() => onRollback(item)} disabled={busy !== null || item === project.active_version}><Undo2 className="h-3.5 w-3.5" />{item === project.active_version ? `Active ${item}` : `Rollback ${item}`}</button>)}</div></details> : null}
         <div className="website-result-actions">
           {project.status === "Preview ready" || project.status === "Published" ? <a href={previewUrl} target="_blank" rel="noreferrer" className="website-result-action website-result-action-primary"><Eye className="h-4 w-4" />Open preview</a> : null}
           {project.published_url ? <a href={project.published_url} target="_blank" rel="noreferrer" className="website-result-action website-result-action-success"><Globe className="h-4 w-4" />Open published site</a> : null}
+          {project.status === "Preview ready" || project.status === "Published" ? <button type="button" className="website-result-action" onClick={() => void loadVerificationReport()} disabled={verificationLoading}>{verificationLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}Verification report</button> : null}
           <button type="button" className="website-result-action" onClick={onEdit}><Sparkles className="h-4 w-4" />Ask for changes</button>
           {project.status === "Paused" ? <button type="button" className="website-result-action" onClick={onResume} disabled={busy !== null}><RotateCw className={cn("h-4 w-4", busy === "resume" && "animate-spin")} />Resume</button> : null}
           {project.job_id && project.job_status === "queued" ? <button type="button" className="website-result-action" onClick={onPause} disabled={busy !== null}><RotateCw className={cn("h-4 w-4", busy === "pause" && "animate-spin")} />Pause</button> : null}
