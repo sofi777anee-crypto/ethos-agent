@@ -378,3 +378,23 @@ def test_job_events_are_persisted_and_exposed(client):
     assert event_types[0] == "queued"
     assert "started" in event_types
     assert "succeeded" in event_types
+
+
+def test_interrupted_job_claim_is_atomic(tmp_path, monkeypatch):
+    from hermes_cli import config
+
+    monkeypatch.setattr(config, "get_hermes_home", lambda: tmp_path)
+    released = threading.Event()
+    started = threading.Event()
+
+    def callback(cancel_event):
+        started.set()
+        while not released.is_set() and not cancel_event.is_set():
+            time.sleep(0.01)
+
+    job = website_projects.website_job_queue.enqueue("claim-project", "local", "build", callback)
+    assert started.wait(1)
+    assert website_projects.website_job_queue.claim_interrupted(job.id) is True
+    assert website_projects.website_job_queue.claim_interrupted(job.id) is False
+    released.set()
+    website_projects.website_job_queue.cancel(job.id)

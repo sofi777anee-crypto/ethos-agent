@@ -291,14 +291,24 @@ def resume(job_id: str) -> Job | None:
     return get(job_id)
 
 
-def mark_interrupted(job_id: str) -> Job | None:
-    """Close a persisted lease before a recovered project is rebound."""
-    job = get(job_id)
-    if job is None or job.status in _TERMINAL:
-        return job
-    _update(job_id, status="failed", error="Worker restarted before the website job completed.", lease_until=None)
-    record_event(job_id, "interrupted", "Worker restarted before the website job completed", phase="failed")
-    return get(job_id)
+def claim_interrupted(job_id: str) -> bool | None:
+    """Atomically claim a stale job before a recovered project is rebound."""
+    existing = get(job_id)
+    if existing is None:
+        return None
+    if existing.status in _TERMINAL:
+        return False
+    now = time.time()
+    error = "Worker restarted before the website job completed."
+    with _connect() as conn:
+        cursor = conn.execute(
+            "UPDATE website_jobs SET status = 'failed', error = ?, lease_until = NULL, updated_at = ? WHERE id = ? AND status IN ('queued', 'running', 'paused', 'cancelling')",
+            (error, now, job_id),
+        )
+        claimed = cursor.rowcount == 1
+    if claimed:
+        record_event(job_id, "interrupted", error, phase="failed")
+    return claimed
 
 
-__all__ = ["Job", "cancel", "enqueue", "get", "list_events", "list_for_project", "mark_interrupted", "pause", "record_event", "resume", "wait"]
+__all__ = ["Job", "cancel", "claim_interrupted", "enqueue", "get", "list_events", "list_for_project", "pause", "record_event", "resume", "wait"]
