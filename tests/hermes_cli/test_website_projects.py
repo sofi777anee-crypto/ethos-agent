@@ -267,6 +267,7 @@ def test_publish_success_returns_public_url_without_storing_token(client, monkey
 
     captured = []
     monkeypatch.setenv("STATIC_DEPLOYMENT_TOKEN", secret)
+    monkeypatch.setattr(website_projects, "verify_published", lambda *_args, **_kwargs: {"status": "passed", "viewports": {}})
     monkeypatch.setattr(website_projects.urllib.request, "urlopen", lambda request, timeout: captured.append(request) or Response())
     response = client.post(f"/api/website-projects/{project['id']}/deploy")
     assert response.status_code == 200

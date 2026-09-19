@@ -186,4 +186,39 @@ def verify_preview(
             shutil.rmtree(temporary_dir, ignore_errors=True)
 
 
-__all__ = ["verify_preview"]
+def verify_published(
+    url: str,
+    *,
+    timeout: int = 30,
+    artifact_dir: Path | None = None,
+    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+) -> dict[str, Any]:
+    """Verify the deployed public URL without changing the user's browser session."""
+    binary = _chromium_binary()
+    if not binary:
+        raise RuntimeError("Chromium is required for published website verification")
+    if not url.startswith(("https://", "http://")):
+        raise RuntimeError("Published URL is invalid")
+    temporary_dir: Path | None = None
+    if artifact_dir is None:
+        temporary_dir = Path(tempfile.mkdtemp(prefix="hermes-published-"))
+        artifact_dir = temporary_dir
+    artifact_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    report: dict[str, Any] = {"status": "passed", "url": url, "viewports": {}}
+    try:
+        for name, (width, height) in _VIEWPORTS.items():
+            try:
+                report["viewports"][name] = _run_viewport(binary, url, name, width, height, artifact_dir / f"{name}.png", timeout=timeout, runner=runner)
+            except RuntimeError as exc:
+                report.update(status="failed", error=str(exc), failed_viewport=name)
+                (artifact_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+                raise
+        (artifact_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        report["report"] = "report.json"
+        return report
+    finally:
+        if temporary_dir is not None:
+            shutil.rmtree(temporary_dir, ignore_errors=True)
+
+
+__all__ = ["verify_preview", "verify_published"]

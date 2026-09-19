@@ -57,3 +57,16 @@ def test_quality_checks_report_accessibility_errors():
     assert any("accessible label" in error for error in report["errors"])
     assert any("accessible name" in error for error in report["errors"])
     assert report["warnings"] == ["Document direction is not explicitly declared"]
+
+
+def test_published_verification_checks_both_viewports(tmp_path, monkeypatch):
+    monkeypatch.setattr(verifier, "_chromium_binary", lambda: "/usr/bin/chromium")
+
+    def runner(command, **kwargs):
+        screenshot = next(value for value in command if value.startswith("--screenshot=")).split("=", 1)[1]
+        open(screenshot, "wb").write(b"png")
+        return subprocess.CompletedProcess(command, 0, stdout="<html dir='rtl'><body><h1>Published</h1></body></html>", stderr="")
+
+    report = verifier.verify_published("https://published.example.test", artifact_dir=tmp_path / "published", runner=runner)
+    assert report["status"] == "passed"
+    assert set(report["viewports"]) == {"desktop", "mobile"}

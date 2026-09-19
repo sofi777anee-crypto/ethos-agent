@@ -31,7 +31,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from hermes_cli.config import get_hermes_home
 from hermes_cli.web_routers.website_task_orchestrator import run_task
 from hermes_cli.web_routers import website_job_queue
-from hermes_cli.web_routers.website_browser_verifier import verify_preview
+from hermes_cli.web_routers.website_browser_verifier import verify_preview, verify_published
 
 router = APIRouter()
 _PROJECT_ID = re.compile(r"^[a-f0-9]{16,64}$")
@@ -964,6 +964,10 @@ async def deploy_project(request: Request, project_id: str, body: dict[str, Any]
         try:
             _record_project_event(project, "deploying", "Publishing website", phase="deploying")
             result = StaticDeploymentProvider().deploy(project, project_id)
+            active_version = _selected_version(meta)
+            verification_dir = project / "versions" / active_version / "deployment-verification" if active_version else project / "deployment-verification"
+            published_report = verify_published(result.url, timeout=_BUILD_TIMEOUT, artifact_dir=verification_dir)
+            _record_project_event(project, "published_verified", "Published website verification completed", phase="published_verified", details=published_report)
             meta.update(status="Published", published_url=result.url, deployment_id=result.deployment_id, updated_at=time.time(), last_error=None)
             _record_project_event(project, "published", "Website published successfully", phase="published", details={"url": result.url})
         except RuntimeError as exc:
