@@ -103,6 +103,19 @@ def test_generated_files_accept_common_web_text_assets():
     assert set(files) == {"index.html", "src/App.vue", "src/main.mjs", "public/manifest.webmanifest", "public/robots.txt"}
 
 
+def test_preview_verification_rejects_missing_local_asset(tmp_path):
+    (tmp_path / "index.html").write_text('<link rel="stylesheet" href="missing.css"><h1>Ready</h1>', encoding="utf-8")
+    with pytest.raises(RuntimeError, match="asset is missing"):
+        website_projects._verify_preview_output(tmp_path)
+
+
+def test_preview_verification_accepts_existing_local_assets(tmp_path):
+    (tmp_path / "index.html").write_text('<link rel="stylesheet" href="style.css"><script src="app.js"></script>', encoding="utf-8")
+    (tmp_path / "style.css").write_text("body { color: black; }", encoding="utf-8")
+    (tmp_path / "app.js").write_text("console.log('ready')", encoding="utf-8")
+    website_projects._verify_preview_output(tmp_path)
+
+
 def test_project_manifest_describes_multifile_node_projects():
     manifest = website_projects._infer_project_manifest({
         "package.json": '{"scripts":{"build":"vite build"}}',

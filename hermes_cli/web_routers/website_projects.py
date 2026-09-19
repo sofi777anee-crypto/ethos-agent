@@ -20,6 +20,7 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from html import escape
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
@@ -124,6 +125,7 @@ def _run_persisted_job(project: Path, kind: str, instruction: str) -> None:
             if package.exists():
                 subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
             output = source / "dist" if (source / "dist").is_dir() else source
+            _verify_preview_output(output)
             source_manifest = _infer_project_manifest({path: content for path, content in _current_source(project).items() if not path.startswith("dist/")})
             source_manifest["output_directory"] = "dist" if output == source / "dist" else "."
             meta["project_manifest"] = source_manifest
@@ -301,6 +303,41 @@ def _current_source(project: Path) -> dict[str, str]:
         if path.is_file() and not relative.startswith("dist/") and path.stat().st_size <= 80_000:
             files[relative] = path.read_text(encoding="utf-8", errors="replace")
     return files
+
+
+class _LocalReferenceParser(HTMLParser):
+    """Collect local HTML asset references without executing generated code."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.references: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        for name, value in attrs:
+            if name in {"href", "src"} and value:
+                self.references.append(value)
+
+
+def _verify_preview_output(output: Path) -> None:
+    """Reject a preview that cannot resolve its local entry/assets."""
+    entry = output / "index.html"
+    if not entry.is_file() or entry.stat().st_size == 0:
+        raise RuntimeError("Website build did not produce a usable index.html")
+    for html_file in output.rglob("*.html"):
+        parser = _LocalReferenceParser()
+        try:
+            parser.feed(html_file.read_text(encoding="utf-8", errors="replace"))
+        except Exception as exc:
+            raise RuntimeError(f"Website HTML could not be parsed: {html_file.name}") from exc
+        for reference in parser.references:
+            clean = reference.split("#", 1)[0].split("?", 1)[0].strip()
+            if not clean or clean.startswith(("/", "//", "http:", "https:", "mailto:", "tel:", "data:", "javascript:")):
+                continue
+            target = (html_file.parent / clean).resolve()
+            if output.resolve() not in target.parents and target != output.resolve():
+                raise RuntimeError(f"Website asset escapes the preview directory: {reference}")
+            if not target.is_file():
+                raise RuntimeError(f"Website asset is missing: {reference}")
 
 
 def _validate_generated_files(files: Any) -> dict[str, str]:
@@ -721,6 +758,7 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
             if package.exists():
                 subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
             output = source / "dist" if (source / "dist").is_dir() else source
+            _verify_preview_output(output)
             source_manifest = _infer_project_manifest({path: content for path, content in _current_source(project).items() if not path.startswith("dist/")})
             source_manifest["output_directory"] = "dist" if output == source / "dist" else "."
             meta["project_manifest"] = source_manifest
