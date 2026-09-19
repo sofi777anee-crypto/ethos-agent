@@ -65,6 +65,21 @@ def test_opencode_model_can_be_configured(tmp_path, monkeypatch):
     assert captured["command"][1:4] == ["run", "--model", "openai/gpt-5.4-pro"]
 
 
+def test_opencode_returns_worker_audit(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "old.html").write_text("old")
+
+    def fake_runner(command, **kwargs):
+        (source / "old.html").write_text("updated")
+        (source / "new.html").write_text("new")
+        return subprocess.CompletedProcess(command, 0, stdout="{}", stderr="")
+
+    monkeypatch.setattr(orchestrator.shutil, "which", lambda _binary: "/usr/bin/opencode")
+    result = orchestrator.run_opencode(tmp_path, "edit site", runner=fake_runner)
+    assert result["worker_audit"]["counts"] == {"added": 1, "removed": 0, "modified": 1}
+
+
 def test_opencode_desktop_tool_permissions_are_enabled(tmp_path, monkeypatch):
     source = tmp_path / "source"
     source.mkdir()

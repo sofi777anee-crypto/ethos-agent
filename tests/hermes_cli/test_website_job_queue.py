@@ -52,3 +52,30 @@ def teardown_module(_module):
 
 
 __all__ = []
+
+
+def test_independent_projects_run_in_parallel(monkeypatch):
+    import threading
+
+    monkeypatch.setenv("HERMES_WEBSITE_MAX_WORKERS", "2")
+    started = 0
+    started_lock = threading.Lock()
+    both_started = threading.Event()
+    release = threading.Event()
+
+    def callback(_cancel_event):
+        nonlocal started
+        with started_lock:
+            started += 1
+            if started == 2:
+                both_started.set()
+        release.wait(2)
+
+    first = website_job_queue.enqueue("stress-project-a", "local", "build", callback)
+    second = website_job_queue.enqueue("stress-project-b", "local", "build", callback)
+    assert both_started.wait(1.5)
+    release.set()
+    website_job_queue.wait(first, timeout=3)
+    website_job_queue.wait(second, timeout=3)
+    assert website_job_queue.get(first.id).status == "succeeded"
+    assert website_job_queue.get(second.id).status == "succeeded"

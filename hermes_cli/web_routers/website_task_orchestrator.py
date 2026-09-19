@@ -8,6 +8,7 @@ configuration for paths outside that directory.
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import signal
 import socket
@@ -139,6 +140,21 @@ def _validate_worker_files(source: Path) -> None:
             raise RuntimeError(f"Executable website artifact is not allowed: {relative}")
 
 
+def _file_fingerprints(source: Path) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for path in source.rglob("*"):
+        if path.is_file() and not any(part.startswith(".") or part in {"node_modules", "dist"} for part in path.relative_to(source).parts) and path.stat().st_size <= 1_000_000:
+            result[str(path.relative_to(source)).replace(os.sep, "/")] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return result
+
+
+def _worker_audit(before: dict[str, str], after: dict[str, str]) -> dict[str, Any]:
+    added = sorted(set(after) - set(before))
+    removed = sorted(set(before) - set(after))
+    modified = sorted(path for path in set(before) & set(after) if before[path] != after[path])
+    return {"added": added[:200], "removed": removed[:200], "modified": modified[:200], "counts": {"added": len(added), "removed": len(removed), "modified": len(modified)}}
+
+
 def _terminate_process(process: subprocess.Popen[str]) -> None:
     """Terminate the worker and its children without touching unrelated apps."""
     try:
@@ -209,6 +225,7 @@ def run_opencode(
         image = os.getenv("HERMES_OPENCODE_SANDBOX_IMAGE", "hermes-opencode-sandbox:latest").strip()
         source = (project / "source").resolve()
         source.mkdir(mode=0o700, parents=True, exist_ok=True)
+        before_files = _file_fingerprints(source)
         prompt = (
             "Work only inside /workspace. Implement the requested website change. "
             "Do not access outside the workspace or credentials. You may run npm install and npm run build only inside the workspace when package.json requires it. "
@@ -231,11 +248,13 @@ def run_opencode(
         _prune_worker_artifacts(source)
         _reject_source_symlinks(source)
         _validate_worker_files(source)
-        return {"name": "Website project", "summary": "Website task completed in sandbox", "files": {str(p.relative_to(source)).replace(os.sep, "/"): p.read_text(encoding="utf-8", errors="replace") for p in source.rglob("*") if p.is_file() and p.stat().st_size <= 1_000_000 and not any(part.startswith(".") or part in {"node_modules", "dist"} for part in p.relative_to(source).parts)}, "worker_output": (result.stdout or "")[-4000:]}
+        after_files = _file_fingerprints(source)
+        return {"name": "Website project", "summary": "Website task completed in sandbox", "files": {str(p.relative_to(source)).replace(os.sep, "/"): p.read_text(encoding="utf-8", errors="replace") for p in source.rglob("*") if p.is_file() and p.stat().st_size <= 1_000_000 and not any(part.startswith(".") or part in {"node_modules", "dist"} for part in p.relative_to(source).parts)}, "worker_output": (result.stdout or "")[-4000:], "worker_audit": _worker_audit(before_files, after_files)}
     if not resolved:
         raise RuntimeError("Complex website tasks are not available on this server")
     source = (project / "source").resolve()
     source.mkdir(mode=0o700, parents=True, exist_ok=True)
+    before_files = _file_fingerprints(source)
     prompt = (
         "Implement the requested website change at desktop-agent quality. You may use the available coding tools, web research, sub-tasks, and build commands when useful. "
         "Do not expose, copy, or print credentials or secrets. Keep generated website files in the current project directory, exclude node_modules and build output from the final project files, preserve useful existing files, and ensure index.html or a src entry exists.\n\n"
@@ -262,7 +281,7 @@ def run_opencode(
         if path.is_file() and not any(part.startswith(".") or part in {"node_modules", "dist"} for part in path.relative_to(source).parts):
             if path.stat().st_size <= 1_000_000:
                 files[str(path.relative_to(source)).replace(os.sep, "/")] = path.read_text(encoding="utf-8", errors="replace")
-    return {"name": "Website project", "summary": "Website task completed", "files": files, "worker_output": (result.stdout or "")[-4000:]}
+    return {"name": "Website project", "summary": "Website task completed", "files": files, "worker_output": (result.stdout or "")[-4000:], "worker_audit": _worker_audit(before_files, _file_fingerprints(source))}
 
 
 def run_task(project: Path, instruction: str, hermes_generator: Callable[[str, dict[str, str]], dict[str, Any]], *, existing: dict[str, str] | None = None, cancel_event: threading.Event | None = None) -> tuple[Engine, dict[str, Any]]:

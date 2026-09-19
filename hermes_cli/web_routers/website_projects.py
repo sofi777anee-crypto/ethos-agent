@@ -586,7 +586,7 @@ def _project_summary(project: Path) -> dict[str, Any]:
     job_id = meta.get("job_id")
     job = website_job_queue.get(str(job_id)) if job_id else None
     job_status = job.status if job else None
-    return {**{k: meta.get(k) for k in ("id", "name", "prompt", "status", "phase", "progress", "created_at", "updated_at", "published_url", "versions", "active_version", "last_good_version", "last_good_verification", "verification_comparison", "last_good_deployment", "last_error", "agent_summary", "generation_fallback", "job_id", "routing_engine", "project_manifest", "last_change")}, "job_status": job_status, "queue_stats": website_job_queue.stats(), "version_details": [_version_info(meta, version) for version in versions], "files": files}
+    return {**{k: meta.get(k) for k in ("id", "name", "prompt", "status", "phase", "progress", "created_at", "updated_at", "published_url", "versions", "active_version", "last_good_version", "last_good_verification", "verification_comparison", "last_good_deployment", "last_worker_audit", "last_error", "agent_summary", "generation_fallback", "job_id", "routing_engine", "project_manifest", "last_change")}, "job_status": job_status, "queue_stats": website_job_queue.stats(), "version_details": [_version_info(meta, version) for version in versions], "files": files}
 
 
 def _record_project_event(project: Path, event_type: str, message: str, *, phase: str | None = None, details: dict[str, Any] | None = None) -> None:
@@ -683,8 +683,9 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
                 _safe_file(project, relative).write_text(content, encoding="utf-8")
             after_files = set(_current_source(project))
             _record_change(meta, before_files, after_files, operation="generate" if not before_files else "edit")
+            meta["last_worker_audit"] = generated.get("worker_audit")
             meta.update(status="Draft", phase="draft_ready", progress=60, name=str(generated.get("name") or meta.get("name"))[:80], prompt=instruction[:1000], agent_summary=str(generated.get("summary") or "")[:500], generation_fallback=bool(generated.get("fallback")), routing_engine=engine, updated_at=time.time(), last_error=None)
-            _record_project_event(project, "draft_ready", "Website draft files are ready", phase="draft_ready", details={"engine": engine, "file_count": len(generated["files"])})
+            _record_project_event(project, "draft_ready", "Website draft files are ready", phase="draft_ready", details={"engine": engine, "file_count": len(generated["files"]), "worker_audit": generated.get("worker_audit")})
         except asyncio.TimeoutError:
             meta.update(status="Failed", phase="timed_out", progress=0, last_error="انتهت مهلة توليد الموقع. يمكنك استكمال المشروع أو إعادة المحاولة.", updated_at=time.time())
             raise RuntimeError("Website generation timed out") from None
