@@ -547,6 +547,12 @@ def _project_summary(project: Path) -> dict[str, Any]:
     return {**{k: meta.get(k) for k in ("id", "name", "prompt", "status", "phase", "progress", "created_at", "updated_at", "published_url", "versions", "active_version", "last_error", "agent_summary", "generation_fallback", "job_id", "routing_engine", "project_manifest", "last_change")}, "job_status": job_status, "version_details": [_version_info(meta, version) for version in versions], "files": files}
 
 
+def _record_project_event(project: Path, event_type: str, message: str, *, phase: str | None = None, details: dict[str, Any] | None = None) -> None:
+    job_id = _read_meta(project).get("job_id")
+    if job_id:
+        website_job_queue.record_event(str(job_id), event_type, message, phase=phase, details=details)
+
+
 @router.get("/api/website-projects")
 async def list_projects(request: Request) -> dict[str, Any]:
     projects = []
@@ -600,6 +606,7 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
         try:
             meta.update(phase="generating", progress=25, updated_at=time.time())
             _write_meta(project, meta)
+            _record_project_event(project, "generating", "OpenCode is generating the website", phase="generating")
             before_files = set(_current_source(project))
             try:
                 is_first_generation = not (meta.get("versions") or []) and str(meta.get("prompt") or "") == instruction
@@ -624,6 +631,7 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
             after_files = set(_current_source(project))
             _record_change(meta, before_files, after_files, operation="generate" if not before_files else "edit")
             meta.update(status="Draft", phase="draft_ready", progress=60, name=str(generated.get("name") or meta.get("name"))[:80], prompt=instruction[:1000], agent_summary=str(generated.get("summary") or "")[:500], generation_fallback=bool(generated.get("fallback")), routing_engine=engine, updated_at=time.time(), last_error=None)
+            _record_project_event(project, "draft_ready", "Website draft files are ready", phase="draft_ready", details={"engine": engine, "file_count": len(generated["files"])})
         except asyncio.TimeoutError:
             meta.update(status="Failed", phase="timed_out", progress=0, last_error="انتهت مهلة توليد الموقع. يمكنك استكمال المشروع أو إعادة المحاولة.", updated_at=time.time())
             raise RuntimeError("Website generation timed out") from None
@@ -806,6 +814,7 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
     _write_meta(project, meta)
     def work(_cancel_event: threading.Event | None = None) -> None:
         try:
+            _record_project_event(project, "building", "Building website preview", phase="building")
             _reject_source_symlinks(source)
             package = source / "package.json"
             if package.exists():
@@ -826,6 +835,7 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
             meta["version_labels"], meta["version_created_at"] = labels, created
             meta["active_version"] = version
             meta.update(status="Preview ready", phase="preview_ready", progress=100, updated_at=time.time(), last_error=None)
+            _record_project_event(project, "preview_ready", "Website preview is ready", phase="preview_ready", details={"version": version})
         except subprocess.TimeoutExpired:
             meta.update(status="Failed", phase="timed_out", progress=0, last_error="انتهت مهلة البناء. يمكنك إعادة المحاولة.", updated_at=time.time())
         except subprocess.CalledProcessError as exc:
@@ -884,8 +894,10 @@ async def deploy_project(request: Request, project_id: str, body: dict[str, Any]
     _write_meta(project, meta)
     def work(_cancel_event: threading.Event | None = None) -> None:
         try:
+            _record_project_event(project, "deploying", "Publishing website", phase="deploying")
             result = StaticDeploymentProvider().deploy(project, project_id)
             meta.update(status="Published", published_url=result.url, deployment_id=result.deployment_id, updated_at=time.time(), last_error=None)
+            _record_project_event(project, "published", "Website published successfully", phase="published", details={"url": result.url})
         except RuntimeError as exc:
             meta.update(status="Failed", last_error=str(exc), updated_at=time.time())
             raise RuntimeError("Publishing is not configured on this server") from exc

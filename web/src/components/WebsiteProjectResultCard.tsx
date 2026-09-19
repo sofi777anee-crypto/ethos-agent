@@ -1,7 +1,7 @@
-import { Eye, FileCode2, Globe, Loader2, RotateCw, Sparkles, Undo2 } from "lucide-react";
+import { Clock3, Eye, FileCode2, Globe, Loader2, RotateCw, Sparkles, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
-import { websiteProjectsApi, type WebsiteProject } from "@/lib/website-projects";
+import { websiteProjectsApi, type WebsiteJobEvent, type WebsiteProject } from "@/lib/website-projects";
 
 export type WebsiteProjectAction = "refresh" | "publish" | "pause" | "resume" | "cancel" | "retry" | null;
 
@@ -27,6 +27,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
   const [compareContent, setCompareContent] = useState<string>("");
   const [savingFile, setSavingFile] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [events, setEvents] = useState<WebsiteJobEvent[]>([]);
   const previewUrl = websiteProjectsApi.previewUrl(project.id, "index.html", project.active_version);
   const version = project.active_version || project.versions.at(-1) || "1";
   const published = Boolean(project.published_url) || project.status === "Published";
@@ -47,6 +48,20 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
     void websiteProjectsApi.readFile(project.id, selectedFile, compareVersion).then((result) => { if (!cancelled) setCompareContent(result.content); }).catch(() => { if (!cancelled) setCompareContent("تعذر قراءة الإصدار"); });
     return () => { cancelled = true; };
   }, [project.id, selectedFile, compareVersion]);
+  useEffect(() => {
+    let cancelled = false;
+    const jobId = project.job_id;
+    if (!jobId) { setEvents([]); return () => { cancelled = true; }; }
+    const refreshEvents = async () => {
+      try {
+        const result = await websiteProjectsApi.getJobEvents(project.id, jobId);
+        if (!cancelled) setEvents(result.events);
+      } catch { /* Keep the card usable if the event endpoint is temporarily unavailable. */ }
+    };
+    void refreshEvents();
+    const timer = window.setInterval(() => void refreshEvents(), 2000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [project.id, project.job_id]);
   async function saveSelectedFile() {
     if (!selectedFile || savingFile) return;
     setSavingFile(true);
@@ -81,6 +96,12 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
       {project.status === "Preview ready" || project.status === "Published" ? <div className="website-result-preview-wrap">
         <iframe title={`معاينة ${project.name}`} src={previewUrl} className="website-result-preview" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" />
       </div> : <div className="website-result-preview-wrap website-result-preview-pending" role="status">ستظهر المعاينة بعد اكتمال البناء.</div>}
+      {events.length ? <details className="mx-4 my-3 rounded-xl border border-border/60 bg-card/70" open={project.job_status === "running" || project.job_status === "cancelling"}>
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium"><Clock3 className="h-4 w-4 text-blue-600" />سجل تنفيذ المهمة<span className="ms-auto text-xs text-muted-foreground">{events.length} أحداث</span></summary>
+        <ol className="grid gap-2 border-t border-border/60 px-3 py-3">
+          {events.slice(-12).map((event) => <li key={event.id} className="flex gap-2 text-xs"><span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-blue-500" /><span className="min-w-0 flex-1"><strong className="block font-medium">{event.message}</strong><span className="text-muted-foreground">{event.phase || event.event_type} · {new Date(event.created_at * 1000).toLocaleTimeString()}</span></span></li>)}
+        </ol>
+      </details> : null}
       <footer className="website-result-footer">
         {project.files?.length ? <details className="website-files-panel"><summary><FileCode2 className="h-4 w-4" />Files and versions</summary><div className="website-files-list">{project.files.slice(0, 80).map((file) => <button type="button" key={file} onClick={() => { setSelectedFile(file); setFileError(null); }}>{file}</button>)}</div>{selectedFile ? <div className="website-editor"><textarea value={fileContent} onChange={(event) => setFileContent(event.target.value)} spellCheck={false} aria-label={`تحرير ${selectedFile}`} /><button type="button" onClick={() => void saveSelectedFile()} disabled={savingFile || busy !== null}>{savingFile ? "Saving…" : "Save file"}</button>{fileError ? <span className="website-file-error" role="alert">{fileError}</span> : null}</div> : null}{selectedFile && project.versions.length > 1 ? <div className="website-compare"><label>Compare with <select value={compareVersion} onChange={(event) => setCompareVersion(event.target.value)}><option value="">Choose version</option>{project.versions.filter((item) => item !== project.active_version).map((item) => <option key={item} value={item}>{item}</option>)}</select></label>{compareVersion ? <div className="website-diff-grid"><div><strong>Current</strong><pre className="website-file-viewer">{fileContent}</pre></div><div><strong>{compareVersion}</strong><pre className="website-file-viewer">{compareContent}</pre></div></div> : null}</div> : null}<div className="website-version-list">{project.versions.map((item) => <button type="button" key={item} onClick={() => onRollback(item)} disabled={busy !== null || item === project.active_version}><Undo2 className="h-3.5 w-3.5" />{item === project.active_version ? `Active ${item}` : `Rollback ${item}`}</button>)}</div></details> : null}
         <div className="website-result-actions">
