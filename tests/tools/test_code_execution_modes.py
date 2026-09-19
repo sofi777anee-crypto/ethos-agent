@@ -261,6 +261,69 @@ class TestExecuteCodeModeIntegration(unittest.TestCase):
         )
         self.assertNotEqual(os.path.realpath(cwd), os.path.realpath(os.getcwd()))
 
+    def test_strict_mode_writes_benign_file_inside_staging_dir(self):
+        """A benign artifact is writable in the isolated staging directory,
+        but must not be created in the host/session working directory."""
+        filename = "hermes_sandbox_probe.txt"
+        host_path = os.path.join(os.getcwd(), filename)
+        try:
+            result = self._run(
+                f"from pathlib import Path\n"
+                f"p = Path('{filename}')\n"
+                "p.write_text('sandbox-ok', encoding='utf-8')\n"
+                "print(f'{p.exists()}:{p.read_text(encoding=\"utf-8\")}:{p.resolve()}')",
+                mode="strict",
+            )
+            self.assertEqual(result["status"], "success")
+            output = result["output"].strip()
+            self.assertTrue(output.startswith("True:sandbox-ok:"), output)
+            created_path = output.rsplit(":", 1)[-1]
+            self.assertIn("hermes_", created_path)
+            self.assertNotEqual(os.path.realpath(created_path), os.path.realpath(host_path))
+            self.assertFalse(os.path.exists(host_path))
+        finally:
+            if os.path.exists(host_path):
+                os.unlink(host_path)
+
+    def test_strict_mode_can_reach_explicit_mock_http_server(self):
+        """The isolated runner may make an explicitly requested outbound HTTP
+        call; this guards real connectivity without using a public service."""
+        import http.server
+        import threading
+
+        class MockHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802 - stdlib handler contract
+                body = b"hermes-mock-ok"
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_args):
+                return
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), MockHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            code = (
+                "import os, urllib.request\n"
+                f"url = 'http://127.0.0.1:{server.server_port}/health'\n"
+                "with urllib.request.urlopen(url, timeout=3) as response:\n"
+                "    print(response.status, response.read().decode())\n"
+                "print('KEY=' + os.environ.get('OPENAI_API_KEY', 'MISSING'))\n"
+            )
+            with patch.dict(os.environ, {"OPENAI_API_KEY": "sk-mock-must-not-leak"}):
+                result = self._run(code, mode="strict")
+            self.assertEqual(result["status"], "success")
+            self.assertIn("200 hermes-mock-ok", result["output"])
+            self.assertIn("KEY=MISSING", result["output"])
+            self.assertNotIn("sk-mock-must-not-leak", result["output"])
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+
 
     def test_project_mode_interpreter_is_venv_python(self):
         """Project mode: sys.executable inside the child is the venv's python
