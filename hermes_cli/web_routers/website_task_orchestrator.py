@@ -133,7 +133,7 @@ def run_opencode(
         command = ["docker", "run", "--rm", "--network", "none", "--cpus", "0.75", "--memory", "1536m", "--pids-limit", "128", "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=512m", "--mount", f"type=bind,src={source},dst=/workspace", "--workdir", "/workspace"]
         for key, value in docker_env.items():
             command.extend(["--env", f"{key}={value}"])
-        command.extend([image, "opencode", "run", "--standalone", "--model", "openai/gpt-5-mini", "--format", "json", "--auto", prompt])
+        command.extend([image, "opencode", "run", "--model", "openai/gpt-5-mini", "--format", "json", "--auto", prompt])
         try:
             result = runner(command, cwd=source, env=_worker_env(project), capture_output=True, text=True, timeout=timeout, check=True)
         except FileNotFoundError:
@@ -158,7 +158,7 @@ def run_opencode(
     proxy_port = proxy[1] if proxy else None
     try:
         result = runner(
-            [resolved, "run", "--standalone", "--model", "hermes-proxy/gpt-5-mini" if proxy_port else "openai/gpt-5-mini", "--format", "json", "--auto", prompt],
+            [resolved, "run", "--model", "hermes-proxy/gpt-5-mini" if proxy_port else "openai/gpt-5-mini", "--format", "json", "--auto", prompt],
             cwd=source,
             env=_worker_env(project, proxy_port=proxy_port),
             capture_output=True,
