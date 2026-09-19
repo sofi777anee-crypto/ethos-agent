@@ -117,6 +117,14 @@ def _opencode_binary() -> str | None:
     return None
 
 
+def _prune_worker_artifacts(source: Path) -> None:
+    """Keep dependency and build caches out of the persisted website project."""
+    for name in ("node_modules", "dist"):
+        artifact = source / name
+        if artifact.is_dir():
+            shutil.rmtree(artifact, ignore_errors=True)
+
+
 def run_opencode(
     project: Path,
     instruction: str,
@@ -137,15 +145,15 @@ def run_opencode(
         source.mkdir(mode=0o700, parents=True, exist_ok=True)
         prompt = (
             "Work only inside /workspace. Implement the requested website change. "
-            "Do not access outside the workspace, credentials, or the network. "
-            "Do not install packages. Preserve useful files and ensure an entry page exists.\n\n"
+            "Do not access outside the workspace or credentials. You may run npm install and npm run build only inside the workspace when package.json requires it. "
+            "Do not include node_modules or build output in the final project files. Preserve useful files and ensure an entry page exists.\n\n"
             f"Task: {instruction}"
         )
         docker_env = {"HOME": "/tmp/opencode-home", "TMPDIR": "/tmp", "NODE_ENV": "production"}
         command = ["docker", "run", "--rm", "--network", "none", "--cpus", "0.75", "--memory", "1536m", "--pids-limit", "128", "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=512m", "--mount", f"type=bind,src={source},dst=/workspace", "--workdir", "/workspace"]
         for key, value in docker_env.items():
             command.extend(["--env", f"{key}={value}"])
-        command.extend([image, "opencode", "run", "--dir", "/workspace", "--model", "openai/gpt-5-mini", "--variant", "minimal", "--format", "json", "--auto", prompt])
+        command.extend([image, "opencode", "run", "--standalone", "--model", "openai/gpt-5-mini", "--format", "json", "--auto", prompt])
         try:
             result = runner(command, cwd=source, env=_worker_env(project), capture_output=True, text=True, timeout=timeout, check=True)
         except FileNotFoundError:
@@ -154,22 +162,23 @@ def run_opencode(
             raise RuntimeError("Complex website task timed out") from None
         except subprocess.CalledProcessError:
             raise RuntimeError("Complex website task failed inside sandbox") from None
-        return {"name": "Website project", "summary": "Website task completed in sandbox", "files": {str(p.relative_to(source)).replace(os.sep, "/"): p.read_text(encoding="utf-8", errors="replace") for p in source.rglob("*") if p.is_file() and p.stat().st_size <= 1_000_000 and not any(part.startswith(".") for part in p.relative_to(source).parts)}, "worker_output": (result.stdout or "")[-4000:]}
+        _prune_worker_artifacts(source)
+        return {"name": "Website project", "summary": "Website task completed in sandbox", "files": {str(p.relative_to(source)).replace(os.sep, "/"): p.read_text(encoding="utf-8", errors="replace") for p in source.rglob("*") if p.is_file() and p.stat().st_size <= 1_000_000 and not any(part.startswith(".") or part in {"node_modules", "dist"} for part in p.relative_to(source).parts)}, "worker_output": (result.stdout or "")[-4000:]}
     if not resolved:
         raise RuntimeError("Complex website tasks are not available on this server")
     source = (project / "source").resolve()
     source.mkdir(mode=0o700, parents=True, exist_ok=True)
     prompt = (
         "Work only inside the current project directory. Implement the requested website change. "
-        "Do not access parent directories, home directories, environment files, credentials, or the network. "
-        "Do not install packages. Preserve existing useful files. Ensure index.html or a src entry exists.\n\n"
+        "Do not access parent directories, home directories, environment files, or credentials. You may run npm install and npm run build only inside the current project directory when package.json requires it. "
+        "Do not include node_modules or build output in the final project files. Preserve existing useful files. Ensure index.html or a src entry exists.\n\n"
         f"Task: {instruction}"
     )
     proxy = _start_compat_proxy() if runner is subprocess.run else None
     proxy_port = proxy[1] if proxy else None
     try:
         result = runner(
-            [resolved, "run", "--dir", str(source), "--model", "hermes-proxy/gpt-5-mini" if proxy_port else "openai/gpt-5-mini", "--variant", "minimal", "--format", "json", "--auto", prompt],
+            [resolved, "run", "--standalone", "--model", "hermes-proxy/gpt-5-mini" if proxy_port else "openai/gpt-5-mini", "--format", "json", "--auto", prompt],
             cwd=source,
             env=_worker_env(project, proxy_port=proxy_port),
             capture_output=True,
@@ -185,9 +194,10 @@ def run_opencode(
         if proxy:
             proxy[0].terminate()
             proxy[0].wait(timeout=5)
+    _prune_worker_artifacts(source)
     files: dict[str, str] = {}
     for path in source.rglob("*"):
-        if path.is_file() and not any(part.startswith(".") for part in path.relative_to(source).parts):
+        if path.is_file() and not any(part.startswith(".") or part in {"node_modules", "dist"} for part in path.relative_to(source).parts):
             if path.stat().st_size <= 1_000_000:
                 files[str(path.relative_to(source)).replace(os.sep, "/")] = path.read_text(encoding="utf-8", errors="replace")
     return {"name": "Website project", "summary": "Website task completed", "files": files, "worker_output": (result.stdout or "")[-4000:]}

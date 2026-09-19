@@ -41,8 +41,10 @@ def test_opencode_uses_project_directory_and_allowlisted_environment(tmp_path, m
     assert "OPENAI_API_KEY" not in env
     assert "BUILT_IN_FORGE_API_KEY" not in env
     assert env["HOME"].startswith(str(tmp_path))
-    assert "--dir" in captured["command"]
-    assert str(source.resolve()) in captured["command"]
+    assert "--dir" not in captured["command"]
+    assert "--variant" not in captured["command"]
+    assert captured["command"][0] == "/usr/bin/opencode"
+    assert captured["command"][1:4] == ["run", "--standalone", "--model"]
     assert env["OPENCODE_CONFIG_CONTENT"]
 
 
