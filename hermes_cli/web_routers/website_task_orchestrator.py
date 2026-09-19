@@ -193,17 +193,18 @@ def run_opencode(
     return {"name": "Website project", "summary": "Website task completed", "files": files, "worker_output": (result.stdout or "")[-4000:]}
 
 
-def run_task(project: Path, instruction: str, hermes_generator: Callable[[str, dict[str, str]], dict[str, Any]]) -> tuple[Engine, dict[str, Any]]:
+def run_task(project: Path, instruction: str, hermes_generator: Callable[[str, dict[str, str]], dict[str, Any]], *, existing: dict[str, str] | None = None) -> tuple[Engine, dict[str, Any]]:
     engine = choose_engine(instruction)
+    current = _current_source(project) if existing is None else existing
     if engine == "opencode":
         # OpenCode is the preferred isolated coding worker, but it is optional on
         # lightweight deployments. Keep complex website creation usable by falling
         # back to the configured Hermes generator instead of returning a hard 500.
         sandbox_mode = os.getenv("HERMES_OPENCODE_SANDBOX", "process").strip().lower()
         if sandbox_mode != "docker" and not _opencode_binary():
-            return "hermes", hermes_generator(instruction, _current_source(project))
+            return "hermes", hermes_generator(instruction, current)
         return engine, run_opencode(project, instruction)
-    return engine, hermes_generator(instruction, _current_source(project))
+    return engine, hermes_generator(instruction, current)
 
 
 def _current_source(project: Path) -> dict[str, str]:

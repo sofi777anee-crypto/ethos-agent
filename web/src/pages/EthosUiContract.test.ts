@@ -36,7 +36,7 @@ describe("Ethos chat UI contract", () => {
     expect(app).not.toContain('{ path: "/website-builder", label: "إنشاء موقع"');
     expect(app).not.toContain('"/website-builder": WebsiteBuilderPage');
     expect(page).toContain('aria-label="إنشاء موقع"');
-    expect(page).toContain("صفحة\\s+هبوط");
+    expect(page).toContain('import { isWebsiteBuilderRequest } from "@/lib/website-request"');
     expect(page).toContain("const createNewProject = isWebsiteBuilderRequest(instruction)");
     expect(page).toContain("!createNewProject && websiteProject");
     expect(page).toContain("const savedId = window.localStorage.getItem(websiteSessionKey(sessionId))");

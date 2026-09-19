@@ -1,0 +1,16 @@
+import { describe, expect, it } from "vitest";
+import { isWebsiteBuilderRequest } from "./website-request";
+
+describe("isWebsiteBuilderRequest", () => {
+  it("recognizes explicit Arabic and English build requests", () => {
+    expect(isWebsiteBuilderRequest("أنشئ موقعًا إلكترونيًا لمقهى اسمه Blue Bean")).toBe(true);
+    expect(isWebsiteBuilderRequest("Create a landing page for a warm cafe")).toBe(true);
+    expect(isWebsiteBuilderRequest("موقع شخصي لمصور")).toBe(true);
+  });
+
+  it("does not route ordinary questions containing the word site", () => {
+    expect(isWebsiteBuilderRequest("ما موقع الشركة؟")).toBe(false);
+    expect(isWebsiteBuilderRequest("هل تعرف موقع المتجر؟")).toBe(false);
+    expect(isWebsiteBuilderRequest("أرسل لي رابط الموقع")).toBe(false);
+  });
+});

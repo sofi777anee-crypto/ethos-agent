@@ -1,7 +1,9 @@
 from pathlib import Path
 import json
+import sys
 import threading
 import time
+from types import SimpleNamespace
 import urllib.error
 
 import pytest
@@ -9,6 +11,34 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from hermes_cli.web_routers import website_projects
+
+
+def test_generation_fallback_preserves_requested_brand_and_language(monkeypatch):
+    class FailingCompletions:
+        def create(self, **_kwargs):
+            raise TimeoutError("model timed out")
+
+    class FailingClient:
+        def __init__(self, **_kwargs):
+            self.chat = SimpleNamespace(completions=FailingCompletions())
+
+    monkeypatch.setenv("OPENAI_API_KEY", "configured")
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FailingClient))
+    result = website_projects._generate_site_files(
+        "Create an English website for a cafe named Blue Bean with a drinks menu and warm design.",
+        {},
+    )
+
+    assert result["fallback"] is True
+    assert result["name"] == "Blue Bean"
+    index = result["files"]["index.html"]
+    assert "Blue Bean" in index
+    assert "Drinks menu" in index
+    assert "موقع نواة" not in index
+
+
+def test_fallback_brand_name_supports_arabic_prompt():
+    assert website_projects._fallback_brand_name("أنشئ موقعًا لمقهى اسمه نواة، مع قائمة مشروبات") == "نواة"
 
 
 @pytest.fixture()

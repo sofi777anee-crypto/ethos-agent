@@ -37,6 +37,7 @@ import { GatewayClient, type GatewayEvent } from "@/lib/gatewayClient";
 import { api, authedFetch, fetchJSON, type SessionInfo } from "@/lib/api";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { websiteProjectsApi, type WebsiteProject } from "@/lib/website-projects";
+import { isWebsiteBuilderRequest } from "@/lib/website-request";
 import { WebsiteProjectResultCard, type WebsiteProjectAction } from "@/components/WebsiteProjectResultCard";
 import { ModelPickerDialog } from "@/components/ModelPickerDialog";
 import { useTheme } from "@/themes";
@@ -313,10 +314,6 @@ function routingHint(text: string): string {
 }
 function requiresExecutionTools(text: string): boolean {
   return /(search|بحث|ابحث|مصدر|source|latest|أحدث|file|ملف|code|كود|repo|مستودع|build|test|اختبار|browser|متصفح|website|موقع|login|تسجيل دخول|create|إنشاء|أنشئ|نفذ|افعل|اكتب|عدّل|شغّل|schedule|جدول|مجدول|تذكير)/i.test(text);
-}
-
-function isWebsiteBuilderRequest(text: string): boolean {
-  return /(?:أنشئ|اصنع|ابنِ|بناء|إنشاء|صمّم|صمم|create|build|make)\s+(?:لي\s+)?(?:موقع|website|site|صفحة\s+هبوط|landing\s+page)|(?:موقع|website|site|صفحة\s+هبوط|landing\s+page)\s+(?:شخصي|احترافي|personal|professional)?/i.test(text.trim());
 }
 
 function downloadablePaths(content: string): string[] {
@@ -1437,8 +1434,11 @@ export default function BubbleChatPage() {
         return;
       }
       setWebsiteProgress(null);
+      const completionMessage = built.generation_fallback
+        ? `تعذر الوصول إلى مولّد المواقع، لذلك جهزت معاينة احتياطية مرتبطة بطلبك باسم ${built.name}. لم أعتبرها إنشاءً نهائيًا؛ أعد المحاولة عندما تتوفر خدمة التوليد أو اطلب تعديل المعاينة الحالية.`
+        : `تم إنشاء الموقع وتجهيز المعاينة: ${built.name}. يمكنك طلب أي تعديل هنا مباشرة.`;
       setMessages((current) => current.map((message) => message.id === assistantId
-        ? { ...message, content: `تم إنشاء الموقع وتجهيز المعاينة: ${built.name}. يمكنك طلب أي تعديل هنا مباشرة.`, status: "complete" }
+        ? { ...message, content: completionMessage, status: "complete" }
         : message));
     } catch (reason: unknown) {
       const message = reason instanceof Error ? reason.message : "تعذر إنشاء الموقع";

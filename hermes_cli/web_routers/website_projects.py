@@ -19,6 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from html import escape
 from pathlib import Path
 from typing import Any
 
@@ -116,7 +117,7 @@ def _run_persisted_job(project: Path, kind: str, instruction: str) -> None:
                 target = _safe_file(project, relative)
                 target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 target.write_text(content, encoding="utf-8")
-            meta.update(status="Draft", name=str(generated.get("name") or meta.get("name"))[:80], prompt=instruction[:1000], agent_summary=str(generated.get("summary") or "")[:500], routing_engine=engine, project_manifest=generated.get("manifest") or _infer_project_manifest(generated["files"]), updated_at=time.time(), last_error=None)
+            meta.update(status="Draft", name=str(generated.get("name") or meta.get("name"))[:80], prompt=instruction[:1000], agent_summary=str(generated.get("summary") or "")[:500], generation_fallback=bool(generated.get("fallback")), routing_engine=engine, project_manifest=generated.get("manifest") or _infer_project_manifest(generated["files"]), updated_at=time.time(), last_error=None)
         elif kind == "build":
             source = project / "source"
             package = source / "package.json"
@@ -208,8 +209,39 @@ def _default_files(prompt: str) -> dict[str, str]:
     }
 
 
-def _fallback_complex_files(prompt: str) -> list[dict[str, str]]:
+def _fallback_brand_name(prompt: str) -> str:
+    """Extract a safe, user-facing brand name for the deterministic fallback."""
+    text = " ".join(str(prompt or "").split())
+    patterns = (
+        r"(?:named|called|اسم(?:ه|ها)?|اسمه)\s+([A-Za-z][A-Za-z0-9 &'’-]{1,48})",
+        r"(?:named|called|اسم(?:ه|ها)?|اسمه)\s+([\u0600-\u06ff][\u0600-\u06ff\s]{1,38})",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, text, re.IGNORECASE)
+        if match:
+            candidate = re.split(r"\s*(?:,|؛|،|with|with a|مع|بتصميم|and)\b", match.group(1), maxsplit=1, flags=re.IGNORECASE)[0].strip(" .:؛،,")
+            if 2 <= len(candidate) <= 50:
+                return candidate
+    return "موقعك الجديد"
+
+
+def _fallback_cafe_files(prompt: str) -> list[dict[str, str]]:
+    """Return a brief but semantically aligned cafe fallback when generation is unavailable."""
+    brand = escape(_fallback_brand_name(prompt))
+    english = bool(re.search(r"\b(?:cafe|coffee|menu|drinks|warm)\b|باللغة\s+الإنجليزية|إنجليزي|انجليزي", prompt, re.IGNORECASE))
+    if english:
+        html = f'''<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{brand} | Coffee &amp; Conversation</title><link rel="stylesheet" href="style.css"></head><body><header><strong>{brand}</strong><nav><a href="#menu">Menu</a><a href="#contact">Contact</a></nav></header><main><section class="hero"><p class="eyebrow">Warm coffee. Slow moments.</p><h1>Welcome to {brand}</h1><p>A cozy neighborhood cafe serving crafted coffee, comforting drinks, and good conversation.</p><a class="btn" href="#menu">Explore the menu</a></section><section id="menu" class="menu"><h2>Drinks menu</h2><div class="grid"><article><h3>House Latte</h3><p>Silky espresso with steamed milk.</p><b>$5.50</b></article><article><h3>Cold Brew</h3><p>Slow-steeped, smooth, and refreshing.</p><b>$4.50</b></article><article><h3>Hot Chocolate</h3><p>Rich cocoa with a soft finish.</p><b>$4.00</b></article></div></section><section id="contact" class="contact"><h2>Come say hello</h2><p>Open daily for your next warm cup and quiet moment.</p><a class="btn" href="mailto:hello@example.com">Contact us</a></section></main><footer>© 2026 {brand}</footer></body></html>'''
+        css = '''*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;color:#3b2418;background:#fff8ef;line-height:1.7}header{display:flex;justify-content:space-between;align-items:center;padding:1.2rem 8%;background:#fff8ef}header strong{font-size:1.5rem;color:#7a3e22}nav a{margin-inline-start:1.2rem;color:#5c3828;text-decoration:none}.hero{padding:8rem 8%;background:linear-gradient(135deg,#4b2418,#a7643d);color:#fff}.hero h1{max-width:850px;font-size:clamp(3rem,8vw,7rem);line-height:1.05;margin:.2em 0}.hero p{max-width:650px;font-size:1.2rem}.eyebrow{letter-spacing:.12em;text-transform:uppercase;opacity:.8}.btn{display:inline-block;margin-top:1rem;padding:.8rem 1.2rem;border-radius:999px;background:#f5c27c;color:#3b2418;text-decoration:none;font-weight:700}.menu,.contact{padding:5rem 8%;max-width:1200px;margin:auto}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1.2rem}.grid article{padding:1.8rem;border-radius:20px;background:#fff;box-shadow:0 12px 35px #5b2e1c18}.grid b{color:#a05532}.contact{margin-top:2rem;border-radius:28px;background:#ead0b1}@media(max-width:700px){.grid{grid-template-columns:1fr}nav a{margin-inline-start:.5rem}}'''
+        return [{"path": "index.html", "content": html}, {"path": "style.css", "content": css}]
+    files = _fallback_complex_files(prompt, cafe_only=False)
+    brand = _fallback_brand_name(prompt)
+    return [{"path": item["path"], "content": item["content"].replace("نواة", brand).replace("إدارة مشاريعك بوضوح", "قهوة ومشروبات بلحظات دافئة")} for item in files]
+
+
+def _fallback_complex_files(prompt: str, cafe_only: bool = True) -> list[dict[str, str]]:
     """Return a useful offline landing page when the model connection is unavailable."""
+    if cafe_only and re.search(r"cafe|coffee|menu|drinks|مقهى|قهوة|مشروبات", prompt, re.IGNORECASE):
+        return _fallback_cafe_files(prompt)
     html = '''<!doctype html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>نواة | إدارة مشاريعك بوضوح</title><link rel="stylesheet" href="style.css"></head><body><header><strong>نواة</strong><nav><a href="#features">الميزات</a><a href="#pricing">الأسعار</a><a href="#faq">الأسئلة</a><a class="btn" href="#contact">ابدأ مجانًا</a></nav></header><main><section class="hero"><div><span>إدارة أذكى. إنجاز أسرع.</span><h1>اجعل كل مشروع يتحرك إلى الأمام.</h1><p>مساحة عمل عربية تجمع فريقك ومهامك ونتائجك في مكان واحد.</p><a class="btn" href="#contact">ابدأ مجانًا</a></div><aside><small>التقدم هذا الأسبوع</small><b>84%</b><div class="bar"><i></i></div><small>+18% مقارنة بالأسبوع السابق</small></aside></section><section class="stats"><b>12K+<small>مهمة مكتملة</small></b><b>98%<small>رضا العملاء</small></b><b>3.4x<small>سرعة الإنجاز</small></b></section><section id="features"><span>كل ما تحتاجه</span><h2>أدوات بسيطة لفرق طموحة</h2><div class="grid"><article><b>لوحة موحدة</b><p>رؤية واضحة للمهام والمواعيد والمسؤوليات.</p></article><article><b>تعاون فوري</b><p>تعليقات وملفات وتحديثات في سياق العمل.</p></article><article><b>تقارير ذكية</b><p>قرارات أفضل ببيانات سهلة القراءة.</p></article></div></section><section id="pricing"><span>خطط مرنة</span><h2>اختر ما يناسب فريقك</h2><div class="grid"><article><h3>البداية</h3><b>مجاني</b><p>لثلاثة أعضاء ومشروعين.</p></article><article class="featured"><h3>النمو</h3><b>49 ر.س / شهر</b><p>لفرق صغيرة مع تقارير متقدمة.</p></article><article><h3>الاحتراف</h3><b>99 ر.س / شهر</b><p>للمؤسسات مع أذونات كاملة.</p></article></div></section><section id="faq"><h2>أسئلة شائعة</h2><details open><summary>هل يمكن تجربة نواة مجانًا؟</summary><p>نعم، ابدأ دون بطاقة ائتمانية.</p></details><details><summary>هل تعمل على الهاتف؟</summary><p>نعم، التصميم متجاوب.</p></details></section><section id="contact" class="contact"><div><span>لنبدأ</span><h2>جاهز لتنظيم عملك؟</h2></div><form><input placeholder="الاسم الكامل" required><input type="email" placeholder="البريد الإلكتروني" required><button class="btn">أرسل الطلب</button></form></section></main><footer>© 2026 نواة — إدارة مشاريع بوضوح</footer><script src="script.js"></script></body></html>'''
     css = '''*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;color:#102a43;background:#f6fbf9;line-height:1.7}header{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;padding:1rem 7%;background:#ffffffee;backdrop-filter:blur(12px)}header strong{font-size:1.5rem;color:#087f5b}nav a{margin-inline-start:1rem;color:#24445e;text-decoration:none}.btn{display:inline-block;border:0;border-radius:12px;padding:.7rem 1.2rem;background:#087f5b;color:white!important;text-decoration:none;cursor:pointer}.hero{display:grid;grid-template-columns:1.3fr .7fr;gap:3rem;align-items:center;padding:7rem 7%;background:linear-gradient(135deg,#102a43,#087f5b);color:white}.hero h1{font-size:clamp(2.5rem,6vw,5.5rem);line-height:1.1}.hero aside,article{padding:2rem;border-radius:24px;background:white;color:#102a43;box-shadow:0 20px 60px #102a4322}.hero aside b{display:block;font-size:4rem;color:#087f5b}.bar{height:12px;background:#dcece6;border-radius:99px}.bar i{display:block;width:84%;height:100%;background:#087f5b;border-radius:inherit}.stats,.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1.3rem}.stats{padding:2rem 7%;background:white;text-align:center}.stats b{font-size:2rem;color:#087f5b}.stats small{display:block;color:#617587;font-size:.9rem}main>section:not(.hero){padding:5rem 7%;max-width:1200px;margin:auto}h2{font-size:clamp(2rem,4vw,3.5rem)}article b{color:#087f5b;font-size:1.3rem}.featured{border:3px solid #36b37e}.contact{margin:2rem 7% 5rem!important;max-width:none!important;display:grid;grid-template-columns:1fr 1fr;background:#102a43;color:white;border-radius:30px}.contact form{display:grid;gap:1rem}.contact input{padding:1rem;border:0;border-radius:10px}footer{text-align:center;padding:2rem;background:#071c2e;color:#b8d3c9}@media(max-width:700px){nav a:not(.btn){display:none}.hero,.contact{grid-template-columns:1fr}.stats,.grid{grid-template-columns:1fr}}'''
     js = "document.querySelector('form')?.addEventListener('submit',e=>{e.preventDefault();alert('شكرًا! سيتواصل معك فريق نواة قريبًا.')});"
@@ -307,7 +339,10 @@ def _generate_site_files(prompt: str, existing: dict[str, str]) -> dict[str, Any
             # Use the preconfigured Hermes OpenAI-compatible client. It reads the
             # proxy base URL and auth configuration from the runtime environment;
             # passing a manually reconstructed base URL can drop proxy auth headers.
-            client = OpenAI(timeout=_LLM_TIMEOUT)
+            # The website job already owns its single bounded attempt. The SDK's
+            # default retries can multiply this timeout and leave the queue in
+            # Generating far beyond the advertised limit.
+            client = OpenAI(timeout=_LLM_TIMEOUT, max_retries=0)
             response = client.chat.completions.create(
                 model=os.getenv("HERMES_WEBSITE_BUILDER_MODEL", "gpt-5-mini"),
                 messages=[
@@ -330,10 +365,11 @@ def _generate_site_files(prompt: str, existing: dict[str, str]) -> dict[str, Any
                 if "APIConnectionError" in type(exc).__name__ or "Timeout" in type(exc).__name__ or "Connection error" in str(exc) or "Codex Responses stream" in str(exc):
                     fallback_files = _validate_generated_files(_fallback_edit_files(prompt, existing) if existing else _fallback_complex_files(prompt))
                     return {
-                        "name": "موقع نواة - منصة إدارة المشاريع",
-                        "summary": "تم تطبيق التعديل محليًا بسبب انقطاع مؤقت في خدمة التوليد.",
+                        "name": _fallback_brand_name(prompt),
+                        "summary": "تعذر الوصول إلى مولد المواقع؛ تم تجهيز معاينة احتياطية مرتبطة بطلبك ويمكن إعادة التوليد لاحقًا.",
                         "files": fallback_files,
                         "manifest": _infer_project_manifest(fallback_files),
+                        "fallback": True,
                     }
                 detail = " ".join(str(exc).split())[:300]
                 raise RuntimeError(f"Website generation failed ({type(exc).__name__}): {detail}") from None
@@ -420,7 +456,7 @@ def _selected_version(meta: dict[str, Any]) -> str | None:
 def _project_summary(project: Path) -> dict[str, Any]:
     meta = _read_meta(project)
     files = sorted(str(path.relative_to(project / "source")).replace(os.sep, "/") for path in (project / "source").rglob("*") if path.is_file())
-    return {**{k: meta.get(k) for k in ("id", "name", "prompt", "status", "created_at", "updated_at", "published_url", "versions", "active_version", "last_error", "agent_summary", "job_id", "routing_engine", "project_manifest")}, "files": files}
+    return {**{k: meta.get(k) for k in ("id", "name", "prompt", "status", "created_at", "updated_at", "published_url", "versions", "active_version", "last_error", "agent_summary", "generation_fallback", "job_id", "routing_engine", "project_manifest")}, "files": files}
 
 
 @router.get("/api/website-projects")
@@ -475,7 +511,8 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
     def work() -> None:
         try:
             try:
-                engine, generated = run_task(project, instruction, _generate_site_files)
+                is_first_generation = not (meta.get("versions") or []) and str(meta.get("prompt") or "") == instruction
+                engine, generated = run_task(project, instruction, _generate_site_files, existing={} if is_first_generation else None)
             except Exception as exc:
                 detail = str(exc)
                 if "Codex Responses stream" not in detail:
@@ -490,7 +527,7 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
             for relative, content in generated["files"].items():
                 _safe_file(project, relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 _safe_file(project, relative).write_text(content, encoding="utf-8")
-            meta.update(status="Draft", name=str(generated.get("name") or meta.get("name"))[:80], prompt=instruction[:1000], agent_summary=str(generated.get("summary") or "")[:500], routing_engine=engine, updated_at=time.time(), last_error=None)
+            meta.update(status="Draft", name=str(generated.get("name") or meta.get("name"))[:80], prompt=instruction[:1000], agent_summary=str(generated.get("summary") or "")[:500], generation_fallback=bool(generated.get("fallback")), routing_engine=engine, updated_at=time.time(), last_error=None)
         except asyncio.TimeoutError:
             meta.update(status="Failed", last_error="انتهت مهلة توليد الموقع.", updated_at=time.time())
             raise RuntimeError("Website generation timed out") from None
