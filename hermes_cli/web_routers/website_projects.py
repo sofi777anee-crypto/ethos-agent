@@ -16,13 +16,14 @@ import time
 import uuid
 import base64
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 
 from hermes_cli.config import get_hermes_home
 from hermes_cli.web_routers.website_task_orchestrator import run_task
@@ -692,6 +693,15 @@ async def preview_project(request: Request, project_id: str, file_path: str = "i
     target = (base / relative).resolve()
     if base.resolve() not in target.parents or not target.is_file():
         raise HTTPException(404, "Preview file not found")
+    if target.suffix.lower() == ".html":
+        content = target.read_text(encoding="utf-8", errors="replace")
+        token = request.query_params.get("token", "")
+        version = request.query_params.get("version", "")
+        if token:
+            suffix = f"?version={urllib.parse.quote(version)}&token={urllib.parse.quote(token)}" if version else f"?token={urllib.parse.quote(token)}"
+            asset_pattern = re.compile(r'((?:href|src)=")((?!https?://|/|#)[^"]+\.(?:css|js|html)(?:\?[^" ]*)?)(")', re.IGNORECASE)
+            content = asset_pattern.sub(lambda match: f"{match.group(1)}{match.group(2).split('?')[0]}{suffix}{match.group(3)}", content)
+        return HTMLResponse(content)
     return FileResponse(target)
 
 
