@@ -446,20 +446,20 @@ class DeploymentResult:
 
 
 class DeploymentProvider:
-    def deploy(self, project: Path, project_id: str) -> DeploymentResult:
+    def deploy(self, project: Path, project_id: str, version: str | None = None) -> DeploymentResult:
         raise NotImplementedError
 
 
 class StaticDeploymentProvider(DeploymentProvider):
     """Deploy a static snapshot through the configured server-side provider."""
-    def deploy(self, project: Path, project_id: str) -> DeploymentResult:
+    def deploy(self, project: Path, project_id: str, version: str | None = None) -> DeploymentResult:
         endpoint = os.getenv("STATIC_DEPLOYMENT_API_URL", "https://api.vercel.com").strip().rstrip("/")
         token = os.getenv("STATIC_DEPLOYMENT_TOKEN", "").strip()
         if not token:
             raise RuntimeError("Publishing is not configured on this server")
         meta = _read_meta(project)
         versions = meta.get("versions") or []
-        selected_version = _selected_version(meta)
+        selected_version = version or _selected_version(meta)
         if not versions or not selected_version:
             raise RuntimeError("Publishing requires a successful build")
         snapshot = (project / "versions" / selected_version).resolve()
@@ -469,6 +469,8 @@ class StaticDeploymentProvider(DeploymentProvider):
             if not path.is_file():
                 continue
             relative = str(path.relative_to(snapshot)).replace(os.sep, "/")
+            if relative.startswith(("verification/", "deployment-verification/")):
+                continue
             data = path.read_bytes()
             total += len(data)
             if total > _MAX_PROJECT_BYTES:
@@ -1064,7 +1066,23 @@ async def rollback_project(request: Request, project_id: str, body: dict[str, An
     requested = str((body or {}).get("version") or "").strip()
     if requested not in versions:
         raise HTTPException(404, "Version not found")
-    meta.update(status="Preview ready", updated_at=time.time(), last_error=None)
+    previous_active = meta.get("active_version")
     meta["active_version"] = requested
-    _write_meta(project, meta)
+    if meta.get("published_url"):
+        try:
+            meta.update(status="Deploying", phase="rollback_deploying", updated_at=time.time(), last_error=None)
+            _write_meta(project, meta)
+            result = StaticDeploymentProvider().deploy(project, project_id, requested)
+            verification_dir = project / "versions" / requested / "deployment-verification-rollback"
+            report = verify_published(result.url, timeout=_BUILD_TIMEOUT, artifact_dir=verification_dir)
+            meta["last_good_deployment"] = {"version": requested, "url": result.url, "deployment_id": result.deployment_id, "verification": report, "updated_at": time.time()}
+            meta.update(status="Published", phase="rollback_verified", published_url=result.url, deployment_id=result.deployment_id, updated_at=time.time(), last_error=None)
+            _write_meta(project, meta)
+        except RuntimeError as exc:
+            meta.update(status="Failed", phase="rollback_failed", active_version=previous_active, last_error=str(exc)[-4000:], updated_at=time.time())
+            _write_meta(project, meta)
+            raise HTTPException(503, "Rollback verification failed") from None
+    else:
+        meta.update(status="Preview ready", phase="rollback_local", updated_at=time.time(), last_error=None)
+        _write_meta(project, meta)
     return _project_summary(project)

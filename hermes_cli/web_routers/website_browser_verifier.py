@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -80,19 +81,35 @@ def _http_metrics(url: str, timeout: int) -> dict[str, Any]:
     with urllib.request.urlopen(request, timeout=timeout) as response:
         body = response.read()
         status = getattr(response, "status", 200)
-    return {"http_status": status, "ttfb_ms": round((time.perf_counter() - started) * 1000, 1), "body_bytes": len(body)}
+    return {"http_status": status, "ttfb_ms": round((time.perf_counter() - started) * 1000, 1), "body_bytes": len(body), "request_count_estimate": 1}
 
 
 def _local_performance(output: Path) -> dict[str, Any]:
     files = [path for path in output.rglob("*") if path.is_file() and path.stat().st_size <= 25 * 1024 * 1024]
     sizes = sorted(((path.name, path.stat().st_size) for path in files), key=lambda item: item[1], reverse=True)
     recommendations = []
+    html = (output / "index.html").read_text(encoding="utf-8", errors="replace") if (output / "index.html").is_file() else ""
+    request_estimate = len(re.findall(r"(?:src|href)=[\"']([^\"'#]+)", html)) + 1
+    category_bytes = {"javascript_bytes": 0, "css_bytes": 0, "image_bytes": 0}
+    for path in files:
+        suffix = path.suffix.lower()
+        size = path.stat().st_size
+        if suffix in {".js", ".mjs", ".jsx", ".ts", ".tsx"}:
+            category_bytes["javascript_bytes"] += size
+        elif suffix in {".css", ".scss", ".sass"}:
+            category_bytes["css_bytes"] += size
+        elif suffix in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".svg"}:
+            category_bytes["image_bytes"] += size
     if sizes and sizes[0][1] > 500_000:
         recommendations.append(f"Asset {sizes[0][0]} is larger than 500 KB")
     total = sum(size for _, size in sizes)
     if total > 3_000_000:
         recommendations.append("Preview assets exceed 3 MB")
-    return {"total_asset_bytes": total, "file_count": len(files), "largest_assets": sizes[:5], "recommendations": recommendations}
+    if category_bytes["javascript_bytes"] > 500_000:
+        recommendations.append("JavaScript assets exceed 500 KB")
+    if category_bytes["image_bytes"] > 1_500_000:
+        recommendations.append("Image assets exceed 1.5 MB")
+    return {"total_asset_bytes": total, "file_count": len(files), "request_count_estimate": request_estimate, **category_bytes, "largest_assets": sizes[:5], "recommendations": recommendations}
 
 
 class _QuietHandler(SimpleHTTPRequestHandler):

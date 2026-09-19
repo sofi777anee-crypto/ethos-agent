@@ -432,3 +432,30 @@ def test_project_summary_exposes_last_good_version_after_build(client):
     built = client.post(f"/api/website-projects/{project['id']}/build")
     assert built.status_code == 200
     assert built.json()["last_good_version"] == built.json()["active_version"]
+
+
+def test_published_rollback_redeploys_requested_version(client, monkeypatch):
+    project = client.post("/api/website-projects", json={"prompt": "rollback"}).json()
+    root = website_projects._root() / project["id"]
+    for version in ("v1", "v2"):
+        snapshot = root / "versions" / version
+        snapshot.mkdir(parents=True)
+        (snapshot / "index.html").write_text(f"<html><body><h1>{version}</h1></body></html>", encoding="utf-8")
+    metadata_path = root / "project.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    metadata.update(versions=["v1", "v2"], active_version="v2", published_url="https://old.example.test")
+    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+    deployed = {}
+
+    class Provider:
+        def deploy(self, _project, _project_id, version=None):
+            deployed["version"] = version
+            return website_projects.DeploymentResult("https://rolled.example.test", "dpl-rollback")
+
+    monkeypatch.setattr(website_projects, "StaticDeploymentProvider", Provider)
+    monkeypatch.setattr(website_projects, "verify_published", lambda *_args, **_kwargs: {"status": "passed", "viewports": {}})
+    response = client.post(f"/api/website-projects/{project['id']}/rollback", json={"version": "v1"})
+    assert response.status_code == 200
+    assert deployed["version"] == "v1"
+    assert response.json()["active_version"] == "v1"
+    assert response.json()["published_url"] == "https://rolled.example.test"
