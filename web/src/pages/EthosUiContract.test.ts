@@ -48,6 +48,14 @@ describe("Ethos chat UI contract", () => {
     expect(app).toContain('collapsed && "lg:w-14"');
   });
 
+  it("renders explicit approval controls instead of hiding approval requests", () => {
+    expect(page).toContain('on<EventPayload>("approval.request"')
+    expect(page).toContain('gateway.request("approval.respond"')
+    expect(page).toContain('className="ethos-approval-prompt"')
+    expect(page).toContain("موافقة مرة واحدة")
+    expect(styles).toContain(".ethos-approval-prompt")
+  });
+
   it("offers an accessible reconnect action when the gateway fails", () => {
     expect(page).toContain('className="ethos-error" role="alert"');
     expect(page).toContain('connection === "error"');

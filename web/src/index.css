@@ -1234,6 +1234,9 @@ html[dir="rtl"] {
 .ethos-attachment-chip button { display: inline-flex; color: #64748b; }
 .ethos-attachment-chip button:hover { color: #b42318; }
 
+.ethos-approval-prompt { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; margin: .75rem 0; padding: .85rem 1rem; border: 1px solid #d6a94c; border-radius: .9rem; background: #fffbeb; box-shadow: 0 10px 24px rgb(15 23 42 / 6%); }
+.ethos-approval-prompt .ethos-blocking-choices { flex: 1 1 100%; }
+.ethos-approval-prompt button { font-weight: 600; }
 .ethos-blocking-prompt {
   display: flex;
   flex-wrap: wrap;
