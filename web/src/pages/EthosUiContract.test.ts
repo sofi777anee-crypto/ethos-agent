@@ -37,6 +37,8 @@ describe("Ethos chat UI contract", () => {
     expect(app).not.toContain('"/website-builder": WebsiteBuilderPage');
     expect(page).toContain('aria-label="إنشاء موقع"');
     expect(page).toContain("صفحة\\s+هبوط");
+    expect(page).toContain("const createNewProject = isWebsiteBuilderRequest(instruction)");
+    expect(page).toContain("!createNewProject && websiteProject");
   });
 
   it("keeps the collapsed desktop sidebar at 48px", () => {

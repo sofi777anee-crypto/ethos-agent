@@ -1403,6 +1403,7 @@ export default function BubbleChatPage() {
   }
   async function runWebsiteBuilderRequest(instruction: string) {
     if (websiteBusy || !instruction.trim()) return;
+    const createNewProject = isWebsiteBuilderRequest(instruction);
     const userId = `website-user-${Date.now()}`;
     const assistantId = `website-assistant-${Date.now()}`;
     setWebsiteBusy("refresh");
@@ -1413,7 +1414,9 @@ export default function BubbleChatPage() {
       { id: assistantId, role: "assistant", content: "سأبني الموقع داخل هذه المحادثة، ثم أجهز المعاينة لك.", time: nowLabel(), status: "streaming" },
     ]);
     try {
-      const draftProject = websiteProject
+      // A fresh creation request must never mutate the previous card's project.
+      // Only non-creation instructions (explicit follow-up edits) reuse it.
+      const draftProject = !createNewProject && websiteProject
         ? await websiteProjectsApi.agentEdit(websiteProject.id, instruction, true)
         : await websiteProjectsApi.generate((await websiteProjectsApi.create(instruction)).id, instruction, true);
       persistWebsiteProject(draftProject);
