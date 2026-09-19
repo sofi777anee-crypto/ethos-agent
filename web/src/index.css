@@ -1841,6 +1841,8 @@ html[dir="rtl"] {
 .website-result-toolbar { display:flex; align-items:center; justify-content:space-between; padding:.6rem 1rem; color:#73737d; font-size:.7rem; }
 .website-result-progress { display:flex; align-items:center; gap:.5rem; padding:.65rem 1rem; border-top:1px solid #ececf1; border-bottom:1px solid #ececf1; color:#315d9b; font-size:.78rem; }
 .website-result-error { display:flex; flex-direction:column; gap:.25rem; margin:0 1rem; padding:.7rem .8rem; border:1px solid #f1c5cd; border-radius:.6rem; color:#8d263d; background:#fff5f6; font-size:.75rem; }
+.website-result-fallback { display:flex; flex-direction:column; gap:.25rem; margin:0 1rem; padding:.7rem .8rem; border:1px solid #ead9b0; border-radius:.6rem; color:#6b5425; background:#fffaf0; font-size:.75rem; }
+.website-result-fallback small { color:#806b3b; font-size:.68rem; }
 .website-result-error small { color:#a34e60; font-size:.68rem; }
 .website-editor { display:grid; gap:.45rem; margin-top:.65rem; }
 .website-editor textarea { min-height:260px; width:100%; resize:vertical; border:1px solid #d8dee9; border-radius:.5rem; padding:.7rem; font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace; color:#172033; background:#fff; direction:ltr; }
