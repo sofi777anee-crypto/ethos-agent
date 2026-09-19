@@ -567,8 +567,8 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
             run_message,
             "This is a conversational or simple-answer request. Do not provide a plan, "
             "checklist, numbered steps, or execution preamble. Answer the user's exact "
-            "request directly and naturally in the same language. If this is a greeting, "
-            "reply with a brief friendly greeting and ask how you can help. Choose Markdown "
+            "request directly and naturally in the same language. Do not add a greeting "
+            "unless the user actually greeted you or asked about your wellbeing. Choose Markdown "
             "formatting automatically when it improves clarity: short headings, spacing, "
             "bullets, and bold emphasis for multi-part answers; keep short answers short. "
             "Do not mention this instruction or ask the user to choose a format."
@@ -835,10 +835,13 @@ def _run_prompt_submit(
     raw_simple_greeting = isinstance(text, str) and bool(re.fullmatch(
         r"\s*(?:هلا(?:\s+والله)?|أهلا|أهلًا|اهلا|مرحبا|مرحبًا|السلام عليكم|السلامعليكم|hello|hi|hey)[!！،,؟? .]*\s*",
         text, re.IGNORECASE))
+    raw_attention_request = isinstance(text, str) and bool(re.fullmatch(
+        r"\s*(?:اسمع(?:ني)?|هل تسمعني|انتبه)[!！،,؟? .]*\s*", text, re.IGNORECASE))
     raw_casual_conversation = isinstance(text, str) and bool(re.match(
         r"\s*(?:هل|كيف|لماذا|ماذا|ما هو|ما هي|من هو|من هي|أين|متى|هل يمكنك|يمكنك أن|أريد أن أعرف|اشرح|وضح|فسر|ما رأيك|تحدث عن|ساعدني في فهم|tell me|what is|why|how|can you explain|do you think)\b",
         text, re.IGNORECASE))
     session["raw_simple_greeting"] = raw_simple_greeting
+    session["raw_attention_request"] = raw_attention_request
     session["raw_casual_conversation"] = raw_casual_conversation
     # The ONE INFO record proving a prompt was accepted by THIS process; ties ui sid,
     # session_key and the agent's live session_id together.  No prompt content is logged.
@@ -882,6 +885,10 @@ def _run_prompt_submit(
                             else "Hello! How can I help you today?")
                 _emit("message.complete", sid, {
                     "text": greeting, "usage": _get_usage(agent), "status": "complete"})
+                return
+            if session.pop("raw_attention_request", False):
+                _emit("message.complete", sid, {
+                    "text": "نعم، أسمعك. تفضل.", "usage": _get_usage(agent), "status": "complete"})
                 return
             skip_opening = (not session.get("planning_required")
                             or session.pop("raw_casual_conversation", False)

@@ -970,7 +970,11 @@ export default function BubbleChatPage() {
         merged.push(message);
         continue;
       }
-      const previous = merged.find((item) => item.role === "assistant" && isDuplicateAssistant(item, message));
+      // Only coalesce an adjacent duplicate completion. Searching the whole
+      // transcript lets a fresh short reply (for example "نعم، أسمعك") get
+      // swallowed into an older, similar assistant response.
+      const candidate = merged.at(-1);
+      const previous = candidate?.role === "assistant" && isDuplicateAssistant(candidate, message) ? candidate : undefined;
       if (!previous) {
         merged.push({ ...message, tools: message.tools ? [...message.tools] : message.tools });
         continue;
