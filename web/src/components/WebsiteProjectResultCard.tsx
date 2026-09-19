@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { websiteProjectsApi, type WebsiteProject } from "@/lib/website-projects";
 
-export type WebsiteProjectAction = "refresh" | "publish" | "pause" | "resume" | "retry" | null;
+export type WebsiteProjectAction = "refresh" | "publish" | "pause" | "resume" | "cancel" | "retry" | null;
 
 type Props = {
   project: WebsiteProject;
@@ -15,11 +15,12 @@ type Props = {
   progress?: string | null;
   onRetry: () => void;
   onPause: () => void;
+  onCancel: () => void;
   onResume: () => void;
   onRollback: (version: string) => void;
 };
 
-export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, onPublish, onEdit, progress, onRetry, onPause, onResume, onRollback }: Props) {
+export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, onPublish, onEdit, progress, onRetry, onPause, onCancel, onResume, onRollback }: Props) {
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [fileContent, setFileContent] = useState<string>("");
   const [compareVersion, setCompareVersion] = useState<string>("");
@@ -88,6 +89,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
           <button type="button" className="website-result-action" onClick={onEdit}><Sparkles className="h-4 w-4" />Ask for changes</button>
           {project.status === "Paused" ? <button type="button" className="website-result-action" onClick={onResume} disabled={busy !== null}><RotateCw className={cn("h-4 w-4", busy === "resume" && "animate-spin")} />Resume</button> : null}
           {project.job_id && project.job_status === "queued" ? <button type="button" className="website-result-action" onClick={onPause} disabled={busy !== null}><RotateCw className={cn("h-4 w-4", busy === "pause" && "animate-spin")} />Pause</button> : null}
+          {project.job_id && ["queued", "running", "cancelling"].includes(project.job_status || "") ? <button type="button" className="website-result-action" onClick={onCancel} disabled={busy !== null}><RotateCw className={cn("h-4 w-4", busy === "cancel" && "animate-spin")} />Cancel</button> : null}
           {project.status === "Draft" ? <button type="button" className="website-result-action website-result-action-primary" onClick={onBuild} disabled={busy !== null}><RotateCw className={cn("h-4 w-4", busy === "refresh" && "animate-spin")} />Build preview</button> : null}
           <button type="button" className="website-result-action" onClick={project.status === "Failed" ? onRetry : onRefresh} disabled={busy !== null}><RotateCw className={cn("h-4 w-4", busy === "refresh" && "animate-spin")} />{project.status === "Failed" ? "Retry" : "Refresh"}</button>
         </div>

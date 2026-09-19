@@ -2,8 +2,8 @@ import { fetchJSON, HERMES_BASE_PATH } from "@/lib/api";
 
 export type WebsiteStatus = "Draft" | "Generating" | "Building" | "Paused" | "Preview ready" | "Deploying" | "Published" | "Failed";
 export type WebsiteProjectManifest = { project_type: "static" | "source" | "node"; entry_file: string | null; build_command: string | null; output_directory: string; file_count: number };
-export type WebsiteProject = { id: string; name: string; prompt: string; status: WebsiteStatus; created_at: number; updated_at: number; published_url?: string | null; versions: string[]; active_version?: string | null; last_error?: string | null; agent_summary?: string | null; generation_fallback?: boolean; job_id?: string | null; job_status?: "queued" | "running" | "paused" | "succeeded" | "failed" | null; routing_engine?: string | null; project_manifest?: WebsiteProjectManifest | null; files?: string[] };
-export type WebsiteJob = { id: string; project_id: string; owner_id: string; kind: string; status: "queued" | "running" | "paused" | "succeeded" | "failed"; error?: string | null; created_at: number; updated_at: number };
+export type WebsiteProject = { id: string; name: string; prompt: string; status: WebsiteStatus; created_at: number; updated_at: number; published_url?: string | null; versions: string[]; active_version?: string | null; last_error?: string | null; agent_summary?: string | null; generation_fallback?: boolean; job_id?: string | null; job_status?: "queued" | "running" | "paused" | "cancelling" | "cancelled" | "succeeded" | "failed" | null; routing_engine?: string | null; project_manifest?: WebsiteProjectManifest | null; files?: string[] };
+export type WebsiteJob = { id: string; project_id: string; owner_id: string; kind: string; status: "queued" | "running" | "paused" | "cancelling" | "cancelled" | "succeeded" | "failed"; error?: string | null; created_at: number; updated_at: number };
 
 export const websiteProjectsApi = {
   list: () => fetchJSON<{ projects: WebsiteProject[] }>("/api/website-projects"),
@@ -13,6 +13,7 @@ export const websiteProjectsApi = {
   get: (id: string) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}`),
   getJob: (id: string, jobId: string) => fetchJSON<WebsiteJob>(`/api/website-projects/${encodeURIComponent(id)}/jobs/${encodeURIComponent(jobId)}`),
   pauseJob: (id: string, jobId: string) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/jobs/${encodeURIComponent(jobId)}/pause`, { method: "POST" }),
+  cancelJob: (id: string, jobId: string) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/jobs/${encodeURIComponent(jobId)}/cancel`, { method: "POST" }),
   resumeJob: (id: string, jobId: string) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/jobs/${encodeURIComponent(jobId)}/resume`, { method: "POST" }),
   retryJob: (id: string, jobId: string) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/jobs/${encodeURIComponent(jobId)}/retry`, { method: "POST" }),
   readFile: (id: string, path: string, version?: string) => fetchJSON<{ content: string }>(`/api/website-projects/${encodeURIComponent(id)}/files/${path.split("/").map(encodeURIComponent).join("/")}${version ? `?version=${encodeURIComponent(version)}` : ""}`),

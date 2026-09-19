@@ -11,7 +11,7 @@ import queue
 import threading
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable
 
 
@@ -26,13 +26,15 @@ class Job:
     created_at: float = 0.0
     updated_at: float = 0.0
     pause_requested: bool = False
+    cancel_requested: bool = False
+    cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
 
     def as_dict(self) -> dict[str, Any]:
-        return self.__dict__.copy()
+        return {key: value for key, value in self.__dict__.items() if key != "cancel_event"}
 
 
 _jobs: dict[str, Job] = {}
-_pending: queue.Queue[tuple[Job, Callable[[], None]]] = queue.Queue()
+_pending: queue.Queue[tuple[Job, Callable[[threading.Event], None]]] = queue.Queue()
 _lock = threading.RLock()
 _started = False
 
@@ -52,9 +54,14 @@ def _worker() -> None:
                     job.status = "paused"
                     job.updated_at = time.time()
                 time.sleep(0.1)
-            callback()
+            if job.cancel_requested:
+                with _lock:
+                    job.status = "cancelled"
+                    job.updated_at = time.time()
+                continue
+            callback(job.cancel_event)
             with _lock:
-                job.status = "succeeded"
+                job.status = "cancelled" if job.cancel_requested else "succeeded"
                 job.updated_at = time.time()
         except Exception as exc:  # the router callback persists project failure state
             with _lock:
@@ -74,7 +81,7 @@ def _ensure_worker() -> None:
         _started = True
 
 
-def enqueue(project_id: str, owner_id: str, kind: str, callback: Callable[[], None]) -> Job:
+def enqueue(project_id: str, owner_id: str, kind: str, callback: Callable[[threading.Event], None]) -> Job:
     _ensure_worker()
     now = time.time()
     job = Job(uuid.uuid4().hex, project_id, owner_id, kind, created_at=now, updated_at=now)
@@ -114,6 +121,18 @@ def pause(job_id: str) -> Job | None:
         return job
 
 
+def cancel(job_id: str) -> Job | None:
+    with _lock:
+        job = _jobs.get(job_id)
+        if job is None or job.status in {"succeeded", "failed", "cancelled"}:
+            return job
+        job.cancel_requested = True
+        job.cancel_event.set()
+        job.status = "cancelled" if job.status == "queued" else "cancelling"
+        job.updated_at = time.time()
+        return job
+
+
 def resume(job_id: str) -> Job | None:
     with _lock:
         job = _jobs.get(job_id)
@@ -126,4 +145,4 @@ def resume(job_id: str) -> Job | None:
         return job
 
 
-__all__ = ["Job", "enqueue", "get", "list_for_project", "pause", "resume", "wait"]
+__all__ = ["Job", "cancel", "enqueue", "get", "list_for_project", "pause", "resume", "wait"]

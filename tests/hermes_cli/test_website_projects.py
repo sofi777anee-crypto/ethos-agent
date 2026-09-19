@@ -345,3 +345,24 @@ def test_completed_background_build_clears_transient_job_id(client):
     assert current["status"] == "Preview ready"
     assert current["job_id"] is None
     assert current["job_status"] is None
+
+
+def test_running_job_can_be_cancelled(client):
+    project = client.post("/api/website-projects", json={"prompt": "cancel me"}).json()
+    started = threading.Event()
+
+    def callback(cancel_event):
+        started.set()
+        while not cancel_event.is_set():
+            time.sleep(0.01)
+
+    job = website_projects.website_job_queue.enqueue(project["id"], "local", "generate", callback)
+    metadata_path = website_projects._root() / project["id"] / "project.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    metadata.update(job_id=job.id, status="Generating")
+    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+    assert started.wait(1)
+    response = client.post(f"/api/website-projects/{project['id']}/jobs/{job.id}/cancel")
+    assert response.status_code == 200
+    assert response.json()["status"] == "Failed"
+    assert response.json()["job_id"] is None

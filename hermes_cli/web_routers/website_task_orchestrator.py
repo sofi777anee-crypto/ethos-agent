@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import socket
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Literal
@@ -121,12 +123,56 @@ def _reject_source_symlinks(source: Path) -> None:
             raise RuntimeError(f"Symlinked website files are not allowed: {path.name}")
 
 
+def _terminate_process(process: subprocess.Popen[str]) -> None:
+    """Terminate the worker and its children without touching unrelated apps."""
+    try:
+        if os.name == "posix":
+            os.killpg(process.pid, signal.SIGTERM)
+        else:
+            process.terminate()
+        process.wait(timeout=5)
+    except (ProcessLookupError, subprocess.TimeoutExpired):
+        if process.poll() is None:
+            if os.name == "posix":
+                os.killpg(process.pid, signal.SIGKILL)
+            else:
+                process.kill()
+            process.wait(timeout=5)
+
+
+def _run_cancellable_process(command: list[str], *, cwd: Path, env: dict[str, str], timeout: int, cancel_event: threading.Event | None) -> subprocess.CompletedProcess[str]:
+    process = subprocess.Popen(
+        command,
+        cwd=cwd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=os.name == "posix",
+    )
+    deadline = time.monotonic() + timeout
+    while process.poll() is None:
+        if cancel_event is not None and cancel_event.is_set():
+            _terminate_process(process)
+            raise RuntimeError("Website job cancelled")
+        if time.monotonic() >= deadline:
+            _terminate_process(process)
+            raise subprocess.TimeoutExpired(command, timeout)
+        time.sleep(0.1)
+    stdout, stderr = process.communicate()
+    result = subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+    if process.returncode:
+        raise subprocess.CalledProcessError(process.returncode, command, output=stdout, stderr=stderr)
+    return result
+
+
 def run_opencode(
     project: Path,
     instruction: str,
     *,
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
     timeout: int | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> dict[str, Any]:
     """Run OpenCode against only ``project/source`` and return normalized files.
 
@@ -159,7 +205,7 @@ def run_opencode(
             command.extend(["--env", f"{key}={value}"])
         command.extend([image, "opencode", "run", "--model", _opencode_model(), "--format", "json", "--auto", prompt])
         try:
-            result = runner(command, cwd=source, env=_worker_env(project), capture_output=True, text=True, timeout=timeout, check=True)
+            result = _run_cancellable_process(command, cwd=source, env=_worker_env(project), timeout=timeout, cancel_event=cancel_event) if runner is subprocess.run else runner(command, cwd=source, env=_worker_env(project), capture_output=True, text=True, timeout=timeout, check=True)
         except FileNotFoundError:
             raise RuntimeError("OpenCode Docker sandbox is unavailable") from None
         except subprocess.TimeoutExpired:
@@ -181,15 +227,8 @@ def run_opencode(
     proxy = _start_compat_proxy() if runner is subprocess.run else None
     proxy_port = proxy[1] if proxy else None
     try:
-        result = runner(
-                [resolved, "run", "--model", f"hermes-proxy/{_opencode_model().split('/', 1)[-1]}" if proxy_port else _opencode_model(), "--format", "json", "--auto", prompt],
-            cwd=source,
-            env=_worker_env(project, proxy_port=proxy_port),
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=True,
-        )
+        command = [resolved, "run", "--model", f"hermes-proxy/{_opencode_model().split('/', 1)[-1]}" if proxy_port else _opencode_model(), "--format", "json", "--auto", prompt]
+        result = _run_cancellable_process(command, cwd=source, env=_worker_env(project, proxy_port=proxy_port), timeout=timeout, cancel_event=cancel_event) if runner is subprocess.run else runner(command, cwd=source, env=_worker_env(project, proxy_port=proxy_port), capture_output=True, text=True, timeout=timeout, check=True)
     except subprocess.TimeoutExpired:
         raise RuntimeError("Complex website task timed out") from None
     except subprocess.CalledProcessError:
@@ -208,7 +247,7 @@ def run_opencode(
     return {"name": "Website project", "summary": "Website task completed", "files": files, "worker_output": (result.stdout or "")[-4000:]}
 
 
-def run_task(project: Path, instruction: str, hermes_generator: Callable[[str, dict[str, str]], dict[str, Any]], *, existing: dict[str, str] | None = None) -> tuple[Engine, dict[str, Any]]:
+def run_task(project: Path, instruction: str, hermes_generator: Callable[[str, dict[str, str]], dict[str, Any]], *, existing: dict[str, str] | None = None, cancel_event: threading.Event | None = None) -> tuple[Engine, dict[str, Any]]:
     engine = choose_engine(instruction)
     current = _current_source(project) if existing is None else existing
     if engine == "opencode":
@@ -217,7 +256,7 @@ def run_task(project: Path, instruction: str, hermes_generator: Callable[[str, d
         sandbox_mode = os.getenv("HERMES_OPENCODE_SANDBOX", "process").strip().lower()
         if sandbox_mode != "docker" and not _opencode_binary():
             raise RuntimeError("OpenCode is required for website coding tasks but is not available on this server")
-        return engine, run_opencode(project, instruction)
+        return engine, run_opencode(project, instruction, cancel_event=cancel_event)
     return engine, hermes_generator(instruction, current)
 
 

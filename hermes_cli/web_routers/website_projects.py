@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import time
 import uuid
 import base64
@@ -123,12 +124,13 @@ def _write_meta(project: Path, meta: dict[str, Any]) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def _run_persisted_job(project: Path, kind: str, instruction: str) -> None:
+def _run_persisted_job(project: Path, kind: str, instruction: str, cancel_event: threading.Event | None = None) -> None:
     """Resume a persisted website job using the same bounded operations as the router."""
     meta = _read_meta(project)
     try:
         if kind == "generate":
-            engine, generated = run_task(project, instruction, _generate_site_files)
+            engine, generated = (run_task(project, instruction, _generate_site_files, cancel_event=cancel_event)
+                                 if cancel_event is not None else run_task(project, instruction, _generate_site_files))
             for relative, content in generated["files"].items():
                 target = _safe_file(project, relative)
                 target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -201,7 +203,7 @@ def _recover_interrupted_projects(root: Path) -> None:
                 str(meta.get("id") or project.name),
                 str(meta.get("owner_id") or "local"),
                 kind,
-                lambda p=project, k=kind, i=instruction: _run_persisted_job(p, k, i),
+                lambda cancel_event, p=project, k=kind, i=instruction: _run_persisted_job(p, k, i, cancel_event),
             )
             meta["job_id"] = job.id
             try:
@@ -592,14 +594,17 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
         raise HTTPException(404, "Website project not found")
     meta.update(status="Generating", phase="analyzing", progress=5, updated_at=time.time(), last_error=None)
     _write_meta(project, meta)
-    def work() -> None:
+    def work(cancel_event: threading.Event | None = None) -> None:
         try:
             meta.update(phase="generating", progress=25, updated_at=time.time())
             _write_meta(project, meta)
             before_files = set(_current_source(project))
             try:
                 is_first_generation = not (meta.get("versions") or []) and str(meta.get("prompt") or "") == instruction
-                engine, generated = run_task(project, instruction, _generate_site_files, existing={} if is_first_generation else None)
+                if cancel_event is None:
+                    engine, generated = run_task(project, instruction, _generate_site_files, existing={} if is_first_generation else None)
+                else:
+                    engine, generated = run_task(project, instruction, _generate_site_files, existing={} if is_first_generation else None, cancel_event=cancel_event)
             except Exception as exc:
                 detail = str(exc)
                 if "Codex Responses stream" not in detail:
@@ -681,6 +686,21 @@ async def pause_project_job(request: Request, project_id: str, job_id: str) -> d
     return _project_summary(project)
 
 
+@router.post("/api/website-projects/{project_id}/jobs/{job_id}/cancel")
+async def cancel_project_job(request: Request, project_id: str, job_id: str) -> dict[str, Any]:
+    project = _project_dir(project_id)
+    meta = _require_owned(project, request)
+    job = website_job_queue.get(job_id)
+    if job is None or job.project_id != project_id or job.owner_id != _owner_id(request):
+        raise HTTPException(404, "Job not found")
+    cancelled = website_job_queue.cancel(job_id)
+    if cancelled is None or cancelled.status not in {"cancelled", "cancelling"}:
+        raise HTTPException(409, "This job cannot be cancelled")
+    meta.update(status="Failed", phase="cancelled", progress=0, job_id=None, last_error="تم إلغاء المهمة بناءً على طلبك.", updated_at=time.time())
+    _write_meta(project, meta)
+    return _project_summary(project)
+
+
 @router.post("/api/website-projects/{project_id}/jobs/{job_id}/resume")
 async def resume_project_job(request: Request, project_id: str, job_id: str) -> dict[str, Any]:
     project = _project_dir(project_id)
@@ -714,7 +734,7 @@ async def retry_project_job(request: Request, project_id: str, job_id: str) -> d
         raise HTTPException(409, "The original generation instruction is missing")
     if old_kind not in {"generate", "build", "deploy"}:
         raise HTTPException(409, "The original website job kind is missing")
-    callback = lambda p=project, k=old_kind, i=instruction: _run_persisted_job(p, k, i)
+    callback = lambda cancel_event, p=project, k=old_kind, i=instruction: _run_persisted_job(p, k, i, cancel_event)
     job = website_job_queue.enqueue(project_id, _owner_id(request), old_kind, callback)
     status_by_kind = {"generate": "Generating", "build": "Building", "deploy": "Deploying"}
     meta.update(status=status_by_kind[old_kind], job_id=job.id, job_kind=old_kind, updated_at=time.time(), last_error=None)
@@ -768,7 +788,7 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
     source = project / "source"
     meta.update(status="Building", phase="building", progress=75, updated_at=time.time(), last_error=None)
     _write_meta(project, meta)
-    def work() -> None:
+    def work(_cancel_event: threading.Event | None = None) -> None:
         try:
             _reject_source_symlinks(source)
             package = source / "package.json"
@@ -846,7 +866,7 @@ async def deploy_project(request: Request, project_id: str, body: dict[str, Any]
         raise HTTPException(409, "Build the project before publishing it")
     meta.update(status="Deploying", updated_at=time.time())
     _write_meta(project, meta)
-    def work() -> None:
+    def work(_cancel_event: threading.Event | None = None) -> None:
         try:
             result = StaticDeploymentProvider().deploy(project, project_id)
             meta.update(status="Published", published_url=result.url, deployment_id=result.deployment_id, updated_at=time.time(), last_error=None)
