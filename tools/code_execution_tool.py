@@ -731,10 +731,15 @@ def execute_code(
     )
 
 
-def _kill_process_group(proc, escalate: bool = False):
-    """Kill the child and its whole process tree via agent.deadline.kill_process_tree: SIGTERM
-    (killpg + psutil descendant sweep; ``taskkill /T /F`` on Windows, where sig is ignored); with
-    ``escalate=True`` wait 5s then SIGKILL survivors. Never raises — falls back to ``proc.kill()``."""
+def _kill_process_group(proc, escalate: bool = False, process_group_id=None):
+    """Kill a child and its descendants, including survivors after the parent exits.
+
+    ``kill_process_tree`` snapshots descendants before signalling the parent, but a child that
+    ignores SIGTERM can outlive the parent and become re-parented before the escalation pass.
+    Callers that created a dedicated process group should pass its id so the later SIGKILL still
+    reaches those survivors. The group id is only used when it is distinct from this process's
+    own group, preventing an accidental self-kill.
+    """
     import signal as _signal
     def _tree_signal(sig) -> None:
         try:
@@ -746,12 +751,27 @@ def _kill_process_group(proc, escalate: bool = False):
                 proc.kill()
             except Exception as e2:
                 logger.debug("Could not kill process: %s", e2, exc_info=True)
+
+    def _group_signal(sig) -> None:
+        if process_group_id is None or sys.platform == "win32":
+            return
+        try:
+            pgid = int(process_group_id)
+            if pgid > 0 and pgid != os.getpgrp():
+                os.killpg(pgid, sig)
+        except (ProcessLookupError, PermissionError, OSError, TypeError, ValueError):
+            pass
+
     _tree_signal(getattr(_signal, "SIGTERM", None))
+    _group_signal(getattr(_signal, "SIGTERM", None))
     if escalate:
         try:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             _tree_signal(getattr(_signal, "SIGKILL", None))
+        # Do this even when proc.wait() succeeded: the parent may have exited while a descendant
+        # ignored SIGTERM, in which case kill_process_tree can no longer discover that descendant.
+        _group_signal(getattr(_signal, "SIGKILL", None))
 
 
 def _load_config() -> dict:

@@ -160,6 +160,45 @@ class TestKernelLifecycle(unittest.TestCase):
         self.assertEqual(fresh["kernel"]["reused"], False)
         self.assertIn("alive", fresh["output"])
 
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX process groups only")
+    def test_teardown_kills_descendant_that_outlives_parent(self):
+        """A child ignoring SIGTERM must not survive its already-exited kernel parent."""
+        import psutil
+
+        parent = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                textwrap.dedent(
+                    """
+                    import subprocess, sys, time
+                    child = subprocess.Popen([
+                        sys.executable,
+                        "-c",
+                        "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)",
+                    ])
+                    print(child.pid, flush=True)
+                    time.sleep(0.1)
+                    """
+                ),
+            ],
+            stdout=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        )
+        process_group_id = os.getpgid(parent.pid)
+        child_pid = int(parent.stdout.readline())
+        parent.wait(timeout=5)
+        from tools.code_execution_tool import _kill_process_group
+
+        _kill_process_group(parent, escalate=True, process_group_id=process_group_id)
+        try:
+            psutil.Process(child_pid).wait(timeout=5)
+        except psutil.NoSuchProcess:
+            pass
+        except psutil.TimeoutExpired:
+            self.fail("descendant survived process-group teardown")
+
     def test_sys_exit_ends_the_kernel(self):
         with _kernel_config():
             done = _run("import sys\nsys.exit(0)")

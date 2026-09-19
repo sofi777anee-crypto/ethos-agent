@@ -311,6 +311,7 @@ class SessionKernel:
         self.tmpdir = self.rpc_token = self.sentinel = ""
         self.sock_path: Optional[str] = None
         self.server_sock: Optional[socket.socket] = None
+        self.process_group_id: Optional[int] = None
         self.stop_event = threading.Event()
         self.death_pipe_w: Optional[int] = None
         self.tool_call_log: List = []
@@ -341,9 +342,9 @@ class SessionKernel:
             except OSError:
                 pass
             self.death_pipe_w = None
-        if self.alive():
+        if self.proc is not None:
             from tools.code_execution_tool import _kill_process_group
-            _kill_process_group(self.proc, escalate=True)
+            _kill_process_group(self.proc, escalate=True, process_group_id=self.process_group_id)
         sock, self.server_sock = self.server_sock, None
         try:
             if sock is not None:
@@ -615,6 +616,11 @@ def _spawn(kernel: SessionKernel, *, child_python: str, child_cwd: str,
             creationflags=subprocess.CREATE_NO_WINDOW if _IS_WINDOWS else 0,
             close_fds=True, pass_fds=pass_fds, startupinfo=startupinfo,
         )
+        if not _IS_WINDOWS:
+            try:
+                kernel.process_group_id = os.getpgid(kernel.proc.pid)
+            except (OSError, ProcessLookupError):
+                kernel.process_group_id = None
     finally:
         if parent_handle and close_handle is not None:
             close_handle(parent_handle)
