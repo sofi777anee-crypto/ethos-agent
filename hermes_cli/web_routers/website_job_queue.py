@@ -1,18 +1,29 @@
-"""Small process-local worker queue for website jobs.
+"""Durable website job queue backed by SQLite.
 
-The queue is deliberately independent from HTTP request lifetimes. Job state is
-also mirrored by the website project metadata, so clients can recover by polling
-/api/website-projects/{id} after a worker restart. Production deployments can
-replace this module with Redis/Celery without changing the router contract.
+The callback remains process-local, but job identity and lifecycle state survive
+worker restarts. Website project recovery rebinds persisted work to a new callback
+when the process starts again.
 """
 from __future__ import annotations
 
 import queue
+import sqlite3
 import threading
 import time
 import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable
+
+_LEASE_SECONDS = 60.0
+_HEARTBEAT_SECONDS = 5.0
+_TERMINAL = {"succeeded", "failed", "cancelled"}
+
+_pending: queue.Queue[tuple["Job", Callable[[threading.Event], None]]] = queue.Queue()
+_lock = threading.RLock()
+_events: dict[str, threading.Event] = {}
+_started = False
+_initialized: set[str] = set()
 
 
 @dataclass
@@ -25,50 +36,137 @@ class Job:
     error: str | None = None
     created_at: float = 0.0
     updated_at: float = 0.0
+    heartbeat_at: float | None = None
+    lease_until: float | None = None
     pause_requested: bool = False
     cancel_requested: bool = False
     cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
 
     def as_dict(self) -> dict[str, Any]:
-        return {key: value for key, value in self.__dict__.items() if key != "cancel_event"}
+        return {
+            "id": self.id,
+            "project_id": self.project_id,
+            "owner_id": self.owner_id,
+            "kind": self.kind,
+            "status": self.status,
+            "error": self.error,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+            "heartbeat_at": self.heartbeat_at,
+            "lease_until": self.lease_until,
+            "pause_requested": self.pause_requested,
+            "cancel_requested": self.cancel_requested,
+        }
 
 
-_jobs: dict[str, Job] = {}
-_pending: queue.Queue[tuple[Job, Callable[[threading.Event], None]]] = queue.Queue()
-_lock = threading.RLock()
-_started = False
+def _db_path() -> Path:
+    from hermes_cli.config import get_hermes_home
+
+    root = (get_hermes_home() / "website-projects").resolve()
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return root / "jobs.sqlite3"
+
+
+def _connect() -> sqlite3.Connection:
+    path = _db_path()
+    key = str(path)
+    conn = sqlite3.connect(str(path), timeout=10, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout=10000")
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    with _lock:
+        if key not in _initialized:
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS website_jobs (
+                    id TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL,
+                    owner_id TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    error TEXT,
+                    created_at REAL NOT NULL,
+                    updated_at REAL NOT NULL,
+                    heartbeat_at REAL,
+                    lease_until REAL,
+                    pause_requested INTEGER NOT NULL DEFAULT 0,
+                    cancel_requested INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS idx_website_jobs_project
+                    ON website_jobs(project_id, owner_id, created_at);
+                """
+            )
+            _initialized.add(key)
+    return conn
+
+
+def _row_to_job(row: sqlite3.Row) -> Job:
+    with _lock:
+        event = _events.setdefault(str(row["id"]), threading.Event())
+    if row["cancel_requested"]:
+        event.set()
+    return Job(
+        id=str(row["id"]),
+        project_id=str(row["project_id"]),
+        owner_id=str(row["owner_id"]),
+        kind=str(row["kind"]),
+        status=str(row["status"]),
+        error=row["error"],
+        created_at=float(row["created_at"]),
+        updated_at=float(row["updated_at"]),
+        heartbeat_at=float(row["heartbeat_at"]) if row["heartbeat_at"] is not None else None,
+        lease_until=float(row["lease_until"]) if row["lease_until"] is not None else None,
+        pause_requested=bool(row["pause_requested"]),
+        cancel_requested=bool(row["cancel_requested"]),
+        cancel_event=event,
+    )
+
+
+def _read(job_id: str) -> Job | None:
+    with _connect() as conn:
+        row = conn.execute("SELECT * FROM website_jobs WHERE id = ?", (job_id,)).fetchone()
+    return _row_to_job(row) if row else None
+
+
+def _update(job_id: str, **values: Any) -> None:
+    if not values:
+        return
+    values["updated_at"] = time.time()
+    assignments = ", ".join(f"{key} = ?" for key in values)
+    with _connect() as conn:
+        conn.execute(f"UPDATE website_jobs SET {assignments} WHERE id = ?", (*values.values(), job_id))
+
+
+def _heartbeat_loop(job: Job, stop: threading.Event) -> None:
+    while not stop.wait(_HEARTBEAT_SECONDS):
+        now = time.time()
+        _update(job.id, heartbeat_at=now, lease_until=now + _LEASE_SECONDS)
 
 
 def _worker() -> None:
     while True:
         job, callback = _pending.get()
+        heartbeat_stop = threading.Event()
+        heartbeat_thread: threading.Thread | None = None
         try:
-            with _lock:
-                job.status = "running"
-                job.updated_at = time.time()
-            while True:
-                with _lock:
-                    paused = job.pause_requested
-                    if not paused:
-                        break
-                    job.status = "paused"
-                    job.updated_at = time.time()
-                time.sleep(0.1)
-            if job.cancel_requested:
-                with _lock:
-                    job.status = "cancelled"
-                    job.updated_at = time.time()
+            latest = _read(job.id) or job
+            if latest.cancel_requested:
+                _update(job.id, status="cancelled", lease_until=None)
                 continue
+            now = time.time()
+            _update(job.id, status="running", heartbeat_at=now, lease_until=now + _LEASE_SECONDS)
+            heartbeat_thread = threading.Thread(target=_heartbeat_loop, args=(job, heartbeat_stop), daemon=True)
+            heartbeat_thread.start()
             callback(job.cancel_event)
-            with _lock:
-                job.status = "cancelled" if job.cancel_requested else "succeeded"
-                job.updated_at = time.time()
-        except Exception as exc:  # the router callback persists project failure state
-            with _lock:
-                job.status = "failed"
-                job.error = str(exc)[-4000:]
-                job.updated_at = time.time()
+            final_status = "cancelled" if job.cancel_requested or job.cancel_event.is_set() else "succeeded"
+            _update(job.id, status=final_status, heartbeat_at=time.time(), lease_until=None)
+        except Exception as exc:
+            _update(job.id, status="failed", error=str(exc)[-4000:], lease_until=None)
         finally:
+            heartbeat_stop.set()
+            if heartbeat_thread is not None:
+                heartbeat_thread.join(timeout=1)
             _pending.task_done()
 
 
@@ -86,63 +184,75 @@ def enqueue(project_id: str, owner_id: str, kind: str, callback: Callable[[threa
     now = time.time()
     job = Job(uuid.uuid4().hex, project_id, owner_id, kind, created_at=now, updated_at=now)
     with _lock:
-        _jobs[job.id] = job
+        _events[job.id] = job.cancel_event
+    with _connect() as conn:
+        conn.execute(
+            "INSERT INTO website_jobs (id, project_id, owner_id, kind, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'queued', ?, ?)",
+            (job.id, project_id, owner_id, kind, now, now),
+        )
     _pending.put((job, callback))
     return job
 
 
 def get(job_id: str) -> Job | None:
-    with _lock:
-        return _jobs.get(job_id)
+    return _read(job_id)
 
 
 def list_for_project(project_id: str, owner_id: str) -> list[dict[str, Any]]:
-    with _lock:
-        return [j.as_dict() for j in _jobs.values() if j.project_id == project_id and j.owner_id == owner_id]
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM website_jobs WHERE project_id = ? AND owner_id = ? ORDER BY created_at",
+            (project_id, owner_id),
+        ).fetchall()
+    return [_row_to_job(row).as_dict() for row in rows]
 
 
 def wait(job: Job, timeout: float = 0) -> None:
-    """Compatibility helper for local/test callers that want synchronous behavior."""
     deadline = time.monotonic() + timeout if timeout else None
-    while job.status in {"queued", "running"} and (deadline is None or time.monotonic() < deadline):
+    while True:
+        current = get(job.id)
+        if current is None or current.status not in {"queued", "running", "paused", "cancelling"}:
+            return
+        if deadline is not None and time.monotonic() >= deadline:
+            return
         time.sleep(0.01)
 
 
 def pause(job_id: str) -> Job | None:
-    with _lock:
-        job = _jobs.get(job_id)
-        if job is None or job.status in {"succeeded", "failed"}:
-            return job
-        if job.status != "queued":
-            return job
-        job.pause_requested = True
-        job.status = "paused"
-        job.updated_at = time.time()
+    job = get(job_id)
+    if job is None or job.status in _TERMINAL:
         return job
+    if job.status != "queued":
+        return job
+    _update(job_id, status="paused", pause_requested=1)
+    return get(job_id)
 
 
 def cancel(job_id: str) -> Job | None:
-    with _lock:
-        job = _jobs.get(job_id)
-        if job is None or job.status in {"succeeded", "failed", "cancelled"}:
-            return job
-        job.cancel_requested = True
-        job.cancel_event.set()
-        job.status = "cancelled" if job.status == "queued" else "cancelling"
-        job.updated_at = time.time()
+    job = get(job_id)
+    if job is None or job.status in _TERMINAL:
         return job
+    with _lock:
+        _events.setdefault(job_id, threading.Event()).set()
+    _update(job_id, status="cancelled" if job.status == "queued" else "cancelling", cancel_requested=1)
+    return get(job_id)
 
 
 def resume(job_id: str) -> Job | None:
-    with _lock:
-        job = _jobs.get(job_id)
-        if job is None or job.status in {"succeeded", "failed"}:
-            return job
-        job.pause_requested = False
-        if job.status == "paused":
-            job.status = "queued"
-        job.updated_at = time.time()
+    job = get(job_id)
+    if job is None or job.status in _TERMINAL:
         return job
+    _update(job_id, status="queued", pause_requested=0)
+    return get(job_id)
 
 
-__all__ = ["Job", "cancel", "enqueue", "get", "list_for_project", "pause", "resume", "wait"]
+def mark_interrupted(job_id: str) -> Job | None:
+    """Close a persisted lease before a recovered project is rebound."""
+    job = get(job_id)
+    if job is None or job.status in _TERMINAL:
+        return job
+    _update(job_id, status="failed", error="Worker restarted before the website job completed.", lease_until=None)
+    return get(job_id)
+
+
+__all__ = ["Job", "cancel", "enqueue", "get", "list_for_project", "mark_interrupted", "pause", "resume", "wait"]

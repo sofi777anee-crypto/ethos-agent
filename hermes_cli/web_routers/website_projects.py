@@ -199,6 +199,8 @@ def _recover_interrupted_projects(root: Path) -> None:
         kind = str(meta.get("job_kind") or "")
         instruction = str(meta.get("job_instruction") or "")
         if kind in {"generate", "build", "deploy"} and (kind != "generate" or instruction):
+            if meta.get("job_id"):
+                website_job_queue.mark_interrupted(str(meta["job_id"]))
             job = website_job_queue.enqueue(
                 str(meta.get("id") or project.name),
                 str(meta.get("owner_id") or "local"),
