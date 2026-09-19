@@ -67,13 +67,28 @@ def _safe_file(project: Path, relative: str) -> Path:
     relative = str(relative or "").replace("\\", "/").strip("/")
     if not relative or relative.startswith(".") or ".." in relative.split("/"):
         raise HTTPException(400, "Invalid project file path")
-    target = (project / "source" / relative).resolve()
+    unresolved = project / "source" / relative
     source = (project / "source").resolve()
+    for parent in (source / relative).parents:
+        if parent == source:
+            break
+        if parent.is_symlink():
+            raise HTTPException(400, "Symlinked project paths are not allowed")
+    if unresolved.is_symlink():
+        raise HTTPException(400, "Symlinked project paths are not allowed")
+    target = unresolved.resolve()
     if source not in target.parents or target == source:
         raise HTTPException(400, "Invalid project file path")
     if target.suffix.lower() in {".env", ".pem", ".key"} or target.name.startswith(".env"):
         raise HTTPException(400, "Sensitive files are not allowed")
     return target
+
+
+def _reject_source_symlinks(source: Path) -> None:
+    """Keep generated workers from reading or copying through symlinks."""
+    for path in source.rglob("*"):
+        if path.is_symlink():
+            raise RuntimeError(f"Symlinked website files are not allowed: {path.name}")
 
 
 def _read_meta(project: Path) -> dict[str, Any]:
@@ -121,6 +136,7 @@ def _run_persisted_job(project: Path, kind: str, instruction: str) -> None:
             meta.update(status="Draft", name=str(generated.get("name") or meta.get("name"))[:80], prompt=instruction[:1000], agent_summary=str(generated.get("summary") or "")[:500], generation_fallback=bool(generated.get("fallback")), routing_engine=engine, project_manifest=generated.get("manifest") or _infer_project_manifest(generated["files"]), updated_at=time.time(), last_error=None)
         elif kind == "build":
             source = project / "source"
+            _reject_source_symlinks(source)
             package = source / "package.json"
             if package.exists():
                 subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
@@ -754,6 +770,7 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
     _write_meta(project, meta)
     def work() -> None:
         try:
+            _reject_source_symlinks(source)
             package = source / "package.json"
             if package.exists():
                 subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})

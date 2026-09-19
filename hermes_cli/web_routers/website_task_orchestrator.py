@@ -114,6 +114,13 @@ def _prune_worker_artifacts(source: Path) -> None:
             shutil.rmtree(artifact, ignore_errors=True)
 
 
+def _reject_source_symlinks(source: Path) -> None:
+    """Do not let worker output read files outside the project through links."""
+    for path in source.rglob("*"):
+        if path.is_symlink():
+            raise RuntimeError(f"Symlinked website files are not allowed: {path.name}")
+
+
 def run_opencode(
     project: Path,
     instruction: str,
@@ -160,6 +167,7 @@ def run_opencode(
         except subprocess.CalledProcessError:
             raise RuntimeError("Complex website task failed inside sandbox") from None
         _prune_worker_artifacts(source)
+        _reject_source_symlinks(source)
         return {"name": "Website project", "summary": "Website task completed in sandbox", "files": {str(p.relative_to(source)).replace(os.sep, "/"): p.read_text(encoding="utf-8", errors="replace") for p in source.rglob("*") if p.is_file() and p.stat().st_size <= 1_000_000 and not any(part.startswith(".") or part in {"node_modules", "dist"} for part in p.relative_to(source).parts)}, "worker_output": (result.stdout or "")[-4000:]}
     if not resolved:
         raise RuntimeError("Complex website tasks are not available on this server")
@@ -191,6 +199,7 @@ def run_opencode(
             proxy[0].terminate()
             proxy[0].wait(timeout=5)
     _prune_worker_artifacts(source)
+    _reject_source_symlinks(source)
     files: dict[str, str] = {}
     for path in source.rglob("*"):
         if path.is_file() and not any(part.startswith(".") or part in {"node_modules", "dist"} for part in path.relative_to(source).parts):

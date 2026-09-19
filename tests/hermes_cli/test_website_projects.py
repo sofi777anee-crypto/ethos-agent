@@ -92,6 +92,16 @@ def test_path_traversal_and_sensitive_files_are_rejected(client):
     assert client.patch(f"/api/website-projects/{project['id']}/files/.env", json={"content": "SECRET=x"}).status_code == 400
 
 
+def test_symlinked_project_files_are_rejected(client, tmp_path):
+    project = client.post("/api/website-projects", json={"prompt": "safe"}).json()
+    root = website_projects._root() / project["id"] / "source"
+    outside = tmp_path / "outside.txt"
+    outside.write_text("not part of the site", encoding="utf-8")
+    (root / "linked.txt").symlink_to(outside)
+    with pytest.raises(RuntimeError, match="Symlinked website files"):
+        website_projects._reject_source_symlinks(root)
+
+
 def test_generated_files_accept_common_web_text_assets():
     files = website_projects._validate_generated_files([
         {"path": "index.html", "content": "<main />"},
