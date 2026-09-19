@@ -93,6 +93,13 @@ def _start_compat_proxy() -> tuple[subprocess.Popen[bytes], int] | None:
 def _opencode_binary() -> str | None:
     configured = os.getenv("OPENCODE_BIN", "").strip()
     candidates = [configured] if configured else ["opencode", str(Path.home() / ".opencode" / "bin" / "opencode")]
+    # Web servers are often launched by a supervisor that does not source the
+    # operator's shell profile. Discover npm-installed OpenCode binaries from
+    # NVM installations as well, so website tasks do not fail merely because
+    # the service inherited a minimal PATH.
+    nvm_root = Path.home() / ".nvm" / "versions" / "node"
+    if not configured and nvm_root.is_dir():
+        candidates.extend(str(path / "bin" / "opencode") for path in sorted(nvm_root.iterdir(), reverse=True) if path.is_dir())
     for candidate in candidates:
         if candidate and (Path(candidate).is_file() or shutil.which(candidate)):
             return str(Path(candidate).expanduser()) if Path(candidate).is_file() else shutil.which(candidate)

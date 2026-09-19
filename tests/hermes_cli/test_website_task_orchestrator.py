@@ -93,6 +93,16 @@ def test_missing_opencode_is_generic_and_does_not_fallback(tmp_path, monkeypatch
         orchestrator.run_opencode(tmp_path, "create a Vue app")
 
 
+def test_opencode_discovers_nvm_install_when_path_is_minimal(tmp_path, monkeypatch):
+    nvm_binary = tmp_path / ".nvm" / "versions" / "node" / "v22.22.0" / "bin" / "opencode"
+    nvm_binary.parent.mkdir(parents=True)
+    nvm_binary.write_text("#!/bin/sh\n")
+    monkeypatch.setattr(orchestrator.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(orchestrator.shutil, "which", lambda _binary: None)
+    monkeypatch.delenv("OPENCODE_BIN", raising=False)
+    assert orchestrator._opencode_binary() == str(nvm_binary)
+
+
 def test_any_task_fails_explicitly_when_opencode_is_unavailable(tmp_path, monkeypatch):
     monkeypatch.setattr(orchestrator.shutil, "which", lambda _binary: None)
     monkeypatch.setenv("OPENCODE_BIN", "/definitely/missing/opencode")
