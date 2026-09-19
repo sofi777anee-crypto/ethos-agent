@@ -880,7 +880,8 @@ def _run_prompt_submit(
                 greeting = ("أهلًا وسهلًا! كيف يمكنني مساعدتك اليوم?"
                             if any("\u0600" <= ch <= "\u06ff" for ch in str(prompt))
                             else "Hello! How can I help you today?")
-                _emit("message.complete", sid, {"text": greeting, "status": "complete"})
+                _emit("message.complete", sid, {
+                    "text": greeting, "usage": _get_usage(agent), "status": "complete"})
                 return
             skip_opening = (not session.get("planning_required")
                             or session.pop("raw_casual_conversation", False)

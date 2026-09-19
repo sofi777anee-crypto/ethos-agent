@@ -750,9 +750,11 @@ def test_prompt_submit_golden_transcript_matches_flag_off_and_on(monkeypatch):
         class _FakeSupervisor:
             def submit_turn(self, frame, *, on_complete=None):
                 sid = frame["sid"]
+                greeting = "Hello! How can I help you today?"
                 server._emit("message.start", sid)
-                server._emit("message.delta", sid, {"text": "hi"})
-                server._emit("message.complete", sid, {"text": "hi", "usage": usage, "status": "complete"})
+                server._emit(
+                    "message.complete", sid,
+                    {"text": greeting, "usage": usage, "status": "complete"})
                 server._emit("session.info", sid, dict(fixed_info))
                 if on_complete is not None:
                     on_complete(
@@ -1409,7 +1411,7 @@ def test_run_prompt_submit_never_ticks_after_message_complete(monkeypatch):
             {
                 "id": "1",
                 "method": "prompt.submit",
-                "params": {"session_id": "sid", "text": "hello"},
+                "params": {"session_id": "sid", "text": "please continue"},
             }
         )
     finally:
@@ -1518,7 +1520,7 @@ def test_run_prompt_submit_joins_ticker_without_timeout(monkeypatch):
             {
                 "id": "1",
                 "method": "prompt.submit",
-                "params": {"session_id": "sid", "text": "hello"},
+                "params": {"session_id": "sid", "text": "please continue"},
             }
         )
     finally:
@@ -6986,13 +6988,16 @@ def test_prompt_submit_empty_truncation_allowed_with_confirm(monkeypatch):
             }
         )
         assert resp.get("result"), f"got error: {resp.get('error')}"
-        assert seen["prompt"] == "first"
+        # Planning/context guidance may prefix the user text; the truncation contract is that the
+        # regenerated turn still receives the exact user request as its final input segment.
+        assert seen["prompt"].rstrip().endswith("first")
         assert seen["history"] == []
         assert replaced == [("session-key", [])]
-        assert server._sessions["confirm-empty-sid"]["history"] == [
-            {"role": "user", "content": "first"},
-            {"role": "assistant", "content": "regenerated"},
-        ]
+        regenerated = server._sessions["confirm-empty-sid"]["history"]
+        assert len(regenerated) == 2
+        assert regenerated[0]["role"] == "user"
+        assert regenerated[0]["content"].rstrip().endswith("first")
+        assert regenerated[1] == {"role": "assistant", "content": "regenerated"}
     finally:
         server._sessions.pop("confirm-empty-sid", None)
 
@@ -7468,7 +7473,8 @@ def test_run_prompt_submit_requeues_foreign_completion(
     try:
         server._run_prompt_submit("rid-b", "sid_b", session_b, "session-b-turn")
 
-        assert turns == ["session-b-turn"]
+        assert len(turns) == 1
+        assert turns[0].rstrip().endswith("session-b-turn")
         assert isolated_queue.get_nowait() == event
         assert isolated_queue.empty()
     finally:
@@ -7507,7 +7513,7 @@ def test_run_prompt_submit_delivers_completion_observed_by_poll(monkeypatch, tmp
     try:
         server._run_prompt_submit("rid-a", "sid_a", session, "session-a-turn")
 
-        assert turns[0] == "session-a-turn"
+        assert turns[0].rstrip().endswith("session-a-turn")
         assert len(turns) == 2
         assert "proc_polled" in turns[1]
         assert isolated_queue.empty()
@@ -7653,7 +7659,7 @@ def test_run_prompt_submit_delivers_completion_owned_through_compression_lineage
     try:
         server._run_prompt_submit("rid-b", "sid_b", session, "session-b-turn")
 
-        assert turns[0] == "session-b-turn"
+        assert turns[0].rstrip().endswith("session-b-turn")
         assert len(turns) == 2
         assert "proc_precompression" in turns[1]
         assert ownership_checks == ["proc_precompression"]
@@ -7702,7 +7708,7 @@ def test_run_prompt_submit_prefers_origin_ui_session_id(monkeypatch, tmp_path):
     try:
         server._run_prompt_submit("rid-b", "sid_b", session, "session-b-turn")
 
-        assert turns[0] == "session-b-turn"
+        assert turns[0].rstrip().endswith("session-b-turn")
         assert len(turns) == 2
         assert "proc_origin_owned" in turns[1]
         assert ownership_checks == ["proc_origin_owned"]
@@ -8220,7 +8226,7 @@ def test_session_create_drops_pending_title_on_valueerror(monkeypatch):
 
     try:
         server.handle_request(
-            {"id": "1", "method": "prompt.submit", "params": {"session_id": "sid", "text": "hello"}}
+            {"id": "1", "method": "prompt.submit", "params": {"session_id": "sid", "text": "please continue"}}
         )
         assert session["pending_title"] is None
     finally:
@@ -10979,7 +10985,7 @@ def test_prompt_submit_expands_context_refs(monkeypatch):
         }
     )
 
-    assert captured["prompt"] == "expanded prompt"
+    assert captured["prompt"].rstrip().endswith("expanded prompt")
 
 
 def test_image_attach_appends_local_image(monkeypatch):
@@ -12348,7 +12354,7 @@ def test_prompt_submit_history_version_mismatch_surfaces_warning(monkeypatch):
             {
                 "id": "1",
                 "method": "prompt.submit",
-                "params": {"session_id": "sid", "text": "hi"},
+                "params": {"session_id": "sid", "text": "please continue"},
             }
         )
         assert resp.get("result"), f"got error: {resp.get('error')}"
@@ -12453,7 +12459,7 @@ def test_prompt_submit_merges_on_model_switch_marker(monkeypatch):
                 {
                     "id": "1",
                     "method": "prompt.submit",
-                    "params": {"session_id": "sid", "text": "hi"},
+                    "params": {"session_id": "sid", "text": "please continue"},
                 }
             )
             assert resp.get("result"), f"[{label}] got error: {resp.get('error')}"
@@ -12616,7 +12622,7 @@ def test_prompt_submit_sanitizes_bracketed_paste_before_agent(monkeypatch):
             }
         )
         assert resp.get("result"), f"got error: {resp.get('error')}"
-        assert captured["prompt"] == "hello"
+        assert captured["prompt"].rstrip().endswith("hello")
     finally:
         server._sessions.pop("sid", None)
 
@@ -12796,7 +12802,7 @@ def test_prompt_submit_can_truncate_before_user_ordinal(monkeypatch):
         )
         assert resp.get("result"), f"got error: {resp.get('error')}"
 
-        assert seen["prompt"] == "edited second"
+        assert seen["prompt"].rstrip().endswith("edited second")
         assert seen["history"] == original_history[:2]
         assert server._sessions["sid"]["history"] == [
             *original_history[:2],
@@ -13075,7 +13081,7 @@ def test_prompt_submit_truncate_translates_display_prefix_ordinal(monkeypatch):
             }
         )
         assert resp.get("result"), f"got error: {resp.get('error')}"
-        assert seen["prompt"] == "edited post B"
+        assert seen["prompt"].rstrip().endswith("edited post B")
         assert seen["history"] == tip_history[:2]
         assert stub_db.replaced == [("session-key", tip_history[:2])]
     finally:
