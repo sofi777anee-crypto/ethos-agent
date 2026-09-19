@@ -1380,7 +1380,10 @@ export default function BubbleChatPage() {
   }
   async function waitForWebsiteProject(project: WebsiteProject, progress: string): Promise<WebsiteProject> {
     let current = project;
-    for (let attempt = 0; attempt < 120; attempt += 1) {
+    // Keep the client-side cap aligned with the server's 30-minute OpenCode
+    // timeout; otherwise the UI reports a timeout while the worker is still
+    // creating files.
+    for (let attempt = 0; attempt < 1800; attempt += 1) {
       if (["Preview ready", "Published"].includes(current.status)) return current;
       // Generation intentionally produces a Draft first; the caller then starts
       // the separate build stage. Do not wait for a preview that generation does

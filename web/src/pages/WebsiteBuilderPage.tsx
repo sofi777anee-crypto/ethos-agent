@@ -21,7 +21,8 @@ export default function WebsiteBuilderPage() {
   const previewUrl = useMemo(() => project ? websiteProjectsApi.previewUrl(project.id, "index.html", project.active_version) : "", [project]);
 
   async function waitForProject(id: string): Promise<WebsiteProject> {
-    for (let attempt = 0; attempt < 720; attempt += 1) {
+    // Match the server-side OpenCode cap so the page does not give up early.
+    for (let attempt = 0; attempt < 1800; attempt += 1) {
       const current = await websiteProjectsApi.get(id);
       if (!["Generating", "Building", "Deploying"].includes(current.status)) return current;
       await new Promise(resolve => setTimeout(resolve, 500));
