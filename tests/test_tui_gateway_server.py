@@ -7390,6 +7390,51 @@ class _RecordingAgent:
         return {"final_response": "", "messages": []}
 
 
+def test_local_response_persists_shortcut_turn_for_resume(monkeypatch):
+    """Fast local replies must survive a later session.resume, not only the live UI."""
+    persisted = []
+
+    class _SessionDB:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def append_messages_batch(self, key, messages, chunk_rows=500):
+            persisted.append((key, messages, chunk_rows))
+
+    class _Agent:
+        model = "test-model"
+        provider = "test-provider"
+
+    monkeypatch.setattr(server, "_session_db", lambda _session: _SessionDB())
+    agent = _Agent()
+    session = _session(agent=agent)
+    state = server._TurnRun(agent, None, None, True)
+    state.history = [{"role": "user", "content": "previous"}]
+
+    server._complete_local_response(
+        session,
+        state,
+        "أجب بكلمة واحدة فقط: ناجح",
+        "أجب بكلمة واحدة فقط: ناجح",
+        "ناجح",
+        [],
+        "أجب بكلمة واحدة فقط: ناجح",
+    )
+
+    assert persisted == [(
+        "session-key",
+        [
+            {"role": "user", "content": "أجب بكلمة واحدة فقط: ناجح"},
+            {"role": "assistant", "content": "ناجح"},
+        ],
+        500,
+    )]
+    assert state.result["final_response"] == "ناجح"
+
+
 def test_run_prompt_submit_rejects_worker_when_close_wins_publication(
     monkeypatch, tmp_path
 ):

@@ -244,6 +244,38 @@ def _commit_turn_history(
             "but was not saved to session history.")
 
 
+def _complete_local_response(
+    session: dict, st: _TurnRun, user_text: Any, prompt: Any, response: str,
+    images: list[str], run_message: Any,
+) -> None:
+    """Persist a response produced without calling ``run_conversation``.
+
+    Greetings and constrained one-word replies intentionally bypass the model, but they
+    are still real conversation turns. Keeping this persistence step beside the normal
+    ``run_conversation`` path prevents those turns from appearing in the UI and then
+    disappearing when the session is resumed.
+    """
+    persisted_user = _build_persist_user_message(prompt, images, run_message) if images else user_text
+    messages = [
+        *st.history,
+        {"role": "user", "content": persisted_user},
+        {"role": "assistant", "content": response},
+    ]
+    st.result = {"final_response": response, "messages": messages}
+    # Fast replies do not enter AIAgent.run_conversation, so use the gateway-owned
+    # session store explicitly. The gateway row is the source used by Sessions and
+    # by REST/session.resume; relying only on the agent's persistence hook can leave
+    # the live bubble visible while the durable row still reports zero messages.
+    with _session_db(session) as db:
+        if db is None:
+            raise RuntimeError("session storage unavailable for local response")
+        db.append_messages_batch(
+            session["session_key"],
+            messages[len(st.history):],
+            chunk_rows=500,
+        )
+
+
 def _result_status(result: dict) -> str:
     return (
         "interrupted" if result.get("interrupted")
@@ -877,23 +909,44 @@ def _run_prompt_submit(
         try:
             constrained = re.fullmatch(
                 r"\s*أجب\s+بكلمة\s+واحدة\s+فقط\s*:\s*(\S+)\s*", str(text))
-            if constrained:
-                _emit("message.complete", sid, {"text": constrained.group(1), "status": "complete"})
-                return
             prepared = _prepare_turn_input(sid, session, st, text, images)
             if prepared is None:
                 return
             prompt, run_message, cols, streamer = prepared
+            if constrained:
+                _complete_local_response(
+                    session, st, text, prompt, constrained.group(1), images, run_message)
+                status_note = _absorb_turn_result(
+                    sid, session, st, text, display_kind, display_metadata)
+                payload, raw, status = _complete_turn_payload(session, st, status_note, cols)
+                _emit("message.complete", sid, payload)
+                goal_followup = _goal_followup_after_turn(sid, session, st.result, status, raw)
+                if status == "complete":
+                    _after_complete_turn(sid, session, st, raw)
+                return
             if session.pop("raw_simple_greeting", False) or session.pop("simple_greeting", False):
                 greeting = ("أهلًا وسهلًا! كيف يمكنني مساعدتك اليوم?"
                             if any("\u0600" <= ch <= "\u06ff" for ch in str(prompt))
                             else "Hello! How can I help you today?")
-                _emit("message.complete", sid, {
-                    "text": greeting, "usage": _get_usage(agent), "status": "complete"})
+                _complete_local_response(session, st, text, prompt, greeting, images, run_message)
+                status_note = _absorb_turn_result(
+                    sid, session, st, text, display_kind, display_metadata)
+                payload, raw, status = _complete_turn_payload(session, st, status_note, cols)
+                _emit("message.complete", sid, payload)
+                goal_followup = _goal_followup_after_turn(sid, session, st.result, status, raw)
+                if status == "complete":
+                    _after_complete_turn(sid, session, st, raw)
                 return
             if session.pop("raw_attention_request", False):
-                _emit("message.complete", sid, {
-                    "text": "نعم، أسمعك. تفضل.", "usage": _get_usage(agent), "status": "complete"})
+                _complete_local_response(
+                    session, st, text, prompt, "نعم، أسمعك. تفضل.", images, run_message)
+                status_note = _absorb_turn_result(
+                    sid, session, st, text, display_kind, display_metadata)
+                payload, raw, status = _complete_turn_payload(session, st, status_note, cols)
+                _emit("message.complete", sid, payload)
+                goal_followup = _goal_followup_after_turn(sid, session, st.result, status, raw)
+                if status == "complete":
+                    _after_complete_turn(sid, session, st, raw)
                 return
             skip_opening = (not session.get("planning_required")
                             or session.pop("raw_casual_conversation", False)
