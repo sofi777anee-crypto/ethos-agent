@@ -502,6 +502,24 @@ function toolTechnicalToken(tool: ToolActivity): string {
     || "";
 }
 
+function toolResultSummary(result?: string): string {
+  const value = (result ?? "").replace(/\s+/g, " ").trim();
+  if (!value) return "";
+  try {
+    const parsed = JSON.parse(value) as Record<string, unknown>;
+    if (typeof parsed.total_count === "number") return `تم العثور على ${parsed.total_count} نتيجة`;
+    if (Array.isArray(parsed.files)) return `تم العثور على ${parsed.files.length} ملفًا`;
+    if (typeof parsed.count === "number") return `تمت معالجة ${parsed.count} عنصر`;
+    if (typeof parsed.summary === "string") return parsed.summary;
+    if (typeof parsed.message === "string") return parsed.message;
+    if (parsed.success === true) return "اكتمل التنفيذ بنجاح";
+    if (typeof parsed.error === "string") return `خطأ: ${parsed.error}`;
+  } catch {
+    // Plain-text tool results are summarized below.
+  }
+  return value.length > 220 ? `${value.slice(0, 217)}…` : value;
+}
+
 function safeMarkdownUrl(value: string): string | null {
   const url = value.trim();
   if (/^(https?:\/\/|mailto:)/i.test(url)) return url;
@@ -620,7 +638,7 @@ function ToolActivityTimeline({ tools }: { tools: ToolActivity[] }) {
           </summary>
           <div className="ethos-timeline-details">
             <p dir="rtl">{arabicToolDescription(tool)}</p>
-            {(done || failed) && tool.result && <pre>{tool.result}</pre>}
+            {(done || failed) && tool.result && <><p className="mt-2 font-medium text-slate-700" dir="rtl">النتيجة المختصرة: {toolResultSummary(tool.result)}</p><details className="mt-2"><summary className="cursor-pointer text-xs text-blue-700">عرض البيانات الخام</summary><pre>{tool.result}</pre></details></>}
             {done && tool.diff && <details className="ethos-timeline-diff"><summary>عرض تغييرات الملفات</summary><pre>{tool.diff}</pre></details>}
           </div>
         </details>
@@ -681,7 +699,9 @@ function Bubble({ message, onCopy, onRetry, statusText }: { message: Message; on
 
 function DetailPanel({ messages, model, cwd, statusText, onClose }: { messages: Message[]; model: string; cwd: string; statusText: string; onClose: () => void }) {
   const tools = messages.flatMap((message) => message.tools ?? []);
-  const running = tools.some((tool) => tool.status === "running");
+  const progress = messages.flatMap((message) => message.progress ?? []).slice(-16);
+  const plan = [...messages].reverse().find((message) => message.plan)?.plan;
+  const running = tools.some((tool) => tool.status === "running") || Boolean(statusText);
   return (
     <>
       <button type="button" className="fixed inset-0 z-20 bg-black/50 xl:hidden" onClick={onClose} aria-label="Close task details" />
@@ -690,7 +710,9 @@ function DetailPanel({ messages, model, cwd, statusText, onClose }: { messages: 
       <div className="space-y-5 p-4">
         <div className={cn("rounded-xl border p-3", running ? "border-amber-300/25 bg-amber-300/[0.06]" : "border-blue-300/20 bg-blue-300/[0.06]")}><div className="flex items-center gap-2 text-xs text-blue-200"><span className={cn("h-2 w-2 rounded-full", running ? "animate-pulse bg-amber-300" : "bg-blue-300")} />{running ? "Working" : "Ready"}</div><p className="mt-2 text-sm leading-6 text-midground">{statusText || (running ? "Ethos is executing the task" : "Send a message to start a task")}</p></div>
         <div><p className="mb-3 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary">Session</p><div className="space-y-2 text-xs text-text-secondary"><div className="flex items-center gap-2"><Sparkles className="h-3.5 w-3.5" /> {model || "Default model"}</div><div className="flex items-center gap-2"><FolderOpen className="h-3.5 w-3.5" /> {cwd || "No workspace"}</div><div className="flex items-center gap-2"><Terminal className="h-3.5 w-3.5" /> {messages.length} messages</div></div></div>
-        {tools.length > 0 && <div><p className="mb-3 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary">Timeline الوكيل</p><ToolActivityTimeline tools={tools.slice(-8)} /></div>}
+        {plan && <div dir="rtl" className="rounded-xl border border-violet-200/60 bg-violet-50/60 p-3"><p className="mb-2 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-violet-700">خطة الوكيل</p><p className="whitespace-pre-wrap text-xs leading-6 text-slate-700">{plan}</p></div>}
+        {progress.length > 0 && <div dir="rtl"><p className="mb-3 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-text-tertiary">خطوات التنفيذ الفعلية</p><ol className="relative ms-2 space-y-3 border-s border-slate-200 ps-4">{progress.map((step, index) => <li key={`${step.at}-${index}`} className="relative text-right"><span className="absolute -start-[1.34rem] top-0.5 grid h-4 w-4 place-items-center rounded-full border border-sky-200 bg-sky-50 text-[0.55rem] font-bold text-sky-700">{index + 1}</span><p className="text-xs leading-5 text-slate-700">{step.text}</p><time className="text-[0.6rem] text-slate-400">{new Date(step.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}</time></li>)}</ol></div>}
+        {tools.length > 0 && <div><p className="mb-3 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary">أدوات الوكيل</p><ToolActivityTimeline tools={tools.slice(-8)} /></div>}
         <div className="flex items-center gap-2 border-t border-border pt-4 text-[0.68rem] text-text-tertiary"><FileText className="h-3.5 w-3.5" /> Results stay in this session</div>
       </div>
       </aside>
@@ -1142,10 +1164,8 @@ export default function BubbleChatPage() {
         }
       });
     const offReasoning = on<EventPayload>("reasoning.available", () => {
-      const text = "Ethos finished analyzing and is preparing the response";
+      const text = "جارٍ التنفيذ";
       setStatusText(text);
-      saveProgress(text);
-      updateAssistant((message) => ({ ...message, progress: [...(message.progress ?? []), { text, at: Date.now() }].slice(-40) }));
       setPreview((current) => current ? { ...current, lines: [...current.lines, text].slice(-PREVIEW_LINE_LIMIT) } : current);
     });
     const offInterim = on<EventPayload>("message.interim", (event) => {
@@ -1195,6 +1215,9 @@ export default function BubbleChatPage() {
       const candidateUrl = extractPreviewUrl(textOf(event.payload?.url || event.payload?.target_url || event.payload?.page_url) || JSON.stringify(event.payload ?? {}));
       const toolId = textOf(event.payload?.tool_id) || `tool-${Date.now()}`;
       const tool = { id: toolId, name, description, context, kind, url: candidateUrl, filePath: extractPreviewPath(context) || extractPreviewPath(textOf(event.payload?.path || event.payload?.file)) };
+      const stepText = `${name}${context ? ` — ${context}` : description ? ` — ${description}` : ""}`.replace(/\s+/g, " ").trim();
+      saveProgress(`تشغيل الأداة: ${stepText}`);
+      updateAssistant((message) => ({ ...message, progress: [...(message.progress ?? []), { text: `تشغيل الأداة: ${stepText}`, at: Date.now() }].slice(-40) }));
       if (assistantContentRef.current.trim()) publishToolStart(tool);
       else pendingToolStartsRef.current.push(tool);
     });
@@ -1205,6 +1228,10 @@ export default function BubbleChatPage() {
       const resultUrl = extractPreviewUrl(result) || extractPreviewUrl(resultPayload);
       const screenshotUrl = extractScreenshotUrl(result) || extractScreenshotUrl(resultPayload);
       const toolId = textOf(event.payload?.tool_id);
+      const completedName = textOf(event.payload?.name) || "الأداة";
+      const completionText = `${completedName}: ${toolResultSummary(result) || (failed ? "فشل التنفيذ" : "اكتمل التنفيذ")}`.replace(/\s+/g, " ").trim();
+      saveProgress(`نتيجة الأداة: ${completionText}`);
+      updateAssistant((message) => ({ ...message, progress: [...(message.progress ?? []), { text: `نتيجة الأداة: ${completionText}`, at: Date.now() }].slice(-40) }));
       pendingToolResultsRef.current.set(toolId, { result, failed, diff: textOf(event.payload?.inline_diff) || undefined });
       setPreview((current) => current ? { ...current, kind: resultUrl || screenshotUrl ? "browser" : current.kind, url: resultUrl || current.url, screenshotUrl: screenshotUrl || current.screenshotUrl, lines: [...current.lines, result || (failed ? "Tool failed." : "Tool completed.")].slice(-PREVIEW_LINE_LIMIT), live: false } : current);
       if (sessionIdRef.current) {
@@ -1682,13 +1709,14 @@ export default function BubbleChatPage() {
       // turns into the misleading generic "Ethos unavailable" error.
       await gateway.connect();
       const executionTask = requiresExecutionTools(text) || attachments.length > 0;
+      const languageInstruction = "\n\nExecution-language preference: Write the execution plan and progress steps primarily in Arabic. Use English only when it is the correct technical term, such as tool names, commands, file paths, code, URLs, test output, or unavoidable API/status labels. Do not force-translate technical tokens, and do not change the language of the final answer unless the user asks.";
       const repairInstruction = autoRepair && executionTask
         ? "\n\nWork autonomously: after making changes, run the relevant checks or tests, inspect failures, fix them, and repeat verification before reporting completion. Do not stop at the first error."
         : "";
       const routeInstruction = executionTask ? `\n\nTool routing policy: ${routingHint(text)}` : "";
       const retryInstruction = options.isAutoRetry && executionTask ? `\n\nThis is an automatic recovery attempt. ${options.recoveryHint || "Inspect the previous failure, choose a different safe approach, and verify the result."}` : "";
       const resumeInstruction = options.isResume && executionTask ? `\n\nResume from the saved checkpoint${checkpoint?.lastStep ? ` after step: ${checkpoint.lastStep}` : ""}. Inspect the current session state first; preserve completed work and continue only from the last verified state.` : "";
-      await gateway.request("prompt.submit", { session_id: sessionId, text: `${text || "Please inspect the attached file(s)."}${attachmentContext}${routeInstruction}${repairInstruction}${retryInstruction}${resumeInstruction}` });
+      await gateway.request("prompt.submit", { session_id: sessionId, text: `${text || "Please inspect the attached file(s)."}${languageInstruction}${attachmentContext}${routeInstruction}${repairInstruction}${retryInstruction}${resumeInstruction}` });
       setAttachments([]);
     }
     catch (reason: unknown) { setError(friendlyError(reason, "تعذر إرسال الرسالة.")); }
