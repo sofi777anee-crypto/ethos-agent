@@ -103,8 +103,11 @@ async def get_browser_tabs() -> Dict[str, Any]:
         cdp_url = "https://" + cdp_url.removeprefix("wss://").split("/", 1)[0]
     endpoint = cdp_url.rstrip("/") + "/json/list"
     try:
-        with urllib.request.urlopen(endpoint, timeout=2) as response:
-            targets = json.loads(response.read().decode("utf-8"))
+        def read_targets() -> Any:
+            with urllib.request.urlopen(endpoint, timeout=2) as response:
+                return json.loads(response.read().decode("utf-8"))
+
+        targets = await asyncio.to_thread(read_targets)
         tabs = [
             {"id": str(target.get("id") or target.get("targetId") or ""), "title": str(target.get("title") or "New tab"), "url": str(target.get("url") or "")}
             for target in targets
@@ -159,7 +162,8 @@ async def _browser_operator_send(message: Dict[str, Any]) -> Dict[str, Any]:
         try:
             env = os.environ.copy()
             env.setdefault("PYTHONUNBUFFERED", "1")
-            subprocess.Popen(
+            await asyncio.to_thread(
+                subprocess.Popen,
                 [str(python_bin), str(bridge_script)],
                 cwd=str(repo_root),
                 env=env,
@@ -174,7 +178,7 @@ async def _browser_operator_send(message: Dict[str, Any]) -> Dict[str, Any]:
                     return await send_once()
                 except Exception:
                     await asyncio.sleep(0.1)
-            _ensure_managed_browser(repo_root, get_hermes_home().expanduser())
+            await asyncio.to_thread(_ensure_managed_browser, repo_root, get_hermes_home().expanduser())
             deadline = time.monotonic() + 5.0
             while time.monotonic() < deadline:
                 try:

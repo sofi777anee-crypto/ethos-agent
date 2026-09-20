@@ -1,9 +1,7 @@
-import { createWriteStream } from 'node:fs'
 import { mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pipeline } from 'node:stream/promises'
-import { getHeapSnapshot, getHeapSpaceStatistics, getHeapStatistics } from 'node:v8'
+import { getHeapSpaceStatistics, getHeapStatistics, writeHeapSnapshot } from 'node:v8'
 
 export type MemoryTrigger = 'auto-critical' | 'auto-high' | 'manual'
 
@@ -174,7 +172,7 @@ export async function performHeapDump(trigger: MemoryTrigger = 'manual'): Promis
       return { diagPath, suppressed: true, success: true }
     }
 
-    await pipeline(getHeapSnapshot(), createWriteStream(heapPath, { mode: 0o600 }))
+    writeHeapSnapshot(heapPath)
     await pruneHeapdumps(dir).catch(() => undefined)
 
     return { diagPath, heapPath, success: true }
