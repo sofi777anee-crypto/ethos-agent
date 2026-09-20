@@ -2637,3 +2637,73 @@ html[dir="rtl"] {
 .ethos-agent-computer-panel .ethos-preview-action { border-radius: .65rem; }
 .ethos-agent-computer-panel.is-light .ethos-agent-panel-header { background: rgb(255 255 255 / 92%) !important; }
 @media (max-width: 1023px) { .ethos-agent-detail-panel { width: min(92vw, 370px) !important; } }
+
+
+/* Computer preview workbench: show the active file without exposing implementation jargon to end users. */
+.ethos-terminal-workbench,
+.ethos-file-workbench { display: flex; min-height: 0; height: 100%; flex-direction: column; gap: .7rem; }
+.ethos-terminal-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem; padding: .65rem .75rem; border: 1px solid #dbe3ed; border-radius: .8rem; background: rgb(255 255 255 / 90%); box-shadow: 0 5px 14px rgb(15 23 42 / 5%); }
+.ethos-terminal-file { display: flex; min-width: 0; align-items: center; gap: .55rem; }
+.ethos-terminal-file > div { display: grid; min-width: 0; gap: .12rem; }
+.ethos-terminal-file strong { color: #0f172a; font-size: .72rem; font-weight: 750; }
+.ethos-terminal-file span:not(.ethos-terminal-live-dot) { overflow: hidden; max-width: 28rem; color: #64748b; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .66rem; text-overflow: ellipsis; white-space: nowrap; direction: ltr; text-align: left; }
+.ethos-terminal-live-dot { width: .5rem; height: .5rem; flex: 0 0 auto; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 4px #dcfce7; }
+.ethos-terminal-host { flex: 1 1 auto; min-height: 12rem; overflow: hidden; background: #0b1220 !important; border-color: #1e293b !important; box-shadow: inset 0 1px 0 rgb(255 255 255 / 5%), 0 12px 26px rgb(15 23 42 / 12%); }
+.ethos-terminal-host .xterm { height: 100%; padding: .35rem .45rem; color: #dbeafe; font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .78rem; }
+.ethos-terminal-host .xterm-viewport { background: #0b1220 !important; scrollbar-color: #334155 #0b1220; scrollbar-width: thin; }
+.ethos-file-workbench .ethos-file-context { display: flex; align-items: center; gap: .55rem; padding: .65rem .75rem; border: 1px solid #dbe3ed; border-radius: .8rem; background: #fff; color: #0369a1; }
+.ethos-file-context > div { display: grid; min-width: 0; gap: .12rem; }
+.ethos-file-context strong { overflow: hidden; color: #0f172a; font-size: .75rem; text-overflow: ellipsis; white-space: nowrap; }
+.ethos-file-context span { overflow: hidden; color: #64748b; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .65rem; text-overflow: ellipsis; white-space: nowrap; direction: ltr; text-align: left; }
+.ethos-file-workbench pre { flex: 1 1 auto; min-height: 12rem; margin: 0; background: #fff !important; }
+@media (max-width: 640px) { .ethos-terminal-meta { align-items: flex-start; flex-direction: column; } .ethos-terminal-file span:not(.ethos-terminal-live-dot) { max-width: 16rem; } }
+
+
+/* File/code preview syntax colors: visible in the actual output panel, not a user-facing legend. */
+.ethos-file-code { margin: 0; color: #334155 !important; background: #fbfdff !important; border-color: #dbe3ed !important; line-height: 1.7 !important; }
+.ethos-file-code-line { display: block; min-height: 1.2em; }
+.ethos-file-code-line::before { display: inline-block; width: 2.2rem; margin-inline-end: .65rem; color: #cbd5e1; content: counter(file-line); counter-increment: file-line; text-align: right; user-select: none; }
+.ethos-file-code { counter-reset: file-line; }
+.ethos-file-code .is-string { color: #15803d; }
+.ethos-file-code .is-number { color: #b45309; }
+.ethos-file-code .is-boolean { color: #7c3aed; font-weight: 650; }
+.ethos-file-code .is-keyword { color: #2563eb; }
+.ethos-file-code .is-punctuation { color: #64748b; }
+.ethos-file-code code { display: block; min-width: max-content; }
+.ethos-agent-computer-panel .manus-browser-dot:first-child { background: #94a3b8; }
+.ethos-agent-computer-panel .manus-browser-dot:nth-child(2) { background: #cbd5e1; }
+.ethos-agent-computer-panel .manus-browser-dot:nth-child(3) { background: #bae6fd; }
+
+
+/* Three-mode computer header: Editor, Terminal, and Browser each expose the current action. */
+.ethos-computer-title-block { display: grid; gap: .12rem; }
+.ethos-computer-action { display: flex; min-width: 0; align-items: center; gap: .3rem; color: #64748b; font-size: .66rem; }
+.ethos-computer-action-dot { width: .38rem; height: .38rem; flex: 0 0 auto; border-radius: 50%; background: #94a3b8; }
+.ethos-computer-action-dot.is-live { background: #22c55e; box-shadow: 0 0 0 3px #dcfce7; }
+.ethos-computer-file { margin: 0; color: #475569; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .62rem; direction: ltr; text-align: left; }
+.ethos-computer-file span { color: #94a3b8; }
+.ethos-agent-computer-panel .manus-computer-header { min-height: 4.75rem; }
+.ethos-agent-computer-panel .manus-computer-header > div:first-child > svg { color: #0f172a; }
+
+
+/* Editor mode must stay light; only the Terminal mode uses a dark canvas. */
+.ethos-agent-computer-panel .ethos-file-workbench,
+.ethos-agent-computer-panel .ethos-file-code,
+.ethos-agent-computer-panel .ethos-file-code code,
+.ethos-agent-computer-panel .ethos-file-code-line { background: #ffffff !important; }
+.ethos-agent-computer-panel .ethos-file-code { color: #334155 !important; border-color: #dbe3ed !important; box-shadow: 0 10px 24px rgb(15 23 42 / 6%); }
+.ethos-agent-computer-panel .ethos-file-code-line { color: #334155 !important; }
+.ethos-agent-computer-panel .ethos-file-code .is-string { color: #15803d !important; }
+.ethos-agent-computer-panel .ethos-file-code .is-number { color: #b45309 !important; }
+.ethos-agent-computer-panel .ethos-file-code .is-boolean { color: #7c3aed !important; }
+.ethos-agent-computer-panel .ethos-file-code .is-keyword { color: #2563eb !important; }
+.ethos-agent-computer-panel .ethos-file-code .is-punctuation { color: #64748b !important; }
+
+
+/* Terminal mode is light as requested; dark terminal styling is intentionally disabled. */
+.ethos-agent-computer-panel .ethos-terminal-host,
+.ethos-agent-computer-panel .ethos-terminal-host .xterm,
+.ethos-agent-computer-panel .ethos-terminal-host .xterm-viewport { background: #ffffff !important; }
+.ethos-agent-computer-panel .ethos-terminal-host { border-color: #dbe3ed !important; box-shadow: 0 10px 24px rgb(15 23 42 / 6%); }
+.ethos-agent-computer-panel .ethos-terminal-host .xterm { color: #334155 !important; }
+.ethos-agent-computer-panel .ethos-terminal-host .xterm-viewport { scrollbar-color: #cbd5e1 #ffffff; }

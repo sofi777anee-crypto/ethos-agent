@@ -245,6 +245,16 @@ function colorizePreviewOutput(lines: string[]): string {
   return lines.map(colorizePreviewLine).join("\r\n");
 }
 
+function fileLineTokens(line: string): Array<{ token: string; className: string }> {
+  return line.split(/("(?:\\.|[^"\\])*")+|\b\d+(?:\.\d+)?\b|\b(?:true|false|null|undefined)\b/g).filter(Boolean).map((token) => {
+    if (/^"/.test(token)) return { token, className: "is-string" };
+    if (/^\d/.test(token)) return { token, className: "is-number" };
+    if (/^(?:true|false|null|undefined)$/.test(token)) return { token, className: "is-boolean" };
+    if (/^[{}[\],:]/.test(token.trim())) return { token, className: "is-punctuation" };
+    return { token, className: "is-keyword" };
+  });
+}
+
 function extractPreviewPath(value: string): string | undefined {
   return value.match(/(?:^|\s)((?:\.?\.?\/|\/|[A-Za-z]:\\)[^\s`"']+)/)?.[1];
 }
@@ -725,6 +735,13 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
   const { themeName } = useTheme();
   const isLightTheme = themeName === "nous-blue";
   const label = preview.kind === "browser" ? "Browser" : preview.kind === "file" ? "Files" : preview.kind === "terminal" ? "Terminal" : "Agent activity";
+  const [fileContent, setFileContent] = useState<string | null>(null);
+  const activeFile = preview.filePath || (preview.kind === "file" ? preview.title : "");
+  const activeFileName = activeFile.split(/[\\/]/).pop() || activeFile || "Untitled output";
+  const computerAction = preview.kind === "file" ? `${preview.live ? "Creating file" : "Updated file"} ${activeFileName}` : preview.kind === "terminal" ? `${preview.live ? "Running" : "Completed"} terminal command` : `${preview.live ? "Working in" : "Finished with"} ${label}`;
+  const filePreviewLines = (fileContent ?? preview.lines.join("\n")).split(/\r?\n/);
+  const modeLabel = preview.kind === "file" ? "Editor" : preview.kind === "terminal" ? "Terminal" : preview.kind === "browser" ? "Browser" : "Activity";
+  const ModeIcon = preview.kind === "file" ? FileText : preview.kind === "terminal" ? Terminal : Monitor;
   const terminalHostRef = useRef<HTMLDivElement | null>(null);
   const previewScrollRef = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<XtermTerminal | null>(null);
@@ -750,7 +767,7 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
   useEffect(() => {
     if (preview.kind !== "terminal" || !terminalHostRef.current) return;
     const fit = new FitAddon();
-    const terminal = new XtermTerminal({ convertEol: true, disableStdin: true, cursorBlink: false, fontSize: 12, scrollback: PREVIEW_LINE_LIMIT, theme: { background: isLightTheme ? "#ffffff" : "#191919", foreground: isLightTheme ? "#111827" : "#d1d5db", black: isLightTheme ? "#374151" : "#111111", red: "#dc2626", green: "#16a34a", yellow: "#ca8a04", blue: "#2563eb", magenta: "#9333ea", cyan: "#0891b2", white: isLightTheme ? "#111827" : "#d1d5db", brightBlack: "#6b7280", brightRed: "#ef4444", brightGreen: "#22c55e", brightYellow: "#eab308", brightBlue: "#3b82f6", brightMagenta: "#a855f7", brightCyan: "#06b6d4", brightWhite: "#f9fafb" } });
+    const terminal = new XtermTerminal({ convertEol: true, disableStdin: true, cursorBlink: false, fontSize: 12, scrollback: PREVIEW_LINE_LIMIT, theme: { background: "#ffffff", foreground: "#334155", black: "#334155", red: "#b91c1c", green: "#15803d", yellow: "#a16207", blue: "#1d4ed8", magenta: "#7e22ce", cyan: "#0e7490", white: "#f8fafc", brightBlack: "#64748b", brightRed: "#dc2626", brightGreen: "#16a34a", brightYellow: "#ca8a04", brightBlue: "#2563eb", brightMagenta: "#9333ea", brightCyan: "#0891b2", brightWhite: "#0f172a" } });
     terminal.loadAddon(fit);
     terminal.open(terminalHostRef.current);
     const fitTerminal = () => { if (terminalHostRef.current?.clientWidth) fit.fit(); };
@@ -824,6 +841,21 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
       .catch(() => { if (!cancelled) setBrowserImageSrc(null); });
     return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [browserScreenshotUrl, preview.lines.length]);
+  useEffect(() => {
+    if (preview.kind !== "file" || !activeFile) { setFileContent(null); return; }
+    let cancelled = false;
+    setFileContent(null);
+    void authedFetch(`/api/files/read?path=${encodeURIComponent(activeFile)}`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error("File preview unavailable");
+        const payload = await response.json() as { data_url?: string };
+        if (!payload.data_url) throw new Error("File content unavailable");
+        return fetch(payload.data_url).then((dataResponse) => dataResponse.text());
+      })
+      .then((text) => { if (!cancelled) setFileContent(text.split(/\r?\n/).slice(0, 1200).join("\n")); })
+      .catch(() => { if (!cancelled) setFileContent(null); });
+    return () => { cancelled = true; };
+  }, [activeFile, preview.kind]);
   const sendOperatorCommand = async (path: string, nextManual: boolean) => {
     setOperatorBusy(true);
     try {
@@ -842,8 +874,8 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
       {!previewExpanded && <button type="button" aria-label="Resize preview" title="Drag to resize preview" onPointerDown={(event) => { resizingRef.current = true; event.currentTarget.setPointerCapture?.(event.pointerId); document.body.style.cursor = "col-resize"; document.body.style.userSelect = "none"; }} className="group absolute -start-2 top-0 z-10 flex h-full w-4 cursor-col-resize items-center justify-center bg-transparent"><span className="flex h-16 w-1 items-center justify-center rounded-full bg-gray-300 opacity-0 transition group-hover:opacity-100 group-active:opacity-100"><GripVertical className="h-4 w-4 text-gray-500" /></span></button>}
       <div className={cn("manus-computer-header ethos-agent-panel-header flex items-center justify-between gap-3 border-b border-gray-200 bg-white px-4 py-3", preview.kind === "browser" && "is-browser")}>
         <div className="flex min-w-0 items-center gap-2">
-          <Monitor className="h-4 w-4 shrink-0 text-gray-600" />
-          <div className="min-w-0"><p className="truncate text-sm font-semibold text-gray-900">{preview.kind === "browser" ? "Ethos's computer" : (preview.filePath || preview.title)}</p><p className="truncate text-[0.68rem] text-gray-500">{preview.kind === "browser" ? "Ethos is using Browser" : `${label} · ${preview.live ? "Live" : "Completed"}${preview.filePath && preview.title !== preview.filePath ? ` · ${preview.title}` : ""}`}</p></div>
+          <ModeIcon className="h-4 w-4 shrink-0 text-gray-600" />
+          <div className="ethos-computer-title-block min-w-0"><p className="truncate text-sm font-semibold text-gray-900">Ethos's computer</p><div className="ethos-computer-action"><span className={cn("ethos-computer-action-dot", preview.live && "is-live")} /> <span className="truncate">{modeLabel} · {preview.kind === "browser" ? (preview.live ? "Ethos is using Browser" : "Browser task completed") : computerAction}</span></div>{activeFile && <p className="ethos-computer-file truncate" title={activeFile}>{activeFileName}<span> · {activeFile}</span></p>}</div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <button type="button" onClick={() => setPreviewExpanded((current) => !current)} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900" aria-label={previewExpanded ? "Restore preview" : "Expand preview"} title={previewExpanded ? "Restore preview" : "Expand preview"}>{previewExpanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</button>
@@ -862,7 +894,7 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
         {(browserTabs.length > 0 ? browserTabs : (browserUrl ? [{ id: browserUrl, title: browserTabLabel, url: browserUrl }] : [])).map((tab) => {
           const active = Boolean(browserUrl && tab.url === browserUrl);
           return <a key={tab.id || tab.url} href={tab.url} target="_blank" rel="noreferrer" className={cn("flex min-w-[132px] max-w-[220px] items-center gap-2 rounded-t-lg border border-b-0 border-gray-200 px-3 py-2 text-xs shadow-sm", active ? "bg-white font-semibold text-gray-900" : "bg-gray-50 font-medium text-gray-600")} role="tab" aria-selected={active}>
-            <span className={cn("h-2 w-2 shrink-0 rounded-full", active ? "bg-red-500" : "bg-gray-400")} aria-hidden="true" />
+            <span className={cn("h-2 w-2 shrink-0 rounded-full", active ? "bg-sky-500" : "bg-slate-300")} aria-hidden="true" />
             <span className="truncate">{tab.title || new URL(tab.url).hostname.replace(/^www\./, "")}</span>
             <span className="ms-auto text-[10px] text-gray-400">×</span>
           </a>;
@@ -870,7 +902,7 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
         <button type="button" className="mb-1 rounded-md px-2 py-1 text-base leading-none text-gray-500 hover:bg-gray-200 hover:text-gray-900" aria-label="New browser tab" title="New browser tab">+</button>
       </div>}
       <div ref={previewScrollRef} className={cn("min-h-0 flex-1 overflow-hidden bg-white p-3", preview.kind === "browser" && "manus-computer-stage")}>
-        {preview.kind === "terminal" ? <div ref={terminalHostRef} className="h-full min-h-0 rounded-lg border border-gray-200 bg-white p-2" /> : preview.kind === "browser" && browserScreenshotUrl && browserImageSrc ? <div className="manus-browser-window flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-gray-50 p-1"><div className="manus-browser-chrome"><span className="manus-browser-dot" /><span className="manus-browser-dot" /><span className="manus-browser-dot" /><span className="manus-address">{browserUrl || "about:blank"}</span><span className="manus-browser-plus">＋</span></div><img src={browserImageSrc} alt="Live browser preview" className="min-h-0 flex-1 rounded-md border border-gray-200 bg-white object-contain" /><div className="flex shrink-0 items-center justify-between gap-2 px-2 pt-2 text-xs text-gray-500"><span>Browser screenshot · {preview.live ? "Live" : "Completed"}</span>{browserUrl && <a href={browserUrl} target="_blank" rel="noreferrer" className="font-medium text-gray-700 underline underline-offset-2">Open page</a>}</div></div> : preview.kind === "browser" && browserUrl && browserCanEmbed && !browserFrameFailed ? <iframe title="Live browser preview" src={browserUrl} onError={() => setBrowserFrameFailed(true)} className="h-full min-h-0 w-full rounded-lg border border-gray-200 bg-white" sandbox="allow-scripts allow-same-origin" /> : preview.kind === "browser" && browserUrl ? <div className="flex h-full min-h-0 flex-col items-center justify-center rounded-lg border border-gray-200 bg-gray-50 p-6 text-center"><Monitor className="mb-3 h-8 w-8 text-gray-400" /><p className="text-sm font-semibold text-gray-800">الموقع لا يسمح بالعرض داخل لوحة مضمّنة</p><p className="mt-2 max-w-sm text-xs leading-5 text-gray-500">التصفح والتحليل نجحا، لكن سياسة الموقع تمنع تضمينه داخل لوحة أخرى.</p><a href={browserUrl} target="_blank" rel="noreferrer" className="mt-4 rounded-lg bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700">فتح الموقع في تبويب جديد</a><pre className="mt-5 max-h-40 w-full overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 text-start font-mono text-[0.7rem] leading-5 text-gray-700">{preview.lines.join("\n")}</pre></div> : <pre className="h-full min-h-0 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 font-mono text-[0.72rem] leading-5 text-gray-700">{preview.lines.join("\n") || "Waiting for live output…"}</pre>}
+        {preview.kind === "terminal" ? <div className="ethos-terminal-workbench"><div className="ethos-terminal-meta"><div className="ethos-terminal-file"><span className="ethos-terminal-live-dot" /><div><strong>Terminal output</strong><span>{activeFile || "Session output"}</span></div></div></div><div ref={terminalHostRef} className="ethos-terminal-host h-full min-h-0 rounded-lg border border-gray-200 bg-white p-2" /></div> : preview.kind === "browser" && browserScreenshotUrl && browserImageSrc ? <div className="manus-browser-window flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-gray-50 p-1"><div className="manus-browser-chrome"><span className="manus-browser-dot" /><span className="manus-browser-dot" /><span className="manus-browser-dot" /><span className="manus-browser-address">{browserUrl || "about:blank"}</span><span className="manus-browser-plus">＋</span></div><img src={browserImageSrc} alt="Live browser preview" className="min-h-0 flex-1 rounded-md border border-gray-200 bg-white object-contain" /><div className="flex shrink-0 items-center justify-between gap-2 px-2 pt-2 text-xs text-gray-500"><span>Browser screenshot · {preview.live ? "Live" : "Completed"}</span>{browserUrl && <a href={browserUrl} target="_blank" rel="noreferrer" className="font-medium text-gray-700 underline underline-offset-2">Open page</a>}</div></div> : preview.kind === "browser" && browserUrl && browserCanEmbed && !browserFrameFailed ? <iframe title="Live browser preview" src={browserUrl} onError={() => setBrowserFrameFailed(true)} className="h-full min-h-0 w-full rounded-lg border border-gray-200 bg-white" sandbox="allow-scripts allow-same-origin" /> : preview.kind === "browser" && browserUrl ? <div className="flex h-full min-h-0 flex-col items-center justify-center rounded-lg border border-gray-200 bg-gray-50 p-6 text-center"><Monitor className="mb-3 h-8 w-8 text-gray-400" /><p className="text-sm font-semibold text-gray-800">الموقع لا يسمح بالعرض داخل لوحة مضمّنة</p><p className="mt-2 max-w-sm text-xs leading-5 text-gray-500">التصفح والتحليل نجحا، لكن سياسة الموقع تمنع تضمينه داخل لوحة أخرى.</p><a href={browserUrl} target="_blank" rel="noreferrer" className="mt-4 rounded-lg bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700">فتح الموقع في تبويب جديد</a><pre className="mt-5 max-h-40 w-full overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 text-start font-mono text-[0.7rem] leading-5 text-gray-700">{preview.lines.join("\n")}</pre></div> : <pre className="ethos-file-code h-full min-h-0 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 font-mono text-[0.72rem] leading-5 text-gray-700"><code>{(filePreviewLines.length ? filePreviewLines : ["Waiting for live output…"]).map((line, lineIndex) => <span className="ethos-file-code-line" key={`${lineIndex}-${line}`}>{fileLineTokens(line).map((part, tokenIndex) => <span className={part.className} key={`${lineIndex}-${tokenIndex}`}>{part.token}</span>)}{"\n"}</span>)}</code></pre>}
       </div>
       {preview.kind === "browser" ? <div className="manus-computer-controls"><div className="manus-control-buttons"><button type="button" aria-label="Previous step">|◀</button><button type="button" aria-label="Next step">▶|</button><span className="manus-progress"><span /></span><span className="manus-live-dot" /> <span>Live</span></div><button type="button" onClick={jumpToLive} className="manus-agent-status">Agent todo completed</button></div> : <div className="flex items-center justify-between border-t border-gray-200 bg-white px-3 py-2 text-[0.68rem] text-gray-500"><span>{preview.live ? "Updating live" : "Latest output"}</span><button type="button" onClick={jumpToLive} className="rounded px-2 py-1 hover:bg-gray-100 hover:text-gray-900">Jump to live</button></div>}
     </aside>
@@ -1204,6 +1236,7 @@ export default function BubbleChatPage() {
       const deferred = pendingToolResultsRef.current.get(tool.id);
       pendingToolResultsRef.current.delete(tool.id);
       setPreview({ kind: tool.kind, title: tool.name, lines: [tool.context || `Running ${tool.name}…`], live: !deferred, url: tool.url, filePath: tool.filePath });
+      setPreviewOpen(true);
       updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: tool.id, name: tool.name, description: tool.description, preview: tool.context, startedAt: Date.now(), status: deferred ? (deferred.failed ? "failed" : "complete") : "running", ...(deferred ? { result: deferred.result, diff: deferred.diff, durationMs: 0 } : {}) }] }));
     };
     const offToolStart = on<EventPayload>("tool.start", (event) => {
@@ -1228,13 +1261,14 @@ export default function BubbleChatPage() {
       const resultPayload = JSON.stringify(event.payload ?? {});
       const resultUrl = extractPreviewUrl(result) || extractPreviewUrl(resultPayload);
       const screenshotUrl = extractScreenshotUrl(result) || extractScreenshotUrl(resultPayload);
+      const resultPath = extractPreviewPath(result) || extractPreviewPath(resultPayload);
       const toolId = textOf(event.payload?.tool_id);
       const completedName = textOf(event.payload?.name) || "الأداة";
       const completionText = `${completedName}: ${toolResultSummary(result) || (failed ? "فشل التنفيذ" : "اكتمل التنفيذ")}`.replace(/\s+/g, " ").trim();
       saveProgress(`نتيجة الأداة: ${completionText}`);
       updateAssistant((message) => ({ ...message, progress: [...(message.progress ?? []), { text: `نتيجة الأداة: ${completionText}`, at: Date.now() }].slice(-40) }));
       pendingToolResultsRef.current.set(toolId, { result, failed, diff: textOf(event.payload?.inline_diff) || undefined });
-      setPreview((current) => current ? { ...current, kind: resultUrl || screenshotUrl ? "browser" : current.kind, url: resultUrl || current.url, screenshotUrl: screenshotUrl || current.screenshotUrl, lines: [...current.lines, result || (failed ? "Tool failed." : "Tool completed.")].slice(-PREVIEW_LINE_LIMIT), live: false } : current);
+      setPreview((current) => current ? { ...current, kind: resultUrl || screenshotUrl ? "browser" : resultPath ? "file" : current.kind, url: resultUrl || current.url, screenshotUrl: screenshotUrl || current.screenshotUrl, filePath: resultPath || current.filePath, lines: [...current.lines, result || (failed ? "Tool failed." : "Tool completed.")].slice(-PREVIEW_LINE_LIMIT), live: false } : current);
       if (sessionIdRef.current) {
         const current = readCheckpoint(sessionIdRef.current);
         if (current) persistCheckpoint(sessionIdRef.current, { ...current, updatedAt: Date.now(), lastStep: textOf(event.payload?.name) || current.lastStep, status: "running" });
