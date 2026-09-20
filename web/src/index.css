@@ -2263,3 +2263,377 @@ html[dir="rtl"] {
 .ethos-execution-step.is-complete .ethos-step-connector { background:#86efac; }
 @keyframes ethos-live-pulse { 0%,100% { opacity:.65; transform:scale(.9); } 50% { opacity:1; transform:scale(1.12); } }
 @media (max-width:640px) { .ethos-execution-rail { width:calc(100% - 1rem); margin-top:.45rem; padding:.7rem; } .ethos-execution-head { align-items:flex-start; } .ethos-execution-meta > span:not(.ethos-execution-model) { display:none; } .ethos-execution-steps { gap:.3rem; } .ethos-execution-step { gap:.3rem; } .ethos-step-connector { margin-inline:.25rem; } }
+
+
+/* Local UI refinement pass — compact navigation, calmer chat canvas, icon-only composer. */
+.manus-sidebar {
+  width: 16.75rem;
+  color: #1f2937;
+  background: #f8fafc !important;
+  border-right: 1px solid #e2e8f0 !important;
+  box-shadow: 8px 0 24px rgb(15 23 42 / 3%);
+}
+
+.manus-sidebar > div:first-child {
+  height: 4.6rem;
+  padding: 0 1rem;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border-bottom: 1px solid #eef2f7 !important;
+}
+
+.manus-sidebar .manus-brand {
+  color: #0f172a;
+  font-size: 1.08rem;
+  letter-spacing: -.045em;
+}
+
+.manus-sidebar-nav {
+  padding: .75rem .7rem 1rem;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.manus-sidebar-link {
+  min-height: 2.7rem;
+  margin: .2rem 0;
+  padding: .58rem .7rem;
+  gap: .72rem;
+  color: #475569 !important;
+  border: 1px solid transparent;
+  border-radius: .75rem;
+  font-size: .82rem;
+  font-weight: 520;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.manus-sidebar-link svg { color: #64748b; transition: color 150ms ease, transform 150ms ease; }
+.manus-sidebar-link:hover { color: #0f172a !important; background: #eef2f7; border-color: #e2e8f0; transform: translateX(1px); }
+.manus-sidebar-link:hover svg { color: #0f766e; transform: scale(1.04); }
+.manus-sidebar-link[aria-current="page"] { color: #0f172a !important; background: #e0f2fe; border-color: #bae6fd; box-shadow: 0 4px 12px rgb(14 165 233 / 8%); font-weight: 650; }
+.manus-sidebar-link[aria-current="page"] svg { color: #0284c7; }
+
+.manus-sidebar-section {
+  margin-top: 1.35rem;
+  padding: .1rem .35rem 0;
+}
+
+.manus-sidebar-section-heading {
+  min-height: 2rem;
+  padding: 0 .35rem;
+  color: #94a3b8;
+  font-size: .68rem;
+  font-weight: 750;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+
+.manus-sidebar-mini-button {
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid #dbe4ee;
+  border-radius: .55rem;
+  color: #64748b;
+  background: #fff;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+.manus-sidebar-mini-button:hover { color: #0f172a; border-color: #94a3b8; background: #f1f5f9; }
+.manus-sidebar-mini-button.is-active { color: #0369a1; border-color: #7dd3fc; background: #e0f2fe; }
+
+.manus-sidebar-project-link,
+.manus-sidebar-task-link {
+  min-height: 2.55rem;
+  gap: .65rem;
+  padding: .55rem .65rem;
+  border: 1px solid transparent;
+  border-radius: .7rem;
+  color: #475569;
+  font-size: .8rem;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.manus-sidebar-project-link:hover,
+.manus-sidebar-task-link:hover { color: #0f172a; border-color: #e2e8f0; background: #fff; }
+.manus-sidebar-project-link svg { color: #0ea5e9; }
+.manus-sidebar-tasks { margin-top: 1.1rem; }
+.manus-sidebar-task-link { background: #fff; box-shadow: 0 2px 8px rgb(15 23 42 / 4%); }
+.manus-sidebar-empty-tasks { padding: .7rem .65rem; color: #94a3b8; font-size: .76rem; }
+.manus-task-status { color: #38bdf8; }
+
+.manus-sidebar-auth { background: #fff; border-top: 1px solid #eef2f7 !important; }
+.manus-account-row { min-height: 4.35rem; padding: .65rem .8rem .75rem; border-top: 0; }
+.manus-account-row [role="status"] > div:first-child::before { width: 2rem; height: 2rem; margin-right: .6rem; background: linear-gradient(135deg, #0ea5e9, #14b8a6); }
+.manus-account-row [role="status"] span:first-child { color: #334155; font-size: .8rem; font-weight: 650; }
+
+.ethos-workspace { background: #f8fafc !important; }
+.ethos-main { background: linear-gradient(180deg, #f8fafc 0%, #ffffff 34%); }
+.ethos-canvas { background: transparent; }
+.ethos-transcript { padding: .75rem clamp(1rem, 6vw, 6.5rem) 1.5rem; background: transparent; }
+.ethos-message-stream { width: min(100%, 58rem); gap: 2.5rem; padding-top: 1.5rem; }
+.ethos-composer-wrap { padding: .65rem clamp(1rem, 6vw, 6.5rem) 1.1rem; background: linear-gradient(180deg, rgb(248 250 252 / 0%), #f8fafc 24%); }
+.ethos-composer { width: min(100%, 58rem); padding: .8rem .9rem .7rem; border: 1px solid #dbe4ee; border-radius: 1.05rem; background: rgb(255 255 255 / 96%); box-shadow: 0 10px 28px rgb(15 23 42 / 7%); }
+.ethos-composer.is-focused { border-color: #7dd3fc; box-shadow: 0 12px 32px rgb(14 165 233 / 12%), 0 0 0 3px rgb(125 211 252 / 18%); }
+.ethos-composer textarea { min-height: 3.4rem; padding: .45rem .35rem; color: #0f172a; font-size: .92rem; line-height: 1.65; }
+.ethos-composer textarea::placeholder { color: #94a3b8; }
+.ethos-composer-toolbar { min-height: 2.45rem; align-items: center; gap: .55rem; }
+.ethos-composer-tools { gap: .38rem; }
+.ethos-composer-tools > button,
+.ethos-composer-tools > .ethos-preview-action,
+.ethos-composer-tools > .ethos-activity-toggle {
+  width: 2.15rem;
+  min-width: 2.15rem;
+  height: 2.15rem;
+  min-height: 2.15rem;
+  padding: 0;
+  border: 1px solid #dbe4ee;
+  border-radius: .65rem;
+  color: #64748b;
+  background: #fff;
+  box-shadow: none;
+}
+.ethos-composer-tools > button:hover:not(:disabled),
+.ethos-composer-tools > .ethos-preview-action:hover:not(:disabled),
+.ethos-composer-tools > .ethos-activity-toggle:hover:not(:disabled) { color: #0369a1; border-color: #7dd3fc; background: #f0f9ff; transform: translateY(-1px); box-shadow: 0 4px 10px rgb(14 165 233 / 10%); }
+.ethos-composer-tools > button:focus-visible,
+.ethos-composer-tools > .ethos-preview-action:focus-visible,
+.ethos-composer-tools > .ethos-activity-toggle:focus-visible { outline: 3px solid rgb(14 165 233 / 22%); outline-offset: 2px; }
+.ethos-composer-tools > .ethos-activity-toggle,
+.ethos-composer-tools > .ethos-preview-action { display: inline-flex; align-items: center; justify-content: center; gap: 0; }
+.ethos-composer-tools > .ethos-activity-toggle span,
+.ethos-composer-tools > .ethos-preview-action span,
+.ethos-send-hint { display: none; }
+.ethos-voice-action { width: 2.15rem; height: 2.15rem; border: 1px solid #dbe4ee; border-radius: .65rem; color: #64748b; background: #fff; }
+.ethos-voice-action:hover { color: #0369a1; border-color: #7dd3fc; background: #f0f9ff; }
+.ethos-send { width: 2.35rem; height: 2.35rem; border-radius: .7rem; }
+.ethos-disclaimer { display: none; }
+
+@media (max-width: 1023px) {
+  .manus-sidebar { width: min(17.5rem, 88vw); }
+}
+
+@media (max-width: 640px) {
+  .ethos-transcript { padding-inline: .8rem; }
+  .ethos-composer-wrap { padding-inline: .8rem; }
+  .ethos-composer { border-radius: .95rem; }
+  .ethos-composer-toolbar { gap: .3rem; }
+  .ethos-composer-tools { gap: .25rem; }
+  .ethos-composer-tools > button,
+  .ethos-composer-tools > .ethos-preview-action,
+  .ethos-composer-tools > .ethos-activity-toggle,
+  .ethos-voice-action { width: 2rem; min-width: 2rem; height: 2rem; min-height: 2rem; }
+}
+
+
+/* Agent workspace refinement: clear hierarchy, intentional header, and a stronger primary action. */
+.manus-brand-copy { display: flex; min-width: 0; flex-direction: column; gap: .22rem; }
+.manus-brand-subtitle { color: #94a3b8; font-size: .6rem; font-weight: 650; letter-spacing: .08em; line-height: 1; text-transform: uppercase; }
+.manus-sidebar-kicker { margin: .2rem .45rem .45rem; color: #94a3b8; font-size: .64rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+.manus-sidebar-nav > ul > li:first-child { margin-bottom: .8rem; padding-bottom: .8rem; border-bottom: 1px solid #e5edf5; }
+.manus-sidebar-nav > ul > li:first-child .manus-sidebar-link { justify-content: center; min-height: 2.9rem; color: #fff !important; background: #0f172a; border-color: #0f172a; box-shadow: 0 8px 16px rgb(15 23 42 / 15%); font-weight: 700; }
+.manus-sidebar-nav > ul > li:first-child .manus-sidebar-link svg { color: #bae6fd; }
+.manus-sidebar-nav > ul > li:first-child .manus-sidebar-link:hover { color: #fff !important; background: #1e293b; border-color: #1e293b; transform: translateY(-1px); }
+.manus-sidebar-nav > ul > li:first-child .manus-sidebar-link span:not(.manus-new-badge) { letter-spacing: -.01em; }
+
+.ethos-chat-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4.25rem; padding: .65rem clamp(1rem, 6vw, 6.5rem) .55rem; border-bottom: 1px solid #eef2f7; background: rgb(248 250 252 / 84%); backdrop-filter: blur(14px); }
+.ethos-chat-identity { display: flex; min-width: 0; align-items: center; gap: .7rem; }
+.ethos-chat-avatar { display: grid; width: 2.2rem; height: 2.2rem; flex: 0 0 auto; place-items: center; border: 1px solid #bae6fd; border-radius: .75rem; color: #0284c7; background: linear-gradient(135deg, #e0f2fe, #ccfbf1); box-shadow: 0 3px 10px rgb(14 165 233 / 10%); }
+.ethos-chat-identity > div { display: flex; min-width: 0; flex-direction: column; gap: .18rem; }
+.ethos-chat-identity strong { overflow: hidden; color: #0f172a; font-size: .85rem; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+.ethos-chat-identity span { color: #94a3b8; font-size: .7rem; }
+.ethos-model-chip { display: inline-flex; align-items: center; gap: .35rem; min-height: 2rem; padding: .35rem .6rem; border: 1px solid #dbe4ee; border-radius: .6rem; color: #475569; background: #fff; font-size: .7rem; font-weight: 650; transition: border-color 150ms ease, background-color 150ms ease; }
+.ethos-model-chip:hover { border-color: #7dd3fc; color: #0369a1; background: #f0f9ff; }
+.ethos-empty-state { padding-top: 1.75rem; }
+.ethos-empty-state h1 { font-size: clamp(2.3rem, 4.7vw, 3.5rem); letter-spacing: -.06em; }
+.ethos-home-head { min-height: 3rem; }
+.ethos-plan-pill { margin-top: .8rem; margin-bottom: 3.2rem; }
+.ethos-suggestions-heading { margin-top: 2.8rem; }
+.ethos-suggestions button { min-height: 6.25rem; border-color: #e5edf5; border-radius: 1rem; box-shadow: 0 8px 24px rgb(15 23 42 / 5%); }
+.ethos-suggestions button:hover { border-color: #bae6fd; background: #f8fdff; box-shadow: 0 12px 28px rgb(14 165 233 / 10%); }
+.ethos-home-actions button { border-color: #e2e8f0; color: #475569; background: #fff; }
+.ethos-home-actions button:hover { border-color: #7dd3fc; color: #0369a1; background: #f0f9ff; }
+
+@media (max-width: 640px) {
+  .ethos-chat-header { min-height: 3.75rem; padding-inline: .8rem; }
+  .ethos-model-chip { padding-inline: .5rem; }
+  .ethos-model-chip span { max-width: 7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ethos-empty-state { padding-top: .7rem; }
+}
+
+
+/* Final polish for the empty agent workspace: the header owns model identity. */
+.ethos-empty-state { position: relative; padding-top: 2.4rem; }
+.ethos-empty-state::before { content: "AGENT WORKSPACE"; display: inline-flex; align-items: center; min-height: 1.7rem; margin-bottom: 1.25rem; padding: .28rem .6rem; border: 1px solid #bae6fd; border-radius: 999px; color: #0369a1; background: #f0f9ff; font-size: .62rem; font-weight: 800; letter-spacing: .13em; }
+.ethos-empty-state .ethos-home-head,
+.ethos-empty-state .ethos-plan-pill { display: none; }
+.ethos-empty-state h1 { margin-top: .15rem; }
+.ethos-empty-state > h1 + p { display: block; max-width: 34rem; margin: .8rem auto 0; color: #64748b; font-size: .92rem; line-height: 1.7; }
+.ethos-suggestions-heading { margin-top: 3rem; }
+.ethos-composer-wrap { padding-top: .9rem; }
+.ethos-composer textarea { min-height: 3.8rem; }
+
+
+/* Composer refinement: spacious writing surface, separated utility rail, clear send affordance. */
+.ethos-composer-wrap { padding-bottom: 1.35rem; }
+.ethos-composer { padding: .85rem 1rem .75rem; border-radius: 1.35rem; background: #fff; box-shadow: 0 18px 40px rgb(15 23 42 / 9%), 0 2px 6px rgb(15 23 42 / 4%); }
+.ethos-composer.is-focused { box-shadow: 0 20px 44px rgb(14 165 233 / 13%), 0 0 0 3px rgb(125 211 252 / 16%); }
+.ethos-composer textarea { min-height: 5.25rem; resize: none; padding: .3rem .2rem .7rem; color: #0f172a; font-size: .95rem; line-height: 1.75; }
+.ethos-composer textarea:focus { outline: none; }
+.ethos-composer textarea::placeholder { color: #a0aec0; }
+.ethos-composer-toolbar { min-height: 2.55rem; padding-top: .7rem; border-top: 1px solid #eef2f7; }
+.ethos-composer-tools { display: flex; align-items: center; gap: .42rem; }
+.ethos-composer-tools > button,
+.ethos-composer-tools > .ethos-preview-action,
+.ethos-composer-tools > .ethos-activity-toggle,
+.ethos-voice-action { width: 2.05rem; min-width: 2.05rem; height: 2.05rem; min-height: 2.05rem; border-radius: 999px; }
+.ethos-composer-tools > button,
+.ethos-composer-tools > .ethos-preview-action,
+.ethos-composer-tools > .ethos-activity-toggle { border-color: transparent; background: #f8fafc; }
+.ethos-composer-tools > button:hover:not(:disabled),
+.ethos-composer-tools > .ethos-preview-action:hover:not(:disabled),
+.ethos-composer-tools > .ethos-activity-toggle:hover:not(:disabled) { border-color: #bae6fd; background: #f0f9ff; }
+.ethos-voice-action { margin-inline-start: auto; border-color: transparent; background: #f8fafc; }
+.ethos-voice-action:hover { border-color: #bae6fd; background: #f0f9ff; }
+.ethos-voice-action.is-listening { color: #dc2626; border-color: #fecaca; background: #fff1f2; }
+.ethos-send { width: 2.35rem; height: 2.35rem; border: 0; border-radius: 999px; color: #fff; background: linear-gradient(135deg, #0f172a, #334155); box-shadow: 0 7px 14px rgb(15 23 42 / 18%); }
+.ethos-send:not(:disabled):hover { background: linear-gradient(135deg, #0369a1, #0f766e); box-shadow: 0 9px 18px rgb(14 116 144 / 22%); }
+.ethos-send:disabled { color: #94a3b8; background: #e2e8f0; box-shadow: none; }
+.ethos-attachment-list { margin-bottom: .65rem; padding-bottom: .6rem; border-bottom: 1px solid #eef2f7; }
+@media (max-width: 640px) {
+  .ethos-composer { padding-inline: .8rem; border-radius: 1.15rem; }
+  .ethos-composer textarea { min-height: 4.7rem; }
+  .ethos-composer-toolbar { padding-top: .6rem; }
+}
+
+
+/* Composer controls alignment pass: one consistent icon language, with a distinct primary send action. */
+.ethos-composer-toolbar { display: flex; align-items: center; gap: .45rem; }
+.ethos-composer-tools { display: flex; align-items: center; gap: .5rem; }
+.ethos-composer-tools > button,
+.ethos-composer-tools > .ethos-preview-action,
+.ethos-composer-tools > .ethos-activity-toggle,
+.ethos-voice-action {
+  display: inline-flex;
+  width: 2.25rem;
+  min-width: 2.25rem;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: .7rem;
+  color: #64748b;
+  background: #f8fafc;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+}
+.ethos-composer-tools > button:hover:not(:disabled),
+.ethos-composer-tools > .ethos-preview-action:hover:not(:disabled),
+.ethos-composer-tools > .ethos-activity-toggle:hover:not(:disabled),
+.ethos-voice-action:hover {
+  color: #0369a1;
+  border-color: #bae6fd;
+  background: #f0f9ff;
+  box-shadow: 0 4px 10px rgb(14 165 233 / 10%);
+  transform: translateY(-1px);
+}
+.ethos-composer-tools > button:active:not(:disabled),
+.ethos-composer-tools > .ethos-preview-action:active:not(:disabled),
+.ethos-composer-tools > .ethos-activity-toggle:active:not(:disabled),
+.ethos-voice-action:active { transform: scale(.95); }
+.ethos-composer-tools > button:disabled,
+.ethos-composer-tools > .ethos-preview-action:disabled { cursor: not-allowed; opacity: .42; }
+.ethos-composer-tools > .ethos-activity-toggle[aria-pressed="true"],
+.ethos-composer-tools > .ethos-preview-action.is-open { color: #0369a1 !important; border-color: #7dd3fc !important; background: #e0f2fe !important; }
+.ethos-voice-action { margin-inline-start: auto; }
+.ethos-send { width: 2.5rem; height: 2.5rem; min-width: 2.5rem; border: 0; border-radius: .85rem; }
+.ethos-send:not(:disabled) { background: #0f172a; }
+.ethos-send:not(:disabled):hover { background: #0369a1; }
+@media (max-width: 640px) {
+  .ethos-composer-toolbar { gap: .3rem; }
+  .ethos-composer-tools { gap: .28rem; }
+  .ethos-composer-tools > button,
+  .ethos-composer-tools > .ethos-preview-action,
+  .ethos-composer-tools > .ethos-activity-toggle,
+  .ethos-voice-action { width: 2.05rem; min-width: 2.05rem; height: 2.05rem; min-height: 2.05rem; border-radius: .62rem; }
+  .ethos-send { width: 2.25rem; min-width: 2.25rem; height: 2.25rem; }
+}
+
+
+/* Advanced conversation pass: distinguish user intent, agent output, and active work. */
+.ethos-message-stream { width: min(100%, 64rem); gap: 1.35rem; padding-top: 1.25rem; }
+.hermes-message-row { gap: .75rem; align-items: flex-end; }
+.hermes-message-row.is-user { justify-content: flex-end; }
+.hermes-message-row:not(.is-user):not(.is-system) { justify-content: flex-start; }
+.hermes-message-row:not(.is-user):not(.is-system) > .hermes-message-avatar { display: grid; width: 2rem; height: 2rem; flex: 0 0 auto; place-items: center; border: 1px solid #bae6fd; border-radius: .7rem; color: #0284c7; background: linear-gradient(135deg, #e0f2fe, #ccfbf1); }
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-message-column { align-items: flex-start; max-width: min(54rem, 92%); text-align: start; }
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-message-card { width: 100%; padding: .82rem 1rem; border: 1px solid #e7eef5 !important; border-radius: 1rem 1rem 1rem .3rem !important; background: #fff !important; box-shadow: 0 5px 16px rgb(15 23 42 / 4%); }
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-message-card .hermes-markdown-content { color: #334155; font-size: .96rem; line-height: 1.85; text-align: start; }
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-markdown-content p { margin: .35rem 0; color: #334155; }
+.hermes-message-row.is-user .hermes-message-column { max-width: min(40rem, 82%); }
+.hermes-message-row.is-user .hermes-message-card { padding: .72rem .95rem; border: 1px solid #bae6fd !important; border-radius: 1rem 1rem .3rem 1rem !important; background: #f0f9ff !important; box-shadow: 0 4px 12px rgb(14 165 233 / 8%); }
+.hermes-message-row.is-user .hermes-message-card p { color: #164e63; font-size: .9rem; line-height: 1.7; }
+.hermes-task-complete { margin-top: .85rem; padding-top: .65rem; border-top-color: #e2e8f0; }
+.hermes-followups { margin-top: .75rem; border-top-color: #e2e8f0; }
+.hermes-followups button { min-height: 2.55rem; color: #475569; }
+.hermes-message-row .hermes-tool-activity { margin-top: .7rem; overflow: hidden; border: 1px solid #dbeafe; border-radius: .85rem; background: #f8fbff; box-shadow: 0 4px 12px rgb(14 165 233 / 5%); }
+.hermes-message-row .hermes-tool-activity button { min-height: 2.25rem; padding-inline: .75rem; color: #0369a1; }
+
+/* Composer grouping: utility icons on the left, recording and send actions on the right. */
+.ethos-composer-tools > button:nth-of-type(5) { margin-inline-start: .25rem; border-inline-start-color: #cbd5e1; }
+.ethos-composer-tools > button:nth-of-type(5)::before { content: ""; position: absolute; inset-inline-start: -.45rem; width: 1px; height: 1.15rem; background: #e2e8f0; }
+.ethos-composer-tools > button { position: relative; }
+.ethos-composer-tools > button:nth-of-type(3) { color: #475569; background: #f1f5f9; }
+.ethos-composer-tools > button:nth-of-type(3):hover:not(:disabled) { color: #0f172a; background: #e2e8f0; }
+.ethos-composer-tools > .ethos-activity-toggle[aria-pressed="true"] { box-shadow: 0 0 0 3px rgb(125 211 252 / 17%); }
+.ethos-composer-toolbar { padding-inline: .1rem; }
+
+/* Sidebar task context: quiet cards, stronger active state, less visual noise. */
+.manus-sidebar-task-link { min-height: 2.7rem; border-color: #e5edf5; background: #fff; }
+.manus-sidebar-task-link[aria-current="page"] { color: #0f172a; border-color: #bae6fd; background: #eff6ff; box-shadow: inset 3px 0 0 #0ea5e9, 0 4px 10px rgb(14 165 233 / 8%); font-weight: 650; }
+.manus-sidebar-task-link .manus-task-status.is-running { color: #0ea5e9; }
+.manus-sidebar-project-link { border: 1px dashed #cbd5e1; }
+.manus-sidebar-project-link:hover { border-style: solid; }
+
+
+/* Agent control surfaces: premium inspector and computer panels. */
+.ethos-agent-detail-panel { border-color: #e2e8f0 !important; background: linear-gradient(180deg, #fbfdff 0%, #f8fafc 100%) !important; color: #0f172a; }
+.ethos-agent-detail-panel .ethos-agent-panel-header,
+.ethos-agent-computer-panel .ethos-agent-panel-header { min-height: 4.35rem; border-color: #e2e8f0 !important; background: rgb(255 255 255 / 88%) !important; box-shadow: 0 1px 0 rgb(255 255 255 / 85%) inset, 0 8px 20px rgb(15 23 42 / 4%); backdrop-filter: blur(14px); }
+.ethos-agent-panel-icon { display: grid; width: 2.05rem; height: 2.05rem; place-items: center; border: 1px solid #bae6fd; border-radius: .7rem; color: #0284c7; background: linear-gradient(135deg, #e0f2fe, #ccfbf1); box-shadow: 0 4px 10px rgb(14 165 233 / 10%); }
+.ethos-agent-detail-panel .ethos-agent-panel-body { padding: 1rem !important; }
+.ethos-agent-detail-panel .ethos-agent-panel-body > div:first-child { position: relative; overflow: hidden; border: 1px solid #bae6fd !important; border-radius: 1rem !important; padding: .95rem !important; background: linear-gradient(135deg, #eff6ff, #f0fdfa) !important; box-shadow: 0 10px 24px rgb(14 165 233 / 8%); }
+.ethos-agent-detail-panel .ethos-agent-panel-body > div:first-child::after { position: absolute; width: 7rem; height: 7rem; top: -3.5rem; right: -2rem; border-radius: 50%; background: rgb(255 255 255 / 38%); content: ""; pointer-events: none; }
+.ethos-agent-detail-panel .ethos-agent-panel-body > div:first-child > div { position: relative; z-index: 1; }
+.ethos-agent-detail-panel .ethos-agent-panel-body > div:nth-child(2) { padding: .8rem .85rem; border: 1px solid #e2e8f0; border-radius: .9rem; background: rgb(255 255 255 / 72%); }
+.ethos-agent-detail-panel .ethos-agent-panel-body > div:nth-child(2) > p,
+.ethos-agent-detail-panel .ethos-agent-panel-body > div:nth-child(4) > p { color: #94a3b8; font-size: .62rem; font-weight: 750; letter-spacing: .14em; }
+.ethos-agent-detail-panel .ethos-agent-panel-body > div:nth-child(2) > div { padding: .45rem .35rem; border-radius: .55rem; color: #475569; }
+.ethos-agent-detail-panel .ethos-agent-panel-body > div:nth-child(2) > div + div { border-top: 1px solid #f1f5f9; }
+.ethos-agent-detail-panel .ethos-agent-panel-body > div:nth-child(3) { border: 1px solid #ddd6fe !important; border-radius: .9rem !important; background: linear-gradient(135deg, #faf5ff, #f5f3ff) !important; box-shadow: 0 8px 18px rgb(124 58 237 / 6%); }
+.ethos-agent-detail-panel .ethos-agent-panel-body > div:nth-child(4) ol { margin-inline-start: .35rem; padding-inline-start: 1.15rem; border-color: #cbd5e1; }
+.ethos-agent-detail-panel .ethos-agent-panel-body > div:nth-child(4) li { padding: .2rem 0 .35rem; }
+.ethos-agent-detail-panel .ethos-agent-panel-body > div:nth-child(5) { padding: .8rem .85rem; border: 1px solid #dbeafe; border-radius: .9rem; background: #fff; box-shadow: 0 8px 18px rgb(14 165 233 / 5%); }
+.ethos-agent-detail-panel .ethos-agent-panel-body > div:last-child { color: #94a3b8; }
+.ethos-agent-detail-panel .ethos-agent-panel-body > div:last-child svg { color: #0ea5e9; }
+
+.ethos-agent-computer-panel { border-color: #dbe3ed !important; background: #f8fafc !important; box-shadow: -18px 0 42px rgb(15 23 42 / 12%) !important; }
+.ethos-agent-computer-panel.is-expanded { box-shadow: -22px 0 56px rgb(15 23 42 / 16%) !important; }
+.ethos-agent-computer-panel .ethos-agent-panel-header { min-height: 4.5rem; padding-inline: 1.1rem; }
+.ethos-agent-computer-panel .ethos-agent-panel-header > div:first-child { min-width: 0; }
+.ethos-agent-computer-panel .manus-computer-header > div:first-child::before { display: block; width: .55rem; height: .55rem; flex: 0 0 auto; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 4px #dcfce7; content: ""; }
+.ethos-agent-computer-panel .manus-computer-header > div:first-child > svg { display: none; }
+.ethos-agent-computer-panel .manus-computer-header button,
+.ethos-agent-computer-panel .manus-computer-header a { min-height: 2rem; border: 1px solid #e2e8f0; border-radius: .65rem; background: #fff; box-shadow: 0 2px 5px rgb(15 23 42 / 4%); }
+.ethos-agent-computer-panel .manus-computer-header button:hover,
+.ethos-agent-computer-panel .manus-computer-header a:hover { border-color: #bae6fd; background: #f0f9ff; }
+.ethos-agent-computer-panel .manus-computer-header > div:last-child { gap: .4rem; }
+.ethos-agent-computer-panel .manus-computer-stage { padding: 1rem !important; background: radial-gradient(circle at 50% 0%, rgb(226 232 240 / 70%), transparent 45%), #f1f5f9 !important; }
+.ethos-agent-computer-panel .manus-computer-stage > * { border-color: #dbe3ed !important; border-radius: 1rem !important; box-shadow: 0 14px 28px rgb(15 23 42 / 10%); }
+.ethos-agent-computer-panel .manus-browser-window { padding: .45rem !important; background: #eef2f7 !important; }
+.ethos-agent-computer-panel .manus-browser-chrome { height: 2.25rem; border-radius: .7rem .7rem .45rem .45rem; border: 1px solid #dbe3ed; background: #fff; }
+.ethos-agent-computer-panel .manus-address { border: 1px solid #e2e8f0; border-radius: .45rem; background: #f8fafc; color: #64748b; }
+.ethos-agent-computer-panel [role="tablist"] { padding-inline: .7rem; border-color: #dbe3ed !important; background: #e8edf3 !important; }
+.ethos-agent-computer-panel [role="tab"] { border-color: #dbe3ed !important; border-radius: .7rem .7rem 0 0; }
+.ethos-agent-computer-panel [role="tab"][aria-selected="true"] { position: relative; top: 1px; border-color: #cbd5e1 !important; background: #fff !important; box-shadow: 0 -2px 8px rgb(15 23 42 / 4%); }
+.ethos-agent-computer-panel .ethos-preview-action { border-radius: .65rem; }
+.ethos-agent-computer-panel.is-light .ethos-agent-panel-header { background: rgb(255 255 255 / 92%) !important; }
+@media (max-width: 1023px) { .ethos-agent-detail-panel { width: min(92vw, 370px) !important; } }

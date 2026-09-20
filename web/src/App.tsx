@@ -622,9 +622,12 @@ export default function App() {
                 <PluginSlot name="header-left" />
 
                 <Sparkles className="h-5 w-5 text-[#171717]" strokeWidth={2.2} />
-                <Typography className="manus-brand text-[1.05rem] font-semibold leading-none tracking-[-0.03em]">
-                  Ethos
-                </Typography>
+                <div className="manus-brand-copy">
+                  <Typography className="manus-brand text-[1.05rem] font-semibold leading-none tracking-[-0.03em]">
+                    Ethos
+                  </Typography>
+                  <span className="manus-brand-subtitle">Agent workspace</span>
+                </div>
               </div>
 
               <div className="flex items-center gap-1">
@@ -673,6 +676,7 @@ export default function App() {
               className="manus-sidebar-nav min-h-0 w-full flex-1 overflow-y-auto overflow-x-hidden border-t border-current/10 py-2"
               aria-label={t.app.navigation}
             >
+              <div className={cn("manus-sidebar-kicker", isDesktopCollapsed && "lg:hidden")}>Workspace</div>
               <ul className="flex flex-col">
                 {workspaceNavItems.map((item) => (
                   <SidebarNavLink
