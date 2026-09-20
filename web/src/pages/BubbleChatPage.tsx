@@ -1709,7 +1709,9 @@ export default function BubbleChatPage() {
       // turns into the misleading generic "Ethos unavailable" error.
       await gateway.connect();
       const executionTask = requiresExecutionTools(text) || attachments.length > 0;
-      const languageInstruction = "\n\nExecution-language preference: Write the execution plan and progress steps primarily in Arabic. Use English only when it is the correct technical term, such as tool names, commands, file paths, code, URLs, test output, or unavoidable API/status labels. Do not force-translate technical tokens, and do not change the language of the final answer unless the user asks.";
+      const languageInstruction = executionTask
+        ? "\n\nExecution-language preference: Write the execution plan and progress steps primarily in Arabic. Use English only when it is the correct technical term, such as tool names, commands, file paths, code, URLs, test output, or unavoidable API/status labels. Do not force-translate technical tokens, and do not change the language of the final answer unless the user asks."
+        : "";
       const repairInstruction = autoRepair && executionTask
         ? "\n\nWork autonomously: after making changes, run the relevant checks or tests, inspect failures, fix them, and repeat verification before reporting completion. Do not stop at the first error."
         : "";
