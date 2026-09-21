@@ -2707,3 +2707,21 @@ html[dir="rtl"] {
 .ethos-agent-computer-panel .ethos-terminal-host { border-color: #dbe3ed !important; box-shadow: 0 10px 24px rgb(15 23 42 / 6%); }
 .ethos-agent-computer-panel .ethos-terminal-host .xterm { color: #334155 !important; }
 .ethos-agent-computer-panel .ethos-terminal-host .xterm-viewport { scrollbar-color: #cbd5e1 #ffffff; }
+
+
+/* Compact modern composer: smaller footprint while preserving the same controls. */
+.ethos-composer-wrap { padding-top: .45rem !important; padding-bottom: .7rem !important; }
+.ethos-composer { padding: .55rem .7rem .5rem !important; border-radius: .9rem !important; }
+.ethos-composer textarea { min-height: 2.65rem !important; height: 2.65rem !important; max-height: 7rem; padding: .28rem .25rem !important; font-size: .88rem !important; line-height: 1.45 !important; }
+.ethos-composer-toolbar { min-height: 2rem !important; gap: .4rem !important; }
+.ethos-composer-tools { gap: .28rem !important; }
+.ethos-composer-tools > button,
+.ethos-composer-tools > .ethos-preview-action,
+.ethos-composer-tools > .ethos-activity-toggle,
+.ethos-voice-action { width: 1.9rem !important; min-width: 1.9rem !important; height: 1.9rem !important; min-height: 1.9rem !important; border-radius: .55rem !important; }
+.ethos-composer-tools > button svg,
+.ethos-composer-tools > .ethos-preview-action svg,
+.ethos-composer-tools > .ethos-activity-toggle svg,
+.ethos-voice-action svg { width: .9rem; height: .9rem; }
+.ethos-send { width: 2.05rem !important; height: 2.05rem !important; border-radius: .62rem !important; }
+.ethos-send svg { width: 1rem; height: 1rem; }
