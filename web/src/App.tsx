@@ -388,6 +388,7 @@ export default function App() {
   const [recentTasks, setRecentTasks] = useState<SessionInfo[]>([]);
   const [runningTaskIds, setRunningTaskIds] = useState<Set<string>>(() => new Set());
   const [showRunningTasksOnly, setShowRunningTasksOnly] = useState(false);
+  const [tasksOpen, setTasksOpen] = useState(true);
   useEffect(() => {
     api
       .getConfig()
@@ -706,12 +707,16 @@ export default function App() {
 
               <div className={cn("manus-sidebar-section manus-sidebar-tasks", isDesktopCollapsed && "lg:hidden")}>
                 <div className="manus-sidebar-section-heading">
-                  <span>Tasks</span>
-                  <button type="button" aria-label={showRunningTasksOnly ? "Show all tasks" : "Show running tasks only"} title={showRunningTasksOnly ? "Show all tasks" : "Show running tasks only"} onClick={() => setShowRunningTasksOnly((value) => !value)} className={cn("manus-sidebar-mini-button", showRunningTasksOnly && "is-active")}>
-                    <SlidersHorizontal className="h-4 w-4" />
+                  <button type="button" className="manus-sidebar-section-toggle" aria-expanded={tasksOpen} onClick={() => setTasksOpen((value) => !value)}>
+                    <span>Tasks</span><span aria-hidden="true" className="manus-sidebar-section-chevron">⌄</span>
                   </button>
+                  <span className="manus-sidebar-section-actions">
+                    <button type="button" aria-label={showRunningTasksOnly ? "Show all tasks" : "Show running tasks only"} title={showRunningTasksOnly ? "Show all tasks" : "Show running tasks only"} onClick={() => setShowRunningTasksOnly((value) => !value)} className={cn("manus-sidebar-mini-button", showRunningTasksOnly && "is-active")}>
+                      <SlidersHorizontal className="h-4 w-4" />
+                    </button>
+                  </span>
                 </div>
-                {recentTasks.length > 0 ? (
+                {tasksOpen && (recentTasks.length > 0 ? (
                   recentTasks.filter((task) => !showRunningTasksOnly || runningTaskIds.has(task.id)).map((task) => (
                     <NavLink
                       key={task.id}
@@ -728,7 +733,7 @@ export default function App() {
                   ))
                 ) : (
                   <div className="manus-sidebar-empty-tasks">{showRunningTasksOnly ? "No running tasks" : "No open tasks"}</div>
-                )}
+                ))}
               </div>
 
             </nav>
