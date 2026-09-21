@@ -924,7 +924,7 @@ function SidebarNavLink({
           closeMobile();
           if (path === "/chat-bubbles?new=1") {
             event.preventDefault();
-            navigate("/chat-bubbles?new=1");
+            navigate(`/chat-bubbles?new=1&draft=${Date.now().toString(36)}`);
           }
         }}
         aria-label={collapsed ? navLabel : undefined}

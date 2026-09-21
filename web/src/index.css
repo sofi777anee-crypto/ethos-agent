@@ -2789,3 +2789,13 @@ html[dir="rtl"] {
   .ethos-composer-toolbar { gap: .25rem !important; }
   .ethos-send { width: 1.95rem !important; height: 1.95rem !important; }
 }
+
+/* Functional affordances: live connection state and an auto-growing composer. */
+.ethos-connection-state { display: inline-flex !important; align-items: center; gap: .34rem; }
+.ethos-connection-state i { width: .42rem; height: .42rem; border-radius: 999px; background: #f59e0b; box-shadow: 0 0 0 3px #fef3c7; }
+.ethos-connection-state.is-ready i { background: #22c55e; box-shadow: 0 0 0 3px #dcfce7; }
+.ethos-connection-state.is-error i { background: #ef4444; box-shadow: 0 0 0 3px #fee2e2; }
+.ethos-composer textarea { height: auto !important; min-height: 2.65rem !important; max-height: 7rem !important; overflow-y: auto !important; resize: none; }
+.ethos-composer textarea:focus { outline: none; }
+.ethos-send-hint { display: inline-flex !important; margin-inline: auto; color: #94a3b8; font-size: .58rem; white-space: nowrap; }
+@media (max-width: 760px) { .ethos-send-hint { display: none !important; } }
