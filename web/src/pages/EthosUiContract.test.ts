@@ -76,9 +76,12 @@ describe("Ethos chat UI contract", () => {
   });
 
   it("renders explicit task states instead of leaving stale running work", () => {
-    expect(page).toContain('type TaskStatus = "idle" | "running" | "timeout" | "stopped" | "failed" | "completed"');
+    expect(page).toContain("agentLifecycleReducer");
+    expect(page).toContain("type AgentTaskStatus");
+    expect(page).toContain('"stopping"');
+    expect(page).toContain('"paused"');
     expect(page).toContain("function taskStatusFromEvent");
-    expect(page).toContain('setTaskStatus("running")');
+    expect(page).toContain("startTask();");
     expect(page).toContain("taskStatusLabel(taskStatus)");
     expect(page).toContain('`is-${taskStatus}`');
     expect(page).toContain('taskStatus === "timeout"');
@@ -88,11 +91,14 @@ describe("Ethos chat UI contract", () => {
     expect(styles).toContain(".ethos-task-state.is-timeout");
   });
 
-  it("keeps an interrupted task resumable instead of clearing its checkpoint", () => {
-    expect(page).toContain('activeGateway.request("session.interrupt", { session_id: sessionId })');
+  it("separates pause from permanent cancellation and preserves the right checkpoint", () => {
+    expect(page).toContain('const pauseTask = () => void interruptTask("pause")');
+    expect(page).toContain('const cancelTask = () => void interruptTask("cancel")');
+    expect(page).toContain('discardCheckpointOnCompletionRef.current = true');
     expect(page).toContain('status: "paused"');
-    expect(page).toContain('["stopped", "timeout", "failed"].includes(completedStatus)');
-    expect(page).toContain("lastRequestRef.current?.text");
+    expect(page).toContain('activeGateway.request("session.interrupt", { session_id: sessionId })');
+    expect(page).toContain('aria-label="إيقاف المهمة مؤقتًا"');
+    expect(page).toContain('aria-label="إلغاء المهمة نهائيًا"');
   });
 
   it("offers an accessible reconnect action when the gateway fails", () => {
