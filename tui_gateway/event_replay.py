@@ -43,6 +43,10 @@ def _stamp_event(obj: dict) -> None:
     params = obj.get("params")
     if not isinstance(params, dict):
         return
+    # Browser frames are ephemeral display data. Never retain screenshots in the
+    # reconnect replay ring; the live stream will deliver a fresh frame instead.
+    if params.get("type") == "browser.stream.frame":
+        return
     sid = params.get("session_id") or ""
     if not sid:
         # Session-less global events (skin.changed etc.) are re-fetchable via their own RPCs.

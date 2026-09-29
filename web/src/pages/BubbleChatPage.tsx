@@ -179,6 +179,10 @@ type PreviewState = {
   live: boolean;
   url?: string;
   screenshotUrl?: string;
+  liveFrame?: string;
+  streamState?: "live" | "unavailable" | "stopped";
+  browserMetadata?: { url?: string; title?: string; event?: string; timestamp?: number };
+  browserAction?: string;
   filePath?: string;
 };
 
@@ -887,7 +891,7 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
       <div className={cn("manus-computer-header ethos-agent-panel-header flex items-center justify-between gap-3 border-b border-gray-200 bg-white px-4 py-3", preview.kind === "browser" && "is-browser")}>
         <div className="flex min-w-0 items-center gap-2">
           <ModeIcon className="h-4 w-4 shrink-0 text-gray-600" />
-          <div className="ethos-computer-title-block min-w-0"><p className="truncate text-sm font-semibold text-gray-900">Ethos's computer</p><div className="ethos-computer-action"><span className={cn("ethos-computer-action-dot", preview.live && "is-live")} /> <span className="truncate">{modeLabel} · {preview.kind === "browser" ? (preview.live ? "Ethos is using Browser" : "Browser task completed") : computerAction}</span></div>{activeFile && <p className="ethos-computer-file truncate" title={activeFile}>{activeFileName}<span> · {activeFile}</span></p>}</div>
+          <div className="ethos-computer-title-block min-w-0"><p className="truncate text-sm font-semibold text-gray-900">Ethos's computer</p><div className="ethos-computer-action"><span className={cn("ethos-computer-action-dot", preview.live && "is-live")} /> <span className="truncate">{modeLabel} · {preview.kind === "browser" ? (preview.browserAction || (preview.streamState === "live" ? "Live browser stream" : preview.live ? "Ethos is using Browser" : "Browser task completed")) : computerAction}</span></div>{preview.kind === "browser" && preview.browserMetadata?.title && <p className="truncate text-[0.68rem] text-gray-500" title={preview.browserMetadata.title}>{preview.browserMetadata.title}</p>}{activeFile && <p className="ethos-computer-file truncate" title={activeFile}>{activeFileName}<span> · {activeFile}</span></p>}</div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <button type="button" onClick={() => setPreviewExpanded((current) => !current)} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900" aria-label={previewExpanded ? "Restore preview" : "Expand preview"} title={previewExpanded ? "Restore preview" : "Expand preview"}>{previewExpanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</button>
@@ -914,7 +918,7 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
         <button type="button" className="mb-1 rounded-md px-2 py-1 text-base leading-none text-gray-500 hover:bg-gray-200 hover:text-gray-900" aria-label="New browser tab" title="New browser tab">+</button>
       </div>}
       <div ref={previewScrollRef} className={cn("min-h-0 flex-1 overflow-hidden bg-white p-3", preview.kind === "browser" && "manus-computer-stage")}>
-        {preview.kind === "terminal" ? <div className="ethos-terminal-workbench"><div className="ethos-terminal-meta"><div className="ethos-terminal-file"><span className="ethos-terminal-live-dot" /><div><strong>Terminal output</strong><span>{activeFile || "Session output"}</span></div></div></div><div ref={terminalHostRef} className="ethos-terminal-host h-full min-h-0 rounded-lg border border-gray-200 bg-white p-2" /></div> : preview.kind === "browser" && browserScreenshotUrl && browserImageSrc ? <div className="manus-browser-window flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-gray-50 p-1"><div className="manus-browser-chrome"><span className="manus-browser-dot" /><span className="manus-browser-dot" /><span className="manus-browser-dot" /><span className="manus-browser-address">{browserUrl || "about:blank"}</span><span className="manus-browser-plus">＋</span></div><img src={browserImageSrc} alt="Live browser preview" className="min-h-0 flex-1 rounded-md border border-gray-200 bg-white object-contain" /><div className="flex shrink-0 items-center justify-between gap-2 px-2 pt-2 text-xs text-gray-500"><span>Browser screenshot · {preview.live ? "Live" : "Completed"}</span>{browserUrl && <a href={browserUrl} target="_blank" rel="noreferrer" className="font-medium text-gray-700 underline underline-offset-2">Open page</a>}</div></div> : preview.kind === "browser" && browserUrl && browserCanEmbed && !browserFrameFailed ? <iframe title="Live browser preview" src={browserUrl} onError={() => setBrowserFrameFailed(true)} className="h-full min-h-0 w-full rounded-lg border border-gray-200 bg-white" sandbox="allow-scripts allow-same-origin" /> : preview.kind === "browser" && browserUrl ? <div className="flex h-full min-h-0 flex-col items-center justify-center rounded-lg border border-gray-200 bg-gray-50 p-6 text-center"><Monitor className="mb-3 h-8 w-8 text-gray-400" /><p className="text-sm font-semibold text-gray-800">الموقع لا يسمح بالعرض داخل لوحة مضمّنة</p><p className="mt-2 max-w-sm text-xs leading-5 text-gray-500">التصفح والتحليل نجحا، لكن سياسة الموقع تمنع تضمينه داخل لوحة أخرى.</p><a href={browserUrl} target="_blank" rel="noreferrer" className="mt-4 rounded-lg bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700">فتح الموقع في تبويب جديد</a><pre className="mt-5 max-h-40 w-full overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 text-start font-mono text-[0.7rem] leading-5 text-gray-700">{preview.lines.join("\n")}</pre></div> : <pre className="ethos-file-code h-full min-h-0 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 font-mono text-[0.72rem] leading-5 text-gray-700"><code>{(filePreviewLines.length ? filePreviewLines : ["Waiting for live output…"]).map((line, lineIndex) => <span className="ethos-file-code-line" key={`${lineIndex}-${line}`}>{fileLineTokens(line).map((part, tokenIndex) => <span className={part.className} key={`${lineIndex}-${tokenIndex}`}>{part.token}</span>)}{"\n"}</span>)}</code></pre>}
+        {preview.kind === "terminal" ? <div className="ethos-terminal-workbench"><div className="ethos-terminal-meta"><div className="ethos-terminal-file"><span className="ethos-terminal-live-dot" /><div><strong>Terminal output</strong><span>{activeFile || "Session output"}</span></div></div></div><div ref={terminalHostRef} className="ethos-terminal-host h-full min-h-0 rounded-lg border border-gray-200 bg-white p-2" /></div> : preview.kind === "browser" && (preview.liveFrame || (browserScreenshotUrl && browserImageSrc)) ? <div className="manus-browser-window flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-gray-50 p-1"><div className="manus-browser-chrome"><span className="manus-browser-dot" /><span className="manus-browser-dot" /><span className="manus-browser-dot" /><span className="manus-browser-address">{browserUrl || preview.browserMetadata?.url || "about:blank"}</span><span className="manus-browser-plus">＋</span></div><img src={preview.liveFrame || browserImageSrc || undefined} alt="Live browser preview" className="min-h-0 flex-1 rounded-md border border-gray-200 bg-white object-contain" /><div className="flex shrink-0 items-center justify-between gap-2 px-2 pt-2 text-xs text-gray-500"><span>{preview.streamState === "live" ? "Live browser stream" : `Browser screenshot · ${preview.live ? "Live" : "Completed"}`}</span>{(browserUrl || preview.browserMetadata?.url) && <a href={browserUrl || preview.browserMetadata?.url} target="_blank" rel="noreferrer" className="font-medium text-gray-700 underline underline-offset-2">Open page</a>}</div></div> : preview.kind === "browser" && browserUrl && browserCanEmbed && !browserFrameFailed ? <iframe title="Live browser preview" src={browserUrl} onError={() => setBrowserFrameFailed(true)} className="h-full min-h-0 w-full rounded-lg border border-gray-200 bg-white" sandbox="allow-scripts allow-same-origin" /> : preview.kind === "browser" && browserUrl ? <div className="flex h-full min-h-0 flex-col items-center justify-center rounded-lg border border-gray-200 bg-gray-50 p-6 text-center"><Monitor className="mb-3 h-8 w-8 text-gray-400" /><p className="text-sm font-semibold text-gray-800">الموقع لا يسمح بالعرض داخل لوحة مضمّنة</p><p className="mt-2 max-w-sm text-xs leading-5 text-gray-500">التصفح والتحليل نجحا، لكن سياسة الموقع تمنع تضمينه داخل لوحة أخرى.</p><a href={browserUrl} target="_blank" rel="noreferrer" className="mt-4 rounded-lg bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700">فتح الموقع في تبويب جديد</a><pre className="mt-5 max-h-40 w-full overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 text-start font-mono text-[0.7rem] leading-5 text-gray-700">{preview.lines.join("\n")}</pre></div> : <pre className="ethos-file-code h-full min-h-0 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 font-mono text-[0.72rem] leading-5 text-gray-700"><code>{(filePreviewLines.length ? filePreviewLines : ["Waiting for live output…"]).map((line, lineIndex) => <span className="ethos-file-code-line" key={`${lineIndex}-${line}`}>{fileLineTokens(line).map((part, tokenIndex) => <span className={part.className} key={`${lineIndex}-${tokenIndex}`}>{part.token}</span>)}{"\n"}</span>)}</code></pre>}
       </div>
       {preview.kind === "browser" ? <div className="manus-computer-controls"><div className="manus-control-buttons"><button type="button" aria-label="Previous step">|◀</button><button type="button" aria-label="Next step">▶|</button><span className="manus-progress"><span /></span><span className="manus-live-dot" /> <span>Live</span></div><button type="button" onClick={jumpToLive} className="manus-agent-status">Agent todo completed</button></div> : <div className="flex items-center justify-between border-t border-gray-200 bg-white px-3 py-2 text-[0.68rem] text-gray-500"><span>{preview.live ? "Updating live" : "Latest output"}</span><button type="button" onClick={jumpToLive} className="rounded px-2 py-1 hover:bg-gray-100 hover:text-gray-900">Jump to live</button></div>}
     </aside>
@@ -1324,6 +1328,63 @@ export default function BubbleChatPage() {
         return { ...tool, status: failed ? "failed" : "complete", result, durationMs: Date.now() - tool.startedAt, diff: textOf(event.payload?.inline_diff) || undefined };
       }) }));
     });
+    const offBrowserStreamStatus = on<EventPayload>("browser.stream.status", (event) => {
+      const state = textOf(event.payload?.state) as PreviewState["streamState"];
+      setPreview((current) => current ? {
+        ...current,
+        kind: "browser",
+        live: state === "live",
+        streamState: state,
+        browserMetadata: {
+          ...current.browserMetadata,
+          url: textOf(event.payload?.url) || current.browserMetadata?.url,
+          title: textOf(event.payload?.title) || current.browserMetadata?.title,
+        },
+      } : current);
+      if (state === "live") setPreviewOpen(true);
+    });
+    const offBrowserStreamMetadata = on<EventPayload>("browser.stream.metadata", (event) => {
+      setPreview((current) => current ? {
+        ...current,
+        kind: "browser",
+        browserMetadata: {
+          ...current.browserMetadata,
+          url: textOf(event.payload?.url) || current.browserMetadata?.url,
+          title: textOf(event.payload?.title) || current.browserMetadata?.title,
+          event: textOf(event.payload?.event) || current.browserMetadata?.event,
+          timestamp: Number(event.payload?.timestamp) || Date.now() / 1000,
+        },
+      } : current);
+    });
+    const offBrowserStreamFrame = on<EventPayload>("browser.stream.frame", (event) => {
+      const data = textOf(event.payload?.data);
+      if (!data) return;
+      const mime = textOf(event.payload?.mime) || "image/jpeg";
+      setPreview((current) => current ? {
+        ...current,
+        kind: "browser",
+        live: true,
+        streamState: "live",
+        liveFrame: `data:${mime};base64,${data}`,
+      } : current);
+      setPreviewOpen(true);
+    });
+    const offBrowserStreamAction = on<EventPayload>("browser.stream.action", (event) => {
+      const action = textOf(event.payload?.action);
+      if (!action) return;
+      const labels: Record<string, string> = {
+        navigate: "Agent is navigating",
+        click: "Agent is clicking",
+        type: "Agent is typing",
+        press: "Agent is pressing a key",
+        scroll: "Agent is scrolling",
+        select: "Agent is selecting",
+        hover: "Agent is moving the pointer",
+        drag: "Agent is dragging",
+      };
+      setPreview((current) => current ? { ...current, kind: "browser", live: true, browserAction: labels[action] || `Agent is using ${action}` } : current);
+      setPreviewOpen(true);
+    });
     const offBackground = on<EventPayload>("background.complete", (event) => setMessages((current) => [...current, { id: `background-${Date.now()}`, role: "system", content: textOf(event.payload?.text || event.payload?.summary) || "Background task completed", time: nowLabel(), status: "complete" }]));
     const offInfo = on<EventPayload>("session.info", (event) => { setModel(textOf(event.payload?.model)); setCwd(textOf(event.payload?.cwd)); });
     const offApproval = on<EventPayload>("approval.request", (event) => {
@@ -1461,7 +1522,7 @@ export default function BubbleChatPage() {
       }
     });
 
-    return () => { cancelled = true; toolStartTimersRef.current.forEach(clearTimeout); toolStartTimersRef.current = []; offState(); offError(); offStart(); offDelta(); offComplete(); offStatus(); offReasoning(); offInterim(); offToolStart(); offToolComplete(); offBackground(); offInfo(); offApproval(); offClarify(); offSudo(); offSecret(); gateway.close(); gatewayRef.current = null; setActiveGateway(null); };
+    return () => { cancelled = true; toolStartTimersRef.current.forEach(clearTimeout); toolStartTimersRef.current = []; offState(); offError(); offStart(); offDelta(); offComplete(); offStatus(); offReasoning(); offInterim(); offToolStart(); offToolComplete(); offBrowserStreamStatus(); offBrowserStreamMetadata(); offBrowserStreamFrame(); offBrowserStreamAction(); offBackground(); offInfo(); offApproval(); offClarify(); offSudo(); offSecret(); gateway.close(); gatewayRef.current = null; setActiveGateway(null); };
   }, [newTaskParam, resumeParam, scopedProfile, updateAssistant, autoRepair, persistCheckpoint, readCheckpoint, setConnection, setTaskStatus, startTask]);
 
   useEffect(() => {

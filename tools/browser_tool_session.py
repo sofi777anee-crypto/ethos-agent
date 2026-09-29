@@ -9,6 +9,7 @@ import logging
 import os
 import shutil
 import subprocess
+import time
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -593,6 +594,17 @@ def _run_browser_command(
             backend_args += ["--engine", engine]
 
     cmd_parts = _agent_browser_argv(browser_cmd) + backend_args + ["--json", command] + args
+    if command in {"navigate", "click", "type", "scroll", "press", "select", "hover", "drag"}:
+        try:
+            from tools.browser_supervisor import SUPERVISOR_REGISTRY
+            supervisor = SUPERVISOR_REGISTRY.get(task_id)
+            if supervisor is not None:
+                action_payload: Dict[str, Any] = {"action": command, "phase": "start", "timestamp": time.time()}
+                if command in {"click", "hover", "drag", "select"} and args:
+                    action_payload["target"] = str(args[0])[:120]
+                supervisor._emit_stream("browser.stream.action", action_payload)
+        except Exception:
+            _bt.logger.debug("browser action stream emit failed for task=%s", task_id, exc_info=True)
 
     try:
         result = _spawn_and_collect(task_id, session_info, cmd_parts, command, engine, timeout)

@@ -94,11 +94,12 @@ class CDPSupervisor(DialogSupervisionMixin, FrameTrackingMixin):
     are sync, thread-safe bridges onto that loop; all CDP I/O lives on the loop."""
 
     def __init__(self, task_id: str, cdp_url: str, *, dialog_policy: str = DEFAULT_DIALOG_POLICY,
-                 dialog_timeout_s: float = DEFAULT_DIALOG_TIMEOUT_S) -> None:
+                 dialog_timeout_s: float = DEFAULT_DIALOG_TIMEOUT_S, stream_session_id: Optional[str] = None) -> None:
         if dialog_policy not in _VALID_POLICIES:
             raise ValueError(f"Invalid dialog_policy {dialog_policy!r}; must be one of {sorted(_VALID_POLICIES)}")
         self.task_id = task_id
         self.cdp_url = cdp_url
+        self.stream_session_id = stream_session_id or task_id
         self.dialog_policy = dialog_policy
         self.dialog_timeout_s = float(dialog_timeout_s)
 
@@ -119,6 +120,9 @@ class CDPSupervisor(DialogSupervisionMixin, FrameTrackingMixin):
         self._pending_calls: Dict[int, asyncio.Future] = {}
         self._ws: Optional[ClientConnection] = None
         self._page_session_id: Optional[str] = None
+        self._stream_last_emit = 0.0
+        self._stream_seq = 0
+        self._stream_enabled = False
         # Dialog auto-dismiss watchdog handles (per dialog id) + id generator.
         self._dialog_watchdogs: Dict[str, asyncio.TimerHandle] = {}
         self._dialog_seq = 0
@@ -335,6 +339,7 @@ class CDPSupervisor(DialogSupervisionMixin, FrameTrackingMixin):
                 logger.warning("CDP supervisor %s: session dropped after %.1fs: %s",
                                self.task_id, time.time() - last_success_at, _redact_cdp_error_text(e))
             finally:
+                await self._stop_browser_stream()
                 self._set_active(False)
                 if not reader_task.done():
                     reader_task.cancel()
@@ -361,6 +366,44 @@ class CDPSupervisor(DialogSupervisionMixin, FrameTrackingMixin):
         self._page_session_id = sid = attach["result"]["sessionId"]
         await self._enable_page_domains(sid, timeout=10.0)
         await self._install_dialog_bridge(sid)
+        await self._start_browser_stream(sid, page_target)
+
+    async def _start_browser_stream(self, session_id: str, page_target: Dict[str, Any]) -> None:
+        """Start a bounded JPEG screencast; failures never disable browser automation."""
+        if not self.stream_session_id:
+            return
+        try:
+            await self._cdp("Page.startScreencast", {
+                "format": "jpeg", "quality": 65, "maxWidth": 1280, "maxHeight": 900,
+                "everyNthFrame": 1,
+            }, session_id=session_id, timeout=5.0)
+            self._stream_enabled = True
+            self._emit_stream("browser.stream.status", {
+                "state": "live", "url": str(page_target.get("url") or ""),
+                "title": str(page_target.get("title") or ""),
+            })
+        except Exception as exc:
+            self._stream_enabled = False
+            logger.debug("CDP screencast unavailable for task=%s: %s", self.task_id, _redact_cdp_error_text(exc))
+            self._emit_stream("browser.stream.status", {"state": "unavailable", "reason": "screencast_unavailable"})
+
+    async def _stop_browser_stream(self) -> None:
+        if self._stream_enabled and self._page_session_id:
+            with contextlib.suppress(Exception):
+                await self._cdp("Page.stopScreencast", session_id=self._page_session_id, timeout=2.0)
+        if self._stream_enabled:
+            self._emit_stream("browser.stream.status", {"state": "stopped"})
+        self._stream_enabled = False
+
+    def _emit_stream(self, event: str, payload: Dict[str, Any]) -> None:
+        """Publish display-only frames to the owning Gateway session."""
+        if not self.stream_session_id:
+            return
+        try:
+            from tui_gateway.server import _emit
+            _emit(event, self.stream_session_id, payload)
+        except Exception:
+            logger.debug("browser stream emit failed for task=%s", self.task_id, exc_info=True)
 
     async def _cdp(self, method: str, params: Optional[Dict[str, Any]] = None, *,
                    session_id: Optional[str] = None, timeout: float = 10.0) -> Dict[str, Any]:
@@ -408,8 +451,47 @@ class CDPSupervisor(DialogSupervisionMixin, FrameTrackingMixin):
     # CDP event → handler(self, params, session_id). Async handlers return an
     # awaitable that ``_read_loop`` awaits; sync handlers return None.
     _EVENT_HANDLERS: Dict[str, Callable[..., Any]] = {
-        **DialogSupervisionMixin.EVENT_HANDLERS, **FrameTrackingMixin.EVENT_HANDLERS
+        **DialogSupervisionMixin.EVENT_HANDLERS, **FrameTrackingMixin.EVENT_HANDLERS,
+        "Page.screencastFrame": lambda self, params, session_id: self._on_screencast_frame(params, session_id),
+        "Page.frameNavigated": lambda self, params, session_id: self._on_page_navigated(params, session_id),
+        "Page.loadEventFired": lambda self, params, session_id: self._on_page_lifecycle("load", params, session_id),
+        "Page.domContentEventFired": lambda self, params, session_id: self._on_page_lifecycle("domcontentloaded", params, session_id),
     }
+
+    async def _on_screencast_frame(self, params: Dict[str, Any], session_id: Optional[str]) -> None:
+        ack_id = params.get("sessionId")
+        if ack_id and session_id:
+            with contextlib.suppress(Exception):
+                await self._cdp("Page.screencastFrameAck", {"sessionId": ack_id}, session_id=session_id, timeout=2.0)
+        data = str(params.get("data") or "")
+        if not data or not self._stream_enabled:
+            return
+        now = time.monotonic()
+        if now - self._stream_last_emit < 0.1:
+            return
+        self._stream_last_emit = now
+        self._stream_seq += 1
+        metadata = params.get("metadata") or {}
+        self._emit_stream("browser.stream.frame", {
+            "seq": self._stream_seq, "mime": "image/jpeg", "data": data,
+            "width": int(metadata.get("deviceWidth") or 0),
+            "height": int(metadata.get("deviceHeight") or 0), "timestamp": time.time(),
+        })
+
+    def _on_page_navigated(self, params: Dict[str, Any], session_id: Optional[str]) -> None:
+        FrameTrackingMixin._on_frame_navigated(self, params, session_id)
+        frame = params.get("frame") or {}
+        if not frame.get("parentId"):
+            self._emit_stream("browser.stream.metadata", {
+                "event": "navigated", "url": str(frame.get("url") or ""),
+                "title": str(frame.get("name") or ""), "frame_id": str(frame.get("id") or ""),
+                "timestamp": time.time(),
+            })
+
+    def _on_page_lifecycle(self, event: str, params: Dict[str, Any], session_id: Optional[str]) -> None:
+        self._emit_stream("browser.stream.metadata", {
+            "event": event, "frame_id": str(params.get("frameId") or ""), "timestamp": time.time(),
+        })
 
 
 class _SupervisorRegistry:
@@ -428,7 +510,8 @@ class _SupervisorRegistry:
             return self._by_task.pop(task_id, None)
 
     def get_or_start(self, task_id: str, cdp_url: str, *, dialog_policy: str = DEFAULT_DIALOG_POLICY,
-                     dialog_timeout_s: float = DEFAULT_DIALOG_TIMEOUT_S, start_timeout: float = 15.0) -> CDPSupervisor:
+                     dialog_timeout_s: float = DEFAULT_DIALOG_TIMEOUT_S, start_timeout: float = 15.0,
+                     stream_session_id: Optional[str] = None) -> CDPSupervisor:
         """Idempotently ensure a supervisor runs for ``(task_id, cdp_url)``; one bound to a
         different ``cdp_url`` or unhealthy (dead thread / stopped loop) is stopped and replaced."""
         with self._lock:
@@ -443,7 +526,8 @@ class _SupervisorRegistry:
             existing.stop()
 
         supervisor = CDPSupervisor(task_id=task_id, cdp_url=cdp_url,
-                                   dialog_policy=dialog_policy, dialog_timeout_s=dialog_timeout_s)
+                                   dialog_policy=dialog_policy, dialog_timeout_s=dialog_timeout_s,
+                                   stream_session_id=stream_session_id)
         supervisor.start(timeout=start_timeout)
         with self._lock:
             # Guard against a concurrent get_or_start from another thread.
