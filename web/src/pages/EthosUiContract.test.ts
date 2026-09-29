@@ -150,4 +150,30 @@ describe("Ethos chat UI contract", () => {
   it("advances a completed Draft generation into the build stage", () => {
     expect(page).toContain('current.status === "Draft" && progress.includes("ينشئ الملفات")');
   });
+
+  it("supports accessible multi-file attachments with visible upload progress", () => {
+    expect(page).toContain("async function attachFiles(files: FileList | File[])");
+    expect(page).toContain('multiple accept="image/*,.pdf,.txt,.md,.csv,.json,.doc,.docx,.xls,.xlsx"');
+    expect(page).toContain("ethos-upload-status");
+    expect(page).toContain('role="status" aria-live="polite"');
+    expect(page).toContain("25 MB");
+    expect(page).toContain("event.dataTransfer.files");
+    expect(styles).toContain(".ethos-composer.is-dragging");
+    expect(styles).toContain(".ethos-upload-progress");
+  });
+
+  it("keeps the composer keyboard and screen-reader friendly", () => {
+    expect(page).toContain('aria-label="رسالة الوكيل"');
+    expect(page).toContain('aria-describedby="ethos-composer-help"');
+    expect(page).toContain('id="ethos-composer-help"');
+    expect(page).toContain("Enter للإرسال، و Shift+Enter لسطر جديد");
+    expect(styles).toContain(".ethos-composer textarea:focus-visible");
+    expect(styles).toContain("@media (prefers-reduced-motion: reduce)");
+  });
+
+  it("preserves essential composer actions on narrow screens", () => {
+    expect(styles).toContain("@media (max-width: 640px)");
+    expect(styles).toContain(".ethos-composer-tools > button:nth-child(4), .ethos-composer-tools > button:nth-child(5)");
+    expect(styles).toContain(".ethos-composer-wrap { padding-inline: .45rem");
+  });
 });

@@ -2767,6 +2767,13 @@ html[dir="rtl"] {
 .ethos-attachment-list { gap: .35rem; margin-bottom: .3rem; padding-bottom: .35rem; border-bottom: 1px solid #f1f5f9; }
 .ethos-attachment-label { color: #94a3b8; font-size: .62rem; font-weight: 700; }
 .ethos-attachment-chip { border-color: #dbeafe; background: #f8fbff; color: #475569; }
+.ethos-composer.is-dragging { border-color: #38bdf8; background: #f0f9ff; box-shadow: 0 0 0 4px rgb(14 165 233 / 13%), 0 20px 44px rgb(14 165 233 / 12%); }
+.ethos-drop-hint { margin-bottom: .45rem; border: 1px dashed #38bdf8; border-radius: .65rem; padding: .55rem; color: #0369a1; background: #e0f2fe; font-size: .72rem; font-weight: 650; text-align: center; }
+.ethos-upload-status { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .3rem .6rem; align-items: center; margin-bottom: .45rem; border: 1px solid #bae6fd; border-radius: .65rem; padding: .45rem .6rem; color: #0369a1; background: #f0f9ff; font-size: .68rem; }
+.ethos-upload-status span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ethos-upload-progress { grid-column: 1 / -1; height: .28rem; overflow: hidden; border-radius: 999px; background: #dbeafe; }
+.ethos-upload-progress i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #38bdf8, #2563eb); transition: width 180ms ease; }
+.ethos-composer textarea:focus-visible { outline: 3px solid rgb(14 165 233 / 22%); outline-offset: 2px; border-radius: .4rem; }
 
 .hermes-message-row { animation: ethos-message-in .22s ease-out both; }
 .hermes-message-avatar { transition: transform .18s ease, box-shadow .18s ease; }
@@ -2798,9 +2805,12 @@ html[dir="rtl"] {
 }
 @media (max-width: 640px) {
   .ethos-composer-tools { padding-inline-end: .25rem; gap: .2rem !important; }
-  .ethos-composer-tools > button:nth-child(n+4) { display: none; }
+  .ethos-composer-tools > button:nth-child(n+4) { display: inline-flex; }
+  .ethos-composer-tools > button:nth-child(4), .ethos-composer-tools > button:nth-child(5) { display: none; }
   .ethos-composer-toolbar { gap: .25rem !important; }
   .ethos-send { width: 1.95rem !important; height: 1.95rem !important; }
+  .ethos-composer-tools > button, .ethos-composer-tools > .ethos-preview-action, .ethos-composer-tools > .ethos-activity-toggle, .ethos-voice-action { width: 2.15rem !important; min-width: 2.15rem !important; height: 2.15rem !important; min-height: 2.15rem !important; }
+  .ethos-attachment-chip { max-width: 100%; }
 }
 
 /* Functional affordances: live connection state and an auto-growing composer. */
@@ -2814,3 +2824,4 @@ html[dir="rtl"] {
 .ethos-composer textarea:focus { outline: none; }
 .ethos-send-hint { display: inline-flex !important; margin-inline: auto; color: #94a3b8; font-size: .58rem; white-space: nowrap; }
 @media (max-width: 760px) { .ethos-send-hint { display: none !important; } }
+@media (max-width: 640px) { .ethos-chat-header { min-height: 3.6rem; padding-inline: .7rem; } .ethos-connection-meta { display: none !important; } .ethos-composer-wrap { padding-inline: .45rem !important; } .ethos-composer { padding-inline: .55rem !important; } .ethos-disclaimer { padding-inline: .5rem; font-size: .58rem; } }
