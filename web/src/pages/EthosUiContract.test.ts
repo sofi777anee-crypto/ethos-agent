@@ -88,6 +88,13 @@ describe("Ethos chat UI contract", () => {
     expect(styles).toContain(".ethos-task-state.is-timeout");
   });
 
+  it("keeps an interrupted task resumable instead of clearing its checkpoint", () => {
+    expect(page).toContain('activeGateway.request("session.interrupt", { session_id: sessionId })');
+    expect(page).toContain('status: "paused"');
+    expect(page).toContain('["stopped", "timeout", "failed"].includes(completedStatus)');
+    expect(page).toContain("lastRequestRef.current?.text");
+  });
+
   it("offers an accessible reconnect action when the gateway fails", () => {
     expect(page).toContain('className="ethos-error" role="alert"');
     expect(page).toContain('connection === "error"');

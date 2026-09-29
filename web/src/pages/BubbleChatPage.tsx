@@ -1185,7 +1185,20 @@ export default function BubbleChatPage() {
       }));
       assistantIdRef.current = null;
       setStatusText("");
-      if (sessionIdRef.current) persistCheckpoint(sessionIdRef.current, null);
+      if (sessionIdRef.current && ["stopped", "timeout", "failed"].includes(completedStatus)) {
+        const current = readCheckpoint(sessionIdRef.current);
+        const text = current?.text || lastRequestRef.current?.text || "";
+        if (text) {
+          persistCheckpoint(sessionIdRef.current, {
+            ...(current || { text, startedAt: Date.now(), autoRepair, retryCount: autoRetryCountRef.current }),
+            updatedAt: Date.now(),
+            status: completedStatus === "failed" ? "failed" : "paused",
+            lastError: completedStatus === "timeout" ? "انتهت مهلة تنفيذ المهمة." : current?.lastError,
+          });
+        }
+      } else if (sessionIdRef.current) {
+        persistCheckpoint(sessionIdRef.current, null);
+      }
       setPreview((current) => current ? { ...current, live: false, lines: [...current.lines, "Response completed."] } : current);
     });
       const offStatus = on<EventPayload>("status.update", (event) => {
@@ -1826,6 +1839,16 @@ export default function BubbleChatPage() {
       await activeGateway.request("session.interrupt", { session_id: sessionId });
       setTaskStatus("stopped");
       setStatusText("تم إيقاف المهمة. يمكنك استئنافها أو إعادة المحاولة.");
+      const current = readCheckpoint(sessionId);
+      const text = current?.text || lastRequestRef.current?.text || "";
+      if (text) {
+        persistCheckpoint(sessionId, {
+          ...(current || { text, startedAt: Date.now(), autoRepair, retryCount: autoRetryCountRef.current }),
+          updatedAt: Date.now(),
+          status: "paused",
+          lastError: undefined,
+        });
+      }
     } catch (reason: unknown) {
       setError(friendlyError(reason, "تعذر إيقاف المهمة."));
     }
