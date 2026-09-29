@@ -104,7 +104,27 @@ describe("Ethos chat UI contract", () => {
   it("offers an accessible reconnect action when the gateway fails", () => {
     expect(page).toContain('className="ethos-error" role="alert"');
     expect(page).toContain('connection === "error"');
-    expect(page).toContain(">Reconnect</button>");
+    expect(page).toContain("reconnectGateway");
+    expect(page).toContain('aria-label="إعادة الاتصال بـ Ethos"');
+    expect(page).toContain("lastConnectedAt");
+    expect(page).toContain("reconnectAttempts");
+  });
+
+  it("exposes a measurable execution timeline with failed-step recovery", () => {
+    expect(page).toContain("ethos-timeline-overview");
+    expect(page).toContain("completed}/{tools.length} مكتملة");
+    expect(page).toContain("formatDuration(tool.durationMs, tool.startedAt)");
+    expect(page).toContain("onRetryFailed");
+    expect(page).toContain("إعادة محاولة المهمة من هذه الخطوة");
+    expect(styles).toContain(".ethos-timeline-retry");
+  });
+
+  it("keeps pause and stopping status visible while the server settles the interrupt", () => {
+    expect(page).toContain('"stopping"');
+    expect(page).toContain('taskStatus === "paused"');
+    expect(page).toContain('statusText && ["running", "stopping", "paused"].includes(taskStatus)');
+    expect(styles).toContain(".ethos-task-state.is-stopping");
+    expect(styles).toContain(".ethos-task-state.is-paused");
   });
 
   it("keeps the conversation composer fixed while messages scroll independently", () => {

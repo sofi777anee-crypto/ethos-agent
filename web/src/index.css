@@ -1262,6 +1262,10 @@ html[dir="rtl"] {
 .ethos-task-state-dot { width:.48rem; height:.48rem; flex:0 0 auto; border-radius:999px; background:#98a2b3; }
 .ethos-task-state.is-running { border-color:#93c5fd; background:#eff6ff; color:#1d4ed8; }
 .ethos-task-state.is-running .ethos-task-state-dot { background:#2563eb; animation:ethos-step-pulse 1.2s ease-in-out infinite; }
+.ethos-task-state.is-stopping { border-color:#f6c56b; background:#fffbeb; color:#92400e; }
+.ethos-task-state.is-stopping .ethos-task-state-dot { background:#d97706; animation:ethos-step-pulse 1s ease-in-out infinite; }
+.ethos-task-state.is-paused { border-color:#c4b5fd; background:#f5f3ff; color:#6d28d9; }
+.ethos-task-state.is-paused .ethos-task-state-dot { background:#7c3aed; }
 .ethos-task-state.is-timeout { border-color:#f3b24d; background:#fffbeb; color:#92400e; }
 .ethos-task-state.is-timeout .ethos-task-state-dot { background:#d97706; }
 .ethos-task-state.is-stopped { border-color:#cbd5e1; background:#f8fafc; color:#475569; }
@@ -1270,6 +1274,7 @@ html[dir="rtl"] {
 .ethos-task-state.is-completed { border-color:#a7e3bf; background:#f0fdf4; color:#166534; }
 .ethos-task-state.is-completed .ethos-task-state-dot { background:#16a34a; }
 .ethos-task-state button { margin-inline-start:auto; border:1px solid currentColor; border-radius:.45rem; padding:.25rem .5rem; background:transparent; color:inherit; font-size:.66rem; font-weight:600; white-space:nowrap; }
+.ethos-task-state button:hover { background:rgb(255 255 255 / 72%); }
 .ethos-blocking-prompt {
   display: flex;
   flex-wrap: wrap;
@@ -2194,6 +2199,12 @@ html[dir="rtl"] {
 .hermes-message-row .hermes-tool-label { color:#1e3a8a; font-weight:600; }
 .hermes-message-row .ethos-timeline-technical { display:inline-block; max-width:100%; overflow-wrap:anywhere; direction:ltr; color:#2563eb; font-family:var(--theme-font-mono); font-size:.68rem; font-weight:500; unicode-bidi:isolate; }
 .hermes-message-row .ethos-execution-timeline { display:grid; gap:.55rem; direction:rtl; }
+.hermes-message-row .ethos-execution-timeline-wrap { display:grid; gap:.55rem; }
+.hermes-message-row .ethos-timeline-overview { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; border:1px solid #dbe3ee; border-radius:.65rem; padding:.5rem .65rem; background:#f8fafc; color:#64748b; font-size:.66rem; }
+.hermes-message-row .ethos-timeline-overview strong { color:#334155; font-size:.7rem; }
+.hermes-message-row .ethos-timeline-overview span { border-radius:999px; padding:.16rem .42rem; background:#e2e8f0; color:#475569; }
+.hermes-message-row .ethos-timeline-overview .is-live { background:#dbeafe; color:#1d4ed8; }
+.hermes-message-row .ethos-timeline-overview .is-failed { background:#ffe4e6; color:#be123c; }
 .hermes-message-row .ethos-timeline-step { display:grid; grid-template-columns:1.7rem minmax(0,1fr); gap:.55rem; align-items:stretch; direction:ltr; }
 .hermes-message-row .ethos-timeline-rail { position:relative; display:flex; flex-direction:column; align-items:center; padding-top:.65rem; }
 .hermes-message-row .ethos-timeline-node { z-index:1; display:grid; width:1.45rem; height:1.45rem; place-items:center; border:1px solid #bfdbfe; border-radius:999px; color:#2563eb; background:#eff6ff; box-shadow:0 2px 8px rgb(37 99 235 / 12%); }
@@ -2213,6 +2224,8 @@ html[dir="rtl"] {
 .hermes-message-row .ethos-timeline-details { margin:0 .7rem .7rem; border-top:1px solid #eef2f7; padding:.65rem .2rem 0; color:#475569; font-size:.73rem; line-height:1.65; text-align:right; }
 .hermes-message-row .ethos-timeline-details p { margin:0; white-space:pre-wrap; unicode-bidi:plaintext; }
 .hermes-message-row .ethos-timeline-details pre { margin-top:.55rem; overflow:auto; direction:ltr; text-align:left; border:1px solid #e2e8f0; border-radius:.5rem; padding:.55rem; color:#334155; background:#f8fafc; font-family:var(--theme-font-mono); font-size:.68rem; }
+.hermes-message-row .ethos-timeline-retry { margin-top:.65rem; border:1px solid #fda4af; border-radius:.5rem; padding:.32rem .55rem; background:#fff1f2; color:#be123c; font-size:.68rem; font-weight:650; }
+.hermes-message-row .ethos-timeline-retry:hover { background:#ffe4e6; }
 .hermes-message-row .ethos-timeline-step.is-active .ethos-timeline-node { animation:ethos-step-pulse 1.2s ease-in-out infinite; }
 .hermes-message-row .ethos-timeline-step.is-done .ethos-timeline-node { color:#15803d; border-color:#bbf7d0; background:#f0fdf4; }
 .hermes-message-row .ethos-timeline-step.is-failed .ethos-timeline-node { color:#b91c1c; border-color:#fecaca; background:#fef2f2; }
@@ -2795,6 +2808,8 @@ html[dir="rtl"] {
 .ethos-connection-state i { width: .42rem; height: .42rem; border-radius: 999px; background: #f59e0b; box-shadow: 0 0 0 3px #fef3c7; }
 .ethos-connection-state.is-ready i { background: #22c55e; box-shadow: 0 0 0 3px #dcfce7; }
 .ethos-connection-state.is-error i { background: #ef4444; box-shadow: 0 0 0 3px #fee2e2; }
+.ethos-connection-meta { display:block !important; margin-top:.15rem; color:#98a2b3; font-size:.58rem; font-weight:400; }
+.ethos-error button:disabled { cursor:wait; opacity:.58; }
 .ethos-composer textarea { height: auto !important; min-height: 2.65rem !important; max-height: 7rem !important; overflow-y: auto !important; resize: none; }
 .ethos-composer textarea:focus { outline: none; }
 .ethos-send-hint { display: inline-flex !important; margin-inline: auto; color: #94a3b8; font-size: .58rem; white-space: nowrap; }
