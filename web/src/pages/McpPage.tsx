@@ -28,6 +28,7 @@ import {
   type McpTransport,
 } from "@/lib/mcp-server-create";
 import { completeMcpDashboardOAuth } from "@/lib/mcp-dashboard-oauth";
+import { AgenticApiDiscoveryPanel } from "@/components/AgenticApiDiscoveryPanel";
 
 function isHttpUrl(value: string): boolean {
   return /^https?:\/\//i.test(value.trim());
@@ -738,6 +739,8 @@ export default function McpPage() {
           );
         })}
       </div>
+
+      <AgenticApiDiscoveryPanel />
 
       {/* ── Catalog ── */}
       <div className="flex flex-col gap-3">
