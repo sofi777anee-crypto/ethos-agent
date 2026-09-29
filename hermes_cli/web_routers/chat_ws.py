@@ -562,6 +562,45 @@ async def gateway_ws(ws: WebSocket) -> None:
         )
 
 
+@router.websocket("/api/browser-operator/stream")
+async def browser_operator_stream_ws(ws: WebSocket) -> None:
+    """Relay frames from the authorized local Browser Operator extension."""
+    if not await _close_unless_sidecar_allowed(ws):
+        return
+    await ws.accept()
+    bridge = None
+    try:
+        from websockets.asyncio.client import connect
+        from hermes_cli.config import get_hermes_home
+
+        token_path = get_hermes_home().expanduser() / "browser-operator-token"
+        token = token_path.read_text(encoding="utf-8").strip() if token_path.exists() else ""
+        bridge_url = "ws://127.0.0.1:8765/ws" + (f"?token={token}" if token else "")
+        bridge = await connect(
+            bridge_url, open_timeout=2, close_timeout=2, max_size=1_300_000,
+        )
+        await bridge.send(json.dumps({"type": "dashboard.hello"}))
+        ready = json.loads(await asyncio.wait_for(bridge.recv(), timeout=3.0))
+        await ws.send_json(ready)
+        async for raw in bridge:
+            try:
+                message = json.loads(raw)
+            except (TypeError, json.JSONDecodeError):
+                continue
+            if message.get("type") in {
+                "operator.frame", "operator.state", "task.mode", "task.opened",
+                "task.closed", "operator.peer_disconnected",
+            }:
+                await ws.send_json(message)
+    except WebSocketDisconnect:
+        pass
+    except Exception as exc:
+        _log.debug("Browser Operator stream ended: %s", exc)
+    finally:
+        if bridge is not None:
+            await bridge.close()
+
+
 # --- /api/pub + /api/events: the PTY-side tui_gateway.entry opens /api/pub
 # (HERMES_TUI_SIDECAR_URL from /api/pty's env) and writes every dispatcher emit
 # through it; the dashboard fans frames out to /api/events subscribers on the

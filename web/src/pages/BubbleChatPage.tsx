@@ -36,7 +36,7 @@ import { Button } from "@nous-research/ui/ui/components/button";
 import { useSearchParams } from "react-router";
 import { cn } from "@/lib/utils";
 import { GatewayClient, type GatewayEvent } from "@/lib/gatewayClient";
-import { api, authedFetch, fetchJSON, type SessionInfo } from "@/lib/api";
+import { api, authedFetch, buildWsUrl, fetchJSON, type SessionInfo } from "@/lib/api";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { websiteProjectsApi, type WebsiteProject } from "@/lib/website-projects";
 import { isWebsiteBuilderRequest } from "@/lib/website-request";
@@ -770,6 +770,8 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
   const [operatorConnected, setOperatorConnected] = useState(false);
   const [operatorBusy, setOperatorBusy] = useState(false);
   const [operatorStatusMessage, setOperatorStatusMessage] = useState("");
+  const [operatorFrame, setOperatorFrame] = useState<string | null>(null);
+  const [operatorStreamState, setOperatorStreamState] = useState<"connecting" | "live" | "reconnecting" | "closed">("closed");
   useEffect(() => {
     const move = (event: PointerEvent) => {
       if (!resizingRef.current) return;
@@ -805,6 +807,7 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
   };
   const browserUrl = preview.url && /^https?:\/\//i.test(preview.url) ? preview.url : null;
   const browserScreenshotUrl = preview.screenshotUrl;
+  const activeBrowserFrame = preview.liveFrame || operatorFrame || browserImageSrc;
   const browserCanEmbed = browserUrl ? (() => { try { const parsed = new URL(browserUrl); return parsed.origin === window.location.origin || ["localhost", "127.0.0.1"].includes(parsed.hostname); } catch { return false; } })() : false;
   const browserTabLabel = browserUrl ? (() => { try { return new URL(browserUrl).hostname.replace(/^www\./, ""); } catch { return "Browser tab"; } })() : "New tab";
   useEffect(() => { setBrowserFrameFailed(false); }, [browserUrl]);
@@ -845,6 +848,47 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
     const interval = window.setInterval(check, 2000);
     return () => { cancelled = true; window.clearInterval(interval); };
   }, [preview.kind]);
+  useEffect(() => {
+    if (preview.kind !== "browser" || !operatorConnected) {
+      setOperatorFrame(null);
+      setOperatorStreamState("closed");
+      return;
+    }
+    let cancelled = false;
+    let socket: WebSocket | null = null;
+    let retryTimer: number | null = null;
+    let attempts = 0;
+    const connect = async () => {
+      if (cancelled) return;
+      setOperatorStreamState(attempts ? "reconnecting" : "connecting");
+      try {
+        const url = await buildWsUrl("/api/browser-operator/stream");
+        if (cancelled) return;
+        socket = new WebSocket(url);
+        socket.onopen = () => { attempts = 0; setOperatorStreamState("live"); };
+        socket.onmessage = (event) => {
+          try {
+            const message = JSON.parse(event.data) as { type?: string; data?: string; mime?: string };
+            if (message.type === "operator.frame" && message.data) setOperatorFrame(`data:${message.mime || "image/jpeg"};base64,${message.data}`);
+          } catch { /* ignore malformed operator frames */ }
+        };
+        socket.onerror = () => socket?.close();
+        socket.onclose = () => {
+          if (cancelled) return;
+          setOperatorStreamState("reconnecting");
+          const delay = Math.min(5000, 250 * 2 ** Math.min(attempts++, 4));
+          retryTimer = window.setTimeout(() => { retryTimer = null; void connect(); }, delay);
+        };
+      } catch {
+        if (!cancelled) {
+          setOperatorStreamState("reconnecting");
+          retryTimer = window.setTimeout(() => { retryTimer = null; void connect(); }, 1000);
+        }
+      }
+    };
+    void connect();
+    return () => { cancelled = true; if (retryTimer !== null) window.clearTimeout(retryTimer); socket?.close(); };
+  }, [operatorConnected, preview.kind]);
   useEffect(() => {
     if (!browserScreenshotUrl) { setBrowserImageSrc(null); return; }
     let cancelled = false;
@@ -918,7 +962,7 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
         <button type="button" className="mb-1 rounded-md px-2 py-1 text-base leading-none text-gray-500 hover:bg-gray-200 hover:text-gray-900" aria-label="New browser tab" title="New browser tab">+</button>
       </div>}
       <div ref={previewScrollRef} className={cn("min-h-0 flex-1 overflow-hidden bg-white p-3", preview.kind === "browser" && "manus-computer-stage")}>
-        {preview.kind === "terminal" ? <div className="ethos-terminal-workbench"><div className="ethos-terminal-meta"><div className="ethos-terminal-file"><span className="ethos-terminal-live-dot" /><div><strong>Terminal output</strong><span>{activeFile || "Session output"}</span></div></div></div><div ref={terminalHostRef} className="ethos-terminal-host h-full min-h-0 rounded-lg border border-gray-200 bg-white p-2" /></div> : preview.kind === "browser" && (preview.liveFrame || (browserScreenshotUrl && browserImageSrc)) ? <div className="manus-browser-window flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-gray-50 p-1"><div className="manus-browser-chrome"><span className="manus-browser-dot" /><span className="manus-browser-dot" /><span className="manus-browser-dot" /><span className="manus-browser-address">{browserUrl || preview.browserMetadata?.url || "about:blank"}</span><span className="manus-browser-plus">＋</span></div><img src={preview.liveFrame || browserImageSrc || undefined} alt="Live browser preview" className="min-h-0 flex-1 rounded-md border border-gray-200 bg-white object-contain" /><div className="flex shrink-0 items-center justify-between gap-2 px-2 pt-2 text-xs text-gray-500"><span>{preview.streamState === "live" ? "Live browser stream" : `Browser screenshot · ${preview.live ? "Live" : "Completed"}`}</span>{(browserUrl || preview.browserMetadata?.url) && <a href={browserUrl || preview.browserMetadata?.url} target="_blank" rel="noreferrer" className="font-medium text-gray-700 underline underline-offset-2">Open page</a>}</div></div> : preview.kind === "browser" && browserUrl && browserCanEmbed && !browserFrameFailed ? <iframe title="Live browser preview" src={browserUrl} onError={() => setBrowserFrameFailed(true)} className="h-full min-h-0 w-full rounded-lg border border-gray-200 bg-white" sandbox="allow-scripts allow-same-origin" /> : preview.kind === "browser" && browserUrl ? <div className="flex h-full min-h-0 flex-col items-center justify-center rounded-lg border border-gray-200 bg-gray-50 p-6 text-center"><Monitor className="mb-3 h-8 w-8 text-gray-400" /><p className="text-sm font-semibold text-gray-800">الموقع لا يسمح بالعرض داخل لوحة مضمّنة</p><p className="mt-2 max-w-sm text-xs leading-5 text-gray-500">التصفح والتحليل نجحا، لكن سياسة الموقع تمنع تضمينه داخل لوحة أخرى.</p><a href={browserUrl} target="_blank" rel="noreferrer" className="mt-4 rounded-lg bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700">فتح الموقع في تبويب جديد</a><pre className="mt-5 max-h-40 w-full overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 text-start font-mono text-[0.7rem] leading-5 text-gray-700">{preview.lines.join("\n")}</pre></div> : <pre className="ethos-file-code h-full min-h-0 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 font-mono text-[0.72rem] leading-5 text-gray-700"><code>{(filePreviewLines.length ? filePreviewLines : ["Waiting for live output…"]).map((line, lineIndex) => <span className="ethos-file-code-line" key={`${lineIndex}-${line}`}>{fileLineTokens(line).map((part, tokenIndex) => <span className={part.className} key={`${lineIndex}-${tokenIndex}`}>{part.token}</span>)}{"\n"}</span>)}</code></pre>}
+        {preview.kind === "terminal" ? <div className="ethos-terminal-workbench"><div className="ethos-terminal-meta"><div className="ethos-terminal-file"><span className="ethos-terminal-live-dot" /><div><strong>Terminal output</strong><span>{activeFile || "Session output"}</span></div></div></div><div ref={terminalHostRef} className="ethos-terminal-host h-full min-h-0 rounded-lg border border-gray-200 bg-white p-2" /></div> : preview.kind === "browser" && (activeBrowserFrame || (browserScreenshotUrl && browserImageSrc)) ? <div className="manus-browser-window flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-gray-50 p-1"><div className="manus-browser-chrome"><span className="manus-browser-dot" /><span className="manus-browser-dot" /><span className="manus-browser-dot" /><span className="manus-browser-address">{browserUrl || preview.browserMetadata?.url || "about:blank"}</span><span className="manus-browser-plus">＋</span></div><img src={activeBrowserFrame || undefined} alt="Live browser preview" className="min-h-0 flex-1 rounded-md border border-gray-200 bg-white object-contain" /><div className="flex shrink-0 items-center justify-between gap-2 px-2 pt-2 text-xs text-gray-500"><span>{operatorStreamState === "live" ? "Operator live stream" : preview.streamState === "live" ? "Live browser stream" : `Browser screenshot · ${preview.live ? "Live" : "Completed"}`}</span>{(browserUrl || preview.browserMetadata?.url) && <a href={browserUrl || preview.browserMetadata?.url} target="_blank" rel="noreferrer" className="font-medium text-gray-700 underline underline-offset-2">Open page</a>}</div></div> : preview.kind === "browser" && browserUrl && browserCanEmbed && !browserFrameFailed ? <iframe title="Live browser preview" src={browserUrl} onError={() => setBrowserFrameFailed(true)} className="h-full min-h-0 w-full rounded-lg border border-gray-200 bg-white" sandbox="allow-scripts allow-same-origin" /> : preview.kind === "browser" && browserUrl ? <div className="flex h-full min-h-0 flex-col items-center justify-center rounded-lg border border-gray-200 bg-gray-50 p-6 text-center"><Monitor className="mb-3 h-8 w-8 text-gray-400" /><p className="text-sm font-semibold text-gray-800">الموقع لا يسمح بالعرض داخل لوحة مضمّنة</p><p className="mt-2 max-w-sm text-xs leading-5 text-gray-500">التصفح والتحليل نجحا، لكن سياسة الموقع تمنع تضمينه داخل لوحة أخرى.</p><a href={browserUrl} target="_blank" rel="noreferrer" className="mt-4 rounded-lg bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700">فتح الموقع في تبويب جديد</a><pre className="mt-5 max-h-40 w-full overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 text-start font-mono text-[0.7rem] leading-5 text-gray-700">{preview.lines.join("\n")}</pre></div> : <pre className="ethos-file-code h-full min-h-0 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 font-mono text-[0.72rem] leading-5 text-gray-700"><code>{(filePreviewLines.length ? filePreviewLines : ["Waiting for live output…"]).map((line, lineIndex) => <span className="ethos-file-code-line" key={`${lineIndex}-${line}`}>{fileLineTokens(line).map((part, tokenIndex) => <span className={part.className} key={`${lineIndex}-${tokenIndex}`}>{part.token}</span>)}{"\n"}</span>)}</code></pre>}
       </div>
       {preview.kind === "browser" ? <div className="manus-computer-controls"><div className="manus-control-buttons"><button type="button" aria-label="Previous step">|◀</button><button type="button" aria-label="Next step">▶|</button><span className="manus-progress"><span /></span><span className="manus-live-dot" /> <span>Live</span></div><button type="button" onClick={jumpToLive} className="manus-agent-status">Agent todo completed</button></div> : <div className="flex items-center justify-between border-t border-gray-200 bg-white px-3 py-2 text-[0.68rem] text-gray-500"><span>{preview.live ? "Updating live" : "Latest output"}</span><button type="button" onClick={jumpToLive} className="rounded px-2 py-1 hover:bg-gray-100 hover:text-gray-900">Jump to live</button></div>}
     </aside>

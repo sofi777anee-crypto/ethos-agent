@@ -19,6 +19,7 @@ PORT = 8765
 TOKEN_PATH = Path.home() / ".hermes" / "browser-operator-token"
 clients: set[ServerConnection] = set()
 roles: dict[ServerConnection, str] = {}
+MAX_FRAME_MESSAGE_BYTES = 1_200_000
 
 
 def get_token() -> str:
@@ -61,6 +62,8 @@ async def handler(connection: ServerConnection) -> None:
     clients.add(connection)
     try:
         async for raw in connection:
+            if len(raw) > MAX_FRAME_MESSAGE_BYTES:
+                continue
             try:
                 message = json.loads(raw)
             except json.JSONDecodeError:
@@ -71,6 +74,11 @@ async def handler(connection: ServerConnection) -> None:
             elif message.get("type") in {"dashboard.hello", "operator.hello"}:
                 roles[connection] = "dashboard"
                 await send(connection, {"type": "bridge.ready", "role": "dashboard", "extension_connected": extension_connected()})
+            elif message.get("type") == "operator.frame":
+                # Only the extension may publish frames; dashboards are receive-only.
+                if roles.get(connection) != "extension" or not isinstance(message.get("data"), str):
+                    continue
+                await broadcast(connection, message)
             else:
                 await broadcast(connection, message)
     finally:
