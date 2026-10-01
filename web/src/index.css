@@ -978,6 +978,54 @@ html[dir="rtl"] {
   box-shadow: 0 28px 80px rgb(2 6 23 / 45%), 0 0 0 1px rgb(147 197 253 / 6%);
 }
 
+.hermes-model-picker-popover {
+  border-radius: 1rem;
+  transform-origin: top right;
+  animation: ethos-model-popover-in 160ms cubic-bezier(.2,.8,.2,1) both;
+}
+
+.hermes-model-picker-popover .hermes-model-picker-header { padding: 0.85rem 1rem 0.7rem; }
+.hermes-model-picker-popover .hermes-model-picker-search { padding: 0.65rem 0.85rem; }
+.hermes-model-picker-popover .hermes-model-picker-columns { min-height: 12rem; }
+.hermes-model-picker-popover .hermes-model-picker-footer { padding: 0.65rem 0.85rem; }
+
+@keyframes ethos-model-popover-in {
+  from { opacity: 0; transform: translateY(-5px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.ethos-model-menu {
+  width: min(23rem, calc(100vw - 1.5rem));
+  overflow: hidden;
+  border: 1px solid rgb(15 23 42 / 12%);
+  border-radius: 0.9rem;
+  background: #fff;
+  color: #172033;
+  box-shadow: 0 18px 42px rgb(15 23 42 / 18%), 0 2px 8px rgb(15 23 42 / 8%);
+  animation: ethos-model-popover-in 160ms cubic-bezier(.2,.8,.2,1) both;
+}
+
+.ethos-model-menu-option {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.78rem 0.95rem;
+  text-align: left;
+  transition: background-color 140ms ease;
+}
+
+.ethos-model-menu-option:hover,
+.ethos-model-menu-option:focus-visible { background: #f3f5f8; outline: none; }
+.ethos-model-menu-option.is-current { background: #fafbfc; }
+.ethos-model-menu-copy { min-width: 0; display: flex; flex-direction: column; gap: 0.18rem; }
+.ethos-model-menu-name { display: flex; align-items: center; gap: 0.45rem; font-size: 0.9rem; font-weight: 600; }
+.ethos-model-menu-description { color: #718096; font-size: 0.74rem; line-height: 1.25; }
+.ethos-model-menu-badge { border-radius: 0.3rem; background: #eef0f3; padding: 0.12rem 0.35rem; color: #4b5563; font-size: 0.65rem; font-weight: 700; }
+.ethos-model-menu-badge.is-beta { font-weight: 500; }
+.ethos-model-menu-check { height: 1rem; width: 1rem; flex: 0 0 auto; color: #172033; }
+
 .hermes-model-picker-header {
   background: linear-gradient(90deg, rgb(96 165 250 / 9%), transparent 65%);
 }

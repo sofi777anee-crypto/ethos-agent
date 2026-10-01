@@ -7,7 +7,7 @@ import { Label } from "@nous-research/ui/ui/components/label";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type { GatewayClient } from "@/lib/gatewayClient";
 import { Check, RefreshCw, Search, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn, themedBody } from "@/lib/utils";
 import { fuzzyRank } from "@/lib/fuzzy";
@@ -88,6 +88,8 @@ interface Props {
   title?: string;
   /** If true, hides "Persist globally" checkbox — always saves to config.yaml. */
   alwaysGlobal?: boolean;
+  /** Render as a compact menu anchored below a trigger instead of a full-screen modal. */
+  popoverAnchor?: RefObject<HTMLElement | null>;
 }
 
 export function ModelPickerDialog(props: Props) {
@@ -100,8 +102,10 @@ export function ModelPickerDialog(props: Props) {
     onClose,
     title = "Switch Model",
     alwaysGlobal = false,
+    popoverAnchor,
   } = props;
   const standalone = !!loader && !!onApply;
+  const popover = !!popoverAnchor;
 
   const [providers, setProviders] = useState<ModelOptionProvider[]>([]);
   const [currentModel, setCurrentModel] = useState("");
@@ -116,7 +120,23 @@ export function ModelPickerDialog(props: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [pendingConfirm, setPendingConfirm] =
     useState<PendingExpensiveConfirm | null>(null);
+  const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
   const closedRef = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!popoverAnchor) return;
+    const updatePosition = () => {
+      const element = popoverAnchor.current;
+      if (element) setAnchorRect(element.getBoundingClientRect());
+    };
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [popoverAnchor]);
 
   const applyOptions = (r: ModelOptionsResponse) => {
     const next = r?.providers ?? [];
@@ -349,15 +369,42 @@ export function ModelPickerDialog(props: Props) {
   // edge — visible especially in the Large theme variants where the
   // larger root font widens the dialog into the sidebar's column. See
   // Toast.tsx for the same pattern.
+  const popoverPosition = anchorRect
+    ? { top: anchorRect.bottom + 10, right: Math.max(12, window.innerWidth - anchorRect.right) }
+    : undefined;
+
+  if (popover) {
+    return createPortal(
+      <div
+        className="ethos-model-menu fixed z-[100]"
+        style={popoverPosition}
+        role="menu"
+        aria-label="Choose Ethos model"
+      >
+        <EthosModelMenuOption name="Ethos 1.0 Max" badge="Pro" description="High-performance agent designed for complex tasks." />
+        <EthosModelMenuOption name="Ethos 1.0" badge="Pro" description="Versatile agent capable of most tasks." />
+        <EthosModelMenuOption name="Ethos 1.0 Lite" description="A lightweight agent for everyday tasks." current />
+        <EthosModelMenuOption name="Ethos Flex" badge="Beta" description="Bring your own model API key to power Ethos." />
+      </div>,
+      document.body,
+    );
+  }
+
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-background/85 p-4"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+      className={popover ? "fixed z-[100]" : "fixed inset-0 z-[100] flex items-center justify-center bg-background/85 p-4"}
+      style={popoverPosition}
+      onClick={(e) => !popover && e.target === e.currentTarget && onClose()}
       role="dialog"
-      aria-modal="true"
+      aria-modal={popover ? "false" : "true"}
       aria-labelledby="model-picker-title"
     >
-      <div className={cn(themedBody, "hermes-model-picker relative w-full max-w-3xl max-h-[80vh] border border-border bg-card shadow-2xl flex flex-col")}>
+      <div className={cn(
+        themedBody,
+        popover
+          ? "hermes-model-picker hermes-model-picker-popover relative w-[min(34rem,calc(100vw-1.5rem))] max-h-[min(36rem,calc(100vh-6rem))] border border-border bg-card shadow-2xl flex flex-col"
+          : "hermes-model-picker relative w-full max-w-3xl max-h-[80vh] border border-border bg-card shadow-2xl flex flex-col",
+      )}>
         <Button
           ghost
           size="icon"
@@ -488,6 +535,36 @@ export function ModelPickerDialog(props: Props) {
       />
     </div>,
     document.body,
+  );
+}
+
+function EthosModelMenuOption({
+  name,
+  badge,
+  description,
+  current = false,
+}: {
+  name: string;
+  badge?: string;
+  description: string;
+  current?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitemradio"
+      aria-checked={current}
+      className={cn("ethos-model-menu-option", current && "is-current")}
+    >
+      <span className="ethos-model-menu-copy">
+        <span className="ethos-model-menu-name">
+          {name}
+          {badge && <span className={cn("ethos-model-menu-badge", badge === "Beta" && "is-beta")}>{badge}</span>}
+        </span>
+        <span className="ethos-model-menu-description">{description}</span>
+      </span>
+      {current && <Check className="ethos-model-menu-check" aria-label="Current model" />}
+    </button>
   );
 }
 

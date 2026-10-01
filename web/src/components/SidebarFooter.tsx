@@ -3,7 +3,7 @@ import type { StatusResponse } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 
-export function SidebarFooter({ status }: SidebarFooterProps) {
+export function SidebarFooter(_props: SidebarFooterProps) {
   const { t } = useI18n();
 
   return (
@@ -17,7 +17,7 @@ export function SidebarFooter({ status }: SidebarFooterProps) {
       <Typography
         className="font-mono-ui text-xs tabular-nums tracking-[0.08em] text-text-tertiary lowercase"
       >
-        {status?.version != null ? `v${status.version}` : "—"}
+        v1.0
       </Typography>
 
       <a
