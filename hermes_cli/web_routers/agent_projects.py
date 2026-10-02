@@ -38,6 +38,9 @@ _MAX_PROMPT = 12_000
 _MAX_OUTPUT = 8_000
 _TEST_TIMEOUT = 120
 _RUN_TIMEOUT = 60
+_SESSION_TTL = 30 * 60
+_MAX_SESSION_TURNS = 20
+_MAX_SESSION_CONTEXT = 16_000
 _MAX_PREVIEW_FILES = 100
 _MAX_PREVIEW_TOTAL_BYTES = 20 * 1024 * 1024
 
@@ -60,6 +63,8 @@ _CAPABILITY_PROVIDERS = {
     "vision": ("openai", "anthropic", "google", "openrouter"),
     "audio": ("openai", "groq"),
 }
+_agent_sessions: dict[str, dict[str, Any]] = {}
+_agent_sessions_lock = threading.Lock()
 
 
 class AgentCreateBody(BaseModel):
@@ -73,6 +78,7 @@ class AgentTestBody(BaseModel):
 
 class AgentRunBody(BaseModel):
     input: str = Field(default="", max_length=4_000)
+    session_id: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_-]{8,64}$")
 
 
 class TaskIntentBody(BaseModel):
@@ -370,7 +376,36 @@ def _terminate_run_process(process: subprocess.Popen[str] | None) -> None:
         pass
 
 
-def _stream_project_run(project: Path, body: AgentRunBody):
+def _session_context(session_id: str, project_id: str, owner_id: str) -> str:
+    now = time.time()
+    with _agent_sessions_lock:
+        for key, value in list(_agent_sessions.items()):
+            if now - value["updated_at"] > _SESSION_TTL:
+                _agent_sessions.pop(key, None)
+        session = _agent_sessions.get(session_id)
+        if session is None:
+            session = {"project_id": project_id, "owner_id": owner_id, "turns": [], "updated_at": now}
+            _agent_sessions[session_id] = session
+        elif session["project_id"] != project_id or session["owner_id"] != owner_id:
+            raise HTTPException(403, "Agent session scope mismatch")
+        turns = session["turns"][-_MAX_SESSION_TURNS:]
+    return "\n\n".join(f"User: {turn['input']}\nAssistant: {turn['output']}" for turn in turns)[-_MAX_SESSION_CONTEXT:]
+
+
+def _record_session(session_id: str, project_id: str, owner_id: str, user_input: str, output: str) -> None:
+    with _agent_sessions_lock:
+        session = _agent_sessions.get(session_id)
+        if session is None or session["project_id"] != project_id or session["owner_id"] != owner_id:
+            return
+        session["turns"].append({"input": user_input[-4_000:], "output": output[-_MAX_OUTPUT:]})
+        session["turns"] = session["turns"][-_MAX_SESSION_TURNS:]
+        session["updated_at"] = time.time()
+
+
+def _stream_project_run(project: Path, body: AgentRunBody, owner_id: str):
+    session_id = body.session_id or uuid.uuid4().hex
+    context = _session_context(session_id, project.name, owner_id)
+    effective_input = f"Previous conversation:\n{context}\n\nCurrent user message:\n{body.input}" if context else body.input
     manifest = _load_manifest(project)
     discovered = _discover_credentials(manifest["required_capabilities"])
     selected = next((item for item in discovered if item["configured"]), None)
@@ -378,7 +413,7 @@ def _stream_project_run(project: Path, body: AgentRunBody):
         yield _sse_event("done", {"status": "blocked", "reason": "لا يوجد اعتماد مصرح به للقدرات المطلوبة."})
         return
     values = _credential_values()
-    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(project / ".run-home"), "PYTHONUNBUFFERED": "1", "AGENT_TEST_MODE": "0", "AGENT_PROVIDER": selected["provider"], "AGENT_MODEL": os.getenv("HERMES_AGENT_TEST_MODEL", "gpt-5-mini"), "AGENT_INPUT": body.input}
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(project / ".run-home"), "PYTHONUNBUFFERED": "1", "AGENT_TEST_MODE": "0", "AGENT_PROVIDER": selected["provider"], "AGENT_MODEL": os.getenv("HERMES_AGENT_TEST_MODEL", "gpt-5-mini"), "AGENT_INPUT": effective_input}
     for key in _PROVIDER_KEYS.get(selected["provider"], ()):
         if values.get(key):
             env[key] = values[key]
@@ -390,7 +425,7 @@ def _stream_project_run(project: Path, body: AgentRunBody):
     try:
         process = subprocess.Popen(command, cwd=project / "source", env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, start_new_session=True, preexec_fn=_limit_run_process)
         if process.stdin is not None:
-            process.stdin.write(body.input)
+            process.stdin.write(effective_input)
             process.stdin.close()
         def read_output() -> None:
             assert process is not None and process.stdout is not None
@@ -398,7 +433,8 @@ def _stream_project_run(project: Path, body: AgentRunBody):
                 output_queue.put(("output", _redact(line, secrets)))
             output_queue.put(("eof", None))
         threading.Thread(target=read_output, name="agent-run-output", daemon=True).start()
-        yield _sse_event("status", {"status": "started", "provider": selected["provider"]})
+        yield _sse_event("status", {"status": "started", "provider": selected["provider"], "session_id": session_id})
+        collected: list[str] = []
         while True:
             try:
                 kind, text = output_queue.get(timeout=1)
@@ -409,9 +445,11 @@ def _stream_project_run(project: Path, body: AgentRunBody):
                     return
                 continue
             if kind == "output":
+                collected.append(text or "")
                 yield _sse_event("output", {"text": text or ""})
             elif kind == "eof":
                 code = process.wait()
+                _record_session(session_id, project.name, owner_id, body.input, "".join(collected))
                 yield _sse_event("done", {"status": "passed" if code == 0 else "failed", "exit_code": code, "duration_ms": round((time.monotonic() - started) * 1000)})
                 return
     except Exception as exc:
@@ -579,7 +617,9 @@ def stream_agent_project(project_id: str, request: Request, body: AgentRunBody):
     meta = _owned(project, request)
     if meta.get("status") != "ready":
         raise HTTPException(409, "Agent project is not ready")
-    return StreamingResponse(_stream_project_run(project, body), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
+    if body.session_id:
+        _session_context(body.session_id, project_id, _owner_id(request))
+    return StreamingResponse(_stream_project_run(project, body, _owner_id(request)), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
 
 
 @router.get("/api/agent-capabilities")

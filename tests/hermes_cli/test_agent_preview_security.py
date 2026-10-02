@@ -13,7 +13,7 @@ from hermes_cli.dashboard_auth.ws_tickets import (
     mint_agent_preview_ticket,
     validate_agent_preview_ticket,
 )
-from hermes_cli.web_routers.agent_projects import AgentRunBody, _allowed_preview_files, _run_project, _safe_preview_file, _stream_project_run
+from hermes_cli.web_routers.agent_projects import AgentRunBody, _allowed_preview_files, _record_session, _run_project, _safe_preview_file, _session_context, _stream_project_run
 
 
 @pytest.fixture(autouse=True)
@@ -75,6 +75,17 @@ def test_stream_run_emits_output_and_terminal_event(tmp_path: Path, monkeypatch)
     (source / "runner.py").write_text("import sys; print('live:' + sys.stdin.read())", encoding="utf-8")
     monkeypatch.setattr("hermes_cli.web_routers.agent_projects._discover_credentials", lambda _: [{"provider": "stub", "configured": True}])
     monkeypatch.setattr("hermes_cli.web_routers.agent_projects._credential_values", lambda: {})
-    events = list(_stream_project_run(project, AgentRunBody(input="stream")))
+    events = list(_stream_project_run(project, AgentRunBody(input="stream"), "user-1"))
     assert any('event: output' in event and 'live:stream' in event for event in events)
     assert any('event: done' in event and '"status": "passed"' in event for event in events)
+
+
+def test_agent_session_is_scoped_and_reuses_prior_turn():
+    session_id = "session-test-123"
+    assert _session_context(session_id, "project-a", "user-a") == ""
+    _record_session(session_id, "project-a", "user-a", "first", "answer")
+    assert "User: first" in _session_context(session_id, "project-a", "user-a")
+    with pytest.raises(HTTPException, match="scope"):
+        _session_context(session_id, "project-b", "user-a")
+    with pytest.raises(HTTPException, match="scope"):
+        _session_context(session_id, "project-a", "user-b")
