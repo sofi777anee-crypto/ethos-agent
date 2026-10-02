@@ -2919,3 +2919,49 @@ html[dir="rtl"] {
 .ethos-send-hint { display: inline-flex !important; margin-inline: auto; color: #94a3b8; font-size: .58rem; white-space: nowrap; }
 @media (max-width: 760px) { .ethos-send-hint { display: none !important; } }
 @media (max-width: 640px) { .ethos-chat-header { min-height: 3.6rem; padding-inline: .7rem; } .ethos-connection-meta { display: none !important; } .ethos-composer-wrap { padding-inline: .45rem !important; } .ethos-composer { padding-inline: .55rem !important; } .ethos-disclaimer { padding-inline: .5rem; font-size: .58rem; } }
+
+/* Manus-style agent workspace polish: visual-only layer over the secured API surfaces. */
+.website-result-card:has(.agent-run-panel) { width:min(100%, 46rem); border-color:#dbe3ed; border-radius:1.25rem; background:linear-gradient(180deg,#fff 0%,#fbfdff 100%); box-shadow:0 18px 48px rgb(15 23 42 / 10%), 0 2px 6px rgb(15 23 42 / 4%); }
+.website-result-card:has(.agent-run-panel) .website-result-header { padding:1rem 1.15rem; border-bottom-color:#e8eef5; background:linear-gradient(135deg,#ffffff,#f8fbff); }
+.website-result-card:has(.agent-run-panel) .website-result-icon { width:2.35rem; height:2.35rem; border:1px solid #bae6fd; border-radius:.75rem; background:linear-gradient(135deg,#0ea5e9,#14b8a6); box-shadow:0 7px 16px rgb(14 165 233 / 22%); }
+.website-result-card:has(.agent-run-panel) .website-result-brand strong { color:#0f172a; font-size:1rem; letter-spacing:-.01em; }
+.website-result-card:has(.agent-run-panel) .website-result-brand span { color:#64748b; font-size:.72rem; }
+.website-result-card:has(.agent-run-panel) .website-result-status { padding:.28rem .55rem; border:1px solid #bbf7d0; border-radius:999px; color:#166534; background:#f0fdf4; font-size:.66rem; font-weight:700; white-space:nowrap; }
+.website-result-card:has(.agent-run-panel) .website-result-toolbar { margin:0 1.15rem; padding:.7rem 0; color:#64748b; font-size:.68rem; }
+.website-result-card:has(.agent-run-panel) .website-result-toolbar span { padding:.25rem .5rem; border:1px solid #e2e8f0; border-radius:999px; background:#f8fafc; }
+.agent-run-panel { gap:.7rem; margin:0 1.15rem .5rem; padding:1rem; border-color:#dbeafe; border-radius:1rem; background:linear-gradient(180deg,#f8fbff,#f5faff); box-shadow:inset 0 1px 0 rgb(255 255 255 / 85%); }
+.agent-run-heading { padding-bottom:.15rem; }
+.agent-run-heading > strong { color:#0f172a; font-size:.84rem; letter-spacing:-.01em; }
+.agent-run-heading::before { width:.48rem; height:.48rem; margin-inline-end:.35rem; border-radius:50%; background:#22c55e; box-shadow:0 0 0 4px #dcfce7; content:""; }
+.agent-run-heading { justify-content:flex-start; }
+.agent-run-heading .agent-run-new { margin-inline-start:auto; }
+.agent-run-history { max-height:20rem; padding:.15rem; scrollbar-color:#bfdbfe transparent; }
+.agent-run-turn { padding:.65rem; border:1px solid #dbeafe; border-radius:.7rem; background:#fff; box-shadow:0 4px 12px rgb(15 23 42 / 4%); }
+.agent-run-user { color:#0f766e; font-size:.68rem; }
+.agent-run-history-log { padding:.65rem; border-color:#e2e8f0; border-radius:.75rem; box-shadow:0 4px 14px rgb(15 23 42 / 3%); }
+.agent-run-history-log summary { display:flex; align-items:center; min-height:1.8rem; color:#334155; font-size:.72rem; }
+.agent-run-history-entry { padding:.55rem .4rem; border-top-color:#eef2f7; border-radius:.45rem; }
+.agent-run-history-entry:hover { background:#f8fbff; }
+.agent-run-history-entry > span:first-child { color:#334155; font-weight:650; }
+.agent-run-history-entry > span:nth-child(3) { color:#94a3b8; font-family:ui-monospace,monospace; font-size:.62rem; }
+.agent-run-share-link, .agent-run-share, .agent-run-revoke { min-height:1.65rem; padding:.3rem .55rem; border-radius:.5rem; font-weight:650; transition:background .15s,border-color .15s,transform .15s; }
+.agent-run-share-link:hover, .agent-run-share:hover, .agent-run-revoke:hover { transform:translateY(-1px); }
+.agent-run-share-link, .agent-run-share { border-color:#bae6fd; color:#0369a1; background:#f0f9ff; }
+.agent-run-revoke { border-color:#fecdd3; color:#be123c; background:#fff1f2; }
+.agent-collaborators { padding:.65rem; border-color:#e2e8f0; border-radius:.75rem; box-shadow:0 4px 14px rgb(15 23 42 / 3%); }
+.agent-collaborators summary { min-height:1.8rem; display:flex; align-items:center; color:#334155; font-size:.72rem; }
+.agent-collaborator-form { padding:.25rem 0 .4rem; }
+.agent-collaborator-form input, .agent-collaborator-form select { min-height:2rem; border-color:#dbe3ed; background:#fbfdff; }
+.agent-collaborator-form button { min-height:2rem; border-color:#0ea5e9; color:#fff; background:#0284c7; font-weight:650; }
+.agent-collaborator-row { padding:.5rem .2rem; border-top-color:#eef2f7; }
+.agent-collaborator-row strong { padding:.2rem .4rem; border-radius:999px; color:#0369a1; background:#e0f2fe; font-size:.6rem; }
+.agent-run-attachments { padding:.65rem; border:1px dashed #cbd5e1; border-radius:.7rem; background:#fff; }
+.agent-run-attachments label { color:#475569; font-weight:650; }
+.agent-run-panel textarea { min-height:5.3rem; border-color:#cbd5e1; box-shadow:inset 0 1px 2px rgb(15 23 42 / 4%); transition:border-color .15s,box-shadow .15s; }
+.agent-run-panel textarea:focus { border-color:#38bdf8; outline:0; box-shadow:0 0 0 3px rgb(56 189 248 / 18%); }
+.agent-run-controls button:first-child { min-height:2.35rem; padding-inline:1rem; background:linear-gradient(135deg,#0284c7,#0f766e); box-shadow:0 6px 14px rgb(14 165 233 / 18%); }
+.agent-run-controls .agent-run-stop { min-height:2.35rem; }
+.agent-run-result { border:1px solid #bbf7d0; border-radius:.7rem; box-shadow:0 4px 14px rgb(22 101 52 / 5%); }
+.website-result-card:has(.agent-run-panel) .website-result-footer { padding:1rem 1.15rem 1.15rem; border-top:1px solid #eef2f7; background:#fff; }
+.website-result-card:has(.agent-run-panel) .website-result-hint { line-height:1.55; }
+@media (max-width:640px) { .website-result-card:has(.agent-run-panel) .website-result-header { align-items:flex-start; flex-direction:column; } .website-result-card:has(.agent-run-panel) .website-result-status { align-self:flex-start; } .agent-collaborator-form { grid-template-columns:1fr; } .agent-collaborator-form button { width:100%; } }
