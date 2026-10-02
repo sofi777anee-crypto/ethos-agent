@@ -68,6 +68,30 @@ class TestScheduleResolution:
         )
         assert spec["schedule"] == "0 14 * * 1-5"
 
+    def test_csv_quality_report_is_scheduled_locally_with_its_skill(self):
+        blueprint = get_blueprint("csv-quality-report")
+        spec = fill_blueprint(
+            blueprint,
+            {
+                "input_path": "/data/orders.csv",
+                "output_dir": "~/.hermes/reports/orders",
+                "required_columns": "order_id,amount",
+                "duplicate_key_columns": "order_id",
+                "stale_date_column": "created_at",
+                "stale_after_days": "45",
+                "time": "09:15",
+                "recurrence": "weekdays",
+            },
+        )
+
+        assert spec["schedule"] == "15 9 * * 1-5"
+        assert spec["deliver"] == "local"
+        assert spec["skills"] == ["csv-quality-report"]
+        assert "/data/orders.csv" in spec["prompt"]
+        assert "do not send messages" in spec["prompt"]
+        schema = blueprint_form_schema(blueprint)
+        assert "input_path" in [field["name"] for field in schema["fields"]]
+
     def test_defaults_fill_when_omitted(self):
         spec = fill_blueprint(get_blueprint("morning-brief"), {})
         assert spec["schedule"] == "0 8 * * *"
@@ -78,6 +102,9 @@ class TestValidation:
         with pytest.raises(BlueprintFillError, match="invalid time"):
             fill_blueprint(get_blueprint("morning-brief"), {"time": "25:99"})
 
+    def test_csv_quality_report_requires_an_input_path(self):
+        with pytest.raises(BlueprintFillError, match="input_path"):
+            fill_blueprint(get_blueprint("csv-quality-report"), {})
 
     def test_deliver_slot_accepts_any_platform(self):
         # deliver is a non-strict enum: its options are suggestions, the real
@@ -202,3 +229,4 @@ class TestDocsGenerator:
         # Each entry must round-trip through json and carry the surfaces.
         json.dumps(index)
         assert all("command" in e and "appUrl" in e for e in index)
+        assert any(entry["key"] == "csv-quality-report" for entry in index)

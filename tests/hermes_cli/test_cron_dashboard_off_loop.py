@@ -56,6 +56,19 @@ def test_cron_fire_profile_lookup_off_loop(monkeypatch, loop_probe):
     )
 
 
+def test_csv_quality_blueprint_is_available_to_dashboard(monkeypatch):
+    monkeypatch.setattr(web_server, "_has_valid_session_token", lambda req: True)
+    response = TestClient(web_server.app).get("/api/cron/blueprints")
+
+    assert response.status_code == 200
+    blueprints = response.json()["blueprints"]
+    blueprint = next(item for item in blueprints if item["key"] == "csv-quality-report")
+    fields = {field["name"]: field for field in blueprint["fields"]}
+    assert "input_path" in fields
+    assert fields["duplicate_key_columns"]["default"] == "entire row"
+    assert fields["stale_date_column"]["default"] == "none"
+
+
 def test_blueprint_instantiate_create_job_off_loop(monkeypatch, loop_probe):
     seen, probe = loop_probe
 

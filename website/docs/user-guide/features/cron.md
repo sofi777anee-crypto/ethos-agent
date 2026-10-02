@@ -21,6 +21,10 @@ Cron jobs can:
 
 All of this is available to Hermes itself through the `cronjob` tool, so you can create, pause, edit, and remove jobs by asking in plain language — no CLI required.
 
+### CSV data-quality report blueprint
+
+In the dashboard, open **Cron → Blueprints → CSV data-quality report** to save a recurring, read-only audit for a local CSV. Set the file path, required columns, duplicate key, optional ISO-date column and age threshold, report folder, and schedule. Each run checks the same rules and writes a new timestamped Markdown report; it does not change the CSV or send the report to an external service.
+
 :::tip
 **Which model does a cron job run on?** Resolution at fire time is: per-job pin → `cron.model` in `config.yaml` → the global default from `hermes model`.
 
