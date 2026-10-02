@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from fastapi import HTTPException
+
+from hermes_cli.dashboard_auth import ws_tickets
+from hermes_cli.dashboard_auth.ws_tickets import (
+    PREVIEW_TTL_SECONDS,
+    _reset_for_tests,
+    TicketInvalid,
+    mint_agent_preview_ticket,
+    validate_agent_preview_ticket,
+)
+from hermes_cli.web_routers.agent_projects import _allowed_preview_files, _safe_preview_file
+
+
+@pytest.fixture(autouse=True)
+def reset_tickets():
+    _reset_for_tests()
+    yield
+    _reset_for_tests()
+
+
+def test_agent_preview_ticket_is_accepted_only_before_expiry(monkeypatch):
+    clock = {"now": 2_000_000}
+    monkeypatch.setattr(ws_tickets.time, "time", lambda: clock["now"])
+    ticket = mint_agent_preview_ticket(user_id="user-1", provider="stub", project_id="a" * 24)
+    assert validate_agent_preview_ticket(ticket, project_id="a" * 24)["purpose"] == "agent-preview"
+    clock["now"] += PREVIEW_TTL_SECONDS + 1
+    with pytest.raises(TicketInvalid, match="expired"):
+        validate_agent_preview_ticket(ticket, project_id="a" * 24)
+
+
+def test_allowed_files_exclude_secrets_and_escape_paths(tmp_path: Path):
+    project = tmp_path / ("b" * 24)
+    source = project / "source"
+    source.mkdir(parents=True)
+    (source / "agent.manifest.json").write_text("{}", encoding="utf-8")
+    (source / "main.py").write_text("print('ok')", encoding="utf-8")
+    (source / ".env").write_text("API_KEY=secret", encoding="utf-8")
+    (source / "token.pem").write_text("secret", encoding="utf-8")
+    assert [relative for relative, _ in _allowed_preview_files(project)] == ["agent.manifest.json", "main.py"]
+    with pytest.raises(HTTPException):
+        _safe_preview_file(project, "../project.json")
+    with pytest.raises(HTTPException):
+        _safe_preview_file(project, ".env")
