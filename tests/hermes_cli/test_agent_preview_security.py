@@ -13,7 +13,7 @@ from hermes_cli.dashboard_auth.ws_tickets import (
     mint_agent_preview_ticket,
     validate_agent_preview_ticket,
 )
-from hermes_cli.web_routers.agent_projects import AgentRunBody, _allowed_preview_files, _run_project, _safe_preview_file
+from hermes_cli.web_routers.agent_projects import AgentRunBody, _allowed_preview_files, _run_project, _safe_preview_file, _stream_project_run
 
 
 @pytest.fixture(autouse=True)
@@ -62,3 +62,19 @@ def test_manual_run_passes_input_and_returns_bounded_result(tmp_path: Path, monk
     result = _run_project(project, AgentRunBody(input="hello"))
     assert result["status"] == "passed"
     assert result["stdout"].strip() == "hello"
+
+
+def test_stream_run_emits_output_and_terminal_event(tmp_path: Path, monkeypatch):
+    project = tmp_path / ("d" * 24)
+    source = project / "source"
+    source.mkdir(parents=True)
+    (source / "agent.manifest.json").write_text(
+        '{"name":"demo","required_capabilities":["text"],"test_command":"python runner.py","run_command":"python runner.py"}',
+        encoding="utf-8",
+    )
+    (source / "runner.py").write_text("import sys; print('live:' + sys.stdin.read())", encoding="utf-8")
+    monkeypatch.setattr("hermes_cli.web_routers.agent_projects._discover_credentials", lambda _: [{"provider": "stub", "configured": True}])
+    monkeypatch.setattr("hermes_cli.web_routers.agent_projects._credential_values", lambda: {})
+    events = list(_stream_project_run(project, AgentRunBody(input="stream")))
+    assert any('event: output' in event and 'live:stream' in event for event in events)
+    assert any('event: done' in event and '"status": "passed"' in event for event in events)

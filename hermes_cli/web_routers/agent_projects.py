@@ -10,8 +10,10 @@ from __future__ import annotations
 import json
 import io
 import os
+import queue
 import re
 import resource
+import signal
 import shlex
 import subprocess
 import threading
@@ -24,7 +26,7 @@ from typing import Any
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from hermes_cli.config import get_hermes_home, load_env
@@ -348,6 +350,64 @@ def _run_project(project: Path, body: AgentRunBody) -> dict[str, Any]:
         return {"status": "failed", "provider": selected["provider"], "reason": "انتهت مهلة التجربة (60 ثانية).", "duration_ms": round((time.monotonic() - started) * 1000), "stdout": _redact(str(exc.stdout or ""), secrets), "stderr": _redact(str(exc.stderr or ""), secrets)}
 
 
+def _sse_event(event: str, payload: dict[str, Any]) -> str:
+    return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+def _stream_project_run(project: Path, body: AgentRunBody):
+    manifest = _load_manifest(project)
+    discovered = _discover_credentials(manifest["required_capabilities"])
+    selected = next((item for item in discovered if item["configured"]), None)
+    if selected is None:
+        yield _sse_event("done", {"status": "blocked", "reason": "لا يوجد اعتماد مصرح به للقدرات المطلوبة."})
+        return
+    values = _credential_values()
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(project / ".run-home"), "PYTHONUNBUFFERED": "1", "AGENT_TEST_MODE": "0", "AGENT_PROVIDER": selected["provider"], "AGENT_MODEL": os.getenv("HERMES_AGENT_TEST_MODEL", "gpt-5-mini"), "AGENT_INPUT": body.input}
+    for key in _PROVIDER_KEYS.get(selected["provider"], ()):
+        if values.get(key):
+            env[key] = values[key]
+    secrets = [env[key] for key in env if key.endswith(("_API_KEY", "_TOKEN"))]
+    command = shlex.split(manifest["run_command"])
+    started = time.monotonic()
+    output_queue: queue.Queue[tuple[str, str | None]] = queue.Queue()
+    process: subprocess.Popen[str] | None = None
+    try:
+        process = subprocess.Popen(command, cwd=project / "source", env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, start_new_session=True, preexec_fn=_limit_run_process)
+        if process.stdin is not None:
+            process.stdin.write(body.input)
+            process.stdin.close()
+        def read_output() -> None:
+            assert process is not None and process.stdout is not None
+            for line in process.stdout:
+                output_queue.put(("output", _redact(line, secrets)))
+            output_queue.put(("eof", None))
+        threading.Thread(target=read_output, name="agent-run-output", daemon=True).start()
+        yield _sse_event("status", {"status": "started", "provider": selected["provider"]})
+        while True:
+            try:
+                kind, text = output_queue.get(timeout=1)
+            except queue.Empty:
+                if time.monotonic() - started > _RUN_TIMEOUT:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except (OSError, ProcessLookupError):
+                        process.kill()
+                    process.wait(timeout=3)
+                    yield _sse_event("done", {"status": "failed", "reason": "انتهت مهلة التجربة (60 ثانية).", "duration_ms": round((time.monotonic() - started) * 1000)})
+                    return
+                continue
+            if kind == "output":
+                yield _sse_event("output", {"text": text or ""})
+            elif kind == "eof":
+                code = process.wait()
+                yield _sse_event("done", {"status": "passed" if code == 0 else "failed", "exit_code": code, "duration_ms": round((time.monotonic() - started) * 1000)})
+                return
+    except Exception as exc:
+        if process is not None and process.poll() is None:
+            process.kill()
+        yield _sse_event("done", {"status": "failed", "reason": _safe_text(exc, 500), "duration_ms": round((time.monotonic() - started) * 1000)})
+
+
 def _generate(project: Path, prompt: str, meta: dict[str, Any]) -> None:
     source = project / "source"
     source.mkdir(mode=0o700, exist_ok=True)
@@ -498,6 +558,16 @@ def run_agent_project(project_id: str, request: Request, body: AgentRunBody):
     if meta.get("status") != "ready":
         raise HTTPException(409, "Agent project is not ready")
     return _run_project(project, body)
+
+
+@router.post("/api/agent-projects/{project_id}/run/stream")
+def stream_agent_project(project_id: str, request: Request, body: AgentRunBody):
+    """Stream one bounded agent run as server-sent events."""
+    project = _project_dir(project_id)
+    meta = _owned(project, request)
+    if meta.get("status") != "ready":
+        raise HTTPException(409, "Agent project is not ready")
+    return StreamingResponse(_stream_project_run(project, body), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
 
 
 @router.get("/api/agent-capabilities")
