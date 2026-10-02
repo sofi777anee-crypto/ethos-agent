@@ -1,7 +1,5 @@
 import { type ElementType, type ReactNode, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { Terminal as XtermTerminal } from "@xterm/xterm";
-import { FitAddon } from "@xterm/addon-fit";
-import "@xterm/xterm/css/xterm.css";
+import type { Terminal as XtermTerminal } from "@xterm/xterm";
 import {
   ArrowUp,
   Bot,
@@ -778,18 +776,28 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
   }, [onWidthChange]);
   useEffect(() => {
     if (preview.kind !== "terminal" || !terminalHostRef.current) return;
-    const fit = new FitAddon();
-    const terminal = new XtermTerminal({ convertEol: true, disableStdin: true, cursorBlink: false, fontSize: 12, scrollback: PREVIEW_LINE_LIMIT, theme: { background: "#ffffff", foreground: "#334155", black: "#334155", red: "#b91c1c", green: "#15803d", yellow: "#a16207", blue: "#1d4ed8", magenta: "#7e22ce", cyan: "#0e7490", white: "#f8fafc", brightBlack: "#64748b", brightRed: "#dc2626", brightGreen: "#16a34a", brightYellow: "#ca8a04", brightBlue: "#2563eb", brightMagenta: "#9333ea", brightCyan: "#0891b2", brightWhite: "#0f172a" } });
-    terminal.loadAddon(fit);
-    terminal.open(terminalHostRef.current);
-    const fitTerminal = () => { if (terminalHostRef.current?.clientWidth) fit.fit(); };
-    fitTerminal();
-    terminal.write(colorizePreviewOutput(preview.lines.slice(-PREVIEW_LINE_LIMIT)));
-    terminal.scrollToBottom();
-    const resizeObserver = new ResizeObserver(fitTerminal);
-    resizeObserver.observe(terminalHostRef.current);
-    terminalRef.current = terminal;
-    return () => { resizeObserver.disconnect(); terminal.dispose(); terminalRef.current = null; };
+    let cancelled = false;
+    let disposeTerminal = () => {};
+    void Promise.all([
+      import("@xterm/xterm"),
+      import("@xterm/addon-fit"),
+      import("@xterm/xterm/css/xterm.css"),
+    ]).then(([{ Terminal }, { FitAddon: Fit }]) => {
+      if (cancelled || !terminalHostRef.current) return;
+      const fit = new Fit();
+      const terminal = new Terminal({ convertEol: true, disableStdin: true, cursorBlink: false, fontSize: 12, scrollback: PREVIEW_LINE_LIMIT, theme: { background: "#ffffff", foreground: "#334155", black: "#334155", red: "#b91c1c", green: "#15803d", yellow: "#a16207", blue: "#1d4ed8", magenta: "#7e22ce", cyan: "#0e7490", white: "#f8fafc", brightBlack: "#64748b", brightRed: "#dc2626", brightGreen: "#16a34a", brightYellow: "#ca8a04", brightBlue: "#2563eb", brightMagenta: "#9333ea", brightCyan: "#0891b2", brightWhite: "#0f172a" } });
+      terminal.loadAddon(fit);
+      terminal.open(terminalHostRef.current);
+      const fitTerminal = () => { if (terminalHostRef.current?.clientWidth) fit.fit(); };
+      fitTerminal();
+      terminal.write(colorizePreviewOutput(preview.lines.slice(-PREVIEW_LINE_LIMIT)));
+      terminal.scrollToBottom();
+      const resizeObserver = new ResizeObserver(fitTerminal);
+      resizeObserver.observe(terminalHostRef.current);
+      terminalRef.current = terminal;
+      disposeTerminal = () => { resizeObserver.disconnect(); terminal.dispose(); terminalRef.current = null; };
+    }).catch(() => { /* The text fallback remains available if the optional chunk fails. */ });
+    return () => { cancelled = true; disposeTerminal(); };
   }, [isLightTheme, preview.kind, preview.lines.join("\n")]);
   useEffect(() => {
     if (preview.live) previewScrollRef.current?.scrollTo({ top: previewScrollRef.current.scrollHeight, behavior: "auto" });
