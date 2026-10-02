@@ -42,6 +42,8 @@ def _normalize_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
         normalized.append({
             "key": key,
             "title": str(raw.get("title") or key.replace("_", " ").title()).strip()[:240],
+            "tool": str(raw.get("tool") or "runtime.checkpoint").strip()[:120],
+            "input": raw.get("input") if isinstance(raw.get("input"), dict) else {},
             "depends_on": dependencies,
             "max_attempts": max(1, min(int(raw.get("max_attempts", 2)), 5)),
             "completion_contract": raw.get("completion_contract") or raw.get("contract") or {},

@@ -85,4 +85,5 @@ export const taskRuntimeApi = {
   control: (id: string, action: "pause" | "resume" | "cancel") => fetchJSON<TaskRecord>(`/api/tasks/${encodeURIComponent(id)}/${action}`, { method: "POST" }),
   approve: (id: string) => fetchJSON<TaskRecord>(`/api/tasks/${encodeURIComponent(id)}/approve`, { method: "POST" }),
   reject: (id: string) => fetchJSON<TaskRecord>(`/api/tasks/${encodeURIComponent(id)}/reject`, { method: "POST" }),
+  execute: (id: string) => fetchJSON<TaskRecord>(`/api/tasks/${encodeURIComponent(id)}/execute`, { method: "POST" }),
 };

@@ -91,6 +91,8 @@ def _connect() -> sqlite3.Connection:
             max_attempts INTEGER NOT NULL DEFAULT 2,
             completion_contract TEXT,
             checkpoint TEXT,
+            tool_name TEXT NOT NULL DEFAULT 'runtime.checkpoint',
+            input_json TEXT,
             created_at REAL NOT NULL,
             updated_at REAL NOT NULL,
             UNIQUE(task_id, step_key)
@@ -116,6 +118,8 @@ def _connect() -> sqlite3.Connection:
         "max_attempts": "INTEGER NOT NULL DEFAULT 2",
         "completion_contract": "TEXT",
         "checkpoint": "TEXT",
+        "tool_name": "TEXT NOT NULL DEFAULT 'runtime.checkpoint'",
+        "input_json": "TEXT",
     }.items():
         if name not in columns:
             conn.execute(f"ALTER TABLE task_steps ADD COLUMN {name} {definition}")
@@ -169,8 +173,8 @@ def plan_steps(task_id: str, steps: list[dict[str, Any]]) -> None:
             depends_on = [str(item)[:100] for item in (spec.get("depends_on") or [])]
             contract = spec.get("completion_contract") or spec.get("contract") or {}
             conn.execute(
-                "INSERT INTO task_steps (task_id, step_key, position, title, status, phase, progress, depends_on, max_attempts, completion_contract, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, 0, ?, ?, ?, ?, ?) ON CONFLICT(task_id, step_key) DO UPDATE SET title = excluded.title, position = excluded.position, depends_on = excluded.depends_on, max_attempts = excluded.max_attempts, completion_contract = excluded.completion_contract, updated_at = excluded.updated_at",
-                (task_id, key, position, title, key, _json(depends_on), max(1, min(int(spec.get("max_attempts", 2)), 5)), _json(contract), now, now),
+                "INSERT INTO task_steps (task_id, step_key, position, title, status, phase, progress, depends_on, max_attempts, completion_contract, tool_name, input_json, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, 0, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(task_id, step_key) DO UPDATE SET title = excluded.title, position = excluded.position, depends_on = excluded.depends_on, max_attempts = excluded.max_attempts, completion_contract = excluded.completion_contract, tool_name = excluded.tool_name, input_json = excluded.input_json, updated_at = excluded.updated_at",
+                (task_id, key, position, title, key, _json(depends_on), max(1, min(int(spec.get("max_attempts", 2)), 5)), _json(contract), str(spec.get("tool") or "runtime.checkpoint")[:120], _json(spec.get("input") if isinstance(spec.get("input"), dict) else {}), now, now),
             )
 
 
@@ -238,7 +242,7 @@ def _steps(conn: sqlite3.Connection, task_id: str) -> list[dict[str, Any]]:
     result = []
     for row in rows:
         item = dict(row)
-        for field in ("evidence", "depends_on", "completion_contract", "checkpoint"):
+        for field in ("evidence", "depends_on", "completion_contract", "checkpoint", "input_json"):
             try:
                 item[field] = json.loads(item[field]) if item[field] else None
             except (TypeError, ValueError):
@@ -247,9 +251,25 @@ def _steps(conn: sqlite3.Connection, task_id: str) -> list[dict[str, Any]]:
     return result
 
 
+def update_step(*, task_id: str, step_key: str, status: str, progress: int = 0, evidence: dict[str, Any] | None = None, error: str | None = None, checkpoint: dict[str, Any] | None = None) -> None:
+    if status not in {"pending", "running", "paused", "completed", "failed"}:
+        raise ValueError(f"Invalid step status: {status}")
+    now = time.time()
+    with _connect() as conn:
+        conn.execute("UPDATE task_steps SET status = ?, progress = ?, error = ?, evidence = COALESCE(?, evidence), checkpoint = COALESCE(?, checkpoint), attempt = attempt + ?, updated_at = ? WHERE task_id = ? AND step_key = ?", (status, max(0, min(progress, 100)), error, _json(evidence), _json(checkpoint), 1 if status in {"running", "failed"} else 0, now, task_id, step_key))
+
+
+def task_state(*, task_id: str, owner_id: str) -> dict[str, Any] | None:
+    with _connect() as conn:
+        row = _get_by_id(conn, task_id, owner_id)
+        if not row:
+            return None
+        return {**_decode(row), "plan": _plan(conn, task_id), "steps": _steps(conn, task_id), "events": _events(conn, task_id, 500)}
+
+
 def _sync_step(conn: sqlite3.Connection, task_id: str, phase: str, message: str, details: dict[str, Any] | None, now: float) -> None:
     key = (phase or "executing").strip().lower().replace(" ", "_")[:100] or "executing"
-    row = conn.execute("SELECT id, position FROM task_steps WHERE task_id = ? AND step_key = ?", (task_id, key)).fetchone()
+    row = conn.execute("SELECT id, position, status FROM task_steps WHERE task_id = ? AND step_key = ?", (task_id, key)).fetchone()
     position = int(row["position"]) if row else int(conn.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM task_steps WHERE task_id = ?", (task_id,)).fetchone()[0])
     terminal = key in {"completed", "succeeded", "published", "preview_ready"}
     failed = key in {"failed", "timeout", "timed_out", "cancelled"}
@@ -259,6 +279,9 @@ def _sync_step(conn: sqlite3.Connection, task_id: str, phase: str, message: str,
     title = message[:240] or key.replace("_", " ").title()
     evidence = _json(details)
     if row:
+        if row["status"] == "completed" and status not in {"failed", "paused"}:
+            status = "completed"
+            progress = 100
         conn.execute("UPDATE task_steps SET title = ?, status = ?, phase = ?, progress = ?, error = ?, evidence = COALESCE(?, evidence), attempt = attempt + ?, checkpoint = COALESCE(?, checkpoint), updated_at = ? WHERE id = ?", (title, status, key, progress, message[:2000] if failed else None, evidence, 1 if status in {"running", "failed"} else 0, evidence if terminal else None, now, row["id"]))
     else:
         conn.execute("INSERT INTO task_steps (task_id, step_key, position, title, status, phase, progress, error, evidence, checkpoint, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (task_id, key, position, title, status, key, progress, message[:2000] if failed else None, evidence, evidence if terminal else None, now, now))
@@ -348,6 +371,23 @@ async def approve_plan(request: Request, task_id: str) -> dict[str, Any]:
 @router.post("/api/tasks/{task_id}/reject")
 async def reject_plan(request: Request, task_id: str) -> dict[str, Any]:
     return await _decide_plan(request, task_id, "rejected")
+
+
+@router.get("/api/tools")
+async def list_registered_tools() -> dict[str, Any]:
+    from hermes_cli.web_routers.tool_registry import list_tools
+
+    return {"tools": list_tools()}
+
+
+@router.post("/api/tasks/{task_id}/execute")
+async def execute_planned_task(request: Request, task_id: str) -> dict[str, Any]:
+    from hermes_cli.web_routers.execution_adapter import ExecutionError, execute_task
+
+    try:
+        return execute_task(task_id=task_id, owner_id=_owner_id(request))
+    except ExecutionError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @router.post("/api/tasks/{task_id}/{action}")
