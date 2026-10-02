@@ -101,3 +101,19 @@ def test_stream_requires_capability_approval(tmp_path: Path, monkeypatch):
     )
     events = list(_stream_project_run(project, AgentRunBody(input="run"), "user-a"))
     assert any('"status": "approval_required"' in event and 'coding' in event for event in events)
+
+
+def test_run_writes_only_to_disposable_sandbox_copy(tmp_path: Path, monkeypatch):
+    project = tmp_path / ("f" * 24)
+    source = project / "source"
+    source.mkdir(parents=True)
+    (source / "agent.manifest.json").write_text(
+        '{"name":"demo","required_capabilities":["text"],"test_command":"python runner.py","run_command":"python runner.py"}',
+        encoding="utf-8",
+    )
+    (source / "runner.py").write_text("from pathlib import Path; Path('sandbox-only.txt').write_text('ok'); print('isolated')", encoding="utf-8")
+    monkeypatch.setattr("hermes_cli.web_routers.agent_projects._discover_credentials", lambda _: [{"provider": "stub", "configured": True}])
+    monkeypatch.setattr("hermes_cli.web_routers.agent_projects._credential_values", lambda: {})
+    result = _run_project(project, AgentRunBody(input="run", approved_capabilities=["text"]))
+    assert result["status"] == "passed"
+    assert not (source / "sandbox-only.txt").exists()

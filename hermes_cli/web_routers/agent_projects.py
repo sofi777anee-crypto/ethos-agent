@@ -15,7 +15,9 @@ import re
 import resource
 import signal
 import shlex
+import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import uuid
@@ -298,9 +300,10 @@ def _test_project(project: Path, meta: dict[str, Any], *, force: bool = False) -
         if values.get(key):
             env[key] = values[key]
     command = shlex.split(manifest["test_command"])
-    source = project / "source"
     try:
-        completed = subprocess.run(command, cwd=source, env=env, capture_output=True, text=True, timeout=_TEST_TIMEOUT, check=False)
+        with _sandbox_source(project) as sandbox_dir:
+            sandbox_source = Path(sandbox_dir) / "source"
+            completed = subprocess.run(_sandbox_command(command, sandbox_source, env), cwd=sandbox_source, env={"PATH": os.environ.get("PATH", "")}, capture_output=True, text=True, timeout=_TEST_TIMEOUT, check=False, start_new_session=True, preexec_fn=_limit_run_process)
         secrets = [env[key] for key in env if key.endswith(("_API_KEY", "_TOKEN"))]
         result = {"status": "passed" if completed.returncode == 0 else "failed", "provider": selected["provider"], "model": env["AGENT_MODEL"], "capabilities": manifest["required_capabilities"], "exit_code": completed.returncode, "stdout": _redact(completed.stdout, secrets), "stderr": _redact(completed.stderr, secrets), "checked_at": time.time()}
     except subprocess.TimeoutExpired as exc:
@@ -315,6 +318,32 @@ def _limit_run_process() -> None:
     resource.setrlimit(resource.RLIMIT_CPU, (_RUN_TIMEOUT, _RUN_TIMEOUT + 2))
     resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))
     resource.setrlimit(resource.RLIMIT_FSIZE, (4 * 1024 * 1024, 4 * 1024 * 1024))
+
+
+def _sandbox_command(command: list[str], source: Path, env: dict[str, str]) -> list[str]:
+    """Build a fail-closed Bubblewrap invocation for one agent run."""
+    bwrap = shutil.which("bwrap")
+    if not bwrap:
+        raise RuntimeError("Agent Sandbox is unavailable: bubblewrap is not installed")
+    args = [bwrap, "--die-with-parent", "--new-session", "--unshare-all", "--clearenv"]
+    for mount in ("/usr", "/usr/local", "/bin", "/lib", "/lib64", "/etc"):
+        if Path(mount).exists():
+            args.extend(["--ro-bind", mount, mount])
+    args.extend(["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--bind", str(source), "/workspace", "--chdir", "/workspace"])
+    for key, value in env.items():
+        args.extend(["--setenv", key, value])
+    return [*args, "--", *command]
+
+
+def _sandbox_source(project: Path) -> tempfile.TemporaryDirectory[str]:
+    """Make a disposable copy so agent writes cannot alter the project source."""
+    sandbox = tempfile.TemporaryDirectory(prefix="hermes-agent-sandbox-")
+    try:
+        shutil.copytree(project / "source", Path(sandbox.name) / "source", symlinks=False)
+    except Exception:
+        sandbox.cleanup()
+        raise
+    return sandbox
 
 
 def _run_project(project: Path, body: AgentRunBody) -> dict[str, Any]:
@@ -343,18 +372,9 @@ def _run_project(project: Path, body: AgentRunBody) -> dict[str, Any]:
     secrets = [env[key] for key in env if key.endswith(("_API_KEY", "_TOKEN"))]
     started = time.monotonic()
     try:
-        completed = subprocess.run(
-            command,
-            cwd=project / "source",
-            env=env,
-            input=body.input,
-            capture_output=True,
-            text=True,
-            timeout=_RUN_TIMEOUT,
-            check=False,
-            start_new_session=True,
-            preexec_fn=_limit_run_process,
-        )
+        with _sandbox_source(project) as sandbox_dir:
+            sandbox_source = Path(sandbox_dir) / "source"
+            completed = subprocess.run(_sandbox_command(command, sandbox_source, env), cwd=sandbox_source, env={"PATH": os.environ.get("PATH", "")}, input=body.input, capture_output=True, text=True, timeout=_RUN_TIMEOUT, check=False, start_new_session=True, preexec_fn=_limit_run_process)
         return {"status": "passed" if completed.returncode == 0 else "failed", "provider": selected["provider"], "exit_code": completed.returncode, "duration_ms": round((time.monotonic() - started) * 1000), "stdout": _redact(completed.stdout, secrets), "stderr": _redact(completed.stderr, secrets)}
     except subprocess.TimeoutExpired as exc:
         return {"status": "failed", "provider": selected["provider"], "reason": "انتهت مهلة التجربة (60 ثانية).", "duration_ms": round((time.monotonic() - started) * 1000), "stdout": _redact(str(exc.stdout or ""), secrets), "stderr": _redact(str(exc.stderr or ""), secrets)}
@@ -432,8 +452,11 @@ def _stream_project_run(project: Path, body: AgentRunBody, owner_id: str):
     started = time.monotonic()
     output_queue: queue.Queue[tuple[str, str | None]] = queue.Queue()
     process: subprocess.Popen[str] | None = None
+    sandbox: tempfile.TemporaryDirectory[str] | None = None
     try:
-        process = subprocess.Popen(command, cwd=project / "source", env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, start_new_session=True, preexec_fn=_limit_run_process)
+        sandbox = _sandbox_source(project)
+        sandbox_source = Path(sandbox.name) / "source"
+        process = subprocess.Popen(_sandbox_command(command, sandbox_source, env), cwd=sandbox_source, env={"PATH": os.environ.get("PATH", "")}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, start_new_session=True, preexec_fn=_limit_run_process)
         if process.stdin is not None:
             process.stdin.write(effective_input)
             process.stdin.close()
@@ -466,6 +489,8 @@ def _stream_project_run(project: Path, body: AgentRunBody, owner_id: str):
         yield _sse_event("done", {"status": "failed", "reason": _safe_text(exc, 500), "duration_ms": round((time.monotonic() - started) * 1000)})
     finally:
         _terminate_run_process(process)
+        if sandbox is not None:
+            sandbox.cleanup()
 
 
 def _generate(project: Path, prompt: str, meta: dict[str, Any]) -> None:
