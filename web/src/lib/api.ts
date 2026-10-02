@@ -24,6 +24,7 @@ import {
   attemptDashboardTokenReloadOnce,
   clearDashboardTokenReloadAttempt,
 } from "@/lib/dashboard-auth-reload";
+import { safeLoginUrl } from "@/lib/security";
 
 // Ephemeral session token for protected endpoints.
 // Injected into index.html by the server — never fetched via API.
@@ -154,7 +155,8 @@ export async function fetchJSON<T>(
       } catch {
         /* SSR / privacy mode — ignore */
       }
-      window.location.assign(body.login_url);
+      const loginUrl = safeLoginUrl(body.login_url, BASE);
+      window.location.assign(loginUrl ?? `${BASE}/login`);
       // Never resolve — the page is about to unload.
       return new Promise<T>(() => {});
     }
@@ -370,7 +372,7 @@ export const api = {
       // /auth/logout returns 302 → /login. Follow that with a full-page
       // navigation rather than letting fetch() opaquely consume the
       // redirect — the SPA needs to leave the protected area.
-      window.location.assign("/login");
+      window.location.assign(`${BASE}/login`);
       return r;
     }),
   getSessions: (

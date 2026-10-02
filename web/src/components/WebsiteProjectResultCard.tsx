@@ -105,7 +105,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
       {project.generation_fallback ? <div className="website-result-fallback" role="status"><strong>معاينة احتياطية</strong><span>تعذر الوصول إلى مولّد المواقع؛ هذه المعاينة مرتبطة بطلبك وليست نتيجة التوليد الكامل.</span><small>أعد المحاولة بعد عودة خدمة التوليد أو اطلب تعديلاً محدداً.</small></div> : null}
       {project.status === "Failed" && project.last_error ? <div className="website-result-error" role="alert"><strong>تعذر إكمال العملية</strong><span>{project.last_error}</span><small>راجع إعدادات النشر ثم اضغط Retry لإعادة المحاولة.</small></div> : null}
       {project.status === "Preview ready" || project.status === "Published" ? <div className="website-result-preview-wrap">
-        <iframe title={`معاينة ${project.name}`} src={previewUrl} className="website-result-preview" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" />
+        <iframe title={`معاينة ${project.name}`} src={previewUrl} className="website-result-preview" sandbox="allow-scripts allow-forms allow-popups" />
       </div> : <div className="website-result-preview-wrap website-result-preview-pending" role="status">ستظهر المعاينة بعد اكتمال البناء.</div>}
       {events.length ? <details className="mx-4 my-3 rounded-xl border border-border/60 bg-card/70" open={project.job_status === "running" || project.job_status === "cancelling"}>
         <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium"><Clock3 className="h-4 w-4 text-blue-600" />سجل تنفيذ المهمة<span className="ms-auto text-xs text-muted-foreground">{events.length} أحداث</span></summary>
