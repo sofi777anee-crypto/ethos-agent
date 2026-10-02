@@ -1922,8 +1922,16 @@ export default function BubbleChatPage() {
     const gateway = gatewayRef.current;
     if ((!text && attachments.length === 0) || !gateway || !sessionId) return;
     if (!textOverride && text) {
-      let intent: Awaited<ReturnType<typeof classifyTaskIntent>> = { route: "chat", confidence: 0, goal: "", capabilities: [] };
+      let intent: Awaited<ReturnType<typeof classifyTaskIntent>> = { route: "chat", confidence: 0, goal: "", capabilities: [], clarification_question: "" };
       try { intent = await classifyTaskIntent(text); } catch { /* semantic routing is optional; normal chat remains available */ }
+      if (intent.confidence >= 0.65 && intent.route === "clarify" && intent.clarification_question.trim()) {
+        setDraft("");
+        setMessages((current) => [...current,
+          { id: `user-${Date.now()}`, role: "user", content: text, time: nowLabel(), status: "complete" },
+          { id: `clarify-${Date.now()}`, role: "assistant", content: intent.clarification_question, time: nowLabel(), status: "complete" },
+        ]);
+        return;
+      }
       if (intent.confidence >= 0.65 && intent.route === "agent") {
         setDraft("");
         void runAgentBuilderRequest(text);

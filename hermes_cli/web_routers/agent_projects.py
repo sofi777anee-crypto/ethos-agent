@@ -69,6 +69,7 @@ class TaskIntent(BaseModel):
     confidence: float
     goal: str
     capabilities: list[str]
+    clarification_question: str = ""
 
 
 def _root() -> Path:
@@ -124,18 +125,18 @@ def _classify_task_intent(text: str) -> dict[str, Any]:
     """
     from openai import OpenAI
 
-    client = OpenAI(timeout=12, max_retries=0)
+    client = OpenAI(timeout=20, max_retries=0)
     response = client.chat.completions.create(
         model=os.getenv("HERMES_TASK_ROUTER_MODEL", os.getenv("HERMES_WEBSITE_BUILDER_MODEL", "gpt-5-mini")),
         messages=[
-            {"role": "system", "content": "You are Hermes intent router. Understand the user's meaning and choose exactly one route: chat for questions/conversation or ordinary execution; website only when the primary deliverable is a visual website or web application; agent when the primary deliverable is a reusable autonomous system that operates over time, makes decisions, has tools, memory, workflows, scheduled behavior, integrations, or a dedicated testable runtime. If a request includes both an interface and autonomous behavior, choose agent because the autonomous system is the primary deliverable. Do not require the user to use any particular word. Use the full context and implied goal. Return only JSON."},
+            {"role": "system", "content": "You are Hermes intent router. Understand the user's meaning and choose exactly one route: chat for questions/conversation or ordinary execution; website only when the primary deliverable is a visual website or web application; agent when the primary deliverable is a reusable autonomous system that operates over time, makes decisions, has tools, memory, workflows, scheduled behavior, integrations, or a dedicated testable runtime. If a request includes both an interface and autonomous behavior, choose agent because the autonomous system is the primary deliverable. Choose clarify when it is genuinely unclear whether the user wants a one-time execution or a reusable/recurring autonomous system. Uncertainty markers such as may, might, perhaps, maybe, or an optional future repetition are evidence for clarify, not permission to infer a permanent system. A request to begin with a review, draft, preview, or approval before external action also favors clarify when the user's final operating mode is not settled. For clarify, write one concise question that resolves the specific ambiguity in the user's request; do not use a generic canned question. Do not require the user to use any particular word. Use the full context and implied goal. Return only JSON."},
             {"role": "user", "content": text},
         ],
         # Reasoning models may spend completion budget before emitting the
         # small JSON object; 180 tokens can end with an empty length-truncated
         # message even for a simple intent decision.
         max_completion_tokens=1800,
-        response_format={"type": "json_schema", "json_schema": {"name": "task_intent", "strict": True, "schema": {"type": "object", "properties": {"route": {"type": "string", "enum": ["chat", "website", "agent"]}, "confidence": {"type": "number", "minimum": 0, "maximum": 1}, "goal": {"type": "string", "maxLength": 500}, "capabilities": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 120}}}, "required": ["route", "confidence", "goal", "capabilities"], "additionalProperties": False}}},
+        response_format={"type": "json_schema", "json_schema": {"name": "task_intent", "strict": True, "schema": {"type": "object", "properties": {"route": {"type": "string", "enum": ["chat", "website", "agent", "clarify"]}, "confidence": {"type": "number", "minimum": 0, "maximum": 1}, "goal": {"type": "string", "maxLength": 500}, "capabilities": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 120}}, "clarification_question": {"type": "string", "maxLength": 400}}, "required": ["route", "confidence", "goal", "capabilities", "clarification_question"], "additionalProperties": False}}},
     )
     content = response.choices[0].message.content or ""
     if not content.strip():
@@ -306,4 +307,4 @@ def task_intent(body: TaskIntentBody):
     except Exception:
         # Routing must never prevent ordinary chat. The caller treats this as
         # the neutral route and sends the original request to the main agent.
-        return TaskIntent(route="chat", confidence=0, goal="", capabilities=[])
+        return TaskIntent(route="chat", confidence=0, goal="", capabilities=[], clarification_question="")
