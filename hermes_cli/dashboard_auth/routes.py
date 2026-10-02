@@ -503,6 +503,15 @@ class _WebsitePreviewTicketBody(BaseModel):
     project_id: str
 
 
+class _AgentRunShareTicketBody(BaseModel):
+    project_id: str
+    run_id: str
+
+
+class _AgentRunShareRevokeBody(_AgentRunShareTicketBody):
+    ticket: str
+
+
 @router.post("/api/auth/website-preview-ticket", name="auth_website_preview_ticket")
 async def api_auth_website_preview_ticket(request: Request, body: _WebsitePreviewTicketBody):
     """Mint a reusable short-lived ticket for one project's iframe/assets."""
@@ -525,6 +534,30 @@ async def api_auth_agent_preview_ticket(request: Request, body: _WebsitePreviewT
         raise _http(400, "Invalid project id")
     ticket = mint_agent_preview_ticket(user_id=user_id, provider=provider, project_id=project_id)
     return {"ticket": ticket, "ttl_seconds": PREVIEW_TTL_SECONDS}
+
+
+@router.post("/api/auth/agent-run-share-ticket", name="auth_agent_run_share_ticket")
+async def api_auth_agent_run_share_ticket(request: Request, body: _AgentRunShareTicketBody):
+    """Mint a short-lived read-only ticket for one stored agent run."""
+    from hermes_cli.dashboard_auth.ws_tickets import PREVIEW_TTL_SECONDS, mint_agent_run_share_ticket
+    user_id, provider = _ticket_identity(request)
+    project_id, run_id = body.project_id.strip(), body.run_id.strip()
+    if not project_id or len(project_id) > 64 or not run_id or len(run_id) > 128:
+        raise _http(400, "Invalid project or run id")
+    ticket = mint_agent_run_share_ticket(user_id=user_id, provider=provider, project_id=project_id, run_id=run_id)
+    return {"ticket": ticket, "ttl_seconds": PREVIEW_TTL_SECONDS}
+
+
+@router.post("/api/auth/agent-run-share-revoke", name="auth_agent_run_share_revoke")
+async def api_auth_agent_run_share_revoke(request: Request, body: _AgentRunShareRevokeBody):
+    """Revoke one read-only run ticket owned by the authenticated user."""
+    from hermes_cli.dashboard_auth.ws_tickets import TicketInvalid, revoke_agent_run_share_ticket
+    user_id, _ = _ticket_identity(request)
+    try:
+        revoke_agent_run_share_ticket(body.ticket, project_id=body.project_id.strip(), run_id=body.run_id.strip(), user_id=user_id)
+    except TicketInvalid as exc:
+        raise _http(404, "Share ticket not found") from exc
+    return {"revoked": True}
 
 
 # --- Public: RFC 8252 native-app token exchange + refresh ------------------

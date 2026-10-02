@@ -85,6 +85,16 @@ def mint_agent_preview_ticket(*, user_id: str, provider: str, project_id: str) -
     return ticket
 
 
+def mint_agent_run_share_ticket(*, user_id: str, provider: str, project_id: str, run_id: str) -> str:
+    """Mint a reusable, read-only ticket for one agent run result."""
+    ticket = secrets.token_urlsafe(32)
+    info = {"user_id": user_id, "provider": provider, "project_id": project_id, "run_id": run_id, "purpose": "agent-run-share", "minted_at": int(time.time())}
+    with _lock:
+        _preview_tickets[ticket] = (int(time.time()) + PREVIEW_TTL_SECONDS, info)
+        _gc_expired_locked()
+    return ticket
+
+
 def _validate_preview_ticket(ticket: str, *, project_id: str, purpose: str) -> Dict[str, Any]:
     """Validate a preview ticket without consuming it, bound to project and purpose."""
     now = int(time.time())
@@ -109,6 +119,29 @@ def validate_preview_ticket(ticket: str, *, project_id: str) -> Dict[str, Any]:
 def validate_agent_preview_ticket(ticket: str, *, project_id: str) -> Dict[str, Any]:
     """Validate an agent preview ticket without consuming it."""
     return _validate_preview_ticket(ticket, project_id=project_id, purpose="agent-preview")
+
+
+def validate_agent_run_share_ticket(ticket: str, *, project_id: str, run_id: str) -> Dict[str, Any]:
+    """Validate a read-only run ticket against both project and run."""
+    info = _validate_preview_ticket(ticket, project_id=project_id, purpose="agent-run-share")
+    if info.get("run_id") != run_id:
+        raise TicketInvalid("run share ticket scope mismatch")
+    return info
+
+
+def revoke_agent_run_share_ticket(ticket: str, *, project_id: str, run_id: str, user_id: str) -> None:
+    """Revoke a run share ticket only when its owner and scope match."""
+    with _lock:
+        entry = _preview_tickets.get(ticket)
+        if entry is None:
+            raise TicketInvalid("unknown run share ticket")
+        expires_at, info = entry
+        if expires_at < int(time.time()):
+            _preview_tickets.pop(ticket, None)
+            raise TicketInvalid("expired run share ticket")
+        if info.get("project_id") != project_id or info.get("run_id") != run_id or info.get("user_id") != user_id or info.get("purpose") != "agent-run-share":
+            raise TicketInvalid("run share ticket scope mismatch")
+        _preview_tickets.pop(ticket, None)
 
 
 def _gc_expired_locked() -> None:

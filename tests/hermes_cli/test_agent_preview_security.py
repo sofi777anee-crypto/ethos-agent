@@ -10,7 +10,10 @@ from hermes_cli.dashboard_auth.ws_tickets import (
     PREVIEW_TTL_SECONDS,
     _reset_for_tests,
     TicketInvalid,
+    mint_agent_run_share_ticket,
     mint_agent_preview_ticket,
+    revoke_agent_run_share_ticket,
+    validate_agent_run_share_ticket,
     validate_agent_preview_ticket,
 )
 from hermes_cli.web_routers.agent_projects import AgentAttachment, AgentEvaluationBody, AgentRunBody, _allowed_preview_files, _evaluate_run, _read_run_history, _record_run, _record_session, _run_project, _safe_preview_file, _session_context, _stream_project_run
@@ -31,6 +34,16 @@ def test_agent_preview_ticket_is_accepted_only_before_expiry(monkeypatch):
     clock["now"] += PREVIEW_TTL_SECONDS + 1
     with pytest.raises(TicketInvalid, match="expired"):
         validate_agent_preview_ticket(ticket, project_id="a" * 24)
+
+
+def test_run_share_ticket_is_bound_to_project_and_run_and_revocable():
+    ticket = mint_agent_run_share_ticket(user_id="user-1", provider="stub", project_id="a" * 24, run_id="run-1")
+    assert validate_agent_run_share_ticket(ticket, project_id="a" * 24, run_id="run-1")["purpose"] == "agent-run-share"
+    with pytest.raises(TicketInvalid, match="scope"):
+        validate_agent_run_share_ticket(ticket, project_id="a" * 24, run_id="run-2")
+    revoke_agent_run_share_ticket(ticket, project_id="a" * 24, run_id="run-1", user_id="user-1")
+    with pytest.raises(TicketInvalid):
+        validate_agent_run_share_ticket(ticket, project_id="a" * 24, run_id="run-1")
 
 
 def test_allowed_files_exclude_secrets_and_escape_paths(tmp_path: Path):

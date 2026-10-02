@@ -425,6 +425,13 @@ def _agent_preview_project_id(path: str) -> str | None:
     return None
 
 
+def _agent_run_share_ids(path: str) -> tuple[str, str] | None:
+    parts = path.split("/")
+    if len(parts) >= 7 and parts[1:3] == ["api", "agent-projects"] and parts[4] == "runs" and parts[6] == "share":
+        return parts[3], parts[5]
+    return None
+
+
 def _has_valid_website_preview_ticket(request: Request, path: str) -> bool:
     project_id = _website_preview_project_id(path)
     ticket = request.query_params.get("ticket", "")
@@ -453,13 +460,30 @@ def _has_valid_agent_preview_ticket(request: Request, path: str) -> bool:
     return True
 
 
+def _has_valid_agent_run_share_ticket(request: Request, path: str) -> bool:
+    ids = _agent_run_share_ids(path)
+    ticket = request.query_params.get("ticket", "")
+    if not ids or not ticket:
+        return False
+    try:
+        from hermes_cli.dashboard_auth.ws_tickets import TicketInvalid, validate_agent_run_share_ticket
+        info = validate_agent_run_share_ticket(ticket, project_id=ids[0], run_id=ids[1])
+    except TicketInvalid:
+        return False
+    request.state.preview_ticket_identity = info
+    return True
+
+
 def _has_valid_query_token(request: Request, path: str) -> bool:
     if _has_valid_website_preview_ticket(request, path):
         return True
     if _has_valid_agent_preview_ticket(request, path):
         return True
+    if _has_valid_agent_run_share_ticket(request, path):
+        return True
     is_project_preview = (_website_preview_project_id(path) is not None
-                          or _agent_preview_project_id(path) is not None)
+                          or _agent_preview_project_id(path) is not None
+                          or _agent_run_share_ids(path) is not None)
     if path not in _QUERY_TOKEN_API_PATHS and not is_project_preview:
         return False
     token = request.query_params.get("token", "")

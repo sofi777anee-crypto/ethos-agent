@@ -750,6 +750,31 @@ def list_agent_runs(project_id: str, request: Request):
     return {"runs": _read_run_history(project)}
 
 
+@router.get("/api/agent-projects/{project_id}/runs/{run_id}/share")
+def share_agent_run(project_id: str, run_id: str, request: Request) -> HTMLResponse:
+    """Render one stored run as a ticket-protected, read-only document."""
+    ticket = request.query_params.get("ticket", "")
+    if not ticket:
+        raise HTTPException(401, "Share ticket required")
+    try:
+        from hermes_cli.dashboard_auth.ws_tickets import TicketInvalid, validate_agent_run_share_ticket
+        info = validate_agent_run_share_ticket(ticket, project_id=project_id, run_id=run_id)
+    except TicketInvalid as exc:
+        raise HTTPException(401, "Invalid or expired share link") from exc
+    request.state.preview_ticket_identity = info
+    project = _project_dir(project_id)
+    meta = _owned(project, request)
+    entry = next((item for item in _read_run_history(project) if item.get("run_id") == run_id), None)
+    if entry is None:
+        raise HTTPException(404, "Run history entry not found")
+    output = str(entry.get("output") or entry.get("stdout") or "")[-_MAX_OUTPUT:]
+    rating = entry.get("rating")
+    rating_text = f"{rating}/5" if isinstance(rating, int) else "لم يُقيّم بعد"
+    attachments = ", ".join(str(name) for name in entry.get("attachment_names", [])) or "لا توجد"
+    html = f"""<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>نتيجة تجربة الوكيل</title><style>body{{font-family:system-ui,sans-serif;max-width:58rem;margin:2rem auto;padding:0 1rem;color:#172033;background:#f8fafc}}main{{background:#fff;border:1px solid #dbe3ed;border-radius:1rem;padding:1.4rem;box-shadow:0 8px 24px #0f172a12}}h1{{font-size:1.35rem;margin:.1rem 0 .5rem}}.badge{{display:inline-block;padding:.25rem .55rem;border-radius:999px;background:#dbeafe;color:#1e3a8a;font-size:.78rem;font-weight:650}}dl{{display:grid;grid-template-columns:max-content 1fr;gap:.55rem 1rem;color:#475569}}dt{{font-weight:650}}dd{{margin:0;overflow-wrap:anywhere}}pre{{direction:ltr;text-align:left;white-space:pre-wrap;overflow:auto;min-height:8rem;padding:1rem;border-radius:.7rem;background:#172033;color:#e2e8f0}}small{{color:#64748b}}</style></head><body><main><span class="badge">قراءة فقط · رابط مؤقت</span><h1>نتيجة تجربة الوكيل</h1><dl><dt>المشروع</dt><dd>{escape(str(meta.get('name') or project_id))}</dd><dt>الحالة</dt><dd>{escape(str(entry.get('status') or 'unknown'))}</dd><dt>المدة</dt><dd>{escape(str(entry.get('duration_ms') or 0))}ms</dd><dt>التقييم</dt><dd>{escape(rating_text)}</dd><dt>المرفقات</dt><dd>{escape(attachments)}</dd></dl><h2>المدخل</h2><pre>{escape(str(entry.get('input') or ''))}</pre><h2>المخرج</h2><pre>{escape(output)}</pre><small>هذا الرابط صالح لمدة 20 دقيقة ويمكن إبطاله من لوحة التحكم. لا يتيح تشغيل الوكيل أو تعديل المشروع.</small></main></body></html>"""
+    return HTMLResponse(html, headers={"Cache-Control": "no-store, max-age=0", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff"})
+
+
 @router.post("/api/agent-projects/{project_id}/runs/{run_id}/evaluation")
 def evaluate_agent_run(project_id: str, run_id: str, request: Request, body: AgentEvaluationBody):
     project = _project_dir(project_id)
