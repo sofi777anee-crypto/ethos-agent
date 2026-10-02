@@ -1,0 +1,259 @@
+"""Dynamic AI-agent project builder and isolated smoke testing for the web dashboard.
+
+Generated projects are request-defined: the model must write an agent.manifest.json
+that declares its entrypoint, test command and required capabilities. Environment
+credentials are never exposed to the worker that writes code; they are injected only
+into the short-lived test subprocess and can be disabled by the operator.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from hermes_cli.config import get_hermes_home, load_env
+from hermes_cli.web_routers.website_task_orchestrator import run_opencode
+
+router = APIRouter()
+_PROJECT_ID = re.compile(r"^[a-f0-9]{24,64}$")
+_MAX_PROMPT = 12_000
+_MAX_OUTPUT = 8_000
+_TEST_TIMEOUT = 120
+
+# Only these well-known provider credentials can ever be copied into a test child.
+# Values are read at runtime and are never returned by the API.
+_PROVIDER_KEYS: dict[str, tuple[str, ...]] = {
+    "openai": ("OPENAI_API_KEY",),
+    "anthropic": ("ANTHROPIC_API_KEY", "ANTHROPIC_TOKEN"),
+    "google": ("GOOGLE_API_KEY", "GEMINI_API_KEY"),
+    "openrouter": ("OPENROUTER_API_KEY",),
+    "groq": ("GROQ_API_KEY",),
+    "deepseek": ("DEEPSEEK_API_KEY",),
+    "mistral": ("MISTRAL_API_KEY",),
+    "xai": ("XAI_API_KEY",),
+    "opencode": ("OPENCODE_ZEN_API_KEY", "OPENCODE_GO_API_KEY"),
+}
+_CAPABILITY_PROVIDERS = {
+    "text": tuple(_PROVIDER_KEYS),
+    "coding": ("openai", "anthropic", "openrouter", "opencode", "deepseek"),
+    "vision": ("openai", "anthropic", "google", "openrouter"),
+    "audio": ("openai", "groq"),
+}
+
+
+class AgentCreateBody(BaseModel):
+    prompt: str = Field(min_length=10, max_length=_MAX_PROMPT)
+    name: str | None = Field(default=None, max_length=80)
+
+
+class AgentTestBody(BaseModel):
+    force: bool = False
+
+
+def _root() -> Path:
+    root = (get_hermes_home() / "agent-projects").resolve()
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return root
+
+
+def _project_dir(project_id: str) -> Path:
+    if not _PROJECT_ID.fullmatch(project_id):
+        raise HTTPException(400, "Invalid agent project id")
+    target = (_root() / project_id).resolve()
+    if target.parent != _root():
+        raise HTTPException(400, "Invalid agent project path")
+    return target
+
+
+def _owner_id(request: Request) -> str:
+    session = getattr(request.state, "session", None)
+    return str(getattr(session, "user_id", "local") if session else "local") or "local"
+
+
+def _read_meta(project: Path) -> dict[str, Any]:
+    try:
+        return json.loads((project / "project.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise HTTPException(404, "Agent project not found") from None
+
+
+def _owned(project: Path, request: Request) -> dict[str, Any]:
+    meta = _read_meta(project)
+    if str(meta.get("owner_id", "local")) != _owner_id(request):
+        raise HTTPException(404, "Agent project not found")
+    return meta
+
+
+def _save_meta(project: Path, meta: dict[str, Any]) -> None:
+    temporary = project / f".project.{uuid.uuid4().hex}.tmp"
+    temporary.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(project / "project.json")
+
+
+def _safe_text(value: Any, limit: int = 500) -> str:
+    return str(value or "")[:limit]
+
+
+def _credential_values() -> dict[str, str]:
+    if os.getenv("HERMES_AGENT_TEST_USE_ENV_KEYS", "1").strip().lower() not in {"1", "true", "yes", "on"}:
+        return {}
+    values = dict(load_env())
+    values.update({key: value for key, value in os.environ.items() if value})
+    return values
+
+
+def _discover_credentials(capabilities: list[str]) -> list[dict[str, Any]]:
+    values = _credential_values()
+    wanted: list[str] = []
+    for capability in capabilities or ["text"]:
+        for provider in _CAPABILITY_PROVIDERS.get(str(capability).lower(), _CAPABILITY_PROVIDERS["text"]):
+            if provider not in wanted:
+                wanted.append(provider)
+    discovered = []
+    for provider in wanted:
+        env_key = next((key for key in _PROVIDER_KEYS[provider] if values.get(key, "").strip()), None)
+        discovered.append({"provider": provider, "configured": bool(env_key), "key_env": env_key, "capabilities": [cap for cap in capabilities if provider in _CAPABILITY_PROVIDERS.get(cap, ())]})
+    return discovered
+
+
+def _redact(text: str, secrets: list[str]) -> str:
+    result = text
+    for secret in secrets:
+        if secret:
+            result = result.replace(secret, "[REDACTED]")
+    return result[-_MAX_OUTPUT:]
+
+
+def _load_manifest(project: Path) -> dict[str, Any]:
+    path = project / "source" / "agent.manifest.json"
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise RuntimeError("Generated project must contain a valid agent.manifest.json") from None
+    if not isinstance(manifest, dict):
+        raise RuntimeError("agent.manifest.json must be an object")
+    capabilities = manifest.get("required_capabilities", ["text"])
+    if not isinstance(capabilities, list) or not all(isinstance(item, str) for item in capabilities):
+        raise RuntimeError("required_capabilities must be a list of strings")
+    command = manifest.get("test_command") or manifest.get("run_command")
+    if not isinstance(command, str) or not command.strip():
+        raise RuntimeError("agent.manifest.json must declare test_command")
+    parts = shlex.split(command)
+    if not parts or parts[0] not in {"python", "python3", "node", "npm", "npx", "bun"}:
+        raise RuntimeError("test_command must start with an allowlisted runtime")
+    for part in parts:
+        if part.startswith("/") or ".." in Path(part).parts:
+            raise RuntimeError("test_command cannot escape the project directory")
+    return {"name": _safe_text(manifest.get("name"), 80) or "AI agent", "description": _safe_text(manifest.get("description"), 500), "required_capabilities": [item.lower() for item in capabilities], "test_command": command, "entrypoint": _safe_text(manifest.get("entrypoint"), 200)}
+
+
+def _test_project(project: Path, meta: dict[str, Any], *, force: bool = False) -> dict[str, Any]:
+    if not force and meta.get("test", {}).get("status") == "passed":
+        return meta["test"]
+    manifest = _load_manifest(project)
+    discovered = _discover_credentials(manifest["required_capabilities"])
+    selected = next((item for item in discovered if item["configured"]), None)
+    if selected is None:
+        result = {"status": "blocked", "reason": "No authorized provider credential is available for the requested capabilities.", "provider": None, "capabilities": manifest["required_capabilities"], "checked_at": time.time()}
+        meta["test"] = result
+        _save_meta(project, meta)
+        return result
+    values = _credential_values()
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(project / ".test-home"), "PYTHONUNBUFFERED": "1", "AGENT_TEST_MODE": "1", "AGENT_PROVIDER": selected["provider"], "AGENT_MODEL": os.getenv("HERMES_AGENT_TEST_MODEL", "gpt-5-mini")}
+    for key in _PROVIDER_KEYS[selected["provider"]]:
+        if values.get(key):
+            env[key] = values[key]
+    command = shlex.split(manifest["test_command"])
+    source = project / "source"
+    try:
+        completed = subprocess.run(command, cwd=source, env=env, capture_output=True, text=True, timeout=_TEST_TIMEOUT, check=False)
+        secrets = [env[key] for key in env if key.endswith(("_API_KEY", "_TOKEN"))]
+        result = {"status": "passed" if completed.returncode == 0 else "failed", "provider": selected["provider"], "model": env["AGENT_MODEL"], "capabilities": manifest["required_capabilities"], "exit_code": completed.returncode, "stdout": _redact(completed.stdout, secrets), "stderr": _redact(completed.stderr, secrets), "checked_at": time.time()}
+    except subprocess.TimeoutExpired as exc:
+        result = {"status": "failed", "provider": selected["provider"], "model": env["AGENT_MODEL"], "capabilities": manifest["required_capabilities"], "reason": "Agent test timed out.", "stdout": _redact(str(exc.stdout or ""), []), "stderr": _redact(str(exc.stderr or ""), []), "checked_at": time.time()}
+    meta["test"] = result
+    _save_meta(project, meta)
+    return result
+
+
+def _generate(project: Path, prompt: str, meta: dict[str, Any]) -> None:
+    source = project / "source"
+    source.mkdir(mode=0o700, exist_ok=True)
+    instruction = (
+        "Create a complete runnable AI agent project from the user's request below. "
+        "The project is dynamic: do not use a fixed domain or template. Choose the architecture, tools, files, and test behavior from the request. "
+        "The project must include agent.manifest.json with name, description, entrypoint, required_capabilities (text/coding/vision/audio), and a safe test_command. "
+        "The test command must be a deterministic smoke test that exercises the agent and exits 0 on success. "
+        "Never put API keys in files, source code, logs, or the manifest. Keep all files inside the current project.\n\nUser request:\n" + prompt
+    )
+    result = run_opencode(project, instruction)
+    for relative, content in result.get("files", {}).items():
+        target = (source / relative).resolve()
+        if source not in target.parents or target.name.startswith(".") or target.suffix.lower() in {".pem", ".key", ".p12"}:
+            raise RuntimeError(f"Unsafe generated file: {relative}")
+        target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        target.write_text(str(content), encoding="utf-8")
+    manifest = _load_manifest(project)
+    meta.update(status="ready", name=manifest["name"], manifest=manifest, files=sorted(result.get("files", {}).keys()), routing_engine="opencode", updated_at=time.time(), last_error=None)
+    _save_meta(project, meta)
+
+
+@router.get("/api/agent-projects")
+def list_agent_projects(request: Request):
+    projects = []
+    for project in _root().iterdir():
+        if project.is_dir() and (project / "project.json").is_file():
+            try:
+                meta = _read_meta(project)
+                if meta.get("owner_id", "local") == _owner_id(request):
+                    projects.append(meta)
+            except HTTPException:
+                continue
+    return {"projects": sorted(projects, key=lambda item: item.get("updated_at", 0), reverse=True)}
+
+
+@router.post("/api/agent-projects")
+def create_agent_project(request: Request, body: AgentCreateBody):
+    project_id = uuid.uuid4().hex
+    project = _root() / project_id
+    project.mkdir(mode=0o700)
+    meta: dict[str, Any] = {"id": project_id, "name": body.name or "Agent project", "prompt": body.prompt, "status": "generating", "owner_id": _owner_id(request), "created_at": time.time(), "updated_at": time.time(), "test": None}
+    _save_meta(project, meta)
+    try:
+        _generate(project, body.prompt, meta)
+    except Exception as exc:
+        meta.update(status="failed", last_error=_safe_text(exc, 1000), updated_at=time.time())
+        _save_meta(project, meta)
+        raise HTTPException(502, "Agent generation failed") from exc
+    return meta
+
+
+@router.get("/api/agent-projects/{project_id}")
+def get_agent_project(project_id: str, request: Request):
+    project = _project_dir(project_id)
+    return _owned(project, request)
+
+
+@router.post("/api/agent-projects/{project_id}/test")
+def test_agent_project(project_id: str, request: Request, body: AgentTestBody | None = None):
+    project = _project_dir(project_id)
+    meta = _owned(project, request)
+    if meta.get("status") != "ready":
+        raise HTTPException(409, "Agent project is not ready")
+    return {"project": meta, "test": _test_project(project, meta, force=bool(body and body.force))}
+
+
+@router.get("/api/agent-capabilities")
+def agent_capabilities():
+    values = _credential_values()
+    return {"enabled": bool(values), "use_env_keys": bool(values), "providers": [{"provider": provider, "configured": any(values.get(key, "").strip() for key in keys), "capabilities": [cap for cap, providers in _CAPABILITY_PROVIDERS.items() if provider in providers]} for provider, keys in _PROVIDER_KEYS.items()]}
