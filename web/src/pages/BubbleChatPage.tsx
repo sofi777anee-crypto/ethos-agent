@@ -976,8 +976,8 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
 function AgentProjectResultCard({ project }: { project: AgentProject }) {
   const [shareCopied, setShareCopied] = useState(false);
   const ticket = useAgentPreviewTicket(project.id, project.status === "ready");
-  const artifactPath = project.manifest?.entrypoint || "agent.manifest.json";
-  const previewUrl = ticket ? agentProjectsApi.previewUrl(project.id, artifactPath, ticket) : "";
+  const previewUrl = ticket ? agentProjectsApi.previewPageUrl(project.id, ticket) : "";
+  const archiveUrl = ticket ? agentProjectsApi.archiveUrl(project.id, ticket) : "";
   const shareUrl = previewUrl && typeof window !== "undefined" ? new URL(previewUrl, window.location.origin).toString() : "";
   async function copyShareLink() {
     if (!shareUrl) return;
@@ -991,9 +991,10 @@ function AgentProjectResultCard({ project }: { project: AgentProject }) {
     <div className="website-result-toolbar"><span>القدرات: {project.manifest?.required_capabilities?.join("، ") || "حسب الطلب"}</span><span>{project.files?.length || 0} ملف</span></div>
     {project.test && <div className="website-result-hint">{project.test.status === "passed" ? `تم استخدام ${project.test.provider || "مزود متاح"} للاختبار فقط؛ لم يتم حفظ المفتاح داخل المشروع.` : project.test.reason || project.test.stderr || "راجع نتيجة الاختبار."}</div>}
     <footer className="website-result-footer"><div className="website-result-actions">
-      {previewUrl ? <a href={previewUrl} target="_blank" rel="noreferrer" className="website-result-action website-result-action-primary"><Eye className="h-4 w-4" />فتح المخرج</a> : null}
+      {previewUrl ? <a href={previewUrl} target="_blank" rel="noreferrer" className="website-result-action website-result-action-primary"><Eye className="h-4 w-4" />فتح صفحة الملفات</a> : null}
+      {archiveUrl ? <a href={archiveUrl} className="website-result-action"><Download className="h-4 w-4" />تنزيل ZIP</a> : null}
       {project.status === "ready" ? <button type="button" className="website-result-action website-result-action-share" onClick={() => void copyShareLink()} disabled={!shareUrl}>{shareCopied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}{shareCopied ? "تم نسخ الرابط المؤقت" : "نسخ الرابط المؤقت"}</button> : null}
-    </div><span className="website-result-hint">الرابط يعرض ملف المخرج لمدة 20 دقيقة، ولا يشغّل كود الوكيل للعامة.</span></footer>
+    </div><span className="website-result-hint">الرابط يعرض الملفات المسموح بها لمدة 20 دقيقة، مع تنزيل ZIP، ولا يشغّل كود الوكيل للعامة.</span></footer>
   </section>;
 }
 

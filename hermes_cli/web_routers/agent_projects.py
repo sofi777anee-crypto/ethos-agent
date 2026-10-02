@@ -8,6 +8,7 @@ into the short-lived test subprocess and can be disabled by the operator.
 from __future__ import annotations
 
 import json
+import io
 import os
 import re
 import shlex
@@ -15,11 +16,14 @@ import subprocess
 import threading
 import time
 import uuid
+import zipfile
+from html import escape
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
 
 from hermes_cli.config import get_hermes_home, load_env
@@ -30,6 +34,8 @@ _PROJECT_ID = re.compile(r"^[a-f0-9]{24,64}$")
 _MAX_PROMPT = 12_000
 _MAX_OUTPUT = 8_000
 _TEST_TIMEOUT = 120
+_MAX_PREVIEW_FILES = 100
+_MAX_PREVIEW_TOTAL_BYTES = 20 * 1024 * 1024
 
 # Only these well-known provider credentials can ever be copied into a test child.
 # Values are read at runtime and are never returned by the API.
@@ -131,6 +137,38 @@ def _safe_preview_file(project: Path, relative: str) -> Path:
     if target.stat().st_size > 2 * 1024 * 1024:
         raise HTTPException(413, "Agent output is too large to preview")
     return target
+
+
+def _allowed_preview_files(project: Path) -> list[tuple[str, Path]]:
+    """Return generated source files that are safe to show or package."""
+    source = (project / "source").resolve()
+    files: list[tuple[str, Path]] = []
+    try:
+        candidates = sorted(source.rglob("*"), key=lambda item: str(item))
+    except OSError:
+        return files
+    total = 0
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        relative = candidate.relative_to(source).as_posix()
+        try:
+            safe = _safe_preview_file(project, relative)
+            size = safe.stat().st_size
+        except (HTTPException, OSError):
+            continue
+        if len(files) >= _MAX_PREVIEW_FILES or total + size > _MAX_PREVIEW_TOTAL_BYTES:
+            break
+        files.append((relative, safe))
+        total += size
+    return files
+
+
+def _preview_ticket_from_request(request: Request) -> str:
+    ticket = request.query_params.get("ticket", "")
+    if not ticket:
+        raise HTTPException(401, "Preview ticket required")
+    return ticket
 
 
 def _safe_text(value: Any, limit: int = 500) -> str:
@@ -304,6 +342,61 @@ def create_agent_project(request: Request, body: AgentCreateBody):
 def get_agent_project(project_id: str, request: Request):
     project = _project_dir(project_id)
     return _owned(project, request)
+
+
+@router.get("/api/agent-projects/{project_id}/preview")
+def preview_agent_files(project_id: str, request: Request) -> HTMLResponse:
+    """Render a temporary, read-only index of safe generated agent files."""
+    project = _project_dir(project_id)
+    meta = _owned(project, request)
+    if meta.get("status") != "ready":
+        raise HTTPException(409, "Agent project is not ready")
+    ticket = _preview_ticket_from_request(request)
+    files = _allowed_preview_files(project)
+    encoded_ticket = quote(ticket, safe="")
+    rows = "".join(
+        f'<li><a href="./preview/{quote(relative, safe="/")}?ticket={encoded_ticket}">{escape(relative)}</a>'
+        f'<span>{size:,} bytes</span></li>'
+        for relative, path in files
+        for size in (path.stat().st_size,)
+    ) or '<li class="empty">لا توجد ملفات آمنة للعرض.</li>'
+    html = f"""<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ملفات {escape(str(meta.get('name') or 'مشروع الوكيل'))}</title>
+<style>body{{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;color:#172033;background:#f8fafc}}main{{background:#fff;border:1px solid #dbe3ed;border-radius:1rem;padding:1.4rem;box-shadow:0 8px 24px #0f172a12}}h1{{font-size:1.35rem;margin:.1rem 0 .45rem}}p,small{{color:#64748b}}ul{{list-style:none;padding:0;margin:1.2rem 0;display:grid;gap:.55rem}}li{{display:flex;justify-content:space-between;gap:1rem;align-items:center;padding:.7rem .8rem;border:1px solid #e2e8f0;border-radius:.65rem;background:#f8fafc}}a{{color:#1d4ed8;font-weight:650;overflow-wrap:anywhere}}li span{{color:#64748b;font-size:.78rem;white-space:nowrap}}.download{{display:inline-block;padding:.65rem .85rem;border-radius:.6rem;color:#fff;background:#1d4ed8;text-decoration:none}}.empty{{color:#64748b}}</style></head>
+<body><main><h1>ملفات مشروع الوكيل</h1><p>{escape(str(meta.get('name') or 'Agent project'))}</p>
+<a class="download" href="./preview/archive.zip?ticket={encoded_ticket}">تنزيل حزمة ZIP</a>
+<ul>{rows}</ul><small>هذا الرابط مؤقت لمدة 20 دقيقة. الملفات للقراءة فقط ولا يتم تشغيل كود الوكيل.</small></main></body></html>"""
+    return HTMLResponse(html, headers={
+        "Cache-Control": "no-store, max-age=0",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+    })
+
+
+@router.get("/api/agent-projects/{project_id}/preview/archive.zip")
+def download_agent_archive(project_id: str, request: Request) -> Response:
+    """Download a bounded ZIP containing only safe generated source files."""
+    project = _project_dir(project_id)
+    meta = _owned(project, request)
+    if meta.get("status") != "ready":
+        raise HTTPException(409, "Agent project is not ready")
+    _preview_ticket_from_request(request)
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as output:
+        for relative, path in _allowed_preview_files(project):
+            output.write(path, arcname=relative)
+    return Response(
+        content=archive.getvalue(),
+        media_type="application/zip",
+        headers={
+            "Cache-Control": "no-store, max-age=0",
+            "Content-Disposition": f'attachment; filename="agent-{project_id[:12]}.zip"',
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+        },
+    )
 
 
 @router.get("/api/agent-projects/{project_id}/preview/{file_path:path}")
