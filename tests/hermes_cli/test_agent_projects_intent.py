@@ -44,6 +44,26 @@ def test_semantic_router_rejects_empty_model_response(monkeypatch):
         agent_projects._classify_task_intent("ساعدني في ترتيب هذه المهمة")
 
 
+def test_semantic_router_prioritizes_agent_for_mixed_conversation_and_build_request(monkeypatch):
+    payload = {
+        "route": "agent",
+        "confidence": 0.88,
+        "goal": "اشرح الخيارات ثم ابنِ نظامًا قابلًا لإعادة الاستخدام",
+        "capabilities": ["conversation", "tools", "memory"],
+        "clarification_question": "",
+    }
+    monkeypatch.setattr("openai.OpenAI", lambda **kwargs: FakeClient(json.dumps(payload)))
+
+    result = agent_projects._classify_task_intent(
+        "اشرح لي أفضل طريقة لمتابعة العملاء، ثم حوّل الشرح إلى نظام يتذكر الحالات ويرسل التذكيرات تلقائيًا."
+    )
+
+    assert result["route"] == "agent"
+    assert result["confidence"] >= 0.8
+    assert "tools" in result["capabilities"]
+    assert result["clarification_question"] == ""
+
+
 def test_intent_endpoint_falls_back_to_chat_when_model_unavailable(monkeypatch):
     monkeypatch.setattr(agent_projects, "_classify_task_intent", lambda text: (_ for _ in ()).throw(RuntimeError("offline")))
 
