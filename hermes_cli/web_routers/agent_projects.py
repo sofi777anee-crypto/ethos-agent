@@ -11,6 +11,7 @@ import json
 import io
 import os
 import re
+import resource
 import shlex
 import subprocess
 import threading
@@ -34,6 +35,7 @@ _PROJECT_ID = re.compile(r"^[a-f0-9]{24,64}$")
 _MAX_PROMPT = 12_000
 _MAX_OUTPUT = 8_000
 _TEST_TIMEOUT = 120
+_RUN_TIMEOUT = 60
 _MAX_PREVIEW_FILES = 100
 _MAX_PREVIEW_TOTAL_BYTES = 20 * 1024 * 1024
 
@@ -65,6 +67,10 @@ class AgentCreateBody(BaseModel):
 
 class AgentTestBody(BaseModel):
     force: bool = False
+
+
+class AgentRunBody(BaseModel):
+    input: str = Field(default="", max_length=4_000)
 
 
 class TaskIntentBody(BaseModel):
@@ -254,7 +260,16 @@ def _load_manifest(project: Path) -> dict[str, Any]:
     for part in parts:
         if part.startswith("/") or ".." in Path(part).parts:
             raise RuntimeError("test_command cannot escape the project directory")
-    return {"name": _safe_text(manifest.get("name"), 80) or "AI agent", "description": _safe_text(manifest.get("description"), 500), "required_capabilities": [item.lower() for item in capabilities], "test_command": command, "entrypoint": _safe_text(manifest.get("entrypoint"), 200)}
+    run_command = manifest.get("run_command") or command
+    if not isinstance(run_command, str) or not run_command.strip():
+        run_command = command
+    run_parts = shlex.split(run_command)
+    if not run_parts or run_parts[0] not in {"python", "python3", "node", "npm", "npx", "bun"}:
+        raise RuntimeError("run_command must start with an allowlisted runtime")
+    for part in run_parts:
+        if part.startswith("/") or ".." in Path(part).parts:
+            raise RuntimeError("run_command cannot escape the project directory")
+    return {"name": _safe_text(manifest.get("name"), 80) or "AI agent", "description": _safe_text(manifest.get("description"), 500), "required_capabilities": [item.lower() for item in capabilities], "test_command": command, "run_command": run_command, "entrypoint": _safe_text(manifest.get("entrypoint"), 200)}
 
 
 def _test_project(project: Path, meta: dict[str, Any], *, force: bool = False) -> dict[str, Any]:
@@ -284,6 +299,53 @@ def _test_project(project: Path, meta: dict[str, Any], *, force: bool = False) -
     meta["test"] = result
     _save_meta(project, meta)
     return result
+
+
+def _limit_run_process() -> None:
+    """Apply conservative POSIX limits before starting an interactive run."""
+    resource.setrlimit(resource.RLIMIT_CPU, (_RUN_TIMEOUT, _RUN_TIMEOUT + 2))
+    resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (4 * 1024 * 1024, 4 * 1024 * 1024))
+
+
+def _run_project(project: Path, body: AgentRunBody) -> dict[str, Any]:
+    manifest = _load_manifest(project)
+    discovered = _discover_credentials(manifest["required_capabilities"])
+    selected = next((item for item in discovered if item["configured"]), None)
+    if selected is None:
+        return {"status": "blocked", "reason": "لا يوجد اعتماد مصرح به للقدرات المطلوبة.", "provider": None, "stdout": "", "stderr": ""}
+    values = _credential_values()
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": str(project / ".run-home"),
+        "PYTHONUNBUFFERED": "1",
+        "AGENT_TEST_MODE": "0",
+        "AGENT_PROVIDER": selected["provider"],
+        "AGENT_MODEL": os.getenv("HERMES_AGENT_TEST_MODEL", "gpt-5-mini"),
+        "AGENT_INPUT": body.input,
+    }
+    for key in _PROVIDER_KEYS.get(selected["provider"], ()):
+        if values.get(key):
+            env[key] = values[key]
+    command = shlex.split(manifest["run_command"])
+    secrets = [env[key] for key in env if key.endswith(("_API_KEY", "_TOKEN"))]
+    started = time.monotonic()
+    try:
+        completed = subprocess.run(
+            command,
+            cwd=project / "source",
+            env=env,
+            input=body.input,
+            capture_output=True,
+            text=True,
+            timeout=_RUN_TIMEOUT,
+            check=False,
+            start_new_session=True,
+            preexec_fn=_limit_run_process,
+        )
+        return {"status": "passed" if completed.returncode == 0 else "failed", "provider": selected["provider"], "exit_code": completed.returncode, "duration_ms": round((time.monotonic() - started) * 1000), "stdout": _redact(completed.stdout, secrets), "stderr": _redact(completed.stderr, secrets)}
+    except subprocess.TimeoutExpired as exc:
+        return {"status": "failed", "provider": selected["provider"], "reason": "انتهت مهلة التجربة (60 ثانية).", "duration_ms": round((time.monotonic() - started) * 1000), "stdout": _redact(str(exc.stdout or ""), secrets), "stderr": _redact(str(exc.stderr or ""), secrets)}
 
 
 def _generate(project: Path, prompt: str, meta: dict[str, Any]) -> None:
@@ -426,6 +488,16 @@ def test_agent_project(project_id: str, request: Request, body: AgentTestBody | 
     if meta.get("status") != "ready":
         raise HTTPException(409, "Agent project is not ready")
     return {"project": meta, "test": _test_project(project, meta, force=bool(body and body.force))}
+
+
+@router.post("/api/agent-projects/{project_id}/run")
+def run_agent_project(project_id: str, request: Request, body: AgentRunBody):
+    """Run one user-requested agent turn; never exposed through preview tickets."""
+    project = _project_dir(project_id)
+    meta = _owned(project, request)
+    if meta.get("status") != "ready":
+        raise HTTPException(409, "Agent project is not ready")
+    return _run_project(project, body)
 
 
 @router.get("/api/agent-capabilities")

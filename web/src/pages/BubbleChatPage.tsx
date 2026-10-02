@@ -39,7 +39,7 @@ import { api, authedFetch, buildWsUrl, fetchJSON, type SessionInfo } from "@/lib
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { safeMarkdownUrl } from "@/lib/security";
 import { websiteProjectsApi, type WebsiteProject } from "@/lib/website-projects";
-import { agentProjectsApi, type AgentProject, useAgentPreviewTicket } from "@/lib/agent-projects";
+import { agentProjectsApi, type AgentProject, type AgentRunResult, useAgentPreviewTicket } from "@/lib/agent-projects";
 import { classifyTaskIntent } from "@/lib/task-intent";
 import { WebsiteProjectResultCard, type WebsiteProjectAction } from "@/components/WebsiteProjectResultCard";
 import { ModelPickerDialog } from "@/components/ModelPickerDialog";
@@ -975,6 +975,9 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
 
 function AgentProjectResultCard({ project }: { project: AgentProject }) {
   const [shareCopied, setShareCopied] = useState(false);
+  const [runInput, setRunInput] = useState("");
+  const [runBusy, setRunBusy] = useState(false);
+  const [runResult, setRunResult] = useState<AgentRunResult | null>(null);
   const ticket = useAgentPreviewTicket(project.id, project.status === "ready");
   const previewUrl = ticket ? agentProjectsApi.previewPageUrl(project.id, ticket) : "";
   const archiveUrl = ticket ? agentProjectsApi.archiveUrl(project.id, ticket) : "";
@@ -986,10 +989,22 @@ function AgentProjectResultCard({ project }: { project: AgentProject }) {
       window.setTimeout(() => setShareCopied(false), 2200);
     }
   }
+  async function runAgent() {
+    if (runBusy) return;
+    setRunBusy(true);
+    try {
+      setRunResult(await agentProjectsApi.run(project.id, runInput));
+    } catch (error) {
+      setRunResult({ status: "failed", reason: error instanceof Error ? error.message : "تعذر تشغيل التجربة." });
+    } finally {
+      setRunBusy(false);
+    }
+  }
   return <section className="website-result-card" aria-label={`نتيجة إنشاء الوكيل: ${project.name}`}>
     <header className="website-result-header"><div className="website-result-brand"><div className="website-result-icon" aria-hidden="true"><Bot className="h-5 w-5" /></div><div><strong>{project.name}</strong><span>{project.manifest?.description || "وكيل مخصص حسب طلبك"}</span></div></div><span className="website-result-status"><span className="website-status-dot" />{project.test?.status === "passed" ? "اختبار ناجح" : project.test?.status === "blocked" ? "بانتظار اعتماد" : project.test?.status === "failed" ? "فشل الاختبار" : project.status}</span></header>
     <div className="website-result-toolbar"><span>القدرات: {project.manifest?.required_capabilities?.join("، ") || "حسب الطلب"}</span><span>{project.files?.length || 0} ملف</span></div>
     {project.test && <div className="website-result-hint">{project.test.status === "passed" ? `تم استخدام ${project.test.provider || "مزود متاح"} للاختبار فقط؛ لم يتم حفظ المفتاح داخل المشروع.` : project.test.reason || project.test.stderr || "راجع نتيجة الاختبار."}</div>}
+    {project.status === "ready" ? <div className="agent-run-panel"><strong>تجربة الوكيل</strong><textarea value={runInput} onChange={(event) => setRunInput(event.target.value)} maxLength={4000} placeholder="اكتب طلبًا لتجربة الوكيل…" aria-label="مدخل تجربة الوكيل" /><button type="button" onClick={() => void runAgent()} disabled={runBusy}>{runBusy ? "جارٍ التشغيل…" : "تشغيل التجربة"}</button>{runResult ? <div className={cn("agent-run-result", runResult.status)}><strong>{runResult.status === "passed" ? "نجحت التجربة" : runResult.status === "blocked" ? "التجربة محجوبة" : "فشلت التجربة"}{runResult.duration_ms ? ` · ${runResult.duration_ms}ms` : ""}</strong>{runResult.reason ? <span>{runResult.reason}</span> : null}{runResult.stdout ? <pre>{runResult.stdout}</pre> : null}{runResult.stderr ? <pre>{runResult.stderr}</pre> : null}</div> : null}</div> : null}
     <footer className="website-result-footer"><div className="website-result-actions">
       {previewUrl ? <a href={previewUrl} target="_blank" rel="noreferrer" className="website-result-action website-result-action-primary"><Eye className="h-4 w-4" />فتح صفحة الملفات</a> : null}
       {archiveUrl ? <a href={archiveUrl} className="website-result-action"><Download className="h-4 w-4" />تنزيل ZIP</a> : null}
