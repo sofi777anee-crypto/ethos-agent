@@ -393,7 +393,7 @@ def _test_project(project: Path, meta: dict[str, Any], *, force: bool = False) -
     try:
         with _sandbox_source(project) as sandbox_dir:
             sandbox_source = Path(sandbox_dir) / "source"
-            completed = subprocess.run(_sandbox_command(command, sandbox_source, env), cwd=sandbox_source, env={"PATH": os.environ.get("PATH", "")}, capture_output=True, text=True, timeout=_TEST_TIMEOUT, check=False, start_new_session=True, preexec_fn=_limit_run_process)
+            completed = subprocess.run(_sandbox_command(command, sandbox_source, env), cwd=sandbox_source, env=env, capture_output=True, text=True, timeout=_TEST_TIMEOUT, check=False, start_new_session=True, preexec_fn=_limit_run_process)
         secrets = [env[key] for key in env if key.endswith(("_API_KEY", "_TOKEN"))]
         result = {"status": "passed" if completed.returncode == 0 else "failed", "provider": selected["provider"], "model": env["AGENT_MODEL"], "capabilities": manifest["required_capabilities"], "exit_code": completed.returncode, "stdout": _redact(completed.stdout, secrets), "stderr": _redact(completed.stderr, secrets), "checked_at": time.time()}
     except subprocess.TimeoutExpired as exc:
@@ -415,13 +415,13 @@ def _sandbox_command(command: list[str], source: Path, env: dict[str, str]) -> l
     bwrap = shutil.which("bwrap")
     if not bwrap:
         raise RuntimeError("Agent Sandbox is unavailable: bubblewrap is not installed")
-    args = [bwrap, "--die-with-parent", "--new-session", "--unshare-all", "--clearenv"]
+    # Keep secrets out of argv (/proc/*/cmdline); the caller supplies this explicit
+    # minimal environment to bwrap via Popen(env=...).
+    args = [bwrap, "--die-with-parent", "--new-session", "--unshare-all"]
     for mount in ("/usr", "/usr/local", "/bin", "/lib", "/lib64", "/etc"):
         if Path(mount).exists():
             args.extend(["--ro-bind", mount, mount])
     args.extend(["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--bind", str(source), "/workspace", "--chdir", "/workspace"])
-    for key, value in env.items():
-        args.extend(["--setenv", key, value])
     return [*args, "--", *command]
 
 
@@ -492,7 +492,7 @@ def _run_project(project: Path, body: AgentRunBody) -> dict[str, Any]:
         attachments = _decode_attachments(body.attachments)
         with _sandbox_source(project, attachments) as sandbox_dir:
             sandbox_source = Path(sandbox_dir) / "source"
-            completed = subprocess.run(_sandbox_command(command, sandbox_source, env), cwd=sandbox_source, env={"PATH": os.environ.get("PATH", "")}, input=body.input, capture_output=True, text=True, timeout=_RUN_TIMEOUT, check=False, start_new_session=True, preexec_fn=_limit_run_process)
+            completed = subprocess.run(_sandbox_command(command, sandbox_source, env), cwd=sandbox_source, env=env, input=body.input, capture_output=True, text=True, timeout=_RUN_TIMEOUT, check=False, start_new_session=True, preexec_fn=_limit_run_process)
         result = {"run_id": run_id, "status": "passed" if completed.returncode == 0 else "failed", "provider": selected["provider"], "exit_code": completed.returncode, "duration_ms": round((time.monotonic() - started) * 1000), "stdout": _redact(completed.stdout, secrets), "stderr": _redact(completed.stderr, secrets)}
         _record_run(project, {**result, "input": body.input, "created_at": started_at, "attachment_names": [item.name for item in body.attachments]})
         return result
@@ -584,7 +584,7 @@ def _stream_project_run(project: Path, body: AgentRunBody, owner_id: str, attach
     try:
         sandbox = _sandbox_source(project, attachments)
         sandbox_source = Path(sandbox.name) / "source"
-        process = subprocess.Popen(_sandbox_command(command, sandbox_source, env), cwd=sandbox_source, env={"PATH": os.environ.get("PATH", "")}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, start_new_session=True, preexec_fn=_limit_run_process)
+        process = subprocess.Popen(_sandbox_command(command, sandbox_source, env), cwd=sandbox_source, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, start_new_session=True, preexec_fn=_limit_run_process)
         if process.stdin is not None:
             process.stdin.write(effective_input)
             process.stdin.close()

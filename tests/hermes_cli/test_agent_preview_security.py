@@ -17,7 +17,7 @@ from hermes_cli.dashboard_auth.ws_tickets import (
     validate_agent_run_share_ticket,
     validate_agent_preview_ticket,
 )
-from hermes_cli.web_routers.agent_projects import AgentAttachment, AgentEvaluationBody, AgentRunBody, _access, _allowed_preview_files, _evaluate_run, _read_run_history, _record_run, _record_session, _run_project, _safe_preview_file, _session_context, _stream_project_run, _write_collaborators
+from hermes_cli.web_routers.agent_projects import AgentAttachment, AgentEvaluationBody, AgentRunBody, _access, _allowed_preview_files, _evaluate_run, _read_run_history, _record_run, _record_session, _run_project, _safe_preview_file, _sandbox_command, _session_context, _stream_project_run, _write_collaborators
 
 
 @pytest.fixture(autouse=True)
@@ -56,6 +56,13 @@ def test_collaborator_roles_limit_access(tmp_path: Path):
     assert _access(project, request, "runner")["access_role"] == "runner"
     with pytest.raises(HTTPException):
         _access(project, request, "editor")
+
+
+def test_sandbox_command_does_not_put_credentials_in_argv(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr("hermes_cli.web_routers.agent_projects.shutil.which", lambda _: "/usr/bin/bwrap")
+    command = _sandbox_command(["python", "runner.py"], tmp_path, {"OPENAI_API_KEY": "secret-value"})
+    assert "secret-value" not in command
+    assert "--setenv" not in command
 
 
 def test_allowed_files_exclude_secrets_and_escape_paths(tmp_path: Path):
