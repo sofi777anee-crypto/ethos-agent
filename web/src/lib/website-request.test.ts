@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isWebsiteBuilderRequest } from "./website-request";
+import { isAgentBuilderRequest, isWebsiteBuilderRequest } from "./website-request";
 
 describe("isWebsiteBuilderRequest", () => {
   it("recognizes explicit Arabic and English build requests", () => {
@@ -13,5 +13,17 @@ describe("isWebsiteBuilderRequest", () => {
     expect(isWebsiteBuilderRequest("ما موقع الشركة؟")).toBe(false);
     expect(isWebsiteBuilderRequest("هل تعرف موقع المتجر؟")).toBe(false);
     expect(isWebsiteBuilderRequest("أرسل لي رابط الموقع")).toBe(false);
+  });
+});
+
+describe("isAgentBuilderRequest", () => {
+  it("recognizes free-form agent creation requests", () => {
+    expect(isAgentBuilderRequest("أنشئ لي مساعدًا ذكيًا لإدارة متجر إلكتروني")).toBe(true);
+    expect(isAgentBuilderRequest("Create an advanced AI agent with tools and a web API")).toBe(true);
+  });
+
+  it("does not intercept questions about agents", () => {
+    expect(isAgentBuilderRequest("ما هي أفضل نماذج الوكلاء؟")).toBe(false);
+    expect(isAgentBuilderRequest("اشرح لي كيف تعمل الأدوات داخل الوكيل")).toBe(false);
   });
 });

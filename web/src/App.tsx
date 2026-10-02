@@ -102,7 +102,6 @@ const WebhooksPage = lazy(() => import("@/pages/WebhooksPage"));
 const SystemPage = lazy(() => import("@/pages/SystemPage"));
 const ChatPage = lazy(() => import("@/pages/ChatPage"));
 const BubbleChatPage = lazy(() => import("@/pages/BubbleChatPage"));
-const AgentBuilderPage = lazy(() => import("@/pages/AgentBuilderPage"));
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { useI18n } from "@/i18n";
@@ -174,7 +173,6 @@ const BUILTIN_ROUTES_CORE: Record<string, ComponentType> = {
   "/config": ConfigPage,
   "/docs": DocsPage,
   "/chat-bubbles": BubbleChatPage,
-  "/agent-builder": AgentBuilderPage,
 };
 
 // Route placeholder for /chat.  The persistent ChatPage host (rendered
@@ -192,7 +190,6 @@ const BUILTIN_NAV_REST: NavItem[] = [
     icon: SquarePen,
   },
   { path: "/chat-bubbles", label: "Agent", icon: Bot },
-  { path: "/agent-builder", label: "Build AI agent", icon: Bot },
   { path: "/skills", labelKey: "skills", label: "Skills", icon: Puzzle },
   { path: "/plugins", label: "Plugins", icon: Boxes },
   { path: "/channels", label: "Channels", icon: Radio },
