@@ -354,6 +354,22 @@ def _sse_event(event: str, payload: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
+def _terminate_run_process(process: subprocess.Popen[str] | None) -> None:
+    if process is None or process.poll() is not None:
+        return
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except (OSError, ProcessLookupError):
+        try:
+            process.kill()
+        except OSError:
+            return
+    try:
+        process.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        pass
+
+
 def _stream_project_run(project: Path, body: AgentRunBody):
     manifest = _load_manifest(project)
     discovered = _discover_credentials(manifest["required_capabilities"])
@@ -388,11 +404,7 @@ def _stream_project_run(project: Path, body: AgentRunBody):
                 kind, text = output_queue.get(timeout=1)
             except queue.Empty:
                 if time.monotonic() - started > _RUN_TIMEOUT:
-                    try:
-                        os.killpg(process.pid, signal.SIGKILL)
-                    except (OSError, ProcessLookupError):
-                        process.kill()
-                    process.wait(timeout=3)
+                    _terminate_run_process(process)
                     yield _sse_event("done", {"status": "failed", "reason": "انتهت مهلة التجربة (60 ثانية).", "duration_ms": round((time.monotonic() - started) * 1000)})
                     return
                 continue
@@ -403,9 +415,9 @@ def _stream_project_run(project: Path, body: AgentRunBody):
                 yield _sse_event("done", {"status": "passed" if code == 0 else "failed", "exit_code": code, "duration_ms": round((time.monotonic() - started) * 1000)})
                 return
     except Exception as exc:
-        if process is not None and process.poll() is None:
-            process.kill()
         yield _sse_event("done", {"status": "failed", "reason": _safe_text(exc, 500), "duration_ms": round((time.monotonic() - started) * 1000)})
+    finally:
+        _terminate_run_process(process)
 
 
 def _generate(project: Path, prompt: str, meta: dict[str, Any]) -> None:

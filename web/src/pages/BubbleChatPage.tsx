@@ -979,6 +979,7 @@ function AgentProjectResultCard({ project }: { project: AgentProject }) {
   const [runBusy, setRunBusy] = useState(false);
   const [runResult, setRunResult] = useState<AgentRunResult | null>(null);
   const [runOutput, setRunOutput] = useState("");
+  const runAbortRef = useRef<AbortController | null>(null);
   const ticket = useAgentPreviewTicket(project.id, project.status === "ready");
   const previewUrl = ticket ? agentProjectsApi.previewPageUrl(project.id, ticket) : "";
   const archiveUrl = ticket ? agentProjectsApi.archiveUrl(project.id, ticket) : "";
@@ -995,8 +996,10 @@ function AgentProjectResultCard({ project }: { project: AgentProject }) {
     setRunBusy(true);
     setRunOutput("");
     setRunResult({ status: "running" });
+    const controller = new AbortController();
+    runAbortRef.current = controller;
     try {
-      const response = await agentProjectsApi.runStream(project.id, runInput);
+      const response = await agentProjectsApi.runStream(project.id, runInput, controller.signal);
       if (!response.ok || !response.body) throw new Error(`تعذر فتح بث التجربة (${response.status}).`);
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -1023,16 +1026,25 @@ function AgentProjectResultCard({ project }: { project: AgentProject }) {
       if (buffer.trim()) consume(buffer);
       if (!completed) setRunResult({ status: "failed", reason: "انتهى البث دون نتيجة نهائية." });
     } catch (error) {
-      setRunResult({ status: "failed", reason: error instanceof Error ? error.message : "تعذر تشغيل التجربة." });
+      if (controller.signal.aborted) {
+        setRunResult({ status: "failed", reason: "تم إيقاف التجربة." });
+      } else {
+        setRunResult({ status: "failed", reason: error instanceof Error ? error.message : "تعذر تشغيل التجربة." });
+      }
     } finally {
+      if (runAbortRef.current === controller) runAbortRef.current = null;
       setRunBusy(false);
     }
+  }
+  function stopAgent() {
+    runAbortRef.current?.abort();
+    setRunResult({ status: "failed", reason: "تم إيقاف التجربة." });
   }
   return <section className="website-result-card" aria-label={`نتيجة إنشاء الوكيل: ${project.name}`}>
     <header className="website-result-header"><div className="website-result-brand"><div className="website-result-icon" aria-hidden="true"><Bot className="h-5 w-5" /></div><div><strong>{project.name}</strong><span>{project.manifest?.description || "وكيل مخصص حسب طلبك"}</span></div></div><span className="website-result-status"><span className="website-status-dot" />{project.test?.status === "passed" ? "اختبار ناجح" : project.test?.status === "blocked" ? "بانتظار اعتماد" : project.test?.status === "failed" ? "فشل الاختبار" : project.status}</span></header>
     <div className="website-result-toolbar"><span>القدرات: {project.manifest?.required_capabilities?.join("، ") || "حسب الطلب"}</span><span>{project.files?.length || 0} ملف</span></div>
     {project.test && <div className="website-result-hint">{project.test.status === "passed" ? `تم استخدام ${project.test.provider || "مزود متاح"} للاختبار فقط؛ لم يتم حفظ المفتاح داخل المشروع.` : project.test.reason || project.test.stderr || "راجع نتيجة الاختبار."}</div>}
-    {project.status === "ready" ? <div className="agent-run-panel"><strong>تجربة الوكيل</strong><textarea value={runInput} onChange={(event) => setRunInput(event.target.value)} maxLength={4000} placeholder="اكتب طلبًا لتجربة الوكيل…" aria-label="مدخل تجربة الوكيل" /><button type="button" onClick={() => void runAgent()} disabled={runBusy}>{runBusy ? "جارٍ التشغيل…" : "تشغيل التجربة"}</button>{runResult ? <div className={cn("agent-run-result", runResult.status)}><strong>{runResult.status === "running" ? "جارٍ بث المخرجات…" : runResult.status === "passed" ? "نجحت التجربة" : runResult.status === "blocked" ? "التجربة محجوبة" : "فشلت التجربة"}{runResult.duration_ms ? ` · ${runResult.duration_ms}ms` : ""}</strong>{runResult.reason ? <span>{runResult.reason}</span> : null}{runOutput ? <pre>{runOutput}</pre> : null}</div> : null}</div> : null}
+    {project.status === "ready" ? <div className="agent-run-panel"><strong>تجربة الوكيل</strong><textarea value={runInput} onChange={(event) => setRunInput(event.target.value)} maxLength={4000} placeholder="اكتب طلبًا لتجربة الوكيل…" aria-label="مدخل تجربة الوكيل" /><div className="agent-run-controls"><button type="button" onClick={() => void runAgent()} disabled={runBusy}>{runBusy ? "جارٍ التشغيل…" : "تشغيل التجربة"}</button>{runBusy ? <button type="button" className="agent-run-stop" onClick={stopAgent}>إيقاف التجربة</button> : null}</div>{runResult ? <div className={cn("agent-run-result", runResult.status)}><strong>{runResult.status === "running" ? "جارٍ بث المخرجات…" : runResult.status === "passed" ? "نجحت التجربة" : runResult.status === "blocked" ? "التجربة محجوبة" : "فشلت التجربة"}{runResult.duration_ms ? ` · ${runResult.duration_ms}ms` : ""}</strong>{runResult.reason ? <span>{runResult.reason}</span> : null}{runOutput ? <pre>{runOutput}</pre> : null}</div> : null}</div> : null}
     <footer className="website-result-footer"><div className="website-result-actions">
       {previewUrl ? <a href={previewUrl} target="_blank" rel="noreferrer" className="website-result-action website-result-action-primary"><Eye className="h-4 w-4" />فتح صفحة الملفات</a> : null}
       {archiveUrl ? <a href={archiveUrl} className="website-result-action"><Download className="h-4 w-4" />تنزيل ZIP</a> : null}
