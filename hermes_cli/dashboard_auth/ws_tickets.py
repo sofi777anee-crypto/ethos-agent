@@ -1,5 +1,4 @@
-"""Short-lived credentials for browser WebSocket upgrades and website previews.
-
+"""Short-lived credentials for browser WebSocket upgrades and project previews.
 Browser WebSockets cannot set ``Authorization`` on the upgrade, and preview iframes cannot
 send dashboard headers. The stores below keep those credentials short-lived and scoped:
 WebSocket tickets are single-use; preview tickets are reusable only until their short TTL
@@ -70,8 +69,24 @@ def mint_preview_ticket(*, user_id: str, provider: str, project_id: str) -> str:
     return ticket
 
 
-def validate_preview_ticket(ticket: str, *, project_id: str) -> Dict[str, Any]:
-    """Validate a preview ticket without consuming it, bound to its project and purpose."""
+def mint_agent_preview_ticket(*, user_id: str, provider: str, project_id: str) -> str:
+    """Mint a short-lived, reusable ticket for one agent project's output files."""
+    ticket = secrets.token_urlsafe(32)
+    info = {
+        "user_id": user_id,
+        "provider": provider,
+        "project_id": project_id,
+        "purpose": "agent-preview",
+        "minted_at": int(time.time()),
+    }
+    with _lock:
+        _preview_tickets[ticket] = (int(time.time()) + PREVIEW_TTL_SECONDS, info)
+        _gc_expired_locked()
+    return ticket
+
+
+def _validate_preview_ticket(ticket: str, *, project_id: str, purpose: str) -> Dict[str, Any]:
+    """Validate a preview ticket without consuming it, bound to project and purpose."""
     now = int(time.time())
     with _lock:
         entry = _preview_tickets.get(ticket)
@@ -81,9 +96,19 @@ def validate_preview_ticket(ticket: str, *, project_id: str) -> Dict[str, Any]:
         if expires_at < now:
             _preview_tickets.pop(ticket, None)
             raise TicketInvalid("expired preview ticket")
-        if info.get("project_id") != project_id or info.get("purpose") != "website-preview":
+        if info.get("project_id") != project_id or info.get("purpose") != purpose:
             raise TicketInvalid("preview ticket scope mismatch")
         return dict(info)
+
+
+def validate_preview_ticket(ticket: str, *, project_id: str) -> Dict[str, Any]:
+    """Validate a website preview ticket without consuming it."""
+    return _validate_preview_ticket(ticket, project_id=project_id, purpose="website-preview")
+
+
+def validate_agent_preview_ticket(ticket: str, *, project_id: str) -> Dict[str, Any]:
+    """Validate an agent preview ticket without consuming it."""
+    return _validate_preview_ticket(ticket, project_id=project_id, purpose="agent-preview")
 
 
 def _gc_expired_locked() -> None:

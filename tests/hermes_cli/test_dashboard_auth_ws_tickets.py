@@ -19,7 +19,9 @@ from hermes_cli.dashboard_auth.ws_tickets import (
     _reset_for_tests,
     consume_ticket,
     mint_ticket,
+    mint_agent_preview_ticket,
     mint_preview_ticket,
+    validate_agent_preview_ticket,
     validate_preview_ticket,
 )
 
@@ -83,6 +85,14 @@ class TestPreviewTickets:
         clock["now"] += PREVIEW_TTL_SECONDS + 1
         with pytest.raises(TicketInvalid, match="expired"):
             validate_preview_ticket(ticket, project_id="project-1")
+
+    def test_agent_preview_ticket_is_separate_and_project_scoped(self):
+        ticket = mint_agent_preview_ticket(user_id="u1", provider="stub", project_id="agent-1")
+        assert validate_agent_preview_ticket(ticket, project_id="agent-1")["purpose"] == "agent-preview"
+        with pytest.raises(TicketInvalid, match="scope"):
+            validate_preview_ticket(ticket, project_id="agent-1")
+        with pytest.raises(TicketInvalid, match="scope"):
+            validate_agent_preview_ticket(ticket, project_id="agent-2")
 
 
 # ---------------------------------------------------------------------------

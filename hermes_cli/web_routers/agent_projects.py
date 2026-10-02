@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from hermes_cli.config import get_hermes_home, load_env
@@ -89,7 +90,10 @@ def _project_dir(project_id: str) -> Path:
 
 def _owner_id(request: Request) -> str:
     session = getattr(request.state, "session", None)
-    return str(getattr(session, "user_id", "local") if session else "local") or "local"
+    if session is not None:
+        return str(getattr(session, "user_id", "local") or "local")
+    ticket_identity = getattr(request.state, "preview_ticket_identity", None)
+    return str((ticket_identity or {}).get("user_id") or "local")
 
 
 def _read_meta(project: Path) -> dict[str, Any]:
@@ -110,6 +114,23 @@ def _save_meta(project: Path, meta: dict[str, Any]) -> None:
     temporary = project / f".project.{uuid.uuid4().hex}.tmp"
     temporary.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     temporary.replace(project / "project.json")
+
+
+def _safe_preview_file(project: Path, relative: str) -> Path:
+    relative = str(relative or "").replace("\\", "/").strip("/")
+    if not relative or relative.startswith(".") or ".." in relative.split("/"):
+        raise HTTPException(400, "Invalid agent output path")
+    source = (project / "source").resolve()
+    target = (source / relative).resolve()
+    if source not in target.parents or target == source or not target.is_file():
+        raise HTTPException(404, "Agent output not found")
+    if any(part.startswith(".") for part in target.relative_to(source).parts):
+        raise HTTPException(404, "Agent output not found")
+    if target.suffix.lower() in {".env", ".pem", ".key", ".p12", ".pfx"} or target.name.startswith(".env"):
+        raise HTTPException(404, "Agent output not found")
+    if target.stat().st_size > 2 * 1024 * 1024:
+        raise HTTPException(413, "Agent output is too large to preview")
+    return target
 
 
 def _safe_text(value: Any, limit: int = 500) -> str:
@@ -283,6 +304,26 @@ def create_agent_project(request: Request, body: AgentCreateBody):
 def get_agent_project(project_id: str, request: Request):
     project = _project_dir(project_id)
     return _owned(project, request)
+
+
+@router.get("/api/agent-projects/{project_id}/preview/{file_path:path}")
+def preview_agent_output(project_id: str, request: Request, file_path: str = "agent.manifest.json") -> FileResponse:
+    """Serve one generated agent file through a short-lived anonymous ticket."""
+    project = _project_dir(project_id)
+    meta = _owned(project, request)
+    if meta.get("status") != "ready":
+        raise HTTPException(409, "Agent project is not ready")
+    target = _safe_preview_file(project, file_path)
+    return FileResponse(
+        target,
+        headers={
+            "Cache-Control": "no-store, max-age=0",
+            "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+            "Content-Disposition": "inline",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+        },
+    )
 
 
 @router.post("/api/agent-projects/{project_id}/test")

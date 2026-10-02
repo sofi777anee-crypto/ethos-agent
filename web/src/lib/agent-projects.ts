@@ -1,4 +1,38 @@
 import { fetchJSON } from "@/lib/api";
+import { useEffect, useState } from "react";
+
+type AgentPreviewTicket = { ticket: string; ttl_seconds: number };
+
+export function useAgentPreviewTicket(projectId: string | null | undefined, enabled = true): string | null {
+  const [ticket, setTicket] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    let timer: number | undefined;
+    const refresh = async () => {
+      if (!projectId || !enabled) {
+        if (alive) setTicket(null);
+        return;
+      }
+      try {
+        const result = await agentProjectsApi.getPreviewTicket(projectId);
+        if (!alive) return;
+        setTicket(result.ticket);
+        timer = window.setTimeout(() => void refresh(), Math.max(10, Math.floor(result.ttl_seconds * 0.6)) * 1000);
+      } catch {
+        if (alive) {
+          setTicket(null);
+          timer = window.setTimeout(() => void refresh(), 5000);
+        }
+      }
+    };
+    void refresh();
+    return () => {
+      alive = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [projectId, enabled]);
+  return ticket;
+}
 
 export type AgentProject = {
   id: string;
@@ -38,4 +72,6 @@ export const agentProjectsApi = {
   create: (prompt: string, name?: string) => fetchJSON<AgentProject>("/api/agent-projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, name }) }),
   get: (id: string) => fetchJSON<AgentProject>(`/api/agent-projects/${encodeURIComponent(id)}`),
   test: (id: string, force = false) => fetchJSON<{ project: AgentProject; test: AgentTest }>(`/api/agent-projects/${encodeURIComponent(id)}/test`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ force }) }),
+  getPreviewTicket: (projectId: string) => fetchJSON<AgentPreviewTicket>("/api/auth/agent-preview-ticket", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project_id: projectId }) }),
+  previewUrl: (projectId: string, path: string, ticket: string) => `/api/agent-projects/${encodeURIComponent(projectId)}/preview/${path.split("/").map(encodeURIComponent).join("/")}?ticket=${encodeURIComponent(ticket)}`,
 };

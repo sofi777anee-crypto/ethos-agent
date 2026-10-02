@@ -15,6 +15,7 @@ allowlists the public ones.
   GET  /api/auth/me            current Session as JSON (auth-required)
   POST /api/auth/ws-ticket     single-use WS upgrade ticket (auth-required)
   POST /api/auth/website-preview-ticket  short-lived project-scoped preview ticket
+  POST /api/auth/agent-preview-ticket  short-lived agent-output ticket
 """
 from __future__ import annotations
 
@@ -511,6 +512,18 @@ async def api_auth_website_preview_ticket(request: Request, body: _WebsitePrevie
     if not project_id or len(project_id) > 64:
         raise _http(400, "Invalid project id")
     ticket = mint_preview_ticket(user_id=user_id, provider=provider, project_id=project_id)
+    return {"ticket": ticket, "ttl_seconds": PREVIEW_TTL_SECONDS}
+
+
+@router.post("/api/auth/agent-preview-ticket", name="auth_agent_preview_ticket")
+async def api_auth_agent_preview_ticket(request: Request, body: _WebsitePreviewTicketBody):
+    """Mint a reusable short-lived ticket for one agent project's output files."""
+    from hermes_cli.dashboard_auth.ws_tickets import PREVIEW_TTL_SECONDS, mint_agent_preview_ticket
+    user_id, provider = _ticket_identity(request)
+    project_id = body.project_id.strip()
+    if not project_id or len(project_id) > 64:
+        raise _http(400, "Invalid project id")
+    ticket = mint_agent_preview_ticket(user_id=user_id, provider=provider, project_id=project_id)
     return {"ticket": ticket, "ttl_seconds": PREVIEW_TTL_SECONDS}
 
 
