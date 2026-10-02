@@ -39,7 +39,7 @@ import { api, authedFetch, buildWsUrl, fetchJSON, type SessionInfo } from "@/lib
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { safeMarkdownUrl } from "@/lib/security";
 import { websiteProjectsApi, type WebsiteProject } from "@/lib/website-projects";
-import { agentProjectsApi, type AgentAttachmentInput, type AgentProject, type AgentRunResult, useAgentPreviewTicket } from "@/lib/agent-projects";
+import { agentProjectsApi, type AgentAttachmentInput, type AgentProject, type AgentRunHistory, type AgentRunResult, useAgentPreviewTicket } from "@/lib/agent-projects";
 import { classifyTaskIntent } from "@/lib/task-intent";
 import { WebsiteProjectResultCard, type WebsiteProjectAction } from "@/components/WebsiteProjectResultCard";
 import { ModelPickerDialog } from "@/components/ModelPickerDialog";
@@ -995,11 +995,16 @@ function AgentProjectResultCard({ project }: { project: AgentProject }) {
   const [pendingCapabilities, setPendingCapabilities] = useState<string[]>([]);
   const [runAttachments, setRunAttachments] = useState<AgentAttachmentInput[]>([]);
   const [attachmentError, setAttachmentError] = useState("");
+  const [runHistory, setRunHistory] = useState<AgentRunHistory[]>([]);
   const runAbortRef = useRef<AbortController | null>(null);
   const ticket = useAgentPreviewTicket(project.id, project.status === "ready");
   const previewUrl = ticket ? agentProjectsApi.previewPageUrl(project.id, ticket) : "";
   const archiveUrl = ticket ? agentProjectsApi.archiveUrl(project.id, ticket) : "";
   const shareUrl = previewUrl && typeof window !== "undefined" ? new URL(previewUrl, window.location.origin).toString() : "";
+  useEffect(() => {
+    if (project.status !== "ready") return;
+    void agentProjectsApi.history(project.id).then((result) => setRunHistory(result.runs)).catch(() => setRunHistory([]));
+  }, [project.id, project.status]);
   async function copyShareLink() {
     if (!shareUrl) return;
     if (await copyTextToClipboard(shareUrl)) {
@@ -1036,6 +1041,7 @@ function AgentProjectResultCard({ project }: { project: AgentProject }) {
           setRunResult(payload);
           if (payload.status === "approval_required") setPendingCapabilities(payload.required_capabilities || []);
           setRunTurns((turns) => turns.map((turn, index) => index === turns.length - 1 ? { ...turn, status: payload.status } : turn));
+          void agentProjectsApi.history(project.id).then((result) => setRunHistory(result.runs)).catch(() => undefined);
           completed = true;
         }
       };
@@ -1094,6 +1100,14 @@ function AgentProjectResultCard({ project }: { project: AgentProject }) {
   function removeAttachment(name: string) {
     setRunAttachments((items) => items.filter((item) => item.name !== name));
   }
+  async function evaluateRun(runId: string, rating: number) {
+    try {
+      const updated = await agentProjectsApi.evaluate(project.id, runId, rating);
+      setRunHistory((items) => items.map((item) => item.run_id === runId ? updated : item));
+    } catch {
+      // Keep the local history unchanged when the evaluation request fails.
+    }
+  }
   function approveCapabilities() {
     const next = Array.from(new Set([...approvedCapabilities, ...pendingCapabilities]));
     setApprovedCapabilities(next);
@@ -1104,7 +1118,7 @@ function AgentProjectResultCard({ project }: { project: AgentProject }) {
     <header className="website-result-header"><div className="website-result-brand"><div className="website-result-icon" aria-hidden="true"><Bot className="h-5 w-5" /></div><div><strong>{project.name}</strong><span>{project.manifest?.description || "وكيل مخصص حسب طلبك"}</span></div></div><span className="website-result-status"><span className="website-status-dot" />{project.test?.status === "passed" ? "اختبار ناجح" : project.test?.status === "blocked" ? "بانتظار اعتماد" : project.test?.status === "failed" ? "فشل الاختبار" : project.status}</span></header>
     <div className="website-result-toolbar"><span>القدرات: {project.manifest?.required_capabilities?.join("، ") || "حسب الطلب"}</span><span>{project.files?.length || 0} ملف</span></div>
     {project.test && <div className="website-result-hint">{project.test.status === "passed" ? `تم استخدام ${project.test.provider || "مزود متاح"} للاختبار فقط؛ لم يتم حفظ المفتاح داخل المشروع.` : project.test.reason || project.test.stderr || "راجع نتيجة الاختبار."}</div>}
-    {project.status === "ready" ? <div className="agent-run-panel"><div className="agent-run-heading"><strong>تجربة الوكيل</strong>{runTurns.length ? <button type="button" className="agent-run-new" onClick={newRunSession} disabled={runBusy}>جلسة جديدة</button> : null}</div>{runTurns.length ? <div className="agent-run-history">{runTurns.map((turn, index) => <div className="agent-run-turn" key={`${index}-${turn.input.slice(0, 12)}`}><span className="agent-run-user">أنت: {turn.input}</span>{turn.output ? <AgentRichOutput content={turn.output} /> : <small>{turn.status === "running" ? "جارٍ التنفيذ…" : "لا توجد مخرجات"}</small>}</div>)}</div> : null}{pendingCapabilities.length ? <div className="agent-run-approval"><strong>موافقتك مطلوبة قبل التشغيل</strong><span>سيستخدم الوكيل: {pendingCapabilities.join("، ")}</span><button type="button" onClick={approveCapabilities}>السماح بهذه القدرات</button></div> : null}<div className="agent-run-attachments"><label>مرفقات التجربة <input type="file" multiple accept=".txt,.md,.markdown,.json,.csv,.tsv,.py,.js,.tsx,.jsx,.png,.jpg,.jpeg,.webp" onChange={(event) => { void handleAttachments(event.target.files); event.currentTarget.value = ""; }} /></label>{runAttachments.length ? <div>{runAttachments.map((item) => <button type="button" key={item.name} onClick={() => removeAttachment(item.name)}>{item.name} ×</button>)}</div> : null}{attachmentError ? <small>{attachmentError}</small> : null}</div><textarea value={runInput} onChange={(event) => setRunInput(event.target.value)} maxLength={4000} placeholder="اكتب طلبًا لتجربة الوكيل…" aria-label="مدخل تجربة الوكيل" /><div className="agent-run-controls"><button type="button" onClick={() => void runAgent()} disabled={runBusy}>{runBusy ? "جارٍ التشغيل…" : "تشغيل التجربة"}</button>{runBusy ? <button type="button" className="agent-run-stop" onClick={stopAgent}>إيقاف التجربة</button> : null}</div>{runResult ? <div className={cn("agent-run-result", runResult.status)}><strong>{runResult.status === "running" ? "جارٍ بث المخرجات…" : runResult.status === "passed" ? "نجحت التجربة" : runResult.status === "blocked" ? "التجربة محجوبة" : runResult.status === "approval_required" ? "بانتظار الموافقة" : "فشلت التجربة"}{runResult.duration_ms ? ` · ${runResult.duration_ms}ms` : ""}</strong>{runResult.reason ? <span>{runResult.reason}</span> : null}{runOutput ? <AgentRichOutput content={runOutput} /> : null}</div> : null}</div> : null}
+    {project.status === "ready" ? <div className="agent-run-panel"><div className="agent-run-heading"><strong>تجربة الوكيل</strong>{runTurns.length ? <button type="button" className="agent-run-new" onClick={newRunSession} disabled={runBusy}>جلسة جديدة</button> : null}</div>{runTurns.length ? <div className="agent-run-history">{runTurns.map((turn, index) => <div className="agent-run-turn" key={`${index}-${turn.input.slice(0, 12)}`}><span className="agent-run-user">أنت: {turn.input}</span>{turn.output ? <AgentRichOutput content={turn.output} /> : <small>{turn.status === "running" ? "جارٍ التنفيذ…" : "لا توجد مخرجات"}</small>}</div>)}</div> : null}{pendingCapabilities.length ? <div className="agent-run-approval"><strong>موافقتك مطلوبة قبل التشغيل</strong><span>سيستخدم الوكيل: {pendingCapabilities.join("، ")}</span><button type="button" onClick={approveCapabilities}>السماح بهذه القدرات</button></div> : null}{runHistory.length ? <details className="agent-run-history-log"><summary>سجل التجارب ({runHistory.length})</summary>{runHistory.slice().reverse().slice(0, 8).map((run) => <div className="agent-run-history-entry" key={run.run_id}><span>{run.status} · {new Date(run.created_at * 1000).toLocaleString()}</span><small>{run.input.slice(0, 120)}</small><span>{run.duration_ms ? `${run.duration_ms}ms` : "—"}</span><span className="agent-run-stars">{[1, 2, 3, 4, 5].map((star) => <button type="button" key={star} aria-label={`تقييم ${star} من 5`} className={star <= (run.rating || 0) ? "selected" : ""} onClick={() => run.run_id && void evaluateRun(run.run_id, star)}>★</button>)}</span></div>)}</details> : null}<div className="agent-run-attachments"><label>مرفقات التجربة <input type="file" multiple accept=".txt,.md,.markdown,.json,.csv,.tsv,.py,.js,.tsx,.jsx,.png,.jpg,.jpeg,.webp" onChange={(event) => { void handleAttachments(event.target.files); event.currentTarget.value = ""; }} /></label>{runAttachments.length ? <div>{runAttachments.map((item) => <button type="button" key={item.name} onClick={() => removeAttachment(item.name)}>{item.name} ×</button>)}</div> : null}{attachmentError ? <small>{attachmentError}</small> : null}</div><textarea value={runInput} onChange={(event) => setRunInput(event.target.value)} maxLength={4000} placeholder="اكتب طلبًا لتجربة الوكيل…" aria-label="مدخل تجربة الوكيل" /><div className="agent-run-controls"><button type="button" onClick={() => void runAgent()} disabled={runBusy}>{runBusy ? "جارٍ التشغيل…" : "تشغيل التجربة"}</button>{runBusy ? <button type="button" className="agent-run-stop" onClick={stopAgent}>إيقاف التجربة</button> : null}</div>{runResult ? <div className={cn("agent-run-result", runResult.status)}><strong>{runResult.status === "running" ? "جارٍ بث المخرجات…" : runResult.status === "passed" ? "نجحت التجربة" : runResult.status === "blocked" ? "التجربة محجوبة" : runResult.status === "approval_required" ? "بانتظار الموافقة" : "فشلت التجربة"}{runResult.duration_ms ? ` · ${runResult.duration_ms}ms` : ""}</strong>{runResult.reason ? <span>{runResult.reason}</span> : null}{runOutput ? <AgentRichOutput content={runOutput} /> : null}</div> : null}</div> : null}
     <footer className="website-result-footer"><div className="website-result-actions">
       {previewUrl ? <a href={previewUrl} target="_blank" rel="noreferrer" className="website-result-action website-result-action-primary"><Eye className="h-4 w-4" />فتح صفحة الملفات</a> : null}
       {archiveUrl ? <a href={archiveUrl} className="website-result-action"><Download className="h-4 w-4" />تنزيل ZIP</a> : null}

@@ -13,7 +13,7 @@ from hermes_cli.dashboard_auth.ws_tickets import (
     mint_agent_preview_ticket,
     validate_agent_preview_ticket,
 )
-from hermes_cli.web_routers.agent_projects import AgentAttachment, AgentRunBody, _allowed_preview_files, _record_session, _run_project, _safe_preview_file, _session_context, _stream_project_run
+from hermes_cli.web_routers.agent_projects import AgentAttachment, AgentEvaluationBody, AgentRunBody, _allowed_preview_files, _evaluate_run, _read_run_history, _record_run, _record_session, _run_project, _safe_preview_file, _session_context, _stream_project_run
 
 
 @pytest.fixture(autouse=True)
@@ -137,3 +137,13 @@ def test_attachment_is_available_only_inside_sandbox(tmp_path: Path, monkeypatch
     unsafe = AgentAttachment(name="secret.exe", content_base64=base64.b64encode(b"x").decode())
     with pytest.raises(HTTPException):
         _run_project(project, AgentRunBody(input="run", approved_capabilities=["text"], attachments=[unsafe]))
+
+
+def test_run_history_persists_and_accepts_bounded_evaluation(tmp_path: Path):
+    project = tmp_path / ("h" * 24)
+    project.mkdir()
+    _record_run(project, {"run_id": "run-1", "status": "passed", "input": "hello", "created_at": 1})
+    assert _read_run_history(project)[0]["status"] == "passed"
+    updated = _evaluate_run(project, "run-1", AgentEvaluationBody(rating=5, note="واضح"))
+    assert updated["rating"] == 5
+    assert _read_run_history(project)[0]["evaluation_note"] == "واضح"

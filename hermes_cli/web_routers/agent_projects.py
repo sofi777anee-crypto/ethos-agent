@@ -47,6 +47,8 @@ _MAX_SESSION_CONTEXT = 16_000
 _MAX_ATTACHMENTS = 4
 _MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024
 _ALLOWED_ATTACHMENT_SUFFIXES = {".txt", ".md", ".markdown", ".json", ".csv", ".tsv", ".py", ".js", ".tsx", ".jsx", ".png", ".jpg", ".jpeg", ".webp"}
+_MAX_RUN_HISTORY = 50
+_MAX_EVALUATION_NOTE = 1_000
 _MAX_PREVIEW_FILES = 100
 _MAX_PREVIEW_TOTAL_BYTES = 20 * 1024 * 1024
 
@@ -71,6 +73,7 @@ _CAPABILITY_PROVIDERS = {
 }
 _agent_sessions: dict[str, dict[str, Any]] = {}
 _agent_sessions_lock = threading.Lock()
+_run_history_lock = threading.Lock()
 
 
 class AgentCreateBody(BaseModel):
@@ -86,6 +89,11 @@ class AgentAttachment(BaseModel):
     name: str = Field(min_length=1, max_length=128)
     content_base64: str = Field(min_length=1, max_length=3_000_000)
     mime_type: str | None = Field(default=None, max_length=100)
+
+
+class AgentEvaluationBody(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    note: str = Field(default="", max_length=_MAX_EVALUATION_NOTE)
 
 
 class AgentRunBody(BaseModel):
@@ -148,6 +156,41 @@ def _save_meta(project: Path, meta: dict[str, Any]) -> None:
     temporary = project / f".project.{uuid.uuid4().hex}.tmp"
     temporary.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     temporary.replace(project / "project.json")
+
+
+def _run_history_path(project: Path) -> Path:
+    return project / ".agent-runs.json"
+
+
+def _read_run_history(project: Path) -> list[dict[str, Any]]:
+    try:
+        value = json.loads(_run_history_path(project).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    return value[-_MAX_RUN_HISTORY:] if isinstance(value, list) else []
+
+
+def _record_run(project: Path, record: dict[str, Any]) -> None:
+    with _run_history_lock:
+        history = _read_run_history(project)
+        history.append(record)
+        temporary = project / f".agent-runs.{uuid.uuid4().hex}.tmp"
+        temporary.write_text(json.dumps(history[-_MAX_RUN_HISTORY:], ensure_ascii=False, indent=2), encoding="utf-8")
+        temporary.replace(_run_history_path(project))
+
+
+def _evaluate_run(project: Path, run_id: str, body: AgentEvaluationBody) -> dict[str, Any]:
+    with _run_history_lock:
+        history = _read_run_history(project)
+        for record in history:
+            if record.get("run_id") == run_id:
+                record["rating"] = body.rating
+                record["evaluation_note"] = body.note
+                temporary = project / f".agent-runs.{uuid.uuid4().hex}.tmp"
+                temporary.write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
+                temporary.replace(_run_history_path(project))
+                return record
+    raise HTTPException(404, "Run history entry not found")
 
 
 def _safe_preview_file(project: Path, relative: str) -> Path:
@@ -380,13 +423,19 @@ def _sandbox_source(project: Path, attachments: list[tuple[str, bytes]] | None =
 
 def _run_project(project: Path, body: AgentRunBody) -> dict[str, Any]:
     manifest = _load_manifest(project)
+    run_id = uuid.uuid4().hex
+    started_at = time.time()
     missing_capabilities = sorted({str(item).lower() for item in manifest["required_capabilities"]} - {str(item).lower() for item in body.approved_capabilities})
     if missing_capabilities:
-        return {"status": "approval_required", "required_capabilities": missing_capabilities, "reason": "يجب الموافقة على قدرات الوكيل قبل التشغيل."}
+        result = {"run_id": run_id, "status": "approval_required", "required_capabilities": missing_capabilities, "reason": "يجب الموافقة على قدرات الوكيل قبل التشغيل."}
+        _record_run(project, {**result, "input": body.input, "created_at": started_at, "duration_ms": 0})
+        return result
     discovered = _discover_credentials(manifest["required_capabilities"])
     selected = next((item for item in discovered if item["configured"]), None)
     if selected is None:
-        return {"status": "blocked", "reason": "لا يوجد اعتماد مصرح به للقدرات المطلوبة.", "provider": None, "stdout": "", "stderr": ""}
+        result = {"run_id": run_id, "status": "blocked", "reason": "لا يوجد اعتماد مصرح به للقدرات المطلوبة.", "provider": None, "stdout": "", "stderr": ""}
+        _record_run(project, {**result, "input": body.input, "created_at": started_at, "duration_ms": 0})
+        return result
     values = _credential_values()
     env = {
         "PATH": os.environ.get("PATH", ""),
@@ -408,9 +457,13 @@ def _run_project(project: Path, body: AgentRunBody) -> dict[str, Any]:
         with _sandbox_source(project, attachments) as sandbox_dir:
             sandbox_source = Path(sandbox_dir) / "source"
             completed = subprocess.run(_sandbox_command(command, sandbox_source, env), cwd=sandbox_source, env={"PATH": os.environ.get("PATH", "")}, input=body.input, capture_output=True, text=True, timeout=_RUN_TIMEOUT, check=False, start_new_session=True, preexec_fn=_limit_run_process)
-        return {"status": "passed" if completed.returncode == 0 else "failed", "provider": selected["provider"], "exit_code": completed.returncode, "duration_ms": round((time.monotonic() - started) * 1000), "stdout": _redact(completed.stdout, secrets), "stderr": _redact(completed.stderr, secrets)}
+        result = {"run_id": run_id, "status": "passed" if completed.returncode == 0 else "failed", "provider": selected["provider"], "exit_code": completed.returncode, "duration_ms": round((time.monotonic() - started) * 1000), "stdout": _redact(completed.stdout, secrets), "stderr": _redact(completed.stderr, secrets)}
+        _record_run(project, {**result, "input": body.input, "created_at": started_at, "attachment_names": [item.name for item in body.attachments]})
+        return result
     except subprocess.TimeoutExpired as exc:
-        return {"status": "failed", "provider": selected["provider"], "reason": "انتهت مهلة التجربة (60 ثانية).", "duration_ms": round((time.monotonic() - started) * 1000), "stdout": _redact(str(exc.stdout or ""), secrets), "stderr": _redact(str(exc.stderr or ""), secrets)}
+        result = {"run_id": run_id, "status": "failed", "provider": selected["provider"], "reason": "انتهت مهلة التجربة (60 ثانية).", "duration_ms": round((time.monotonic() - started) * 1000), "stdout": _redact(str(exc.stdout or ""), secrets), "stderr": _redact(str(exc.stderr or ""), secrets)}
+        _record_run(project, {**result, "input": body.input, "created_at": started_at})
+        return result
 
 
 def _sse_event(event: str, payload: dict[str, Any]) -> str:
@@ -460,6 +513,8 @@ def _record_session(session_id: str, project_id: str, owner_id: str, user_input:
 
 
 def _stream_project_run(project: Path, body: AgentRunBody, owner_id: str, attachments: list[tuple[str, bytes]] | None = None):
+    run_id = uuid.uuid4().hex
+    started_at = time.time()
     session_id = body.session_id or uuid.uuid4().hex
     context = _session_context(session_id, project.name, owner_id)
     effective_input = f"Previous conversation:\n{context}\n\nCurrent user message:\n{body.input}" if context else body.input
@@ -468,12 +523,16 @@ def _stream_project_run(project: Path, body: AgentRunBody, owner_id: str, attach
     approved_capabilities = {str(item).lower() for item in body.approved_capabilities}
     missing_capabilities = sorted(required_capabilities - approved_capabilities)
     if missing_capabilities:
-        yield _sse_event("done", {"status": "approval_required", "session_id": session_id, "required_capabilities": missing_capabilities, "reason": "يجب الموافقة على قدرات الوكيل قبل التشغيل."})
+        result = {"run_id": run_id, "status": "approval_required", "session_id": session_id, "required_capabilities": missing_capabilities, "reason": "يجب الموافقة على قدرات الوكيل قبل التشغيل."}
+        _record_run(project, {**result, "input": body.input, "created_at": started_at, "duration_ms": 0})
+        yield _sse_event("done", result)
         return
     discovered = _discover_credentials(manifest["required_capabilities"])
     selected = next((item for item in discovered if item["configured"]), None)
     if selected is None:
-        yield _sse_event("done", {"status": "blocked", "reason": "لا يوجد اعتماد مصرح به للقدرات المطلوبة."})
+        result = {"run_id": run_id, "status": "blocked", "session_id": session_id, "reason": "لا يوجد اعتماد مصرح به للقدرات المطلوبة."}
+        _record_run(project, {**result, "input": body.input, "created_at": started_at, "duration_ms": 0})
+        yield _sse_event("done", result)
         return
     values = _credential_values()
     env = {"PATH": os.environ.get("PATH", ""), "HOME": str(project / ".run-home"), "PYTHONUNBUFFERED": "1", "AGENT_TEST_MODE": "0", "AGENT_PROVIDER": selected["provider"], "AGENT_MODEL": os.getenv("HERMES_AGENT_TEST_MODEL", "gpt-5-mini"), "AGENT_INPUT": effective_input}
@@ -499,7 +558,7 @@ def _stream_project_run(project: Path, body: AgentRunBody, owner_id: str, attach
                 output_queue.put(("output", _redact(line, secrets)))
             output_queue.put(("eof", None))
         threading.Thread(target=read_output, name="agent-run-output", daemon=True).start()
-        yield _sse_event("status", {"status": "started", "provider": selected["provider"], "session_id": session_id})
+        yield _sse_event("status", {"status": "started", "provider": selected["provider"], "session_id": session_id, "run_id": run_id})
         collected: list[str] = []
         while True:
             try:
@@ -507,7 +566,9 @@ def _stream_project_run(project: Path, body: AgentRunBody, owner_id: str, attach
             except queue.Empty:
                 if time.monotonic() - started > _RUN_TIMEOUT:
                     _terminate_run_process(process)
-                    yield _sse_event("done", {"status": "failed", "reason": "انتهت مهلة التجربة (60 ثانية).", "duration_ms": round((time.monotonic() - started) * 1000)})
+                    result = {"run_id": run_id, "status": "failed", "session_id": session_id, "reason": "انتهت مهلة التجربة (60 ثانية).", "duration_ms": round((time.monotonic() - started) * 1000)}
+                    _record_run(project, {**result, "input": body.input, "created_at": started_at, "attachment_names": [name for name, _ in (attachments or [])]})
+                    yield _sse_event("done", result)
                     return
                 continue
             if kind == "output":
@@ -516,10 +577,14 @@ def _stream_project_run(project: Path, body: AgentRunBody, owner_id: str, attach
             elif kind == "eof":
                 code = process.wait()
                 _record_session(session_id, project.name, owner_id, body.input, "".join(collected))
-                yield _sse_event("done", {"status": "passed" if code == 0 else "failed", "exit_code": code, "duration_ms": round((time.monotonic() - started) * 1000)})
+                result = {"run_id": run_id, "status": "passed" if code == 0 else "failed", "session_id": session_id, "exit_code": code, "duration_ms": round((time.monotonic() - started) * 1000)}
+                _record_run(project, {**result, "input": body.input, "created_at": started_at, "output": "".join(collected)[-_MAX_OUTPUT:], "attachment_names": [name for name, _ in (attachments or [])]})
+                yield _sse_event("done", result)
                 return
     except Exception as exc:
-        yield _sse_event("done", {"status": "failed", "reason": _safe_text(exc, 500), "duration_ms": round((time.monotonic() - started) * 1000)})
+        result = {"run_id": run_id, "status": "failed", "session_id": session_id, "reason": _safe_text(exc, 500), "duration_ms": round((time.monotonic() - started) * 1000)}
+        _record_run(project, {**result, "input": body.input, "created_at": started_at})
+        yield _sse_event("done", result)
     finally:
         _terminate_run_process(process)
         if sandbox is not None:
@@ -676,6 +741,20 @@ def run_agent_project(project_id: str, request: Request, body: AgentRunBody):
     if meta.get("status") != "ready":
         raise HTTPException(409, "Agent project is not ready")
     return _run_project(project, body)
+
+
+@router.get("/api/agent-projects/{project_id}/runs")
+def list_agent_runs(project_id: str, request: Request):
+    project = _project_dir(project_id)
+    _owned(project, request)
+    return {"runs": _read_run_history(project)}
+
+
+@router.post("/api/agent-projects/{project_id}/runs/{run_id}/evaluation")
+def evaluate_agent_run(project_id: str, run_id: str, request: Request, body: AgentEvaluationBody):
+    project = _project_dir(project_id)
+    _owned(project, request)
+    return _evaluate_run(project, run_id, body)
 
 
 @router.post("/api/agent-projects/{project_id}/run/stream")

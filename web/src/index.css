@@ -1980,6 +1980,13 @@ html[dir="rtl"] {
 .agent-run-turn small { color:#64748b; }
 .agent-run-turn pre { max-height:8rem; overflow:auto; margin:0; padding:.45rem; border-radius:.3rem; color:#e2e8f0; background:#172033; direction:ltr; text-align:left; white-space:pre-wrap; }
 .agent-run-json { max-height:10rem; overflow:auto; margin:0; padding:.55rem; border-radius:.35rem; color:#e2e8f0; background:#172033; direction:ltr; text-align:left; white-space:pre-wrap; font-size:.7rem; }
+.agent-run-history-log { display:grid; gap:.45rem; padding:.45rem; border:1px solid #dbeafe; border-radius:.5rem; background:#fff; font-size:.68rem; }
+.agent-run-history-log summary { cursor:pointer; color:#1e3a8a; font-weight:650; }
+.agent-run-history-entry { display:grid; grid-template-columns:1fr auto; gap:.15rem .45rem; padding:.4rem; border-top:1px solid #e2e8f0; }
+.agent-run-history-entry small { overflow:hidden; color:#64748b; text-overflow:ellipsis; white-space:nowrap; }
+.agent-run-stars { grid-column:1 / -1; direction:ltr; }
+.agent-run-stars button { border:0; padding:0 .1rem; color:#cbd5e1; background:transparent; font-size:.9rem; }
+.agent-run-stars button.selected { color:#f59e0b; }
 .agent-run-panel textarea { min-height:4.5rem; resize:vertical; border:1px solid #cbd5e1; border-radius:.5rem; padding:.6rem; color:#172033; background:#fff; font-size:.75rem; }
 .agent-run-controls { display:flex; flex-wrap:wrap; gap:.45rem; }
 .agent-run-controls button { border:0; border-radius:.5rem; padding:.45rem .7rem; color:#fff; background:#1d4ed8; font-size:.72rem; font-weight:650; }

@@ -66,6 +66,7 @@ export type AgentTest = {
 
 export type AgentRunResult = {
   status: "running" | "passed" | "failed" | "blocked" | "approval_required";
+  run_id?: string;
   required_capabilities?: string[];
   session_id?: string;
   provider?: string | null;
@@ -76,6 +77,7 @@ export type AgentRunResult = {
   duration_ms?: number;
 };
 export type AgentAttachmentInput = { name: string; content_base64: string; mime_type?: string; size?: number };
+export type AgentRunHistory = AgentRunResult & { input: string; output?: string; created_at: number; attachment_names?: string[]; rating?: number; evaluation_note?: string };
 
 export type AgentCapability = { provider: string; configured: boolean; capabilities: string[] };
 
@@ -86,6 +88,8 @@ export const agentProjectsApi = {
   get: (id: string) => fetchJSON<AgentProject>(`/api/agent-projects/${encodeURIComponent(id)}`),
   test: (id: string, force = false) => fetchJSON<{ project: AgentProject; test: AgentTest }>(`/api/agent-projects/${encodeURIComponent(id)}/test`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ force }) }),
   run: (id: string, input: string) => fetchJSON<AgentRunResult>(`/api/agent-projects/${encodeURIComponent(id)}/run`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input }) }),
+  history: (id: string) => fetchJSON<{ runs: AgentRunHistory[] }>(`/api/agent-projects/${encodeURIComponent(id)}/runs`),
+  evaluate: (id: string, runId: string, rating: number, note = "") => fetchJSON<AgentRunHistory>(`/api/agent-projects/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/evaluation`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rating, note }) }),
   runStream: (id: string, input: string, sessionId?: string | null, signal?: AbortSignal, approvedCapabilities: string[] = [], attachments: AgentAttachmentInput[] = []) => authedFetch(`/api/agent-projects/${encodeURIComponent(id)}/run/stream`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" }, body: JSON.stringify({ input, session_id: sessionId || undefined, approved_capabilities: approvedCapabilities, attachments }), signal }),
   getPreviewTicket: (projectId: string) => fetchJSON<AgentPreviewTicket>("/api/auth/agent-preview-ticket", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project_id: projectId }) }),
   previewPageUrl: (projectId: string, ticket: string) => `/api/agent-projects/${encodeURIComponent(projectId)}/preview?ticket=${encodeURIComponent(ticket)}`,
