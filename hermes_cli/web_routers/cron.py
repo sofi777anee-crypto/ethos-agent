@@ -7,6 +7,7 @@ late-binding seam so ``monkeypatch.setattr(web_server_cron, ...)`` keeps working
 
 import asyncio
 import functools
+import hashlib
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -137,6 +138,41 @@ def _list_cron_job_runs_sync(job_id: str, profile: Optional[str] = None, limit: 
         db.close()
 
 
+def _list_csv_quality_history_sync(job_id: str, profile: Optional[str] = None, limit: int = 20):
+    job = _get_cron_job_sync(job_id, profile)
+    skills = job.get("skills") or []
+    metadata = job.get("blueprint_metadata")
+    if "csv-quality-report" not in skills:
+        raise HTTPException(status_code=404, detail="CSV quality history is unavailable for this job")
+    limit_n = max(1, min(int(limit), 100))
+    if not isinstance(metadata, dict):
+        return {"runs": [], "limit": limit_n, "available": False, "configuration_changed": False}
+    settings = metadata.get("csv_quality")
+    if metadata.get("key") != "csv-quality-report" or not isinstance(settings, dict):
+        return {"runs": [], "limit": limit_n, "available": False, "configuration_changed": False}
+
+    history_key = settings.get("history_key")
+    output_dir = settings.get("output_dir")
+    prompt_hash = settings.get("prompt_sha256")
+    if (
+        not isinstance(history_key, str)
+        or len(history_key) != 64
+        or any(char not in "0123456789abcdef" for char in history_key)
+        or not isinstance(output_dir, str)
+        or not isinstance(prompt_hash, str)
+    ):
+        return {"runs": [], "limit": limit_n, "available": False, "configuration_changed": False}
+
+    current_hash = hashlib.sha256(str(job.get("prompt") or "").encode("utf-8")).hexdigest()
+    if current_hash != prompt_hash:
+        return {"runs": [], "limit": limit_n, "available": True, "configuration_changed": True}
+
+    from cron.csv_quality_report import list_csv_quality_history
+
+    runs = list_csv_quality_history(output_dir, history_key, limit=limit_n)
+    return {"runs": runs, "limit": limit_n, "available": True, "configuration_changed": False}
+
+
 _EXECUTION_FIELDS = {"prompt", "skill", "skills", "script", "no_agent"}
 
 
@@ -221,6 +257,11 @@ async def get_cron_job(job_id: str, profile: Optional[str] = None):
 @router.get("/api/cron/jobs/{job_id}/runs")
 async def list_cron_job_runs(job_id: str, profile: Optional[str] = None, limit: int = 20):
     return await _run_cron_dashboard_io(_list_cron_job_runs_sync, job_id, profile, limit)
+
+
+@router.get("/api/cron/jobs/{job_id}/csv-quality/history")
+async def list_csv_quality_history(job_id: str, profile: Optional[str] = None, limit: int = 20):
+    return await _run_cron_dashboard_io(_list_csv_quality_history_sync, job_id, profile, limit)
 
 
 @router.post("/api/cron/jobs")
@@ -434,6 +475,25 @@ async def instantiate_blueprint(body: AutomationBlueprintInstantiate, profile: s
             spec = fill_blueprint(blueprint, body.values)
         except BlueprintFillError as exc:  # field-level error — 422 so the form shows it inline
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if body.blueprint == "csv-quality-report":
+            config = {slot.name: slot.default for slot in blueprint.slots}
+            config.update(body.values)
+            from cron.csv_quality_report import csv_quality_history_key, preview
+
+            # The API enforces the same no-write preflight as the UI, so direct callers
+            # cannot schedule an invalid path or threshold by skipping the preview button.
+            await _run_cron_dashboard_io(functools.partial(preview, config))
+            output_dir = str(Path(str(config.get("output_dir") or "")).expanduser().resolve())
+            spec["blueprint_metadata"] = {
+                "key": "csv-quality-report",
+                "csv_quality": {
+                    "history_key": csv_quality_history_key(config),
+                    "output_dir": output_dir,
+                    "prompt_sha256": hashlib.sha256(
+                        str(spec.get("prompt") or "").strip().encode("utf-8")
+                    ).hexdigest(),
+                },
+            }
         # Blueprint jobs deliver to the dashboard's configured target by default;
         # the form's deliver slot overrides via spec["deliver"].
         spec.pop("origin", None)
@@ -446,6 +506,8 @@ async def instantiate_blueprint(body: AutomationBlueprintInstantiate, profile: s
         return created
     except HTTPException:
         raise
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as e:
         _raise_if_cron_registration_error(e)
         _log.exception("POST /api/cron/blueprints/instantiate failed")

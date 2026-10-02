@@ -378,6 +378,29 @@ class TestJobCRUD:
         assert fetched is not None
         assert fetched["prompt"] == "Check server status"
 
+    def test_blueprint_metadata_round_trips_and_is_immutable(self, tmp_cron_dir):
+        metadata = {
+            "key": "csv-quality-report",
+            "csv_quality": {"history_key": "a" * 64, "output_dir": "/tmp/reports"},
+        }
+        job = create_job(
+            prompt="Check a CSV",
+            schedule="30m",
+            blueprint_metadata=metadata,
+        )
+
+        assert get_job(job["id"])["blueprint_metadata"] == metadata
+        with pytest.raises(ValueError, match="blueprint_metadata"):
+            update_job(job["id"], {"blueprint_metadata": {"key": "other"}})
+
+    def test_blueprint_metadata_must_be_bounded_json(self, tmp_cron_dir):
+        with pytest.raises(ValueError, match="8192-byte limit"):
+            create_job(
+                prompt="Check a CSV",
+                schedule="30m",
+                blueprint_metadata={"extra": "x" * 9000},
+            )
+
     def test_list_jobs(self, tmp_cron_dir):
         create_job(prompt="Job 1", schedule="every 1h")
         create_job(prompt="Job 2", schedule="every 2h")

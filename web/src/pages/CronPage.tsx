@@ -50,6 +50,7 @@ import { usePageHeader } from "@/contexts/usePageHeader";
 import { PluginSlot } from "@/plugins";
 import { Segmented } from "@nous-research/ui/ui/components/segmented";
 import { AutomationBlueprints } from "@/components/AutomationBlueprints";
+import { CsvQualityHistoryPanel } from "@/components/CsvQualityHistoryPanel";
 import { cn, themedBody } from "@/lib/utils";
 
 function formatTime(iso?: string | null): string {
@@ -1232,6 +1233,9 @@ export default function CronPage() {
                   </Button>
                 </div>
               </CardContent>
+              {Array.isArray(job.skills) && job.skills.includes("csv-quality-report") ? (
+                <CsvQualityHistoryPanel jobId={job.id} profile={profile} />
+              ) : null}
             </Card>
           );
         })}

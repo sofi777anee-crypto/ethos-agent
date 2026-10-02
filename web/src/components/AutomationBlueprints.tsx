@@ -64,7 +64,7 @@ function FieldInput({
     <Input
       type="text"
       value={value}
-      placeholder={field.help || field.label}
+      placeholder={field.label}
       onChange={(e) => onChange(e.target.value)}
     />
   );
@@ -184,7 +184,7 @@ function BlueprintCard({
                     if (requiresCsvPreview) invalidatePreview();
                   }}
                 />
-                {f.help && f.type !== "text" ? (
+                {f.help ? (
                   <p className="text-xs opacity-60">{f.help}</p>
                 ) : null}
               </div>
@@ -205,7 +205,7 @@ function BlueprintCard({
                 </p>
                 <p>Columns: {preview.columns.join(", ")}</p>
                 <p>
-                  Findings in preview: {preview.finding_count}. Report folder: {preview.output_dir_status === "ready" ? "ready" : "will be created when the job runs"}.
+                  Findings in preview: {preview.finding_count}; threshold: {preview.alert_threshold} ({preview.alert_exceeded ? "ALERT" : "below threshold"}). Report folder: {preview.output_dir_status === "ready" ? "ready" : "will be created when the job runs"}.
                   {" "}No report was written.
                 </p>
                 {preview.finding_count > 0 ? (
@@ -234,7 +234,7 @@ function BlueprintCard({
             ) : null}
             {requiresCsvPreview && !preview ? (
               <p className="text-xs opacity-70">
-                Preview the CSV before scheduling. The read-only check scans up to 200 rows and saves no report.
+                Preview the CSV before scheduling. The read-only check scans up to 200 rows and saves no report. Scheduled runs compare findings with this threshold and the previous comparable run; alerts stay in this dashboard and local report.
               </p>
             ) : null}
             <div className="flex items-center gap-2">

@@ -25,6 +25,8 @@ All of this is available to Hermes itself through the `cronjob` tool, so you can
 
 In the dashboard, open **Cron → Blueprints → CSV data-quality report** to save a recurring, read-only audit for a local CSV. Set the file path, required columns, duplicate key, optional ISO-date column and age threshold, report folder, and schedule. Before scheduling, **Preview CSV** checks the configured columns and output folder, then scans up to the first 200 records. It shows column names and exception counts—not cell values—and writes no report; editing any setting requires a fresh preview. Each scheduled run checks the full file and writes a new timestamped Markdown report; it does not change the CSV or send the report to an external service.
 
+Set **Alert above this many findings** to choose when a run is flagged (the default `0` flags any finding). Cron shows the latest alert status and a bounded history of records, findings, and the change from the previous comparable run; the report folder contains a small JSON summary beside each Markdown report so history survives dashboard reloads. Alerts are visible in Hermes and the local report only—this blueprint does not send separate notifications.
+
 :::tip
 **Which model does a cron job run on?** Resolution at fire time is: per-job pin → `cron.model` in `config.yaml` → the global default from `hermes model`.
 

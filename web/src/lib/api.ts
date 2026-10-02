@@ -646,6 +646,10 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
+  getCsvQualityHistory: (jobId: string, profile = "default", limit = 20) =>
+    fetchJSON<CsvQualityHistoryResponse>(
+      `/api/cron/jobs/${encodeURIComponent(jobId)}/csv-quality/history?profile=${encodeURIComponent(profile)}&limit=${Math.max(1, Math.min(limit, 100))}`,
+    ),
   instantiateAutomationBlueprint: (
     body: { blueprint: string; values: Record<string, string> },
     profile = "default",
@@ -2330,6 +2334,8 @@ export interface CsvQualityPreview {
   sample_limited: boolean;
   finding_count: number;
   counts: Record<string, number>;
+  alert_threshold: number;
+  alert_exceeded: boolean;
   findings_truncated: boolean;
   output_dir_status: "ready" | "will_be_created";
   sample_findings: Array<{
@@ -2338,6 +2344,26 @@ export interface CsvQualityPreview {
     column: string;
     note: string;
   }>;
+}
+
+export interface CsvQualityRun {
+  run_at: string;
+  input_file: string;
+  row_count: number;
+  finding_count: number;
+  alert_threshold: number;
+  alert_exceeded: boolean;
+  previous_finding_count: number | null;
+  finding_delta: number | null;
+  counts: Record<string, number>;
+  report_name: string;
+}
+
+export interface CsvQualityHistoryResponse {
+  runs: CsvQualityRun[];
+  limit: number;
+  available: boolean;
+  configuration_changed: boolean;
 }
 
 export interface SkillInfo {

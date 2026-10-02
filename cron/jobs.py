@@ -365,8 +365,9 @@ def fire_claim_fence(job_id: str, *, expected_owner: str):
 
 
 # Fields that must never change after creation: ``id`` is a path component under OUTPUT_DIR, so an
-# update could leak ``../escape``/absolute/nested values into output writes/deletes.
-_IMMUTABLE_JOB_FIELDS = frozenset({"id"})
+# update could leak ``../escape``/absolute/nested values into output writes/deletes. Blueprint
+# metadata is creation provenance used by dashboard readers and is not an editable job setting.
+_IMMUTABLE_JOB_FIELDS = frozenset({"id", "blueprint_metadata"})
 
 
 def _job_output_dir(job_id: str) -> Path:
@@ -1589,6 +1590,20 @@ _UPDATE_FIELD_NORMALIZERS: Dict[str, Callable[[Any], Any]] = {
 }
 
 
+def _normalize_blueprint_metadata(value: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError("blueprint_metadata must be a JSON object")
+    try:
+        packed = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("blueprint_metadata must contain JSON-compatible values") from exc
+    if len(packed.encode("utf-8")) > 8192:
+        raise ValueError("blueprint_metadata exceeds the 8192-byte limit")
+    return json.loads(packed)
+
+
 def _compute_provider_model_snapshots(
     *, provider: Any, model: Any, base_url: Any, no_agent: Any,
 ) -> Tuple[Optional[str], Optional[str]]:
@@ -1696,6 +1711,7 @@ def create_job(
     monitor_url: Optional[str] = None,
     reasoning_effort: Optional[str] = None,
     failure_deliver: Optional[str] = None,
+    blueprint_metadata: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Create a new cron job and return the stored record.
 
@@ -1722,6 +1738,7 @@ def create_job(
     normalized_skills = _normalize_skill_list(skill, skills)
     normalized_attach = attach_to_session if isinstance(attach_to_session, bool) else None
     normalized_reasoning_effort = _normalize_reasoning_effort(reasoning_effort)
+    normalized_blueprint_metadata = _normalize_blueprint_metadata(blueprint_metadata)
 
     _validate_job_mode_invariants(f["monitor_script"], f["monitor_url"], f["no_agent"], f["script"])
     prompt_text = _coerce_job_text(prompt).strip()
@@ -1789,6 +1806,8 @@ def create_job(
     ):
         if value is not None:
             job[key] = value
+    if normalized_blueprint_metadata is not None:
+        job["blueprint_metadata"] = normalized_blueprint_metadata
 
     with _jobs_lock():
         save_jobs(load_jobs() + [job])

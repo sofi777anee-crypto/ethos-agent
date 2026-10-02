@@ -26,6 +26,7 @@ def run_report(tmp_path: Path, csv_text: str, config: dict):
         capture_output=True,
         text=True,
         check=False,
+        cwd=tmp_path,
     )
     return source, output_dir, result
 
@@ -128,6 +129,7 @@ def test_rejects_relative_paths_and_invalid_threshold(tmp_path):
             capture_output=True,
             text=True,
             check=False,
+            cwd=tmp_path,
         )
         assert result.returncode == 2
         assert message in json.loads(result.stderr)["error"]

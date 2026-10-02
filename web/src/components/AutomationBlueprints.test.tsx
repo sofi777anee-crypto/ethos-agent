@@ -39,6 +39,15 @@ const blueprint: AutomationBlueprint = {
       optional: false,
       help: "",
     },
+    {
+      name: "alert_threshold",
+      type: "text",
+      label: "Alert above this many findings",
+      default: "0",
+      options: [],
+      optional: false,
+      help: "A run is flagged when findings exceed this number; 0 flags any finding.",
+    },
   ],
 };
 
@@ -74,6 +83,8 @@ describe("AutomationBlueprints CSV preflight", () => {
       sample_limited: true,
       finding_count: 1,
       counts: { missing_value: 1 },
+      alert_threshold: 0,
+      alert_exceeded: true,
       findings_truncated: false,
       output_dir_status: "will_be_created",
       sample_findings: [
@@ -100,10 +111,11 @@ describe("AutomationBlueprints CSV preflight", () => {
 
     expect(preview).toHaveBeenCalledWith({
       blueprint: "csv-quality-report",
-      values: { input_path: "/tmp/orders.csv", time: "09:00" },
+      values: { input_path: "/tmp/orders.csv", time: "09:00", alert_threshold: "0" },
     });
     expect(scheduleButton.disabled).toBe(false);
     expect(container.textContent).toContain("preview limit: first 200");
+    expect(container.textContent).toContain("threshold: 0 (ALERT)");
     expect(container.textContent).toContain("No report was written.");
     expect(container.textContent).not.toContain("raw CSV values");
     expect(schedule).not.toHaveBeenCalled();

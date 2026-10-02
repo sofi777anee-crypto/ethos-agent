@@ -89,8 +89,12 @@ class TestScheduleResolution:
         assert spec["skills"] == ["csv-quality-report"]
         assert "/data/orders.csv" in spec["prompt"]
         assert "do not send messages" in spec["prompt"]
+        assert "alert_threshold=0" in spec["prompt"]
+        assert "prior comparable run" in spec["prompt"]
         schema = blueprint_form_schema(blueprint)
         assert "input_path" in [field["name"] for field in schema["fields"]]
+        fields = {field["name"]: field for field in schema["fields"]}
+        assert fields["alert_threshold"]["default"] == "0"
 
     def test_defaults_fill_when_omitted(self):
         spec = fill_blueprint(get_blueprint("morning-brief"), {})
