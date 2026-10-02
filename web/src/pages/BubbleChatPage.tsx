@@ -39,8 +39,7 @@ import { copyTextToClipboard } from "@/lib/clipboard";
 import { safeMarkdownUrl } from "@/lib/security";
 import { websiteProjectsApi, type WebsiteProject } from "@/lib/website-projects";
 import { agentProjectsApi, type AgentProject } from "@/lib/agent-projects";
-import { isAgentBuilderRequest } from "@/lib/website-request";
-import { isWebsiteBuilderRequest } from "@/lib/website-request";
+import { classifyTaskIntent } from "@/lib/task-intent";
 import { WebsiteProjectResultCard, type WebsiteProjectAction } from "@/components/WebsiteProjectResultCard";
 import { ModelPickerDialog } from "@/components/ModelPickerDialog";
 import { useTheme } from "@/themes";
@@ -1707,7 +1706,7 @@ export default function BubbleChatPage() {
   }
   async function runWebsiteBuilderRequest(instruction: string) {
     if (websiteBusy || !instruction.trim()) return;
-    const createNewProject = isWebsiteBuilderRequest(instruction);
+    const createNewProject = !websiteProject;
     const userId = `website-user-${Date.now()}`;
     const assistantId = `website-assistant-${Date.now()}`;
     setWebsiteBusy("refresh");
@@ -1912,16 +1911,6 @@ export default function BubbleChatPage() {
   }
   async function sendMessage(textOverride?: string, options: { suppressUserBubble?: boolean; isAutoRetry?: boolean; isResume?: boolean; recoveryHint?: string } = {}) {
     const text = (textOverride ?? draft).trim();
-    if (!textOverride && isAgentBuilderRequest(text)) {
-      setDraft("");
-      void runAgentBuilderRequest(text);
-      return;
-    }
-    if (!textOverride && isWebsiteBuilderRequest(text)) {
-      setDraft("");
-      void runWebsiteBuilderRequest(text);
-      return;
-    }
     if (!textOverride) {
       const setup = inferChatSetup(text);
       if (setup) {
@@ -1932,6 +1921,20 @@ export default function BubbleChatPage() {
     }
     const gateway = gatewayRef.current;
     if ((!text && attachments.length === 0) || !gateway || !sessionId) return;
+    if (!textOverride && text) {
+      let intent: Awaited<ReturnType<typeof classifyTaskIntent>> = { route: "chat", confidence: 0, goal: "", capabilities: [] };
+      try { intent = await classifyTaskIntent(text); } catch { /* semantic routing is optional; normal chat remains available */ }
+      if (intent.confidence >= 0.65 && intent.route === "agent") {
+        setDraft("");
+        void runAgentBuilderRequest(text);
+        return;
+      }
+      if (intent.confidence >= 0.65 && intent.route === "website") {
+        setDraft("");
+        void runWebsiteBuilderRequest(text);
+        return;
+      }
+    }
     pendingToolDescriptionRef.current = null;
     casualRequestRef.current = !requiresExecutionTools(text);
     startTask();

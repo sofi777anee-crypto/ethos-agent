@@ -60,6 +60,17 @@ class AgentTestBody(BaseModel):
     force: bool = False
 
 
+class TaskIntentBody(BaseModel):
+    text: str = Field(min_length=1, max_length=_MAX_PROMPT)
+
+
+class TaskIntent(BaseModel):
+    route: str
+    confidence: float
+    goal: str
+    capabilities: list[str]
+
+
 def _root() -> Path:
     root = (get_hermes_home() / "agent-projects").resolve()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -102,6 +113,30 @@ def _save_meta(project: Path, meta: dict[str, Any]) -> None:
 
 def _safe_text(value: Any, limit: int = 500) -> str:
     return str(value or "")[:limit]
+
+
+def _classify_task_intent(text: str) -> dict[str, Any]:
+    """Ask the configured Hermes model to understand the request semantically.
+
+    This deliberately does not use keyword routing. The model may infer that a
+    request describes a website, an autonomous assistant, or another executable
+    project even when the user never uses those nouns.
+    """
+    from openai import OpenAI
+
+    client = OpenAI(timeout=12, max_retries=0)
+    response = client.chat.completions.create(
+        model=os.getenv("HERMES_TASK_ROUTER_MODEL", os.getenv("HERMES_WEBSITE_BUILDER_MODEL", "gpt-5-mini")),
+        messages=[
+            {"role": "system", "content": "You are Hermes intent router. Understand the user's meaning and choose exactly one route: chat for questions/conversation or ordinary execution, website for requests to design/build/change a website or web app, agent for requests to create a reusable autonomous assistant/system with its own tools, memory, workflow, or integrations. Do not require the user to use any particular word. Use the full context and implied goal. Return only JSON."},
+            {"role": "user", "content": text},
+        ],
+        max_completion_tokens=180,
+        response_format={"type": "json_schema", "json_schema": {"name": "task_intent", "strict": True, "schema": {"type": "object", "properties": {"route": {"type": "string", "enum": ["chat", "website", "agent"]}, "confidence": {"type": "number", "minimum": 0, "maximum": 1}, "goal": {"type": "string"}, "capabilities": {"type": "array", "items": {"type": "string"}}}, "required": ["route", "confidence", "goal", "capabilities"], "additionalProperties": False}}},
+    )
+    content = response.choices[0].message.content or "{}"
+    result = TaskIntent.model_validate_json(content)
+    return result.model_dump()
 
 
 def _credential_values() -> dict[str, str]:
@@ -257,3 +292,13 @@ def test_agent_project(project_id: str, request: Request, body: AgentTestBody | 
 def agent_capabilities():
     values = _credential_values()
     return {"enabled": bool(values), "use_env_keys": bool(values), "providers": [{"provider": provider, "configured": any(values.get(key, "").strip() for key in keys), "capabilities": [cap for cap, providers in _CAPABILITY_PROVIDERS.items() if provider in providers]} for provider, keys in _PROVIDER_KEYS.items()]}
+
+
+@router.post("/api/task-intent", response_model=TaskIntent)
+def task_intent(body: TaskIntentBody):
+    try:
+        return _classify_task_intent(body.text)
+    except Exception:
+        # Routing must never prevent ordinary chat. The caller treats this as
+        # the neutral route and sends the original request to the main agent.
+        return TaskIntent(route="chat", confidence=0, goal="", capabilities=[])
