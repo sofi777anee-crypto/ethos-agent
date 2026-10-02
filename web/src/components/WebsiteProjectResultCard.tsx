@@ -1,6 +1,7 @@
-import { Clock3, Eye, FileCode2, Globe, Loader2, RotateCw, Sparkles, Undo2 } from "lucide-react";
+import { Check, Clock3, Eye, FileCode2, Globe, Loader2, RotateCw, Share2, Sparkles, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
+import { copyTextToClipboard } from "@/lib/clipboard";
 import { websiteProjectsApi, type WebsiteJobEvent, type WebsiteProject, type WebsiteVerificationReport, useWebsitePreviewTicket } from "@/lib/website-projects";
 
 export type WebsiteProjectAction = "refresh" | "publish" | "pause" | "resume" | "cancel" | "retry" | null;
@@ -30,8 +31,12 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
   const [events, setEvents] = useState<WebsiteJobEvent[]>([]);
   const [verificationReport, setVerificationReport] = useState<WebsiteVerificationReport | null>(null);
   const [verificationLoading, setVerificationLoading] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
   const previewTicket = useWebsitePreviewTicket(project.id, project.status === "Preview ready" || project.status === "Published");
   const previewUrl = previewTicket ? websiteProjectsApi.previewUrl(project.id, "index.html", project.active_version, previewTicket) : "";
+  const shareUrl = previewUrl && typeof window !== "undefined"
+    ? new URL(previewUrl, window.location.origin).toString()
+    : "";
   const version = project.active_version || project.versions.at(-1) || "1";
   const published = Boolean(project.published_url) || project.status === "Published";
   const updatedAt = project.updated_at > 10_000_000_000 ? project.updated_at : project.updated_at * 1000;
@@ -79,6 +84,14 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
     try { await websiteProjectsApi.writeFile(project.id, selectedFile, fileContent); onRefresh(); }
     catch { setFileError("تعذر حفظ الملف. تحقق من الاتصال ثم حاول مرة أخرى."); }
     finally { setSavingFile(false); }
+  }
+  async function copyShareLink() {
+    if (!shareUrl) return;
+    const copied = await copyTextToClipboard(shareUrl);
+    if (copied) {
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 2200);
+    }
   }
 
   return (
@@ -128,6 +141,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
         {project.files?.length ? <details className="website-files-panel"><summary><FileCode2 className="h-4 w-4" />Files and versions</summary><div className="website-files-list">{project.files.slice(0, 80).map((file) => <button type="button" key={file} onClick={() => { setSelectedFile(file); setFileError(null); }}>{file}</button>)}</div>{selectedFile ? <div className="website-editor"><textarea value={fileContent} onChange={(event) => setFileContent(event.target.value)} spellCheck={false} aria-label={`تحرير ${selectedFile}`} /><button type="button" onClick={() => void saveSelectedFile()} disabled={savingFile || busy !== null}>{savingFile ? "Saving…" : "Save file"}</button>{fileError ? <span className="website-file-error" role="alert">{fileError}</span> : null}</div> : null}{selectedFile && project.versions.length > 1 ? <div className="website-compare"><label>Compare with <select value={compareVersion} onChange={(event) => setCompareVersion(event.target.value)}><option value="">Choose version</option>{project.versions.filter((item) => item !== project.active_version).map((item) => <option key={item} value={item}>{item}</option>)}</select></label>{compareVersion ? <div className="website-diff-grid"><div><strong>Current</strong><pre className="website-file-viewer">{fileContent}</pre></div><div><strong>{compareVersion}</strong><pre className="website-file-viewer">{compareContent}</pre></div></div> : null}</div> : null}<div className="website-version-list">{project.versions.map((item) => <button type="button" key={item} onClick={() => onRollback(item)} disabled={busy !== null || item === project.active_version}><Undo2 className="h-3.5 w-3.5" />{item === project.active_version ? `Active ${item}` : `Rollback ${item}`}</button>)}</div></details> : null}
         <div className="website-result-actions">
           {project.status === "Preview ready" || project.status === "Published" ? <a href={previewUrl} target="_blank" rel="noreferrer" className="website-result-action website-result-action-primary"><Eye className="h-4 w-4" />Open preview</a> : null}
+          {project.status === "Preview ready" || project.status === "Published" ? <button type="button" className="website-result-action website-result-action-share" onClick={() => void copyShareLink()} disabled={!shareUrl}>{shareCopied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}{shareCopied ? "Copied temporary link" : "Copy temporary link"}</button> : null}
           {project.published_url ? <a href={project.published_url} target="_blank" rel="noreferrer" className="website-result-action website-result-action-success"><Globe className="h-4 w-4" />Open published site</a> : null}
           {project.status === "Preview ready" || project.status === "Published" ? <button type="button" className="website-result-action" onClick={() => void loadVerificationReport()} disabled={verificationLoading}>{verificationLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}Verification report</button> : null}
           <button type="button" className="website-result-action" onClick={onEdit}><Sparkles className="h-4 w-4" />Ask for changes</button>
@@ -137,7 +151,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
           {project.status === "Draft" ? <button type="button" className="website-result-action website-result-action-primary" onClick={onBuild} disabled={busy !== null}><RotateCw className={cn("h-4 w-4", busy === "refresh" && "animate-spin")} />Build preview</button> : null}
           <button type="button" className="website-result-action" onClick={project.status === "Failed" ? onRetry : onRefresh} disabled={busy !== null}><RotateCw className={cn("h-4 w-4", busy === "refresh" && "animate-spin")} />{project.status === "Failed" ? "Retry" : "Refresh"}</button>
         </div>
-        <span className="website-result-hint">Your site is ready to review. Changes stay in this conversation.</span>
+        <span className="website-result-hint">Your site is ready to review. The temporary preview link expires after 20 minutes and stays scoped to this project.</span>
       </footer>
     </section>
   );
