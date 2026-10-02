@@ -1,9 +1,8 @@
 import { Typography } from "@nous-research/ui/ui/components/typography/index";
-import type { StatusResponse } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 
-export function SidebarFooter(_props: SidebarFooterProps) {
+export function SidebarFooter() {
   const { t } = useI18n();
 
   return (
@@ -34,8 +33,4 @@ export function SidebarFooter(_props: SidebarFooterProps) {
       </a>
     </div>
   );
-}
-
-interface SidebarFooterProps {
-  status: StatusResponse | null;
 }
