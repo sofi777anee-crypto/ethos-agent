@@ -1,6 +1,7 @@
 from __future__ import annotations
 import base64
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -16,7 +17,7 @@ from hermes_cli.dashboard_auth.ws_tickets import (
     validate_agent_run_share_ticket,
     validate_agent_preview_ticket,
 )
-from hermes_cli.web_routers.agent_projects import AgentAttachment, AgentEvaluationBody, AgentRunBody, _allowed_preview_files, _evaluate_run, _read_run_history, _record_run, _record_session, _run_project, _safe_preview_file, _session_context, _stream_project_run
+from hermes_cli.web_routers.agent_projects import AgentAttachment, AgentEvaluationBody, AgentRunBody, _access, _allowed_preview_files, _evaluate_run, _read_run_history, _record_run, _record_session, _run_project, _safe_preview_file, _session_context, _stream_project_run, _write_collaborators
 
 
 @pytest.fixture(autouse=True)
@@ -44,6 +45,17 @@ def test_run_share_ticket_is_bound_to_project_and_run_and_revocable():
     revoke_agent_run_share_ticket(ticket, project_id="a" * 24, run_id="run-1", user_id="user-1")
     with pytest.raises(TicketInvalid):
         validate_agent_run_share_ticket(ticket, project_id="a" * 24, run_id="run-1")
+
+
+def test_collaborator_roles_limit_access(tmp_path: Path):
+    project = tmp_path / ("i" * 24)
+    project.mkdir()
+    (project / "project.json").write_text('{"id":"' + "i" * 24 + '","owner_id":"owner","status":"ready"}', encoding="utf-8")
+    _write_collaborators(project, [{"user_id": "runner", "role": "runner"}])
+    request = SimpleNamespace(state=SimpleNamespace(session=SimpleNamespace(user_id="runner")))
+    assert _access(project, request, "runner")["access_role"] == "runner"
+    with pytest.raises(HTTPException):
+        _access(project, request, "editor")
 
 
 def test_allowed_files_exclude_secrets_and_escape_paths(tmp_path: Path):

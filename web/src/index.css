@@ -1990,6 +1990,13 @@ html[dir="rtl"] {
 .agent-run-share-link, .agent-run-share, .agent-run-revoke { grid-column:1 / -1; justify-self:start; border:1px solid #bfdbfe; border-radius:.4rem; padding:.25rem .45rem; color:#1d4ed8; background:#eff6ff; font-size:.63rem; }
 .agent-run-revoke { border-color:#fecaca; color:#b91c1c; background:#fff1f2; }
 .agent-run-share-error { color:#b91c1c; }
+.agent-collaborators { display:grid; gap:.45rem; padding:.45rem; border:1px solid #dbeafe; border-radius:.5rem; background:#fff; font-size:.68rem; }
+.agent-collaborators summary { cursor:pointer; color:#1e3a8a; font-weight:650; }
+.agent-collaborator-form { display:grid; grid-template-columns:1fr auto auto; gap:.35rem; }
+.agent-collaborator-form input, .agent-collaborator-form select { min-width:0; border:1px solid #cbd5e1; border-radius:.35rem; padding:.3rem; font-size:.68rem; }
+.agent-collaborator-form button, .agent-collaborator-row button { border:1px solid #bfdbfe; border-radius:.35rem; padding:.3rem .45rem; color:#1d4ed8; background:#eff6ff; font-size:.65rem; }
+.agent-collaborator-row { display:grid; grid-template-columns:1fr auto auto; gap:.4rem; align-items:center; border-top:1px solid #e2e8f0; padding-top:.35rem; }
+.agent-collaborator-row strong { color:#64748b; font-size:.62rem; }
 .agent-run-panel textarea { min-height:4.5rem; resize:vertical; border:1px solid #cbd5e1; border-radius:.5rem; padding:.6rem; color:#172033; background:#fff; font-size:.75rem; }
 .agent-run-controls { display:flex; flex-wrap:wrap; gap:.45rem; }
 .agent-run-controls button { border:0; border-radius:.5rem; padding:.45rem .7rem; color:#fff; background:#1d4ed8; font-size:.72rem; font-weight:650; }

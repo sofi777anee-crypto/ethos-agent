@@ -25,7 +25,7 @@ import uuid
 import zipfile
 from html import escape
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
@@ -96,6 +96,11 @@ class AgentEvaluationBody(BaseModel):
     note: str = Field(default="", max_length=_MAX_EVALUATION_NOTE)
 
 
+class CollaboratorBody(BaseModel):
+    user_id: str = Field(min_length=1, max_length=128)
+    role: Literal["viewer", "runner", "editor"]
+
+
 class AgentRunBody(BaseModel):
     input: str = Field(default="", max_length=4_000)
     session_id: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_-]{8,64}$")
@@ -145,11 +150,42 @@ def _read_meta(project: Path) -> dict[str, Any]:
         raise HTTPException(404, "Agent project not found") from None
 
 
-def _owned(project: Path, request: Request) -> dict[str, Any]:
+_ROLE_LEVELS = {"viewer": 1, "runner": 2, "editor": 3}
+
+
+def _collaborators_path(project: Path) -> Path:
+    return project / ".collaborators.json"
+
+
+def _read_collaborators(project: Path) -> list[dict[str, Any]]:
+    try:
+        value = json.loads(_collaborators_path(project).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    return value if isinstance(value, list) else []
+
+
+def _write_collaborators(project: Path, collaborators: list[dict[str, Any]]) -> None:
+    temporary = project / f".collaborators.{uuid.uuid4().hex}.tmp"
+    temporary.write_text(json.dumps(collaborators, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(_collaborators_path(project))
+
+
+def _access(project: Path, request: Request, required: Literal["viewer", "runner", "editor"] = "viewer") -> dict[str, Any]:
     meta = _read_meta(project)
-    if str(meta.get("owner_id", "local")) != _owner_id(request):
+    user_id = _owner_id(request)
+    owner_id = str(meta.get("owner_id", "local"))
+    if owner_id == user_id:
+        meta = dict(meta, access_role="owner")
+        return meta
+    role = next((str(item.get("role")) for item in _read_collaborators(project) if str(item.get("user_id")) == user_id), None)
+    if role not in _ROLE_LEVELS or _ROLE_LEVELS[role] < _ROLE_LEVELS[required]:
         raise HTTPException(404, "Agent project not found")
-    return meta
+    return dict(meta, access_role=role)
+
+
+def _owned(project: Path, request: Request) -> dict[str, Any]:
+    return _access(project, request, "viewer")
 
 
 def _save_meta(project: Path, meta: dict[str, Any]) -> None:
@@ -619,9 +655,8 @@ def list_agent_projects(request: Request):
     for project in _root().iterdir():
         if project.is_dir() and (project / "project.json").is_file():
             try:
-                meta = _read_meta(project)
-                if meta.get("owner_id", "local") == _owner_id(request):
-                    projects.append(meta)
+                meta = _access(project, request, "viewer")
+                projects.append(meta)
             except HTTPException:
                 continue
     return {"projects": sorted(projects, key=lambda item: item.get("updated_at", 0), reverse=True)}
@@ -647,6 +682,40 @@ def create_agent_project(request: Request, body: AgentCreateBody):
 def get_agent_project(project_id: str, request: Request):
     project = _project_dir(project_id)
     return _owned(project, request)
+
+
+@router.get("/api/agent-projects/{project_id}/collaborators")
+def list_collaborators(project_id: str, request: Request):
+    project = _project_dir(project_id)
+    meta = _access(project, request, "viewer")
+    return {"owner_id": meta.get("owner_id", "local"), "collaborators": _read_collaborators(project)}
+
+
+@router.post("/api/agent-projects/{project_id}/collaborators")
+def upsert_collaborator(project_id: str, request: Request, body: CollaboratorBody):
+    project = _project_dir(project_id)
+    meta = _access(project, request, "editor")
+    user_id = body.user_id.strip()
+    if not user_id or user_id == str(meta.get("owner_id", "local")):
+        raise HTTPException(400, "The owner cannot be added as a collaborator")
+    collaborators = [item for item in _read_collaborators(project) if str(item.get("user_id")) != user_id]
+    if len(collaborators) >= 100:
+        raise HTTPException(413, "Too many collaborators")
+    collaborators.append({"user_id": user_id, "role": body.role, "added_at": time.time(), "added_by": _owner_id(request)})
+    _write_collaborators(project, collaborators)
+    return {"project_id": project_id, "collaborators": collaborators}
+
+
+@router.delete("/api/agent-projects/{project_id}/collaborators/{collaborator_id}")
+def remove_collaborator(project_id: str, collaborator_id: str, request: Request):
+    project = _project_dir(project_id)
+    _access(project, request, "editor")
+    collaborators = _read_collaborators(project)
+    updated = [item for item in collaborators if str(item.get("user_id")) != collaborator_id]
+    if len(updated) == len(collaborators):
+        raise HTTPException(404, "Collaborator not found")
+    _write_collaborators(project, updated)
+    return {"project_id": project_id, "collaborators": updated}
 
 
 @router.get("/api/agent-projects/{project_id}/preview")
@@ -727,7 +796,7 @@ def preview_agent_output(project_id: str, request: Request, file_path: str = "ag
 @router.post("/api/agent-projects/{project_id}/test")
 def test_agent_project(project_id: str, request: Request, body: AgentTestBody | None = None):
     project = _project_dir(project_id)
-    meta = _owned(project, request)
+    meta = _access(project, request, "runner")
     if meta.get("status") != "ready":
         raise HTTPException(409, "Agent project is not ready")
     return {"project": meta, "test": _test_project(project, meta, force=bool(body and body.force))}
@@ -737,7 +806,7 @@ def test_agent_project(project_id: str, request: Request, body: AgentTestBody | 
 def run_agent_project(project_id: str, request: Request, body: AgentRunBody):
     """Run one user-requested agent turn; never exposed through preview tickets."""
     project = _project_dir(project_id)
-    meta = _owned(project, request)
+    meta = _access(project, request, "runner")
     if meta.get("status") != "ready":
         raise HTTPException(409, "Agent project is not ready")
     return _run_project(project, body)
@@ -778,7 +847,7 @@ def share_agent_run(project_id: str, run_id: str, request: Request) -> HTMLRespo
 @router.post("/api/agent-projects/{project_id}/runs/{run_id}/evaluation")
 def evaluate_agent_run(project_id: str, run_id: str, request: Request, body: AgentEvaluationBody):
     project = _project_dir(project_id)
-    _owned(project, request)
+    _access(project, request, "runner")
     return _evaluate_run(project, run_id, body)
 
 
@@ -786,7 +855,7 @@ def evaluate_agent_run(project_id: str, run_id: str, request: Request, body: Age
 def stream_agent_project(project_id: str, request: Request, body: AgentRunBody):
     """Stream one bounded agent run as server-sent events."""
     project = _project_dir(project_id)
-    meta = _owned(project, request)
+    meta = _access(project, request, "runner")
     if meta.get("status") != "ready":
         raise HTTPException(409, "Agent project is not ready")
     if body.session_id:

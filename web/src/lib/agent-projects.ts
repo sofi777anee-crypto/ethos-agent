@@ -37,6 +37,7 @@ export function useAgentPreviewTicket(projectId: string | null | undefined, enab
 export type AgentProject = {
   id: string;
   name: string;
+  access_role?: "owner" | "viewer" | "runner" | "editor";
   prompt: string;
   status: "generating" | "ready" | "failed";
   created_at: number;
@@ -79,6 +80,7 @@ export type AgentRunResult = {
 export type AgentAttachmentInput = { name: string; content_base64: string; mime_type?: string; size?: number };
 export type AgentRunHistory = AgentRunResult & { input: string; output?: string; created_at: number; attachment_names?: string[]; rating?: number; evaluation_note?: string };
 export type AgentRunShareTicket = { ticket: string; ttl_seconds: number };
+export type AgentCollaborator = { user_id: string; role: "viewer" | "runner" | "editor"; added_at: number; added_by?: string };
 
 export type AgentCapability = { provider: string; configured: boolean; capabilities: string[] };
 
@@ -87,6 +89,9 @@ export const agentProjectsApi = {
   capabilities: () => fetchJSON<{ enabled: boolean; use_env_keys: boolean; providers: AgentCapability[] }>("/api/agent-capabilities"),
   create: (prompt: string, name?: string) => fetchJSON<AgentProject>("/api/agent-projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, name }) }),
   get: (id: string) => fetchJSON<AgentProject>(`/api/agent-projects/${encodeURIComponent(id)}`),
+  collaborators: (id: string) => fetchJSON<{ owner_id: string; collaborators: AgentCollaborator[] }>(`/api/agent-projects/${encodeURIComponent(id)}/collaborators`),
+  upsertCollaborator: (id: string, userId: string, role: AgentCollaborator["role"]) => fetchJSON<{ collaborators: AgentCollaborator[] }>(`/api/agent-projects/${encodeURIComponent(id)}/collaborators`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: userId, role }) }),
+  removeCollaborator: (id: string, userId: string) => fetchJSON<{ collaborators: AgentCollaborator[] }>(`/api/agent-projects/${encodeURIComponent(id)}/collaborators/${encodeURIComponent(userId)}`, { method: "DELETE" }),
   test: (id: string, force = false) => fetchJSON<{ project: AgentProject; test: AgentTest }>(`/api/agent-projects/${encodeURIComponent(id)}/test`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ force }) }),
   run: (id: string, input: string) => fetchJSON<AgentRunResult>(`/api/agent-projects/${encodeURIComponent(id)}/run`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input }) }),
   history: (id: string) => fetchJSON<{ runs: AgentRunHistory[] }>(`/api/agent-projects/${encodeURIComponent(id)}/runs`),
