@@ -295,6 +295,10 @@ def _task_graph_for_kind(kind: str) -> list[dict[str, Any]]:
         *[{"key": key, "title": title, "depends_on": dependencies, "contract": contract} for key, title, dependencies, contract in middle],
         {"key": "succeeded", "title": "تأكيد اكتمال المهمة", "depends_on": [middle[-1][0]] if middle else ["running"], "contract": common["succeeded"]["contract"], "max_attempts": 1},
     ]
+    if kind == "build":
+        for step in graph:
+            if step["key"] == "browser_verified":
+                step.update(tool="website.verify_preview", repair_tool="website.repair_preview", max_attempts=2)
     return graph
 
 

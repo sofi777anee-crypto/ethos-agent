@@ -29,7 +29,7 @@ def execute_task(*, task_id: str, owner_id: str) -> dict[str, Any]:
     task_runtime.sync_source(source=state["source"], source_id=state["source_id"], owner_id=owner_id, status="running", phase="executing")
     task_runtime.record_event(source=state["source"], source_id=state["source_id"], owner_id=owner_id, event_type="execution_started", phase="executing", message="Execution adapter started", details={"plan_hash": plan.get("plan_hash")})
 
-    max_iterations = max(1, len(state["steps"]) * 2)
+    max_iterations = max(1, sum(max(1, int(step.get("max_attempts") or 1)) + 1 for step in state["steps"]))
     for _ in range(max_iterations):
         state = task_runtime.task_state(task_id=task_id, owner_id=owner_id)
         assert state is not None
@@ -57,6 +57,25 @@ def execute_task(*, task_id: str, owner_id: str) -> dict[str, Any]:
                 task_runtime.record_event(source=state["source"], source_id=state["source_id"], owner_id=owner_id, event_type="step_completed", phase=key, message=f"Completed step: {key}", details=evidence)
             except Exception as exc:
                 message = str(exc)[:2000]
+                attempt_number = int(step.get("attempt") or 0) + 1
+                repair_tool = str(step.get("repair_tool") or "").strip()
+                max_attempts = max(1, int(step.get("max_attempts") or 1))
+                if repair_tool and attempt_number < max_attempts:
+                    try:
+                        repair_input = step.get("repair_input_json") if isinstance(step.get("repair_input_json"), dict) else {}
+                        repair_input = {**repair_input, "failure": message, "step_key": key}
+                        repair_evidence = execute_tool(
+                            repair_tool,
+                            repair_input,
+                            {"task_id": task_id, "owner_id": owner_id, "step_key": key, "plan_hash": plan.get("plan_hash")},
+                            approved=plan.get("approval_status") in {"approved", "not_required"},
+                        )
+                        task_runtime.update_step(task_id=task_id, step_key=key, status="pending", progress=0, evidence={"repair": repair_evidence})
+                        task_runtime.record_event(source=state["source"], source_id=state["source_id"], owner_id=owner_id, event_type="step_repaired", phase=key, message=f"Repair completed; retrying step: {key}", details=repair_evidence)
+                        task_runtime.update_step(task_id=task_id, step_key=key, status="pending", progress=0, evidence={"repair": repair_evidence})
+                        break
+                    except Exception as repair_exc:
+                        message = f"{message}; repair failed: {str(repair_exc)[:1200]}"
                 task_runtime.update_step(task_id=task_id, step_key=key, status="failed", error=message, evidence={"error": message})
                 task_runtime.sync_source(source=state["source"], source_id=state["source_id"], owner_id=owner_id, status="failed", phase="failed", error=message)
                 task_runtime.record_event(source=state["source"], source_id=state["source_id"], owner_id=owner_id, event_type="step_failed", phase=key, message=message, details={"tool": step.get("tool_name")})

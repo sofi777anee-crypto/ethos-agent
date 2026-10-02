@@ -220,8 +220,10 @@ def register_real_tools() -> None:
         except ValueError:
             pass
     from hermes_cli.web_routers.browser_adapter import register_browser_tools
+    from hermes_cli.web_routers.website_tools import register_website_tools
 
     register_browser_tools()
+    register_website_tools()
 
 
 __all__ = ["ToolInputError", "register_real_tools"]

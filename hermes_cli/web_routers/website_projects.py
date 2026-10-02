@@ -32,6 +32,7 @@ from hermes_cli.config import get_hermes_home
 from hermes_cli.web_routers.website_task_orchestrator import run_task
 from hermes_cli.web_routers import website_job_queue
 from hermes_cli.web_routers.website_browser_verifier import verify_preview, verify_published
+from hermes_cli.web_routers.tool_registry import execute_tool
 
 router = APIRouter()
 _PROJECT_ID = re.compile(r"^[a-f0-9]{16,64}$")
@@ -931,15 +932,22 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
             version = f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
             snapshot = project / "versions" / version
             browser_report = None
+            browser_context = {"task_id": str(_read_meta(project).get("job_id") or project.name), "project_path": str(project)}
             for repair_attempt in range(_MAX_BROWSER_REPAIR_ATTEMPTS + 1):
                 try:
-                    browser_report = verify_preview(output, timeout=_BUILD_TIMEOUT, artifact_dir=snapshot / "verification" / f"attempt-{repair_attempt}")
+                    browser_result = execute_tool(
+                        "website.verify_preview",
+                        {"output_path": str(output), "artifact_dir": str(snapshot / "verification" / f"attempt-{repair_attempt}"), "timeout": _BUILD_TIMEOUT},
+                        browser_context,
+                        approved=True,
+                    )
+                    browser_report = browser_result["report"]
                     break
                 except RuntimeError as browser_error:
                     if repair_attempt >= _MAX_BROWSER_REPAIR_ATTEMPTS:
                         raise
                     _record_project_event(project, "browser_verification_failed", "Browser verification failed; starting automatic repair", phase="browser_verification_failed", details={"attempt": repair_attempt, "error": str(browser_error)})
-                    _repair_preview_with_opencode(project, str(browser_error), _cancel_event)
+                    execute_tool("website.repair_preview", {"failure": str(browser_error)}, browser_context, approved=True)
                     if package.exists():
                         subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
                     output = source / "dist" if (source / "dist").is_dir() else source

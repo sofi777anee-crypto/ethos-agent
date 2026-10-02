@@ -93,6 +93,8 @@ def _connect() -> sqlite3.Connection:
             checkpoint TEXT,
             tool_name TEXT NOT NULL DEFAULT 'runtime.checkpoint',
             input_json TEXT,
+            repair_tool TEXT,
+            repair_input_json TEXT,
             created_at REAL NOT NULL,
             updated_at REAL NOT NULL,
             UNIQUE(task_id, step_key)
@@ -120,6 +122,8 @@ def _connect() -> sqlite3.Connection:
         "checkpoint": "TEXT",
         "tool_name": "TEXT NOT NULL DEFAULT 'runtime.checkpoint'",
         "input_json": "TEXT",
+        "repair_tool": "TEXT",
+        "repair_input_json": "TEXT",
     }.items():
         if name not in columns:
             conn.execute(f"ALTER TABLE task_steps ADD COLUMN {name} {definition}")
@@ -173,8 +177,8 @@ def plan_steps(task_id: str, steps: list[dict[str, Any]]) -> None:
             depends_on = [str(item)[:100] for item in (spec.get("depends_on") or [])]
             contract = spec.get("completion_contract") or spec.get("contract") or {}
             conn.execute(
-                "INSERT INTO task_steps (task_id, step_key, position, title, status, phase, progress, depends_on, max_attempts, completion_contract, tool_name, input_json, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, 0, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(task_id, step_key) DO UPDATE SET title = excluded.title, position = excluded.position, depends_on = excluded.depends_on, max_attempts = excluded.max_attempts, completion_contract = excluded.completion_contract, tool_name = excluded.tool_name, input_json = excluded.input_json, updated_at = excluded.updated_at",
-                (task_id, key, position, title, key, _json(depends_on), max(1, min(int(spec.get("max_attempts", 2)), 5)), _json(contract), str(spec.get("tool") or "runtime.checkpoint")[:120], _json(spec.get("input") if isinstance(spec.get("input"), dict) else {}), now, now),
+                "INSERT INTO task_steps (task_id, step_key, position, title, status, phase, progress, depends_on, max_attempts, completion_contract, tool_name, input_json, repair_tool, repair_input_json, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(task_id, step_key) DO UPDATE SET title = excluded.title, position = excluded.position, depends_on = excluded.depends_on, max_attempts = excluded.max_attempts, completion_contract = excluded.completion_contract, tool_name = excluded.tool_name, input_json = excluded.input_json, repair_tool = excluded.repair_tool, repair_input_json = excluded.repair_input_json, updated_at = excluded.updated_at",
+                (task_id, key, position, title, key, _json(depends_on), max(1, min(int(spec.get("max_attempts", 2)), 5)), _json(contract), str(spec.get("tool") or "runtime.checkpoint")[:120], _json(spec.get("input") if isinstance(spec.get("input"), dict) else {}), str(spec.get("repair_tool") or "").strip()[:120] or None, _json(spec.get("repair_input") if isinstance(spec.get("repair_input"), dict) else {}), now, now),
             )
 
 
@@ -242,7 +246,7 @@ def _steps(conn: sqlite3.Connection, task_id: str) -> list[dict[str, Any]]:
     result = []
     for row in rows:
         item = dict(row)
-        for field in ("evidence", "depends_on", "completion_contract", "checkpoint", "input_json"):
+        for field in ("evidence", "depends_on", "completion_contract", "checkpoint", "input_json", "repair_input_json"):
             try:
                 item[field] = json.loads(item[field]) if item[field] else None
             except (TypeError, ValueError):
