@@ -20,6 +20,7 @@ Lanes:
 * ``site``        — Docusaurus + generated skill docs.
 * ``scan``        — supply-chain scan (Python files, .pth, setup hooks).
 * ``deps``        — pyproject.toml dependency bounds check.
+* ``dep_audit``   — isolated web / website npm and Python lock audits.
 * ``uv_lock``     — ``uv lock --check``. Re-resolves the whole graph against
   PyPI, so a diff that touches neither ``pyproject.toml`` nor ``uv.lock``
   must not run it.
@@ -70,6 +71,14 @@ _FRONTEND = ("ui-tui/", "web/", "apps/")  # TS typecheck-matrix packages
 # Shipped page outside those packages, exercised by the desktop Electron suite.
 _FRONTEND_FILES = {"scripts/desktop-update/ui.html"}
 _ROOT_NPM = {"package.json", "package-lock.json"}  # shifts every package's tree
+_DEPENDENCY_AUDIT_FILES = {
+    "pyproject.toml",
+    "uv.lock",
+    "web/package.json",
+    "web/package-lock.json",
+    "website/package.json",
+    "website/package-lock.json",
+}
 _DOCKER_META = ("docker/", ".hadolint.yml", "Dockerfile") # docker setup
 _NIX_PATHS = ("nix/",) # nix files
 _NIX_FILES = {"flake.nix", "flake.lock"} # base nix files
@@ -221,6 +230,7 @@ def classify(files: list[str]) -> dict[str, bool]:
         for f in files
     )
     deps = any(f == "pyproject.toml" for f in files)
+    dep_audit = any(f in _DEPENDENCY_AUDIT_FILES for f in files)
     npm_lock = any(f.split("/")[-1] == "package-lock.json" for f in files)
     docker_meta = any(f.startswith(_DOCKER_META) for f in files)
     
@@ -233,6 +243,7 @@ def classify(files: list[str]) -> dict[str, bool]:
         "site": any(f.startswith(_SITE) for f in files),
         "scan": any(_is_scan(f) for f in files),
         "deps": deps,
+        "dep_audit": dep_audit,
         "uv_lock": any(f in ("pyproject.toml", "uv.lock") for f in files),
         "npm_lock": npm_lock,
         "installer": any(_is_installer(f) for f in files),
@@ -251,6 +262,7 @@ def classify(files: list[str]) -> dict[str, bool]:
         ret["site"] = True
         ret["scan"] = True
         ret["deps"] = True
+        ret["dep_audit"] = True
         ret["uv_lock"] = True
         ret["npm_lock"] = True
         ret["installer"] = True

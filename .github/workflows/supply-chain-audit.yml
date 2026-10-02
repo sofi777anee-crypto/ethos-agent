@@ -38,6 +38,10 @@ on:
         description: Whether pyproject.toml changed.
         type: boolean
         required: true
+      dep_audit:
+        description: Whether scoped Python, web or website dependency files changed.
+        type: boolean
+        required: true
     outputs:
       review_status:
         description: JSON array of review status objects for the review comment assembler.
@@ -255,9 +259,60 @@ jobs:
           echo "::error::PyPI dependencies without upper bounds detected. Add <next_major ceiling per CONTRIBUTING.md policy."
           exit 1
 
+  dependency-audit:
+    name: Audit scoped dependency lockfiles
+    if: inputs.dep_audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 26
+      - name: Install npm 12
+        uses: ./.github/actions/retry
+        with:
+          command: npm install --global npm@12
+      - name: Audit web lockfile outside root workspace scope
+        uses: ./.github/actions/retry
+        with:
+          command: npm audit --workspaces=false
+          working-directory: web
+      - name: Audit website lockfile
+        uses: ./.github/actions/retry
+        with:
+          command: npm audit
+          working-directory: website
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # 8.2.0
+        with:
+          version: "0.9.28"
+          enable-cache: true
+          cache-dependency-glob: |
+            pyproject.toml
+            uv.lock
+      - name: Install Python 3.11
+        uses: ./.github/actions/retry
+        with:
+          command: uv python install 3.11
+      - name: Export locked Python dependency groups
+        uses: ./.github/actions/retry
+        with:
+          command: uv export --locked --all-groups --no-emit-project --format requirements-txt -o /tmp/hermes-locked-requirements.txt
+      - name: Audit Python lock export
+        uses: ./.github/actions/retry
+        with:
+          command: uvx --python 3.11 --from pip-audit pip-audit -r /tmp/hermes-locked-requirements.txt --progress-spinner off
+
   aggregate:
     name: Aggregate review statuses
-    needs: [scan, dep-bounds]
+    needs: [scan, dep-bounds, dependency-audit]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 15

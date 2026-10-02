@@ -39,6 +39,9 @@ outputs:
   deps:
     description: Check pyproject.toml dependency upper bounds.
     value: ${{ steps.classify.outputs.deps }}
+  dep_audit:
+    description: Audit scoped Python, web and website dependency lockfiles.
+    value: ${{ steps.classify.outputs.dep_audit }}
   uv_lock:
     description: Run `uv lock --check` (pyproject.toml / uv.lock changes only).
     value: ${{ steps.classify.outputs.uv_lock }}

@@ -38,6 +38,7 @@ DEFAULT = {
     "site": True,
     "scan": True,
     "deps": True,
+    "dep_audit": True,
     "uv_lock": True,
     "npm_lock": True,
     "installer": True,
@@ -48,7 +49,7 @@ DEFAULT = {
 }
 
 
-def _lanes(python=False, frontend=False, site=False, scan=False, deps=False, uv_lock=False, npm_lock=False, installer=False, desktop_updater=False, rust=False, mcp_catalog=False, docker_meta=False, ci_review=False, python_prod=None, nix=None, docker=None) -> dict[str, bool]:
+def _lanes(python=False, frontend=False, site=False, scan=False, deps=False, dep_audit=False, uv_lock=False, npm_lock=False, installer=False, desktop_updater=False, rust=False, mcp_catalog=False, docker_meta=False, ci_review=False, python_prod=None, nix=None, docker=None) -> dict[str, bool]:
     # python_prod tracks python except for tests-only diffs; default it to
     # python so the majority of cases don't need to spell it out.
     #
@@ -67,6 +68,7 @@ def _lanes(python=False, frontend=False, site=False, scan=False, deps=False, uv_
         "site": site,
         "scan": scan,
         "deps": deps,
+        "dep_audit": dep_audit,
         "uv_lock": uv_lock,
         "npm_lock": npm_lock,
         "installer": installer,
@@ -82,13 +84,16 @@ CASES = {
     "python source → python": (["run_agent.py"], _lanes(python=True, scan=True)),
     # pyproject.toml declares the pytest markers the OS lanes select on, so it
     # also re-arms the desktop_updater integration tests (fail-open).
-    "dep manifest → python": (["pyproject.toml"], _lanes(python=True, scan=True, deps=True, uv_lock=True, desktop_updater=True)),
-    "uv.lock → python": (["uv.lock"], _lanes(python=True, uv_lock=True)),
+    "dep manifest → python": (["pyproject.toml"], _lanes(python=True, scan=True, deps=True, dep_audit=True, uv_lock=True, desktop_updater=True)),
+    "uv.lock → python": (["uv.lock"], _lanes(python=True, dep_audit=True, uv_lock=True)),
     "ts package → frontend": (["apps/desktop/src/app.tsx"], _lanes(frontend=True)),
     "ui-tui → frontend": (["ui-tui/src/entry.ts"], _lanes(frontend=True)),
     # Lockfile bump shifts every TS package's tree, but not the Python suite.
     "root lockfile → frontend, not python": (["package-lock.json"], _lanes(frontend=True, npm_lock=True)),
-    "nested lockfile → npm_lock": (["website/package-lock.json"], _lanes(site=True, npm_lock=True)),
+    "web manifest → frontend + scoped audit": (["web/package.json"], _lanes(frontend=True, dep_audit=True)),
+    "web lockfile → frontend + scoped audit": (["web/package-lock.json"], _lanes(frontend=True, dep_audit=True, npm_lock=True)),
+    "website manifest → site + scoped audit": (["website/package.json"], _lanes(site=True, dep_audit=True)),
+    "nested lockfile → npm_lock": (["website/package-lock.json"], _lanes(site=True, dep_audit=True, npm_lock=True)),
     # A website file the Python suite cannot read stays site-only.
     "website config → site": (["website/docusaurus.config.ts"], _lanes(site=True)),
     # uv lock --check re-resolves against PyPI, so it must stay off for any
@@ -316,6 +321,26 @@ def test_ci_jobs_only_gate_on_detect_outputs_that_detect_actually_declares():
 
     assert referenced, "found no detect-gated jobs — the walk is broken, not the wiring"
     assert referenced - declared == set(), "job(s) gate on an output detect never declares"
+
+
+def test_scoped_dependency_audits_are_wired_and_do_not_use_root_npm_scope():
+    ci = _yaml(".github/workflows/ci.yaml")
+    supply_chain = ci["jobs"]["supply-chain"]
+    assert "dep_audit" in supply_chain["if"]
+    assert "dep_audit" in supply_chain["with"]
+
+    workflow = _yaml(".github/workflows/supply-chain-audit.yml")
+    audit = workflow["jobs"]["dependency-audit"]
+    assert audit["if"] == "inputs.dep_audit"
+    assert "dependency-audit" in workflow["jobs"]["aggregate"]["needs"]
+
+    commands = [
+        step.get("run", "") or step.get("with", {}).get("command", "")
+        for step in audit["steps"]
+    ]
+    assert any("npm audit --workspaces=false" in command for command in commands)
+    assert any("npm audit" in command and "--workspaces=false" not in command for command in commands)
+    assert any("pip-audit" in command for command in commands)
 
 
 def _iter_if_expressions(job: object):
