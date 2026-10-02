@@ -128,13 +128,18 @@ def _classify_task_intent(text: str) -> dict[str, Any]:
     response = client.chat.completions.create(
         model=os.getenv("HERMES_TASK_ROUTER_MODEL", os.getenv("HERMES_WEBSITE_BUILDER_MODEL", "gpt-5-mini")),
         messages=[
-            {"role": "system", "content": "You are Hermes intent router. Understand the user's meaning and choose exactly one route: chat for questions/conversation or ordinary execution, website for requests to design/build/change a website or web app, agent for requests to create a reusable autonomous assistant/system with its own tools, memory, workflow, or integrations. Do not require the user to use any particular word. Use the full context and implied goal. Return only JSON."},
+            {"role": "system", "content": "You are Hermes intent router. Understand the user's meaning and choose exactly one route: chat for questions/conversation or ordinary execution; website only when the primary deliverable is a visual website or web application; agent when the primary deliverable is a reusable autonomous system that operates over time, makes decisions, has tools, memory, workflows, scheduled behavior, integrations, or a dedicated testable runtime. If a request includes both an interface and autonomous behavior, choose agent because the autonomous system is the primary deliverable. Do not require the user to use any particular word. Use the full context and implied goal. Return only JSON."},
             {"role": "user", "content": text},
         ],
-        max_completion_tokens=180,
-        response_format={"type": "json_schema", "json_schema": {"name": "task_intent", "strict": True, "schema": {"type": "object", "properties": {"route": {"type": "string", "enum": ["chat", "website", "agent"]}, "confidence": {"type": "number", "minimum": 0, "maximum": 1}, "goal": {"type": "string"}, "capabilities": {"type": "array", "items": {"type": "string"}}}, "required": ["route", "confidence", "goal", "capabilities"], "additionalProperties": False}}},
+        # Reasoning models may spend completion budget before emitting the
+        # small JSON object; 180 tokens can end with an empty length-truncated
+        # message even for a simple intent decision.
+        max_completion_tokens=1800,
+        response_format={"type": "json_schema", "json_schema": {"name": "task_intent", "strict": True, "schema": {"type": "object", "properties": {"route": {"type": "string", "enum": ["chat", "website", "agent"]}, "confidence": {"type": "number", "minimum": 0, "maximum": 1}, "goal": {"type": "string", "maxLength": 500}, "capabilities": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 120}}}, "required": ["route", "confidence", "goal", "capabilities"], "additionalProperties": False}}},
     )
-    content = response.choices[0].message.content or "{}"
+    content = response.choices[0].message.content or ""
+    if not content.strip():
+        raise RuntimeError("Intent router returned an empty response")
     result = TaskIntent.model_validate_json(content)
     return result.model_dump()
 
