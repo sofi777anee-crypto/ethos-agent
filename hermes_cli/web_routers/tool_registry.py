@@ -32,6 +32,17 @@ class ToolApprovalRequiredError(PermissionError):
 
 
 _REGISTRY: dict[str, ToolSpec] = {}
+_REAL_TOOLS_LOADED = False
+
+
+def _ensure_real_tools() -> None:
+    global _REAL_TOOLS_LOADED
+    if _REAL_TOOLS_LOADED:
+        return
+    from hermes_cli.web_routers.real_tools import register_real_tools
+
+    register_real_tools()
+    _REAL_TOOLS_LOADED = True
 
 
 def register_tool(spec: ToolSpec) -> ToolSpec:
@@ -42,6 +53,7 @@ def register_tool(spec: ToolSpec) -> ToolSpec:
 
 
 def get_tool(name: str) -> ToolSpec:
+    _ensure_real_tools()
     try:
         return _REGISTRY[name]
     except KeyError as exc:
@@ -49,6 +61,7 @@ def get_tool(name: str) -> ToolSpec:
 
 
 def list_tools() -> list[dict[str, Any]]:
+    _ensure_real_tools()
     return [
         {"name": spec.name, "description": spec.description, "capability": spec.capability, "requires_approval": spec.requires_approval, "idempotent": spec.idempotent}
         for spec in sorted(_REGISTRY.values(), key=lambda item: item.name)
@@ -56,6 +69,7 @@ def list_tools() -> list[dict[str, Any]]:
 
 
 def execute_tool(name: str, payload: dict[str, Any] | None, context: dict[str, Any], *, approved: bool) -> dict[str, Any]:
+    _ensure_real_tools()
     spec = get_tool(name)
     if spec.requires_approval and not approved:
         raise ToolApprovalRequiredError(f"Tool requires approval: {name}")
@@ -86,12 +100,5 @@ def _website_contract(payload: dict[str, Any], context: dict[str, Any]) -> dict[
 register_tool(ToolSpec("runtime.checkpoint", "Persist a deterministic execution checkpoint.", "task_state", False, True, _checkpoint))
 register_tool(ToolSpec("runtime.echo", "Return structured input for deterministic adapter tests and simple transforms.", "data_transform", False, True, _echo))
 register_tool(ToolSpec("website.contract", "Validate evidence returned by a Website Builder adapter.", "website_verification", False, True, _website_contract))
-
-# Import-time registration keeps the executor's boundary in one place while
-# letting the real handlers live in a focused module.
-from hermes_cli.web_routers.real_tools import register_real_tools  # noqa: E402
-
-register_real_tools()
-
 
 __all__ = ["ToolApprovalRequiredError", "ToolNotFoundError", "ToolSpec", "execute_tool", "get_tool", "list_tools", "register_tool"]
