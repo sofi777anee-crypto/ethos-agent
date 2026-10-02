@@ -1,14 +1,9 @@
-"""WS-upgrade auth credentials for gated mode.
+"""Short-lived credentials for browser WebSocket upgrades and website previews.
 
-Browsers cannot set ``Authorization`` on a WebSocket upgrade, and gated mode has no token
-injected into the SPA, so two credential shapes exist: (1) single-use browser tickets
-(``mint_ticket`` / ``consume_ticket``) fetched via authenticated ``POST /api/auth/ws-ticket`` and
-passed as ``?ticket=`` on the upgrade — 30 s TTL, a leak is uninteresting; (2) a process-lifetime
-internal credential (``internal_ws_credential`` / ``consume_internal_credential``) for
-*server-spawned* WS clients (the embedded-TUI PTY child on ``/api/ws`` + ``/api/pub``), which
-reuse their attach URL on every reconnect, possibly >30 s after boot — minted once, never expires,
-multi-use, never injected into any HTML/SPA (leaves the process only via the child's environment,
-so browser XSS cannot read it; grants no more than a ticket). In-memory; ``time.time`` patchable.
+Browser WebSockets cannot set ``Authorization`` on the upgrade, and preview iframes cannot
+send dashboard headers. The stores below keep those credentials short-lived and scoped:
+WebSocket tickets are single-use; preview tickets are reusable only until their short TTL
+expires and are bound to one user/project pair. All state is process-local.
 """
 from __future__ import annotations
 
@@ -17,14 +12,16 @@ import threading
 import time
 from typing import Any, Dict, Optional, Tuple
 
-#: Long enough for ``getWsTicket()`` -> open WS, short enough that a leaked ticket is uninteresting.
+#: Long enough for a browser request to mint a ticket and open a connection.
 TTL_SECONDS = 30
+#: Preview pages need to load their HTML plus local assets, but should not expose a session token.
+PREVIEW_TTL_SECONDS = 90
 
 _lock = threading.Lock()
 _tickets: Dict[str, Tuple[int, Dict[str, Any]]] = {}  # ticket -> (expires_at, info)
-_internal_credential: Optional[str] = None  # lazily minted; guarded by ``_lock``
+_preview_tickets: Dict[str, Tuple[int, Dict[str, Any]]] = {}
+_internal_credential: Optional[str] = None
 
-#: Identity recorded for internal-credential connections (audit logs distinguish them from tickets).
 INTERNAL_USER_ID = "server-internal"
 INTERNAL_PROVIDER = "server-internal"
 
@@ -34,8 +31,7 @@ class TicketInvalid(Exception):
 
 
 def mint_ticket(*, user_id: str, provider: str) -> str:
-    """One-shot base64url ticket (32 random bytes) bound to this identity; ``consume_ticket``
-    hands the ``info`` dict back to the WS handler."""
+    """Mint a one-shot ticket bound to the authenticated identity."""
     ticket = secrets.token_urlsafe(32)
     info = {"user_id": user_id, "provider": provider, "minted_at": int(time.time())}
     with _lock:
@@ -45,12 +41,11 @@ def mint_ticket(*, user_id: str, provider: str) -> str:
 
 
 def consume_ticket(ticket: str) -> Dict[str, Any]:
-    """Validate and consume (single-use). Raises :class:`TicketInvalid` on missing/expired/used."""
+    """Validate and consume a WebSocket ticket."""
     now = int(time.time())
     with _lock:
         entry = _tickets.pop(ticket, None)
         if entry is None:
-            # Truncated so misuse never logs the secret in full.
             truncated = (ticket[:8] + "…") if ticket else "<empty>"
             raise TicketInvalid(f"unknown ticket: {truncated}")
         expires_at, info = entry
@@ -59,16 +54,47 @@ def consume_ticket(ticket: str) -> Dict[str, Any]:
         return info
 
 
-def _gc_expired_locked() -> None:
-    """Drop expired tickets. Caller must hold ``_lock``."""
+def mint_preview_ticket(*, user_id: str, provider: str, project_id: str) -> str:
+    """Mint a short-lived, reusable ticket for one website project's browser assets."""
+    ticket = secrets.token_urlsafe(32)
+    info = {
+        "user_id": user_id,
+        "provider": provider,
+        "project_id": project_id,
+        "purpose": "website-preview",
+        "minted_at": int(time.time()),
+    }
+    with _lock:
+        _preview_tickets[ticket] = (int(time.time()) + PREVIEW_TTL_SECONDS, info)
+        _gc_expired_locked()
+    return ticket
+
+
+def validate_preview_ticket(ticket: str, *, project_id: str) -> Dict[str, Any]:
+    """Validate a preview ticket without consuming it, bound to its project and purpose."""
     now = int(time.time())
-    for t in [t for t, (exp, _) in _tickets.items() if exp < now]:
-        _tickets.pop(t, None)
+    with _lock:
+        entry = _preview_tickets.get(ticket)
+        if entry is None:
+            raise TicketInvalid("unknown preview ticket")
+        expires_at, info = entry
+        if expires_at < now:
+            _preview_tickets.pop(ticket, None)
+            raise TicketInvalid("expired preview ticket")
+        if info.get("project_id") != project_id or info.get("purpose") != "website-preview":
+            raise TicketInvalid("preview ticket scope mismatch")
+        return dict(info)
+
+
+def _gc_expired_locked() -> None:
+    now = int(time.time())
+    for store in (_tickets, _preview_tickets):
+        for ticket in [t for t, (exp, _) in store.items() if exp < now]:
+            store.pop(ticket, None)
 
 
 def internal_ws_credential() -> str:
-    """Process-lifetime internal WS credential, minted once. Never injected into the SPA or
-    returned over REST — only passed to a spawned child via its environment."""
+    """Process-lifetime credential for server-spawned WS clients."""
     global _internal_credential
     with _lock:
         if _internal_credential is None:
@@ -77,9 +103,7 @@ def internal_ws_credential() -> str:
 
 
 def consume_internal_credential(value: str) -> Dict[str, Any]:
-    """Validate an internal credential (NOT single-use); returns the fixed server-internal
-    ``{user_id, provider}`` info dict, mirroring ``consume_ticket``. Constant-time compare; any
-    value is rejected until a credential has been minted."""
+    """Validate the multi-use internal credential."""
     with _lock:
         expected = _internal_credential
     if not value or expected is None:
@@ -90,8 +114,9 @@ def consume_internal_credential(value: str) -> Dict[str, Any]:
 
 
 def _reset_for_tests() -> None:
-    """Test-only: drop all tickets and the internal credential."""
+    """Test-only: drop all ticket stores and the internal credential."""
     global _internal_credential
     with _lock:
         _tickets.clear()
+        _preview_tickets.clear()
         _internal_credential = None

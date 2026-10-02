@@ -206,8 +206,12 @@ function pluginPath(name: string): string {
  * fetch a fresh ticket.
  */
 export async function getWsTicket(): Promise<{ ticket: string; ttl_seconds: number }> {
+  const headers = new Headers();
+  const token = window.__HERMES_SESSION_TOKEN__;
+  if (token) setSessionHeader(headers, token);
   const res = await fetch(`${BASE}/api/auth/ws-ticket`, {
     method: "POST",
+    headers,
     credentials: "include",
   });
   if (!res.ok) {
@@ -218,16 +222,12 @@ export async function getWsTicket(): Promise<{ ticket: string; ttl_seconds: numb
 
 /**
  * Resolve the auth query-param pair (``[name, value]``) for a WebSocket
- * connect. In gated mode mints a fresh single-use ticket; in loopback
- * mode returns the injected session token.
+ * connect. Every browser connection mints a fresh single-use ticket, so the
+ * long-lived loopback session token never appears in a WebSocket URL.
  */
 export async function buildWsAuthParam(): Promise<[string, string]> {
-  if (window.__HERMES_AUTH_REQUIRED__) {
-    const { ticket } = await getWsTicket();
-    return ["ticket", ticket];
-  }
-  const token = window.__HERMES_SESSION_TOKEN__ ?? "";
-  return ["token", token];
+  const { ticket } = await getWsTicket();
+  return ["ticket", ticket];
 }
 
 /**

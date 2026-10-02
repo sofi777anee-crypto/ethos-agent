@@ -395,8 +395,33 @@ def _has_valid_session_token(request: Request) -> bool:
 _QUERY_TOKEN_API_PATHS: frozenset[str] = frozenset({"/api/files/download"})
 
 
+def _website_preview_project_id(path: str) -> str | None:
+    parts = path.split("/")
+    if len(parts) >= 5 and parts[1:3] == ["api", "website-projects"] and parts[4] == "preview":
+        return parts[3]
+    if len(parts) >= 8 and parts[1:3] == ["api", "website-projects"] and parts[4] == "versions" and parts[6] == "verification":
+        return parts[3]
+    return None
+
+
+def _has_valid_website_preview_ticket(request: Request, path: str) -> bool:
+    project_id = _website_preview_project_id(path)
+    ticket = request.query_params.get("ticket", "")
+    if not project_id or not ticket:
+        return False
+    try:
+        from hermes_cli.dashboard_auth.ws_tickets import TicketInvalid, validate_preview_ticket
+        info = validate_preview_ticket(ticket, project_id=project_id)
+    except TicketInvalid:
+        return False
+    request.state.preview_ticket_identity = info
+    return True
+
+
 def _has_valid_query_token(request: Request, path: str) -> bool:
-    is_website_preview = path.startswith("/api/website-projects/") and "/preview/" in path
+    if _has_valid_website_preview_ticket(request, path):
+        return True
+    is_website_preview = _website_preview_project_id(path) is not None
     if path not in _QUERY_TOKEN_API_PATHS and not is_website_preview:
         return False
     token = request.query_params.get("token", "")

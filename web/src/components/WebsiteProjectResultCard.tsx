@@ -1,7 +1,7 @@
 import { Clock3, Eye, FileCode2, Globe, Loader2, RotateCw, Sparkles, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
-import { websiteProjectsApi, type WebsiteJobEvent, type WebsiteProject, type WebsiteVerificationReport } from "@/lib/website-projects";
+import { websiteProjectsApi, type WebsiteJobEvent, type WebsiteProject, type WebsiteVerificationReport, useWebsitePreviewTicket } from "@/lib/website-projects";
 
 export type WebsiteProjectAction = "refresh" | "publish" | "pause" | "resume" | "cancel" | "retry" | null;
 
@@ -30,7 +30,8 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
   const [events, setEvents] = useState<WebsiteJobEvent[]>([]);
   const [verificationReport, setVerificationReport] = useState<WebsiteVerificationReport | null>(null);
   const [verificationLoading, setVerificationLoading] = useState(false);
-  const previewUrl = websiteProjectsApi.previewUrl(project.id, "index.html", project.active_version);
+  const previewTicket = useWebsitePreviewTicket(project.id, project.status === "Preview ready" || project.status === "Published");
+  const previewUrl = previewTicket ? websiteProjectsApi.previewUrl(project.id, "index.html", project.active_version, previewTicket) : "";
   const version = project.active_version || project.versions.at(-1) || "1";
   const published = Boolean(project.published_url) || project.status === "Published";
   const updatedAt = project.updated_at > 10_000_000_000 ? project.updated_at : project.updated_at * 1000;
@@ -105,7 +106,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
       {project.generation_fallback ? <div className="website-result-fallback" role="status"><strong>معاينة احتياطية</strong><span>تعذر الوصول إلى مولّد المواقع؛ هذه المعاينة مرتبطة بطلبك وليست نتيجة التوليد الكامل.</span><small>أعد المحاولة بعد عودة خدمة التوليد أو اطلب تعديلاً محدداً.</small></div> : null}
       {project.status === "Failed" && project.last_error ? <div className="website-result-error" role="alert"><strong>تعذر إكمال العملية</strong><span>{project.last_error}</span><small>راجع إعدادات النشر ثم اضغط Retry لإعادة المحاولة.</small></div> : null}
       {project.status === "Preview ready" || project.status === "Published" ? <div className="website-result-preview-wrap">
-        <iframe title={`معاينة ${project.name}`} src={previewUrl} className="website-result-preview" sandbox="allow-scripts allow-forms allow-popups" />
+        {previewUrl ? <iframe title={`معاينة ${project.name}`} src={previewUrl} className="website-result-preview" sandbox="allow-scripts allow-forms allow-popups" /> : <div className="website-result-preview-pending" role="status">جارٍ تأمين رابط المعاينة…</div>}
       </div> : <div className="website-result-preview-wrap website-result-preview-pending" role="status">ستظهر المعاينة بعد اكتمال البناء.</div>}
       {events.length ? <details className="mx-4 my-3 rounded-xl border border-border/60 bg-card/70" open={project.job_status === "running" || project.job_status === "cancelling"}>
         <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium"><Clock3 className="h-4 w-4 text-blue-600" />سجل تنفيذ المهمة<span className="ms-auto text-xs text-muted-foreground">{events.length} أحداث</span></summary>
@@ -120,7 +121,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
           {verificationReport.performance ? <p className="text-muted-foreground">{verificationReport.performance.ttfb_ms !== undefined ? `زمن الاستجابة ${verificationReport.performance.ttfb_ms}ms` : ""}{verificationReport.performance.body_bytes !== undefined ? ` · حجم الصفحة ${Math.round(verificationReport.performance.body_bytes / 1024)}KB` : ""}{verificationReport.performance.total_asset_bytes !== undefined ? ` · الأصول ${Math.round(verificationReport.performance.total_asset_bytes / 1024)}KB` : ""}{verificationReport.performance.request_count_estimate !== undefined ? ` · الطلبات ${verificationReport.performance.request_count_estimate}` : ""}</p> : null}
           {verificationReport.performance?.recommendations?.length ? <ul className="list-disc ps-5 text-amber-600">{verificationReport.performance.recommendations.map((recommendation) => <li key={recommendation}>{recommendation}</li>)}</ul> : null}
           {verificationReport.published ? <p className={verificationReport.published.status === "passed" ? "text-emerald-600" : "text-red-600"}>النسخة المنشورة: {verificationReport.published.status === "passed" ? "نجحت" : "فشلت"}{verificationReport.published.performance?.ttfb_ms !== undefined ? ` · ${verificationReport.published.performance.ttfb_ms}ms` : ""}</p> : null}
-          <div className="grid gap-3 sm:grid-cols-2">{Object.entries(verificationReport.viewports || {}).map(([name, result]) => <figure key={name} className="overflow-hidden rounded-lg border border-border/60"><img src={websiteProjectsApi.verificationUrl(project.id, version, `${name}.png`)} alt={`نتيجة فحص ${name}`} className="w-full" /><figcaption className="px-2 py-1">{name === "mobile" ? "هاتف" : "سطح المكتب"} · {result.status}{result.quality?.warnings.length ? <span className="block text-amber-600">{result.quality.warnings.join(" · ")}</span> : null}</figcaption></figure>)}</div>
+          <div className="grid gap-3 sm:grid-cols-2">{Object.entries(verificationReport.viewports || {}).map(([name, result]) => <figure key={name} className="overflow-hidden rounded-lg border border-border/60"><img src={websiteProjectsApi.verificationUrl(project.id, version, `${name}.png`, previewTicket)} alt={`نتيجة فحص ${name}`} className="w-full" /><figcaption className="px-2 py-1">{name === "mobile" ? "هاتف" : "سطح المكتب"} · {result.status}{result.quality?.warnings.length ? <span className="block text-amber-600">{result.quality.warnings.join(" · ")}</span> : null}</figcaption></figure>)}</div>
         </div>
       </details> : null}
       <footer className="website-result-footer">

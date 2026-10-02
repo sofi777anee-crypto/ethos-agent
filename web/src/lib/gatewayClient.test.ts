@@ -77,6 +77,10 @@ afterEach(() => {
 describe("GatewayClient", () => {
   it("treats loopback 4401 closes as stale-token reload candidates", async () => {
     reloadMocks.maybeReloadForLoopbackWsAuthFailure.mockReturnValue(true);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ ticket: "short-lived-ticket" }), { status: 200 })),
+    );
     const gw = new GatewayClient();
     const connectPromise = gw.connect();
 
@@ -85,6 +89,9 @@ describe("GatewayClient", () => {
     socket.readyState = 1;
     socket.emit("open", {});
     await connectPromise;
+
+    expect(new URL(socket.url).searchParams.get("ticket")).toBe("short-lived-ticket");
+    expect(new URL(socket.url).searchParams.has("token")).toBe(false);
 
     socket.emit("close", { code: 4401 });
 

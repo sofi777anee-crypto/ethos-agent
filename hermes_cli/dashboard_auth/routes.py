@@ -14,6 +14,7 @@ allowlists the public ones.
   GET  /api/auth/providers     list registered providers (login bootstrap)
   GET  /api/auth/me            current Session as JSON (auth-required)
   POST /api/auth/ws-ticket     single-use WS upgrade ticket (auth-required)
+  POST /api/auth/website-preview-ticket  short-lived project-scoped preview ticket
 """
 from __future__ import annotations
 
@@ -467,6 +468,16 @@ def _require_session(request: Request):
     return sess
 
 
+def _ticket_identity(request: Request) -> tuple[str, str]:
+    """Return a stable identity for cookie-auth and local token-auth dashboards."""
+    sess = getattr(request.state, "session", None)
+    if sess is not None:
+        return str(sess.user_id), str(sess.provider)
+    # Loopback dashboards authenticate with the process session token rather than a
+    # portal session. Preview/WS tickets still remove that long-lived token from URLs.
+    return "local", "local"
+
+
 @router.get("/api/auth/me", name="auth_me")
 async def api_auth_me(request: Request):
     """Return the verified session as JSON. Auth-required (gate enforces)."""
@@ -480,11 +491,27 @@ async def api_auth_me(request: Request):
 async def api_auth_ws_ticket(request: Request):
     """Mint a 30s single-use ticket for a WS upgrade (browsers cannot set
     ``Authorization`` on the upgrade); one ticket per WS."""
-    sess = _require_session(request)
     from hermes_cli.dashboard_auth.ws_tickets import TTL_SECONDS, mint_ticket
-    ticket = mint_ticket(user_id=sess.user_id, provider=sess.provider)
-    _audit(request, AuditEvent.WS_TICKET_MINTED, provider=sess.provider, user_id=sess.user_id)
+    user_id, provider = _ticket_identity(request)
+    ticket = mint_ticket(user_id=user_id, provider=provider)
+    _audit(request, AuditEvent.WS_TICKET_MINTED, provider=provider, user_id=user_id)
     return {"ticket": ticket, "ttl_seconds": TTL_SECONDS}
+
+
+class _WebsitePreviewTicketBody(BaseModel):
+    project_id: str
+
+
+@router.post("/api/auth/website-preview-ticket", name="auth_website_preview_ticket")
+async def api_auth_website_preview_ticket(request: Request, body: _WebsitePreviewTicketBody):
+    """Mint a reusable short-lived ticket for one project's iframe/assets."""
+    from hermes_cli.dashboard_auth.ws_tickets import PREVIEW_TTL_SECONDS, mint_preview_ticket
+    user_id, provider = _ticket_identity(request)
+    project_id = body.project_id.strip()
+    if not project_id or len(project_id) > 64:
+        raise _http(400, "Invalid project id")
+    ticket = mint_preview_ticket(user_id=user_id, provider=provider, project_id=project_id)
+    return {"ticket": ticket, "ttl_seconds": PREVIEW_TTL_SECONDS}
 
 
 # --- Public: RFC 8252 native-app token exchange + refresh ------------------

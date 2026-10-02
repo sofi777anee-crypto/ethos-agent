@@ -224,34 +224,50 @@ def _ws_auth_reason(ws: "WebSocket") -> tuple[Optional[str], str]:
     ``token_mismatch``, ``ticket_invalid``, ``internal_invalid``);
     ``credential`` names what was presented so the accept path can log *how*.
 
-    Loopback / ``--insecure``: legacy ``?token=`` (constant-time compared).
+    Both modes: ``?ticket=`` (browser-minted, single-use, 30s TTL). Loopback retains
+    legacy ``?token=`` only as a compatibility fallback for older clients.
     Gated: ``?ticket=`` (browser-minted, single-use, 30s TTL) or ``?internal=``
     (process-lifetime, multi-use, only for server-spawned WS clients so the PTY
     child can reconnect; never injected into the SPA).  The legacy token is
     rejected in gated mode: a leaked ``_SESSION_TOKEN`` must not grant access.
     """
     from hermes_cli.web_server import _SESSION_TOKEN, app
+    from hermes_cli.dashboard_auth.ws_tickets import TicketInvalid, consume_ticket
     auth_required = bool(getattr(app.state, "auth_required", False))
+
+    def _stamp_identity(info) -> None:
+        ws._hermes_auth_identity = {
+            "user_id": info.get("user_id"), "provider": info.get("provider")}
+
+    protocol_ticket, protocol_reason = _gateway_ws_ticket_from_subprotocol(ws)
+    if protocol_reason == "invalid":
+        return "ticket_invalid", "ticket-subprotocol"
+    ticket = protocol_ticket or ws.query_params.get("ticket", "")
+    if ticket:
+        try:
+            _stamp_identity(consume_ticket(ticket))
+            if protocol_ticket:
+                ws._hermes_ws_subprotocol = _GATEWAY_WS_PROTOCOL
+                return None, "ticket-subprotocol"
+            return None, "ticket"
+        except TicketInvalid as exc:
+            if auth_required:
+                from hermes_cli.dashboard_auth.audit import AuditEvent, audit_log
+                audit_log(
+                    AuditEvent.WS_TICKET_REJECTED, reason=str(exc),
+                    ip=(ws.client.host if ws.client else ""), path=ws.url.path)
+            return "ticket_invalid", "ticket"
+
     if auth_required:
         # Lazy import — keeps this function importable in test harnesses
         # that don't bring in the dashboard_auth layer.
         from hermes_cli.dashboard_auth.audit import AuditEvent, audit_log
-        from hermes_cli.dashboard_auth.ws_tickets import (
-            TicketInvalid, consume_internal_credential, consume_ticket)
+        from hermes_cli.dashboard_auth.ws_tickets import consume_internal_credential
 
         def _reject(reason: str) -> None:
             audit_log(
                 AuditEvent.WS_TICKET_REJECTED, reason=reason,
                 ip=(ws.client.host if ws.client else ""), path=ws.url.path)
-
-        def _stamp_identity(info) -> None:
-            # Server-minted {user_id, provider} stamped onto the WS object is the
-            # sole identity authority downstream (gateway transport / controller
-            # registration); a client can never supply it through RPC params.
-            # Only the two identity fields are carried — bookkeeping such as
-            # ``minted_at`` is not part of the identity contract.
-            ws._hermes_auth_identity = {
-                "user_id": info.get("user_id"), "provider": info.get("provider")}
 
         internal = ws.query_params.get("internal", "")
         if internal:
@@ -262,25 +278,9 @@ def _ws_auth_reason(ws: "WebSocket") -> tuple[Optional[str], str]:
                 _reject(f"internal: {exc}")
                 return "internal_invalid", "internal"
 
-        protocol_ticket, protocol_reason = _gateway_ws_ticket_from_subprotocol(ws)
-        if protocol_reason == "invalid":
-            return "ticket_invalid", "ticket-subprotocol"
-        ticket = protocol_ticket or ws.query_params.get("ticket", "")
-        if not ticket:
-            return "no_credential", "none"
-
-        try:
-            _stamp_identity(consume_ticket(ticket))
-            if protocol_ticket:
-                # Select only the stable public protocol during accept. The
-                # ticket-bearing protocol is a credential and must never be
-                # reflected back to the browser or retained after admission.
-                ws._hermes_ws_subprotocol = _GATEWAY_WS_PROTOCOL
-                return None, "ticket-subprotocol"
-            return None, "ticket"
-        except TicketInvalid as exc:
-            _reject(str(exc))
-            return "ticket_invalid", "ticket"
+        # A gated browser must use a one-shot ticket; never fall through to the
+        # legacy process session token, which is not injected in this mode.
+        return "no_credential", "none"
 
     token = ws.query_params.get("token", "")
     if not token:

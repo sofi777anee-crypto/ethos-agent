@@ -13,11 +13,14 @@ import pytest
 
 from hermes_cli.dashboard_auth import ws_tickets
 from hermes_cli.dashboard_auth.ws_tickets import (
+    PREVIEW_TTL_SECONDS,
     TTL_SECONDS,
     TicketInvalid,
     _reset_for_tests,
     consume_ticket,
     mint_ticket,
+    mint_preview_ticket,
+    validate_preview_ticket,
 )
 
 
@@ -63,6 +66,23 @@ class TestSingleUse:
     def test_unknown_ticket_rejected(self):
         with pytest.raises(TicketInvalid, match="unknown"):
             consume_ticket("nope-never-minted")
+
+
+class TestPreviewTickets:
+    def test_preview_ticket_is_reusable_but_project_scoped(self):
+        ticket = mint_preview_ticket(user_id="u1", provider="stub", project_id="project-1")
+        assert validate_preview_ticket(ticket, project_id="project-1")["user_id"] == "u1"
+        assert validate_preview_ticket(ticket, project_id="project-1")["purpose"] == "website-preview"
+        with pytest.raises(TicketInvalid, match="scope"):
+            validate_preview_ticket(ticket, project_id="project-2")
+
+    def test_preview_ticket_expires(self, monkeypatch):
+        clock = {"now": 2_000_000}
+        monkeypatch.setattr(ws_tickets.time, "time", lambda: clock["now"])
+        ticket = mint_preview_ticket(user_id="u1", provider="stub", project_id="project-1")
+        clock["now"] += PREVIEW_TTL_SECONDS + 1
+        with pytest.raises(TicketInvalid, match="expired"):
+            validate_preview_ticket(ticket, project_id="project-1")
 
 
 # ---------------------------------------------------------------------------

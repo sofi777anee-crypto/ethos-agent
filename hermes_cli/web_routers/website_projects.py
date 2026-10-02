@@ -104,7 +104,10 @@ def _read_meta(project: Path) -> dict[str, Any]:
 
 def _owner_id(request: Request) -> str:
     session = getattr(request.state, "session", None)
-    return str(getattr(session, "user_id", "") or "").strip() or "local"
+    if session is not None:
+        return str(getattr(session, "user_id", "") or "").strip() or "local"
+    ticket_identity = getattr(request.state, "preview_ticket_identity", None)
+    return str((ticket_identity or {}).get("user_id") or "local").strip() or "local"
 
 
 def _require_owned(project: Path, request: Request) -> dict[str, Any]:
@@ -1017,10 +1020,10 @@ async def preview_project(request: Request, project_id: str, file_path: str = "i
         raise HTTPException(404, "Preview file not found")
     if target.suffix.lower() == ".html":
         content = target.read_text(encoding="utf-8", errors="replace")
-        token = request.query_params.get("token", "")
+        ticket = request.query_params.get("ticket", "")
         version = request.query_params.get("version", "")
-        if token:
-            suffix = f"?version={urllib.parse.quote(version)}&token={urllib.parse.quote(token)}" if version else f"?token={urllib.parse.quote(token)}"
+        if ticket:
+            suffix = f"?version={urllib.parse.quote(version)}&ticket={urllib.parse.quote(ticket)}" if version else f"?ticket={urllib.parse.quote(ticket)}"
             asset_pattern = re.compile(r'((?:href|src)=")((?!https?://|/|#)[^"]+\.(?:css|js|html)(?:\?[^" ]*)?)(")', re.IGNORECASE)
             content = asset_pattern.sub(lambda match: f"{match.group(1)}{match.group(2).split('?')[0]}{suffix}{match.group(3)}", content)
         return HTMLResponse(content)
