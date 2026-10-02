@@ -1004,6 +1004,20 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
     return _project_summary(project)
 
 
+_PREVIEW_HTML_HEADERS = {
+    "Content-Security-Policy": (
+        "sandbox allow-scripts; default-src 'self' data: blob:; "
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; "
+        "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; "
+        "font-src 'self' data: https:; connect-src 'none'; "
+        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    ),
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store, max-age=0",
+}
+
+
 @router.get("/api/website-projects/{project_id}/preview/{file_path:path}")
 async def preview_project(request: Request, project_id: str, file_path: str = "index.html") -> FileResponse:
     project = _project_dir(project_id)
@@ -1026,8 +1040,8 @@ async def preview_project(request: Request, project_id: str, file_path: str = "i
             suffix = f"?version={urllib.parse.quote(version)}&ticket={urllib.parse.quote(ticket)}" if version else f"?ticket={urllib.parse.quote(ticket)}"
             asset_pattern = re.compile(r'((?:href|src)=")((?!https?://|/|#)[^"]+\.(?:css|js|html)(?:\?[^" ]*)?)(")', re.IGNORECASE)
             content = asset_pattern.sub(lambda match: f"{match.group(1)}{match.group(2).split('?')[0]}{suffix}{match.group(3)}", content)
-        return HTMLResponse(content)
-    return FileResponse(target)
+        return HTMLResponse(content, headers=_PREVIEW_HTML_HEADERS)
+    return FileResponse(target, headers=_PREVIEW_HTML_HEADERS)
 
 
 @router.post("/api/website-projects/{project_id}/deploy")

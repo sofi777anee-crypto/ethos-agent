@@ -61,6 +61,11 @@ def test_projects_are_isolated_and_buildable(client):
     preview = client.get(f"/api/website-projects/{first['id']}/preview/index.html")
     assert preview.status_code == 200
     assert "personal site" in preview.text
+    assert "sandbox allow-scripts" in preview.headers["content-security-policy"]
+    assert "frame-ancestors 'none'" in preview.headers["content-security-policy"]
+    assert preview.headers["referrer-policy"] == "no-referrer"
+    assert preview.headers["x-content-type-options"] == "nosniff"
+    assert preview.headers["cache-control"] == "no-store, max-age=0"
     assert client.get(f"/api/website-projects/{second['id']}/files/index.html").status_code == 200
 
 
