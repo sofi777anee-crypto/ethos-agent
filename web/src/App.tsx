@@ -90,6 +90,7 @@ const LogsPage = lazy(() => import("@/pages/LogsPage"));
 const AnalyticsPage = lazy(() => import("@/pages/AnalyticsPage"));
 const ModelsPage = lazy(() => import("@/pages/ModelsPage"));
 const CronPage = lazy(() => import("@/pages/CronPage"));
+const TasksPage = lazy(() => import("@/pages/TasksPage"));
 const ProfilesPage = lazy(() => import("@/pages/ProfilesPage"));
 const ProfileBuilderPage = lazy(() => import("@/pages/ProfileBuilderPage"));
 const SkillsPage = lazy(() => import("@/pages/SkillsPage"));
@@ -159,6 +160,7 @@ const BUILTIN_ROUTES_CORE: Record<string, ComponentType> = {
   "/models": ModelsPage,
   "/logs": LogsPage,
   "/cron": CronPage,
+  "/tasks": TasksPage,
   "/skills": SkillsPage,
   "/plugins": PluginsPage,
   "/mcp": McpPage,
@@ -192,6 +194,7 @@ const BUILTIN_NAV_REST: NavItem[] = [
   { path: "/plugins", label: "Plugins", icon: Boxes },
   { path: "/channels", label: "Channels", icon: Radio },
   { path: "/cron", label: "Scheduled", icon: Clock },
+  { path: "/tasks", label: "Tasks", icon: Activity },
   { path: "/files", label: "Library", icon: LibraryBig },
 ];
 

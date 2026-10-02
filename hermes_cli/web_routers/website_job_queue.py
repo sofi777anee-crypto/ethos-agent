@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from hermes_cli.web_routers import task_runtime
+
 _LEASE_SECONDS = 60.0
 _HEARTBEAT_SECONDS = 5.0
 _TERMINAL = {"succeeded", "failed", "cancelled"}
@@ -150,6 +152,22 @@ def _update(job_id: str, **values: Any) -> None:
     assignments = ", ".join(f"{key} = ?" for key in values)
     with _connect() as conn:
         conn.execute(f"UPDATE website_jobs SET {assignments} WHERE id = ?", (*values.values(), job_id))
+    try:
+        job = _read(job_id)
+        if job is not None:
+            task_runtime.sync_source(
+                source="website",
+                source_id=job.id,
+                owner_id=job.owner_id,
+                status=job.status,
+                phase=str(values.get("phase") or job.status),
+                error=job.error,
+                metadata={"project_id": job.project_id, "kind": job.kind},
+            )
+    except Exception:
+        # The generic ledger is observability state; it must never break the
+        # durable execution queue when its database is unavailable.
+        pass
 
 
 def _heartbeat_loop(job: Job, stop: threading.Event) -> None:
@@ -164,6 +182,20 @@ def record_event(job_id: str, event_type: str, message: str, *, phase: str | Non
             "INSERT INTO website_job_events (job_id, event_type, phase, message, details, created_at) VALUES (?, ?, ?, ?, ?, ?)",
             (job_id, event_type, phase, message[:2000], json.dumps(details, ensure_ascii=False) if details else None, time.time()),
         )
+    try:
+        job = _read(job_id)
+        if job is not None:
+            task_runtime.record_event(
+                source="website",
+                source_id=job.id,
+                owner_id=job.owner_id,
+                event_type=event_type,
+                phase=phase,
+                message=message,
+                details={"project_id": job.project_id, "kind": job.kind, **(details or {})},
+            )
+    except Exception:
+        pass
 
 
 def list_events(job_id: str, *, limit: int = 200) -> list[dict[str, Any]]:
@@ -235,6 +267,37 @@ def _ensure_worker() -> None:
         _started = True
 
 
+def _task_graph_for_kind(kind: str) -> list[dict[str, Any]]:
+    common = {
+        "queued": {"title": "وضع المهمة في قائمة التنفيذ", "contract": {"event": "queued"}},
+        "running": {"title": "بدء عامل التنفيذ", "depends_on": ["queued"], "contract": {"worker_started": True}},
+        "succeeded": {"title": "تأكيد اكتمال المهمة", "depends_on": ["running"], "contract": {"source_status": "succeeded"}},
+    }
+    middle = {
+        "generate": [
+            ("generating", "توليد ملفات الموقع", ["running"], {"files_changed": True}),
+            ("draft_ready", "تثبيت المسودة الناتجة", ["generating"], {"draft": "persisted"}),
+        ],
+        "build": [
+            ("building", "بناء نسخة المعاينة", ["running"], {"build": "passed"}),
+            ("browser_verified", "التحقق من المعاينة بالمتصفح", ["building"], {"browser_report": "passed"}),
+            ("preview_ready", "حفظ النسخة الموثقة", ["browser_verified"], {"version": "persisted"}),
+        ],
+        "deploy": [
+            ("deploying", "نشر الموقع", ["running"], {"deployment": "created"}),
+            ("published_verified", "التحقق من الموقع المنشور", ["deploying"], {"published_url": "verified"}),
+            ("published", "تثبيت النشر الناجح", ["published_verified"], {"deployment": "verified"}),
+        ],
+    }.get(kind, [])
+    graph = [
+        {"key": "queued", **common["queued"]},
+        {"key": "running", **common["running"]},
+        *[{"key": key, "title": title, "depends_on": dependencies, "contract": contract} for key, title, dependencies, contract in middle],
+        {"key": "succeeded", "title": "تأكيد اكتمال المهمة", "depends_on": [middle[-1][0]] if middle else ["running"], "contract": common["succeeded"]["contract"], "max_attempts": 1},
+    ]
+    return graph
+
+
 def enqueue(project_id: str, owner_id: str, kind: str, callback: Callable[[threading.Event], None]) -> Job:
     _ensure_worker()
     cleanup_terminal()
@@ -247,6 +310,19 @@ def enqueue(project_id: str, owner_id: str, kind: str, callback: Callable[[threa
             "INSERT INTO website_jobs (id, project_id, owner_id, kind, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'queued', ?, ?)",
             (job.id, project_id, owner_id, kind, now, now),
         )
+    try:
+        task_id = task_runtime.ensure_task(
+            owner_id=owner_id,
+            source="website",
+            source_id=job.id,
+            kind=kind,
+            title=f"Website {kind}",
+            metadata={"project_id": project_id, "source_job_id": job.id},
+        )
+        task_runtime.plan_steps(task_id, _task_graph_for_kind(kind))
+        task_runtime.sync_source(source="website", source_id=job.id, owner_id=owner_id, status="queued", phase="queued", progress=0, metadata={"project_id": project_id, "kind": kind})
+    except Exception:
+        pass
     record_event(job.id, "queued", "Website job queued", phase="queued", details={"kind": kind})
     _pending.put((job, callback))
     return job
