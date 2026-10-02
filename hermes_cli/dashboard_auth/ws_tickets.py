@@ -15,7 +15,7 @@ from typing import Any, Dict, Optional, Tuple
 #: Long enough for a browser request to mint a ticket and open a connection.
 TTL_SECONDS = 30
 #: Preview pages need to load their HTML plus local assets, but should not expose a session token.
-PREVIEW_TTL_SECONDS = 90
+PREVIEW_TTL_SECONDS = 20 * 60
 
 _lock = threading.Lock()
 _tickets: Dict[str, Tuple[int, Dict[str, Any]]] = {}  # ticket -> (expires_at, info)
