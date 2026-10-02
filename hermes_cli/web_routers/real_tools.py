@@ -155,7 +155,7 @@ def _browser_fetch(payload: dict[str, Any], context: dict[str, Any]) -> dict[str
 
 def _run_git(context: dict[str, Any], args: list[str]) -> subprocess.CompletedProcess[str]:
     workspace = _workspace(context)
-    return subprocess.run(["git", "-C", str(workspace), *args], capture_output=True, text=True, timeout=_COMMAND_TIMEOUT, check=False, env={"PATH": os.environ.get("PATH", ""), "GIT_TERMINAL_PROMPT": "0"})
+    return subprocess.run(["git", "-C", str(workspace), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=_COMMAND_TIMEOUT, check=False, env={"PATH": os.environ.get("PATH", ""), "GIT_TERMINAL_PROMPT": "0"})
 
 
 def _git_status(payload: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:

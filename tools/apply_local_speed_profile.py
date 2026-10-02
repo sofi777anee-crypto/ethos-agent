@@ -2,7 +2,7 @@ from pathlib import Path
 import yaml
 
 for path in [Path.home() / ".hermes" / "config.yaml", Path.home() / ".hermes" / "users" / "admin" / "config.yaml"]:
-    config = yaml.safe_load(path.read_text()) or {}
+    config = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     model = config.get("model") if isinstance(config.get("model"), dict) else {}
     model["default"] = "gpt-5-mini"
     model["provider"] = "custom:manus-proxy"
@@ -15,6 +15,6 @@ for path in [Path.home() / ".hermes" / "config.yaml", Path.home() / ".hermes" / 
     providers["manus-proxy"] = provider
     config["providers"] = providers
     config.pop("agent", None)
-    path.write_text(yaml.safe_dump(config, sort_keys=False))
+    path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
     path.chmod(0o600)
     print(f"updated {path}")

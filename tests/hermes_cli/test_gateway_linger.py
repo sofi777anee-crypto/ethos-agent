@@ -140,3 +140,25 @@ def test_linger_status_accepts_marker_when_logind_has_no_user_object(monkeypatch
     )
 
     assert gateway.get_systemd_linger_status() == (True, "")
+
+
+def test_linger_status_falls_back_to_environment_without_getuid(monkeypatch):
+    monkeypatch.setattr(gateway, "is_linux", lambda: True)
+    monkeypatch.setattr(gateway, "is_termux", lambda: False)
+    monkeypatch.setattr(gateway.os, "getuid", None)
+    monkeypatch.setattr(
+        gateway.os,
+        "getenv",
+        lambda name: {"USER": "operator", "LOGNAME": None}.get(name),
+    )
+    monkeypatch.setattr("shutil.which", lambda _name: "/usr/bin/loginctl")
+    calls = []
+
+    def fake_run(command, **_kwargs):
+        calls.append(command)
+        return SimpleNamespace(returncode=0, stdout="yes\n", stderr="")
+
+    monkeypatch.setattr(gateway.subprocess, "run", fake_run)
+
+    assert gateway.get_systemd_linger_status() == (True, "")
+    assert calls == [["loginctl", "show-user", "operator", "--property=Linger", "--value"]]

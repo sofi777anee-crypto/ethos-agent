@@ -38,6 +38,8 @@ def test_opencode_uses_project_directory_and_allowlisted_environment(tmp_path, m
     result = orchestrator.run_opencode(tmp_path, "create a React app", runner=fake_runner)
     assert result["files"]["index.html"] == "<main>ok</main>"
     assert captured["kwargs"]["cwd"] == source.resolve()
+    assert captured["kwargs"]["encoding"] == "utf-8"
+    assert captured["kwargs"]["errors"] == "replace"
     env = captured["kwargs"]["env"]
     assert "OPENAI_API_KEY" not in env
     assert "BUILT_IN_FORGE_API_KEY" not in env
@@ -151,3 +153,83 @@ def test_worker_rejects_executable_output(tmp_path):
     script.chmod(0o700)
     with pytest.raises(RuntimeError, match="Executable website artifact"):
         orchestrator._validate_worker_files(source)
+
+
+def test_cancellable_process_uses_explicit_utf8_output_decoding(tmp_path, monkeypatch):
+    captured = {}
+
+    class FakeProcess:
+        pid = 123
+        returncode = 0
+
+        def poll(self):
+            return 0
+
+        def communicate(self):
+            return "ok", ""
+
+    def fake_popen(command, **kwargs):
+        captured.update(command=command, kwargs=kwargs)
+        return FakeProcess()
+
+    monkeypatch.setattr(orchestrator.subprocess, "Popen", fake_popen)
+    result = orchestrator._run_cancellable_process(
+        ["worker"], cwd=tmp_path, env={}, timeout=1, cancel_event=None
+    )
+
+    assert result.stdout == "ok"
+    assert captured["kwargs"]["encoding"] == "utf-8"
+    assert captured["kwargs"]["errors"] == "replace"
+
+
+def test_windows_worker_cancellation_terminates_the_process_tree(monkeypatch):
+    calls = []
+
+    class FakeProcess:
+        pid = 4321
+
+        def wait(self, timeout):
+            self.wait_timeout = timeout
+
+        def poll(self):
+            return 0
+
+    process = FakeProcess()
+    monkeypatch.setattr(
+        "agent.deadline.kill_process_tree",
+        lambda pid: calls.append(pid) or True,
+    )
+
+    orchestrator._terminate_process(process, os_name="nt")
+
+    assert calls == [process.pid]
+    assert process.wait_timeout == 5
+
+
+
+def test_posix_worker_cancellation_kills_group_after_leader_exits(monkeypatch):
+    calls = []
+
+    class FakeProcess:
+        pid = 5678
+
+        def wait(self, timeout):
+            self.wait_timeout = timeout
+
+        def poll(self):
+            return 0  # The leader exited; a SIGTERM-resistant child may remain.
+
+    process = FakeProcess()
+    monkeypatch.setattr(
+        orchestrator.os,
+        "killpg",
+        lambda pgid, sig: calls.append((pgid, sig)),
+        raising=False,
+    )
+    monkeypatch.setattr(orchestrator.signal, "SIGTERM", 15, raising=False)
+    monkeypatch.setattr(orchestrator.signal, "SIGKILL", 9, raising=False)
+
+    orchestrator._terminate_process(process, os_name="posix")
+
+    assert calls == [(process.pid, 15), (process.pid, 9)]
+    assert process.wait_timeout == 5

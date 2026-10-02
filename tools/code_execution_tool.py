@@ -755,10 +755,14 @@ def _kill_process_group(proc, escalate: bool = False, process_group_id=None):
     def _group_signal(sig) -> None:
         if process_group_id is None or sys.platform == "win32":
             return
+        killpg = getattr(os, "killpg", None)
+        getpgrp = getattr(os, "getpgrp", None)
+        if not callable(killpg) or not callable(getpgrp):
+            return
         try:
             pgid = int(process_group_id)
-            if pgid > 0 and pgid != os.getpgrp():
-                os.killpg(pgid, sig)
+            if pgid > 0 and pgid != getpgrp():
+                killpg(pgid, sig)
         except (ProcessLookupError, PermissionError, OSError, TypeError, ValueError):
             pass
 

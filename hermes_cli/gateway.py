@@ -2500,7 +2500,10 @@ def get_systemd_linger_status() -> tuple[bool | None, str]:
     # it maps back to that uid.
     try:
         import pwd
-        uid = os.getuid()
+        getuid = getattr(os, "getuid", None)
+        if not callable(getuid):
+            raise OSError("effective uid is unavailable")
+        uid = getuid()
         username = pwd.getpwuid(uid).pw_name
         for candidate in (os.getenv("USER"), os.getenv("LOGNAME")):
             if not candidate:

@@ -120,7 +120,7 @@ def _git_amend(p,c): return _git_output(["commit", "--amend", "-m", str(p.get("m
 def _git_tag_delete(p,c): return _git_output(["tag", "-d", str(p.get("name") or "")],c)
 
 def _gh(args,c):
-    r=subprocess.run(["gh",*args],cwd=str(_workspace(c)),capture_output=True,text=True,timeout=30,check=False)
+    r=subprocess.run(["gh",*args],cwd=str(_workspace(c)),capture_output=True,text=True,encoding="utf-8",errors="replace",timeout=30,check=False)
     if r.returncode: raise ValueError(r.stderr[-3000:] or "GitHub command failed")
     return {"ok":True,"output":r.stdout[-8000:]}
 def _gh_issue_comment(p,c): return _gh(["issue","comment",str(p.get("number") or ""),"--body",str(p.get("body") or "")[:10000]],c)
@@ -148,7 +148,7 @@ def _website_compare(p,c): return {"status":"delegated","base":p.get("base_versi
 def _test_run(p,c):
     command=str(p.get("command") or "test"); allowed={"test":["npm","test"],"typecheck":["npm","run","typecheck"],"lint":["npm","run","lint"]}
     if command not in allowed: raise ValueError("Only allowlisted test commands are supported")
-    r=subprocess.run(allowed[command],cwd=str(_workspace(c)),capture_output=True,text=True,timeout=120,check=False); return {"ok":r.returncode==0,"exit_code":r.returncode,"output":(r.stdout+r.stderr)[-12000:]}
+    r=subprocess.run(allowed[command],cwd=str(_workspace(c)),capture_output=True,text=True,encoding="utf-8",errors="replace",timeout=120,check=False); return {"ok":r.returncode==0,"exit_code":r.returncode,"output":(r.stdout+r.stderr)[-12000:]}
 def _runtime_retry(p,c): return {"retry_requested":True,"reason":str(p.get("reason") or "")[:2000]}
 def _runtime_sleep(p,c): time.sleep(max(0,min(float(p.get("seconds",0)),10))); return {"slept":True}
 

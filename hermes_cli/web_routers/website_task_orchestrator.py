@@ -155,21 +155,49 @@ def _worker_audit(before: dict[str, str], after: dict[str, str]) -> dict[str, An
     return {"added": added[:200], "removed": removed[:200], "modified": modified[:200], "counts": {"added": len(added), "removed": len(removed), "modified": len(modified)}}
 
 
-def _terminate_process(process: subprocess.Popen[str]) -> None:
-    """Terminate the worker and its children without touching unrelated apps."""
+def _terminate_process(process: subprocess.Popen[str], *, os_name: str | None = None) -> None:
+    """Terminate the worker tree without touching unrelated processes."""
+    is_posix = (os.name if os_name is None else os_name) == "posix"
+    killpg = getattr(os, "killpg", None) if is_posix else None
+    term_signal = getattr(signal, "SIGTERM", None) if is_posix else None
+    kill_signal = getattr(signal, "SIGKILL", None) if is_posix else None
+
+    def signal_process_group(sig: int) -> None:
+        if not callable(killpg):
+            return
+        try:
+            # Popen uses start_new_session on POSIX, so this is the worker's
+            # isolated group and can never include the dashboard process.
+            killpg(process.pid, sig)
+        except (ProcessLookupError, PermissionError, OSError):
+            pass
+
     try:
-        if os.name == "posix":
-            os.killpg(process.pid, signal.SIGTERM)
-        else:
+        if is_posix and callable(killpg) and term_signal is not None:
+            signal_process_group(term_signal)
+        elif is_posix:
             process.terminate()
+        else:
+            # Windows has no POSIX process groups. The shared helper uses taskkill
+            # /T /F so descendants of the isolated worker are force-terminated too.
+            from agent.deadline import kill_process_tree
+            kill_process_tree(process.pid)
         process.wait(timeout=5)
     except (ProcessLookupError, subprocess.TimeoutExpired):
         if process.poll() is None:
-            if os.name == "posix":
-                os.killpg(process.pid, signal.SIGKILL)
-            else:
+            if is_posix and callable(killpg) and kill_signal is not None:
+                signal_process_group(kill_signal)
+            elif is_posix:
                 process.kill()
+            else:
+                from agent.deadline import kill_process_tree
+                kill_process_tree(process.pid)
             process.wait(timeout=5)
+    finally:
+        # wait() tracks only the group leader. Escalate the isolated group even
+        # if that leader exited on SIGTERM while a descendant remained alive.
+        if is_posix and callable(killpg) and kill_signal is not None:
+            signal_process_group(kill_signal)
 
 
 def _run_cancellable_process(command: list[str], *, cwd: Path, env: dict[str, str], timeout: int, cancel_event: threading.Event | None) -> subprocess.CompletedProcess[str]:
@@ -180,6 +208,8 @@ def _run_cancellable_process(command: list[str], *, cwd: Path, env: dict[str, st
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         start_new_session=os.name == "posix",
     )
     deadline = time.monotonic() + timeout
@@ -238,7 +268,7 @@ def run_opencode(
             command.extend(["--env", f"{key}={value}"])
         command.extend([image, "opencode", "run", "--model", _opencode_model(), "--format", "json", "--auto", prompt])
         try:
-            result = _run_cancellable_process(command, cwd=source, env=_worker_env(project), timeout=timeout, cancel_event=cancel_event) if runner is subprocess.run else runner(command, cwd=source, env=_worker_env(project), capture_output=True, text=True, timeout=timeout, check=True)
+            result = _run_cancellable_process(command, cwd=source, env=_worker_env(project), timeout=timeout, cancel_event=cancel_event) if runner is subprocess.run else runner(command, cwd=source, env=_worker_env(project), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, check=True)
         except FileNotFoundError:
             raise RuntimeError("OpenCode Docker sandbox is unavailable") from None
         except subprocess.TimeoutExpired:
@@ -264,7 +294,7 @@ def run_opencode(
     proxy_port = proxy[1] if proxy else None
     try:
         command = [resolved, "run", "--model", f"hermes-proxy/{_opencode_model().split('/', 1)[-1]}" if proxy_port else _opencode_model(), "--format", "json", "--auto", prompt]
-        result = _run_cancellable_process(command, cwd=source, env=_worker_env(project, proxy_port=proxy_port), timeout=timeout, cancel_event=cancel_event) if runner is subprocess.run else runner(command, cwd=source, env=_worker_env(project, proxy_port=proxy_port), capture_output=True, text=True, timeout=timeout, check=True)
+        result = _run_cancellable_process(command, cwd=source, env=_worker_env(project, proxy_port=proxy_port), timeout=timeout, cancel_event=cancel_event) if runner is subprocess.run else runner(command, cwd=source, env=_worker_env(project, proxy_port=proxy_port), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, check=True)
     except subprocess.TimeoutExpired:
         raise RuntimeError("Complex website task timed out") from None
     except subprocess.CalledProcessError:
