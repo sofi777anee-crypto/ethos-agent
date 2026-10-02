@@ -9,7 +9,7 @@ from hermes_cli.web_routers.tool_registry import execute_tool, list_tools
 def test_registry_contains_48_tools_and_extended_file_operations(tmp_path, monkeypatch):
     monkeypatch.setattr(real_tools, "get_hermes_home", lambda: tmp_path)
     context = {"task_id": "extended-task"}
-    assert len(list_tools()) == 98
+    assert len(list_tools()) == 130
     execute_tool("files.mkdir", {"path": "src"}, context, approved=True)
     execute_tool("files.write", {"path": "src/a.txt", "content": "hello extended tools"}, context, approved=True)
     assert execute_tool("files.search", {"query": "extended"}, context, approved=False)["matches"]

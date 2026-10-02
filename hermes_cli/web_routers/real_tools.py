@@ -223,11 +223,13 @@ def register_real_tools() -> None:
     from hermes_cli.web_routers.website_tools import register_website_tools
     from hermes_cli.web_routers.extended_tools import register_extended_tools
     from hermes_cli.web_routers.more_tools import register_more_tools
+    from hermes_cli.web_routers.ops_tools import register_ops_tools
 
     register_browser_tools()
     register_website_tools()
     register_extended_tools()
     register_more_tools()
+    register_ops_tools()
 
 
 __all__ = ["ToolInputError", "register_real_tools"]
