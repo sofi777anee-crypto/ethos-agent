@@ -44,6 +44,18 @@ export type TaskStep = {
   updated_at: number;
 };
 
+export type TaskPlan = {
+  version: number;
+  goal: string;
+  steps: TaskStep[];
+  order: string[];
+  approval_required: boolean;
+  approval_status: "pending" | "approved" | "rejected" | "not_required";
+  plan_hash: string;
+  approved_by?: string | null;
+  approved_at?: number | null;
+};
+
 export type TaskRecord = {
   id: string;
   owner_id: string;
@@ -63,6 +75,7 @@ export type TaskRecord = {
   is_terminal: boolean;
   events?: TaskEvent[];
   steps?: TaskStep[];
+  plan?: TaskPlan | null;
 };
 
 export const taskRuntimeApi = {
@@ -70,4 +83,6 @@ export const taskRuntimeApi = {
   get: (id: string) => fetchJSON<TaskRecord>(`/api/tasks/${encodeURIComponent(id)}`),
   events: (id: string) => fetchJSON<{ task_id: string; events: TaskEvent[] }>(`/api/tasks/${encodeURIComponent(id)}/events`),
   control: (id: string, action: "pause" | "resume" | "cancel") => fetchJSON<TaskRecord>(`/api/tasks/${encodeURIComponent(id)}/${action}`, { method: "POST" }),
+  approve: (id: string) => fetchJSON<TaskRecord>(`/api/tasks/${encodeURIComponent(id)}/approve`, { method: "POST" }),
+  reject: (id: string) => fetchJSON<TaskRecord>(`/api/tasks/${encodeURIComponent(id)}/reject`, { method: "POST" }),
 };

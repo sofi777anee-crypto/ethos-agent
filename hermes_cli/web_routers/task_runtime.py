@@ -16,6 +16,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from hermes_cli.config import get_hermes_home
+from hermes_cli.web_routers.task_planner import PlanValidationError, compile_plan
 
 router = APIRouter()
 
@@ -95,6 +96,17 @@ def _connect() -> sqlite3.Connection:
             UNIQUE(task_id, step_key)
         );
         CREATE INDEX IF NOT EXISTS idx_task_steps_task ON task_steps(task_id, position);
+        CREATE TABLE IF NOT EXISTS task_plans (
+            task_id TEXT PRIMARY KEY,
+            goal TEXT NOT NULL,
+            version INTEGER NOT NULL,
+            plan_json TEXT NOT NULL,
+            approval_required INTEGER NOT NULL DEFAULT 1,
+            approval_status TEXT NOT NULL DEFAULT 'pending',
+            approved_by TEXT,
+            approved_at REAL,
+            updated_at REAL NOT NULL
+        );
         """
     )
     columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(task_steps)").fetchall()}
@@ -160,6 +172,26 @@ def plan_steps(task_id: str, steps: list[dict[str, Any]]) -> None:
                 "INSERT INTO task_steps (task_id, step_key, position, title, status, phase, progress, depends_on, max_attempts, completion_contract, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, 0, ?, ?, ?, ?, ?) ON CONFLICT(task_id, step_key) DO UPDATE SET title = excluded.title, position = excluded.position, depends_on = excluded.depends_on, max_attempts = excluded.max_attempts, completion_contract = excluded.completion_contract, updated_at = excluded.updated_at",
                 (task_id, key, position, title, key, _json(depends_on), max(1, min(int(spec.get("max_attempts", 2)), 5)), _json(contract), now, now),
             )
+
+
+def save_plan(task_id: str, plan: dict[str, Any]) -> None:
+    with _connect() as conn:
+        conn.execute(
+            "INSERT INTO task_plans (task_id, goal, version, plan_json, approval_required, approval_status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(task_id) DO UPDATE SET goal = excluded.goal, version = excluded.version, plan_json = excluded.plan_json, approval_required = excluded.approval_required, approval_status = excluded.approval_status, updated_at = excluded.updated_at",
+            (task_id, plan["goal"], int(plan["version"]), _json(plan), int(bool(plan["approval_required"])), plan["approval_status"], time.time()),
+        )
+
+
+def _plan(conn: sqlite3.Connection, task_id: str) -> dict[str, Any] | None:
+    row = conn.execute("SELECT * FROM task_plans WHERE task_id = ?", (task_id,)).fetchone()
+    if not row:
+        return None
+    try:
+        plan = json.loads(row["plan_json"])
+    except (TypeError, ValueError):
+        plan = {}
+    plan.update({"approval_required": bool(row["approval_required"]), "approval_status": row["approval_status"], "approved_by": row["approved_by"], "approved_at": row["approved_at"]})
+    return plan
 
 
 def sync_source(*, source: str, source_id: str, owner_id: str, status: str, phase: str | None = None, progress: int | None = None, error: str | None = None, metadata: dict[str, Any] | None = None) -> None:
@@ -249,6 +281,7 @@ async def get_task(request: Request, task_id: str) -> dict[str, Any]:
         result = _decode(row)
         result["events"] = _events(conn, task_id, 200)
         result["steps"] = _steps(conn, task_id)
+        result["plan"] = _plan(conn, task_id)
         return result
 
 
@@ -258,6 +291,63 @@ async def get_task_events(request: Request, task_id: str, limit: int = 200) -> d
         if not _get_by_id(conn, task_id, _owner_id(request)):
             raise HTTPException(404, "Task not found")
         return {"task_id": task_id, "events": _events(conn, task_id, limit)}
+
+
+@router.post("/api/tasks/plan")
+async def create_planned_task(request: Request) -> dict[str, Any]:
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict):
+            raise ValueError("Plan payload must be an object")
+        plan = compile_plan(goal=payload.get("goal", ""), steps=payload.get("steps", []), approval_required=payload.get("approval_required", True))
+    except PlanValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(400, "Invalid plan payload") from exc
+    owner = _owner_id(request)
+    source_id = uuid.uuid4().hex
+    task_id = ensure_task(owner_id=owner, source="planner", source_id=source_id, kind=str(payload.get("kind") or "planned_task"), title=str(payload.get("title") or plan["goal"][:240]), metadata={"planner": "deterministic", "plan_hash": plan["plan_hash"]})
+    plan_steps(task_id, plan["steps"])
+    save_plan(task_id, plan)
+    record_event(source="planner", source_id=source_id, owner_id=owner, event_type="plan_compiled", phase="planning", message="Execution plan compiled", details={"plan_hash": plan["plan_hash"], "step_count": len(plan["steps"])})
+    sync_source(source="planner", source_id=source_id, owner_id=owner, status="waiting_approval" if plan["approval_required"] else "planning", phase="waiting_approval" if plan["approval_required"] else "planning")
+    with _connect() as conn:
+        row = _get_by_id(conn, task_id, owner)
+        assert row is not None
+        return {**_decode(row), "plan": _plan(conn, task_id), "steps": _steps(conn, task_id), "events": _events(conn, task_id, 200)}
+
+
+async def _decide_plan(request: Request, task_id: str, decision: str) -> dict[str, Any]:
+    owner = _owner_id(request)
+    with _connect() as conn:
+        row = _get_by_id(conn, task_id, owner)
+        plan = _plan(conn, task_id)
+    if not row or not plan:
+        raise HTTPException(404, "Planned task not found")
+    if plan["approval_status"] != "pending":
+        raise HTTPException(409, "Plan has already been decided")
+    source_id = str(row["source_id"])
+    now = time.time()
+    status = "planning" if decision == "approved" else "cancelled"
+    phase = "planning" if decision == "approved" else "cancelled"
+    with _connect() as conn:
+        conn.execute("UPDATE task_plans SET approval_status = ?, approved_by = ?, approved_at = ?, updated_at = ? WHERE task_id = ?", (decision, owner, now, now, task_id))
+    sync_source(source="planner", source_id=source_id, owner_id=owner, status=status, phase=phase, error=None if decision == "approved" else "Plan rejected")
+    record_event(source="planner", source_id=source_id, owner_id=owner, event_type=f"plan_{decision}", phase=phase, message=f"Plan {decision}", details={"approved_by": owner})
+    with _connect() as conn:
+        latest = _get_by_id(conn, task_id, owner)
+        assert latest is not None
+        return {**_decode(latest), "plan": _plan(conn, task_id), "steps": _steps(conn, task_id), "events": _events(conn, task_id, 200)}
+
+
+@router.post("/api/tasks/{task_id}/approve")
+async def approve_plan(request: Request, task_id: str) -> dict[str, Any]:
+    return await _decide_plan(request, task_id, "approved")
+
+
+@router.post("/api/tasks/{task_id}/reject")
+async def reject_plan(request: Request, task_id: str) -> dict[str, Any]:
+    return await _decide_plan(request, task_id, "rejected")
 
 
 @router.post("/api/tasks/{task_id}/{action}")
@@ -285,7 +375,7 @@ async def control_task(request: Request, task_id: str, action: str) -> dict[str,
     with _connect() as conn:
         latest = _get_by_id(conn, task_id, _owner_id(request))
         assert latest is not None
-        return {**_decode(latest), "steps": _steps(conn, task_id), "events": _events(conn, task_id, 200)}
+        return {**_decode(latest), "plan": _plan(conn, task_id), "steps": _steps(conn, task_id), "events": _events(conn, task_id, 200)}
 
 
-__all__ = ["ensure_task", "record_event", "router", "sync_source"]
+__all__ = ["ensure_task", "plan_steps", "record_event", "router", "save_plan", "sync_source"]
