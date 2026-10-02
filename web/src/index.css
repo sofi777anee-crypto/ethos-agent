@@ -1967,6 +1967,8 @@ html[dir="rtl"] {
 .agent-run-heading > strong { color:#1e3a8a; font-size:.78rem; }
 .agent-run-new { border:1px solid #bfdbfe; border-radius:.45rem; padding:.3rem .5rem; color:#1d4ed8; background:#fff; font-size:.65rem; }
 .agent-run-new:disabled { opacity:.5; }
+.agent-run-approval { display:grid; gap:.35rem; padding:.6rem; border:1px solid #fbbf24; border-radius:.5rem; color:#92400e; background:#fffbeb; font-size:.7rem; }
+.agent-run-approval button { justify-self:start; border:0; border-radius:.45rem; padding:.4rem .6rem; color:#fff; background:#b45309; font-size:.68rem; font-weight:650; }
 .agent-run-history { display:grid; gap:.45rem; max-height:15rem; overflow:auto; }
 .agent-run-turn { display:grid; gap:.3rem; padding:.5rem; border-radius:.45rem; background:#eef6ff; font-size:.7rem; }
 .agent-run-user { color:#1e3a8a; font-weight:650; white-space:pre-wrap; }

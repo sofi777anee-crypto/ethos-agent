@@ -79,6 +79,7 @@ class AgentTestBody(BaseModel):
 class AgentRunBody(BaseModel):
     input: str = Field(default="", max_length=4_000)
     session_id: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_-]{8,64}$")
+    approved_capabilities: list[str] = Field(default_factory=list, max_length=8)
 
 
 class TaskIntentBody(BaseModel):
@@ -318,6 +319,9 @@ def _limit_run_process() -> None:
 
 def _run_project(project: Path, body: AgentRunBody) -> dict[str, Any]:
     manifest = _load_manifest(project)
+    missing_capabilities = sorted({str(item).lower() for item in manifest["required_capabilities"]} - {str(item).lower() for item in body.approved_capabilities})
+    if missing_capabilities:
+        return {"status": "approval_required", "required_capabilities": missing_capabilities, "reason": "يجب الموافقة على قدرات الوكيل قبل التشغيل."}
     discovered = _discover_credentials(manifest["required_capabilities"])
     selected = next((item for item in discovered if item["configured"]), None)
     if selected is None:
@@ -407,6 +411,12 @@ def _stream_project_run(project: Path, body: AgentRunBody, owner_id: str):
     context = _session_context(session_id, project.name, owner_id)
     effective_input = f"Previous conversation:\n{context}\n\nCurrent user message:\n{body.input}" if context else body.input
     manifest = _load_manifest(project)
+    required_capabilities = {str(item).lower() for item in manifest["required_capabilities"]}
+    approved_capabilities = {str(item).lower() for item in body.approved_capabilities}
+    missing_capabilities = sorted(required_capabilities - approved_capabilities)
+    if missing_capabilities:
+        yield _sse_event("done", {"status": "approval_required", "session_id": session_id, "required_capabilities": missing_capabilities, "reason": "يجب الموافقة على قدرات الوكيل قبل التشغيل."})
+        return
     discovered = _discover_credentials(manifest["required_capabilities"])
     selected = next((item for item in discovered if item["configured"]), None)
     if selected is None:

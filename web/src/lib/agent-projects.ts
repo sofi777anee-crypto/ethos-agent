@@ -65,7 +65,8 @@ export type AgentTest = {
 };
 
 export type AgentRunResult = {
-  status: "running" | "passed" | "failed" | "blocked";
+  status: "running" | "passed" | "failed" | "blocked" | "approval_required";
+  required_capabilities?: string[];
   session_id?: string;
   provider?: string | null;
   reason?: string;
@@ -84,7 +85,7 @@ export const agentProjectsApi = {
   get: (id: string) => fetchJSON<AgentProject>(`/api/agent-projects/${encodeURIComponent(id)}`),
   test: (id: string, force = false) => fetchJSON<{ project: AgentProject; test: AgentTest }>(`/api/agent-projects/${encodeURIComponent(id)}/test`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ force }) }),
   run: (id: string, input: string) => fetchJSON<AgentRunResult>(`/api/agent-projects/${encodeURIComponent(id)}/run`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input }) }),
-  runStream: (id: string, input: string, sessionId?: string | null, signal?: AbortSignal) => authedFetch(`/api/agent-projects/${encodeURIComponent(id)}/run/stream`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" }, body: JSON.stringify({ input, session_id: sessionId || undefined }), signal }),
+  runStream: (id: string, input: string, sessionId?: string | null, signal?: AbortSignal, approvedCapabilities: string[] = []) => authedFetch(`/api/agent-projects/${encodeURIComponent(id)}/run/stream`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" }, body: JSON.stringify({ input, session_id: sessionId || undefined, approved_capabilities: approvedCapabilities }), signal }),
   getPreviewTicket: (projectId: string) => fetchJSON<AgentPreviewTicket>("/api/auth/agent-preview-ticket", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project_id: projectId }) }),
   previewPageUrl: (projectId: string, ticket: string) => `/api/agent-projects/${encodeURIComponent(projectId)}/preview?ticket=${encodeURIComponent(ticket)}`,
   archiveUrl: (projectId: string, ticket: string) => `/api/agent-projects/${encodeURIComponent(projectId)}/preview/archive.zip?ticket=${encodeURIComponent(ticket)}`,

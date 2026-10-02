@@ -59,7 +59,7 @@ def test_manual_run_passes_input_and_returns_bounded_result(tmp_path: Path, monk
     (source / "runner.py").write_text("import sys; print(sys.stdin.read())", encoding="utf-8")
     monkeypatch.setattr("hermes_cli.web_routers.agent_projects._discover_credentials", lambda _: [{"provider": "stub", "configured": True}])
     monkeypatch.setattr("hermes_cli.web_routers.agent_projects._credential_values", lambda: {})
-    result = _run_project(project, AgentRunBody(input="hello"))
+    result = _run_project(project, AgentRunBody(input="hello", approved_capabilities=["text"]))
     assert result["status"] == "passed"
     assert result["stdout"].strip() == "hello"
 
@@ -75,7 +75,7 @@ def test_stream_run_emits_output_and_terminal_event(tmp_path: Path, monkeypatch)
     (source / "runner.py").write_text("import sys; print('live:' + sys.stdin.read())", encoding="utf-8")
     monkeypatch.setattr("hermes_cli.web_routers.agent_projects._discover_credentials", lambda _: [{"provider": "stub", "configured": True}])
     monkeypatch.setattr("hermes_cli.web_routers.agent_projects._credential_values", lambda: {})
-    events = list(_stream_project_run(project, AgentRunBody(input="stream"), "user-1"))
+    events = list(_stream_project_run(project, AgentRunBody(input="stream", approved_capabilities=["text"]), "user-1"))
     assert any('event: output' in event and 'live:stream' in event for event in events)
     assert any('event: done' in event and '"status": "passed"' in event for event in events)
 
@@ -89,3 +89,15 @@ def test_agent_session_is_scoped_and_reuses_prior_turn():
         _session_context(session_id, "project-b", "user-a")
     with pytest.raises(HTTPException, match="scope"):
         _session_context(session_id, "project-a", "user-b")
+
+
+def test_stream_requires_capability_approval(tmp_path: Path, monkeypatch):
+    project = tmp_path / ("e" * 24)
+    source = project / "source"
+    source.mkdir(parents=True)
+    (source / "agent.manifest.json").write_text(
+        '{"name":"demo","required_capabilities":["coding"],"test_command":"python runner.py"}',
+        encoding="utf-8",
+    )
+    events = list(_stream_project_run(project, AgentRunBody(input="run"), "user-a"))
+    assert any('"status": "approval_required"' in event and 'coding' in event for event in events)
