@@ -933,11 +933,12 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
             snapshot = project / "versions" / version
             browser_report = None
             browser_context = {"task_id": str(_read_meta(project).get("job_id") or project.name), "project_path": str(project)}
+            verification_contract = (body or {}).get("verification_contract") if isinstance((body or {}).get("verification_contract"), dict) else None
             for repair_attempt in range(_MAX_BROWSER_REPAIR_ATTEMPTS + 1):
                 try:
                     browser_result = execute_tool(
                         "website.verify_preview",
-                        {"output_path": str(output), "artifact_dir": str(snapshot / "verification" / f"attempt-{repair_attempt}"), "timeout": _BUILD_TIMEOUT},
+                        {"output_path": str(output), "artifact_dir": str(snapshot / "verification" / f"attempt-{repair_attempt}"), "timeout": _BUILD_TIMEOUT, "contract": verification_contract},
                         browser_context,
                         approved=True,
                     )
