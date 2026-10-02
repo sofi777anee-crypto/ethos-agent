@@ -1,5 +1,5 @@
 from __future__ import annotations
-
+import base64
 from pathlib import Path
 
 import pytest
@@ -13,7 +13,7 @@ from hermes_cli.dashboard_auth.ws_tickets import (
     mint_agent_preview_ticket,
     validate_agent_preview_ticket,
 )
-from hermes_cli.web_routers.agent_projects import AgentRunBody, _allowed_preview_files, _record_session, _run_project, _safe_preview_file, _session_context, _stream_project_run
+from hermes_cli.web_routers.agent_projects import AgentAttachment, AgentRunBody, _allowed_preview_files, _record_session, _run_project, _safe_preview_file, _session_context, _stream_project_run
 
 
 @pytest.fixture(autouse=True)
@@ -117,3 +117,23 @@ def test_run_writes_only_to_disposable_sandbox_copy(tmp_path: Path, monkeypatch)
     result = _run_project(project, AgentRunBody(input="run", approved_capabilities=["text"]))
     assert result["status"] == "passed"
     assert not (source / "sandbox-only.txt").exists()
+
+
+def test_attachment_is_available_only_inside_sandbox(tmp_path: Path, monkeypatch):
+    project = tmp_path / ("g" * 24)
+    source = project / "source"
+    source.mkdir(parents=True)
+    (source / "agent.manifest.json").write_text(
+        '{"name":"demo","required_capabilities":["text"],"test_command":"python runner.py","run_command":"python runner.py"}',
+        encoding="utf-8",
+    )
+    (source / "runner.py").write_text("from pathlib import Path; print(Path('attachments/input.txt').read_text())", encoding="utf-8")
+    monkeypatch.setattr("hermes_cli.web_routers.agent_projects._discover_credentials", lambda _: [{"provider": "stub", "configured": True}])
+    monkeypatch.setattr("hermes_cli.web_routers.agent_projects._credential_values", lambda: {})
+    attachment = AgentAttachment(name="input.txt", content_base64=base64.b64encode(b"attached").decode(), mime_type="text/plain")
+    result = _run_project(project, AgentRunBody(input="run", approved_capabilities=["text"], attachments=[attachment]))
+    assert result["status"] == "passed"
+    assert result["stdout"].strip() == "attached"
+    unsafe = AgentAttachment(name="secret.exe", content_base64=base64.b64encode(b"x").decode())
+    with pytest.raises(HTTPException):
+        _run_project(project, AgentRunBody(input="run", approved_capabilities=["text"], attachments=[unsafe]))

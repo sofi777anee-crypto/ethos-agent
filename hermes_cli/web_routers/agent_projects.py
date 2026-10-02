@@ -6,7 +6,8 @@ credentials are never exposed to the worker that writes code; they are injected 
 into the short-lived test subprocess and can be disabled by the operator.
 """
 from __future__ import annotations
-
+import base64
+import binascii
 import json
 import io
 import os
@@ -43,6 +44,9 @@ _RUN_TIMEOUT = 60
 _SESSION_TTL = 30 * 60
 _MAX_SESSION_TURNS = 20
 _MAX_SESSION_CONTEXT = 16_000
+_MAX_ATTACHMENTS = 4
+_MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024
+_ALLOWED_ATTACHMENT_SUFFIXES = {".txt", ".md", ".markdown", ".json", ".csv", ".tsv", ".py", ".js", ".tsx", ".jsx", ".png", ".jpg", ".jpeg", ".webp"}
 _MAX_PREVIEW_FILES = 100
 _MAX_PREVIEW_TOTAL_BYTES = 20 * 1024 * 1024
 
@@ -78,10 +82,17 @@ class AgentTestBody(BaseModel):
     force: bool = False
 
 
+class AgentAttachment(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    content_base64: str = Field(min_length=1, max_length=3_000_000)
+    mime_type: str | None = Field(default=None, max_length=100)
+
+
 class AgentRunBody(BaseModel):
     input: str = Field(default="", max_length=4_000)
     session_id: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_-]{8,64}$")
     approved_capabilities: list[str] = Field(default_factory=list, max_length=8)
+    attachments: list[AgentAttachment] = Field(default_factory=list, max_length=_MAX_ATTACHMENTS)
 
 
 class TaskIntentBody(BaseModel):
@@ -335,11 +346,32 @@ def _sandbox_command(command: list[str], source: Path, env: dict[str, str]) -> l
     return [*args, "--", *command]
 
 
-def _sandbox_source(project: Path) -> tempfile.TemporaryDirectory[str]:
+def _decode_attachments(items: list[AgentAttachment]) -> list[tuple[str, bytes]]:
+    decoded: list[tuple[str, bytes]] = []
+    for item in items:
+        name = Path(item.name).name
+        if name != item.name or name.startswith(".") or Path(name).suffix.lower() not in _ALLOWED_ATTACHMENT_SUFFIXES:
+            raise HTTPException(400, f"Attachment type or name is not allowed: {item.name}")
+        try:
+            content = base64.b64decode(item.content_base64, validate=True)
+        except (ValueError, binascii.Error) as exc:
+            raise HTTPException(400, f"Invalid attachment encoding: {name}") from exc
+        if not content or len(content) > _MAX_ATTACHMENT_BYTES:
+            raise HTTPException(413, f"Attachment is too large: {name}")
+        decoded.append((name, content))
+    return decoded
+
+
+def _sandbox_source(project: Path, attachments: list[tuple[str, bytes]] | None = None) -> tempfile.TemporaryDirectory[str]:
     """Make a disposable copy so agent writes cannot alter the project source."""
     sandbox = tempfile.TemporaryDirectory(prefix="hermes-agent-sandbox-")
     try:
         shutil.copytree(project / "source", Path(sandbox.name) / "source", symlinks=False)
+        if attachments:
+            attachment_dir = Path(sandbox.name) / "source" / "attachments"
+            attachment_dir.mkdir(mode=0o700)
+            for name, content in attachments:
+                (attachment_dir / name).write_bytes(content)
     except Exception:
         sandbox.cleanup()
         raise
@@ -372,7 +404,8 @@ def _run_project(project: Path, body: AgentRunBody) -> dict[str, Any]:
     secrets = [env[key] for key in env if key.endswith(("_API_KEY", "_TOKEN"))]
     started = time.monotonic()
     try:
-        with _sandbox_source(project) as sandbox_dir:
+        attachments = _decode_attachments(body.attachments)
+        with _sandbox_source(project, attachments) as sandbox_dir:
             sandbox_source = Path(sandbox_dir) / "source"
             completed = subprocess.run(_sandbox_command(command, sandbox_source, env), cwd=sandbox_source, env={"PATH": os.environ.get("PATH", "")}, input=body.input, capture_output=True, text=True, timeout=_RUN_TIMEOUT, check=False, start_new_session=True, preexec_fn=_limit_run_process)
         return {"status": "passed" if completed.returncode == 0 else "failed", "provider": selected["provider"], "exit_code": completed.returncode, "duration_ms": round((time.monotonic() - started) * 1000), "stdout": _redact(completed.stdout, secrets), "stderr": _redact(completed.stderr, secrets)}
@@ -426,7 +459,7 @@ def _record_session(session_id: str, project_id: str, owner_id: str, user_input:
         session["updated_at"] = time.time()
 
 
-def _stream_project_run(project: Path, body: AgentRunBody, owner_id: str):
+def _stream_project_run(project: Path, body: AgentRunBody, owner_id: str, attachments: list[tuple[str, bytes]] | None = None):
     session_id = body.session_id or uuid.uuid4().hex
     context = _session_context(session_id, project.name, owner_id)
     effective_input = f"Previous conversation:\n{context}\n\nCurrent user message:\n{body.input}" if context else body.input
@@ -454,7 +487,7 @@ def _stream_project_run(project: Path, body: AgentRunBody, owner_id: str):
     process: subprocess.Popen[str] | None = None
     sandbox: tempfile.TemporaryDirectory[str] | None = None
     try:
-        sandbox = _sandbox_source(project)
+        sandbox = _sandbox_source(project, attachments)
         sandbox_source = Path(sandbox.name) / "source"
         process = subprocess.Popen(_sandbox_command(command, sandbox_source, env), cwd=sandbox_source, env={"PATH": os.environ.get("PATH", "")}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, start_new_session=True, preexec_fn=_limit_run_process)
         if process.stdin is not None:
@@ -654,7 +687,8 @@ def stream_agent_project(project_id: str, request: Request, body: AgentRunBody):
         raise HTTPException(409, "Agent project is not ready")
     if body.session_id:
         _session_context(body.session_id, project_id, _owner_id(request))
-    return StreamingResponse(_stream_project_run(project, body, _owner_id(request)), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
+    attachments = _decode_attachments(body.attachments)
+    return StreamingResponse(_stream_project_run(project, body, _owner_id(request), attachments), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
 
 
 @router.get("/api/agent-capabilities")

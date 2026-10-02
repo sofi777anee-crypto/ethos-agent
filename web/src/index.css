@@ -1969,11 +1969,17 @@ html[dir="rtl"] {
 .agent-run-new:disabled { opacity:.5; }
 .agent-run-approval { display:grid; gap:.35rem; padding:.6rem; border:1px solid #fbbf24; border-radius:.5rem; color:#92400e; background:#fffbeb; font-size:.7rem; }
 .agent-run-approval button { justify-self:start; border:0; border-radius:.45rem; padding:.4rem .6rem; color:#fff; background:#b45309; font-size:.68rem; font-weight:650; }
+.agent-run-attachments { display:grid; gap:.35rem; color:#64748b; font-size:.68rem; }
+.agent-run-attachments label { display:flex; align-items:center; gap:.5rem; }
+.agent-run-attachments input { max-width:15rem; font-size:.65rem; }
+.agent-run-attachments button { margin-inline-end:.3rem; border:1px solid #cbd5e1; border-radius:.4rem; padding:.25rem .4rem; color:#334155; background:#fff; font-size:.63rem; }
+.agent-run-attachments small { color:#b91c1c; }
 .agent-run-history { display:grid; gap:.45rem; max-height:15rem; overflow:auto; }
 .agent-run-turn { display:grid; gap:.3rem; padding:.5rem; border-radius:.45rem; background:#eef6ff; font-size:.7rem; }
 .agent-run-user { color:#1e3a8a; font-weight:650; white-space:pre-wrap; }
 .agent-run-turn small { color:#64748b; }
 .agent-run-turn pre { max-height:8rem; overflow:auto; margin:0; padding:.45rem; border-radius:.3rem; color:#e2e8f0; background:#172033; direction:ltr; text-align:left; white-space:pre-wrap; }
+.agent-run-json { max-height:10rem; overflow:auto; margin:0; padding:.55rem; border-radius:.35rem; color:#e2e8f0; background:#172033; direction:ltr; text-align:left; white-space:pre-wrap; font-size:.7rem; }
 .agent-run-panel textarea { min-height:4.5rem; resize:vertical; border:1px solid #cbd5e1; border-radius:.5rem; padding:.6rem; color:#172033; background:#fff; font-size:.75rem; }
 .agent-run-controls { display:flex; flex-wrap:wrap; gap:.45rem; }
 .agent-run-controls button { border:0; border-radius:.5rem; padding:.45rem .7rem; color:#fff; background:#1d4ed8; font-size:.72rem; font-weight:650; }
