@@ -640,6 +640,12 @@ export const api = {
   // Automation Blueprints — parameterized automation blueprints
   getAutomationBlueprints: () =>
     fetchJSON<{ blueprints: AutomationBlueprint[] }>("/api/cron/blueprints"),
+  previewCsvQualityBlueprint: (body: { blueprint: string; values: Record<string, string> }) =>
+    fetchJSON<CsvQualityPreview>("/api/cron/blueprints/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
   instantiateAutomationBlueprint: (
     body: { blueprint: string; values: Record<string, string> },
     profile = "default",
@@ -2314,6 +2320,24 @@ export interface AutomationBlueprint {
   fields: AutomationBlueprintField[];
   command: string;
   appUrl: string;
+}
+
+export interface CsvQualityPreview {
+  input_file: string;
+  columns: string[];
+  records_scanned: number;
+  sample_limit: number;
+  sample_limited: boolean;
+  finding_count: number;
+  counts: Record<string, number>;
+  findings_truncated: boolean;
+  output_dir_status: "ready" | "will_be_created";
+  sample_findings: Array<{
+    row: number;
+    check: string;
+    column: string;
+    note: string;
+  }>;
 }
 
 export interface SkillInfo {

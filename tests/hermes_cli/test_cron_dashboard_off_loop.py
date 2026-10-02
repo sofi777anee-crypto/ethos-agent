@@ -69,6 +69,41 @@ def test_csv_quality_blueprint_is_available_to_dashboard(monkeypatch):
     assert fields["stale_date_column"]["default"] == "none"
 
 
+def test_csv_quality_preview_is_bounded_and_read_only(monkeypatch, tmp_path):
+    monkeypatch.setattr(web_server, "_has_valid_session_token", lambda req: True)
+    source = tmp_path / "orders.csv"
+    source.write_text(
+        "order_id,amount,customer_email\n1,,private@example.test\n2,20,hidden@example.test\n",
+        encoding="utf-8",
+    )
+    output_dir = tmp_path / "reports" / "orders"
+
+    response = TestClient(web_server.app).post(
+        "/api/cron/blueprints/preview",
+        json={
+            "blueprint": "csv-quality-report",
+            "values": {
+                "input_path": str(source),
+                "output_dir": str(output_dir),
+                "required_columns": "order_id,amount",
+                "duplicate_key_columns": "order_id",
+            },
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["records_scanned"] == 2
+    assert result["sample_limited"] is False
+    assert result["columns"] == ["order_id", "amount", "customer_email"]
+    assert result["counts"]["missing_value"] == 1
+    assert result["report_path"] is None
+    assert "private@example.test" not in response.text
+    assert "hidden@example.test" not in response.text
+    assert source.read_text(encoding="utf-8").count("private@example.test") == 1
+    assert not output_dir.exists()
+
+
 def test_blueprint_instantiate_create_job_off_loop(monkeypatch, loop_probe):
     seen, probe = loop_probe
 

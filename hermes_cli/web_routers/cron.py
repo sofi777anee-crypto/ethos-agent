@@ -389,6 +389,38 @@ async def list_cron_blueprints():
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.post("/api/cron/blueprints/preview")
+async def preview_cron_blueprint(body: AutomationBlueprintInstantiate):
+    """Validate a CSV blueprint and inspect a bounded sample without side effects."""
+    if body.blueprint != "csv-quality-report":
+        raise HTTPException(status_code=404, detail="Preview is only available for csv-quality-report")
+
+    try:
+        from cron.blueprint_catalog import BlueprintFillError, fill_blueprint, get_blueprint
+        from cron.csv_quality_report import preview as preview_csv_quality_report
+
+        blueprint = get_blueprint(body.blueprint)
+        if blueprint is None:
+            raise HTTPException(status_code=404, detail=f"Unknown blueprint: {body.blueprint}")
+        try:
+            fill_blueprint(blueprint, body.values)
+        except BlueprintFillError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        config = {slot.name: slot.default for slot in blueprint.slots}
+        config.update(body.values)
+        return await _run_cron_dashboard_io(
+            functools.partial(preview_csv_quality_report, config)
+        )
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as e:
+        _log.exception("POST /api/cron/blueprints/preview failed")
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @router.post("/api/cron/blueprints/instantiate")
 async def instantiate_blueprint(body: AutomationBlueprintInstantiate, profile: str = "default"):
     """Fill a blueprint's slots and create the cron job (form-submit path)."""

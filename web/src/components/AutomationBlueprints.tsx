@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { Clock, Wand2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Clock, Eye, Wand2 } from "lucide-react";
 import { Button } from "@nous-research/ui/ui/components/button";
 import { Select, SelectOption } from "@nous-research/ui/ui/components/select";
 import { Spinner } from "@nous-research/ui/ui/components/spinner";
@@ -10,7 +10,11 @@ import { Badge } from "@nous-research/ui/ui/components/badge";
 import { useToast } from "@nous-research/ui/hooks/use-toast";
 import { Toast } from "@nous-research/ui/ui/components/toast";
 import { api } from "@/lib/api";
-import type { AutomationBlueprint, AutomationBlueprintField } from "@/lib/api";
+import type {
+  AutomationBlueprint,
+  AutomationBlueprintField,
+  CsvQualityPreview,
+} from "@/lib/api";
 import { cn, themedBody } from "@/lib/utils";
 
 interface AutomationBlueprintsProps {
@@ -81,8 +85,43 @@ function BlueprintCard({
   const [values, setValues] = useState<Record<string, string>>(() => initialValues(blueprint));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<CsvQualityPreview | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const requiresCsvPreview = blueprint.key === "csv-quality-report";
+  const previewGeneration = useRef(0);
+
+  const invalidatePreview = () => {
+    previewGeneration.current += 1;
+    setPreview(null);
+    setPreviewError(null);
+    setPreviewing(false);
+  };
+
+  const runPreview = useCallback(async () => {
+    const generation = ++previewGeneration.current;
+    setPreviewing(true);
+    setPreviewError(null);
+    setError(null);
+    setPreview(null);
+    try {
+      const result = await api.previewCsvQualityBlueprint({
+        blueprint: blueprint.key,
+        values,
+      });
+      if (generation === previewGeneration.current) setPreview(result);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (generation === previewGeneration.current) {
+        setPreviewError(msg.replace(/^\d+:\s*/, ""));
+      }
+    } finally {
+      if (generation === previewGeneration.current) setPreviewing(false);
+    }
+  }, [blueprint.key, values]);
 
   const submit = useCallback(async () => {
+    if (requiresCsvPreview && !preview) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -91,6 +130,7 @@ function BlueprintCard({
       showToast(`${blueprint.title} scheduled${when}`, "success");
       setOpen(false);
       setValues(initialValues(blueprint));
+      setPreview(null);
       onCreated?.();
     } catch (e) {
       // 422 from the API carries the slot-level validation message.
@@ -99,7 +139,7 @@ function BlueprintCard({
     } finally {
       setSubmitting(false);
     }
-  }, [blueprint, values, profile, showToast, onCreated]);
+  }, [blueprint, values, profile, showToast, onCreated, requiresCsvPreview, preview]);
 
   return (
     <Card className={cn("overflow-hidden", themedBody)}>
@@ -122,7 +162,10 @@ function BlueprintCard({
           <Button
             ghost={open}
             size="sm"
-            onClick={() => setOpen((o) => !o)}
+            onClick={() => {
+              setOpen((o) => !o);
+              invalidatePreview();
+            }}
           >
             {open ? "Cancel" : "Set up"}
           </Button>
@@ -136,22 +179,78 @@ function BlueprintCard({
                 <FieldInput
                   field={f}
                   value={values[f.name] ?? ""}
-                  onChange={(v) => setValues((prev) => ({ ...prev, [f.name]: v }))}
+                  onChange={(v) => {
+                    setValues((prev) => ({ ...prev, [f.name]: v }));
+                    if (requiresCsvPreview) invalidatePreview();
+                  }}
                 />
                 {f.help && f.type !== "text" ? (
                   <p className="text-xs opacity-60">{f.help}</p>
                 ) : null}
               </div>
             ))}
+            {previewError ? (
+              <p className="text-sm text-red-500" role="alert">
+                Preview failed: {previewError}
+              </p>
+            ) : null}
+            {preview ? (
+              <div className="space-y-2 rounded border border-border p-3 text-sm" role="status">
+                <p className="font-medium">Preview for {preview.input_file}</p>
+                <p>
+                  Checked {preview.records_scanned} row{preview.records_scanned === 1 ? "" : "s"}
+                  {preview.sample_limited
+                    ? ` (preview limit: first ${preview.sample_limit}; scheduled runs check the full file).`
+                    : " (the file ended before the preview limit)."}
+                </p>
+                <p>Columns: {preview.columns.join(", ")}</p>
+                <p>
+                  Findings in preview: {preview.finding_count}. Report folder: {preview.output_dir_status === "ready" ? "ready" : "will be created when the job runs"}.
+                  {" "}No report was written.
+                </p>
+                {preview.finding_count > 0 ? (
+                  <p className="text-xs opacity-70">
+                    {Object.entries(preview.counts)
+                      .map(([check, count]) => `${check}: ${count}`)
+                      .join(" · ")}
+                  </p>
+                ) : null}
+                {preview.sample_findings.length > 0 ? (
+                  <ul className="list-disc space-y-1 pl-5 text-xs opacity-80">
+                    {preview.sample_findings.slice(0, 5).map((finding, index) => (
+                      <li key={`${finding.row}-${finding.check}-${finding.column}-${index}`}>
+                        Row {finding.row}: {finding.check}
+                        {finding.column !== "*" ? ` (${finding.column})` : ""} — {finding.note}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
             {error ? (
               <p className="text-sm text-red-500" role="alert">
                 {error}
               </p>
             ) : null}
+            {requiresCsvPreview && !preview ? (
+              <p className="text-xs opacity-70">
+                Preview the CSV before scheduling. The read-only check scans up to 200 rows and saves no report.
+              </p>
+            ) : null}
             <div className="flex items-center gap-2">
+              {requiresCsvPreview ? (
+                <Button
+                  ghost
+                  onClick={() => void runPreview()}
+                  disabled={submitting || previewing}
+                  prefix={previewing ? <Spinner /> : <Eye />}
+                >
+                  Preview CSV
+                </Button>
+              ) : null}
               <Button
                 onClick={() => void submit()}
-                disabled={submitting}
+                disabled={submitting || (requiresCsvPreview && !preview)}
                 prefix={submitting ? <Spinner /> : <Clock />}
               >
                 Schedule it
