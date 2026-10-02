@@ -384,6 +384,22 @@ async def list_registered_tools() -> dict[str, Any]:
     return {"tools": list_tools()}
 
 
+@router.get("/api/tool-packs")
+async def list_registered_tool_packs() -> dict[str, Any]:
+    from hermes_cli.web_routers.tool_registry import list_tool_packs
+
+    return {"packs": list_tool_packs()}
+
+
+@router.get("/api/tools/discover")
+async def discover_registered_tools(request: Request) -> dict[str, Any]:
+    from hermes_cli.web_routers.tool_registry import discover_tools
+
+    packs = [value for value in request.query_params.getlist("pack") if value]
+    allow_mutations = request.query_params.get("allow_mutations", "false").lower() in {"1", "true", "yes"}
+    return {"tools": discover_tools(request.query_params.get("query", ""), packs=packs, allow_mutations=allow_mutations, limit=int(request.query_params.get("limit", "20")))}
+
+
 @router.post("/api/tasks/{task_id}/execute")
 async def execute_planned_task(request: Request, task_id: str) -> dict[str, Any]:
     from hermes_cli.web_routers.execution_adapter import ExecutionError, execute_task
