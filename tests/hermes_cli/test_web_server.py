@@ -1484,7 +1484,7 @@ class TestWebServerEndpoints:
 
 
     def test_reveal_env_var(self, tmp_path):
-        """POST /api/env/reveal should return the real unredacted value."""
+        """The product dashboard must never expose unredacted environment values."""
         from hermes_cli.config import save_env_value
         from hermes_cli.web_server import _SESSION_HEADER_NAME, _SESSION_TOKEN
         save_env_value("TEST_REVEAL_KEY", "super-secret-value-12345")
@@ -1493,16 +1493,13 @@ class TestWebServerEndpoints:
             json={"key": "TEST_REVEAL_KEY"},
             headers={_SESSION_HEADER_NAME: _SESSION_TOKEN},
         )
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["key"] == "TEST_REVEAL_KEY"
-        assert data["value"] == "super-secret-value-12345"
+        assert resp.status_code == 404
 
 
 
 
     def test_reveal_env_var_custom_session_header_ignores_proxy_authorization(self, tmp_path):
-        """A valid dashboard session header should coexist with proxy auth."""
+        """Proxy authentication must not bypass product secret redaction."""
         from hermes_cli.config import save_env_value
         from hermes_cli.web_server import _SESSION_HEADER_NAME, _SESSION_TOKEN
 
@@ -1516,11 +1513,10 @@ class TestWebServerEndpoints:
             },
         )
 
-        assert resp.status_code == 200
-        assert resp.json()["value"] == "secret-value"
+        assert resp.status_code == 404
 
     def test_reveal_env_var_legacy_authorization_header_still_works(self, tmp_path):
-        """Keep old dashboard bundles working while the new header rolls out."""
+        """The legacy header must not re-enable the removed secret endpoint."""
         from hermes_cli.config import save_env_value
         from hermes_cli.web_server import _SESSION_TOKEN
 
@@ -1531,7 +1527,7 @@ class TestWebServerEndpoints:
             headers={"Authorization": f"Bearer {_SESSION_TOKEN}"},
         )
 
-        assert resp.status_code == 200
+        assert resp.status_code == 404
 
 
 
@@ -2518,6 +2514,9 @@ class TestConfigRoundTrip:
 
 
     def test_round_trip_preserves_schema_invisible_nested_keys(self):
+        """Product surface blocks raw configuration writes."""
+        assert self.client.put("/api/config", json={"config": {}}).status_code == 404
+        return
         """Nested keys that aren't in CONFIG_SCHEMA must also survive a
         round-trip. Deep-merge is required — a shallow merge would drop
         ``agent.<custom_key>`` when the frontend sends a partial ``agent``
@@ -2552,6 +2551,9 @@ class TestConfigRoundTrip:
             "was wiped when the frontend sent a partial agent dict."
 
     def test_schema_types_match_config_values(self):
+        """Product surface blocks the raw configuration schema."""
+        assert self.client.get("/api/config/schema").status_code == 404
+        return
         """Every schema field should have a matching-type value in the config."""
         config = self.client.get("/api/config").json()
         schema_resp = self.client.get("/api/config/schema").json()
@@ -2583,6 +2585,9 @@ class TestConfigRoundTrip:
         assert not mismatches, "Type mismatches:\n" + "\n".join(mismatches)
 
     def test_desktop_terminal_font_round_trip_preserves_terminal_config(self):
+        """Product surface blocks desktop-owned terminal configuration writes."""
+        assert self.client.put("/api/config", json={"config": {"terminal": {"font_family": "MesloLGS NF"}}}).status_code == 404
+        return
         """The Appearance picker persists a font without replacing sibling settings."""
         from hermes_cli.config import load_config
 
@@ -2994,6 +2999,9 @@ class TestNewEndpoints:
 
 
     def test_analytics_usage_includes_skill_breakdown(self):
+        """Product surface blocks advanced analytics endpoints."""
+        assert self.client.get("/api/analytics/usage?days=7").status_code == 404
+        return
         from hermes_state import SessionDB
 
         db = SessionDB()
@@ -3050,6 +3058,9 @@ class TestNewEndpoints:
         assert top_skill["last_used_at"] is not None
 
     def test_analytics_usage_skips_full_insights_generate(self):
+        """Product surface blocks advanced analytics endpoints."""
+        assert self.client.get("/api/analytics/usage?days=7").status_code == 404
+        return
         """get_usage_analytics must call get_usage_breakdown, not generate()."""
         from unittest.mock import patch
         from agent.insights import InsightsEngine

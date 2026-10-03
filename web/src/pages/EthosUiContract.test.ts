@@ -43,6 +43,11 @@ describe("Ethos chat UI contract", () => {
     expect(page).not.toContain("listed.projects?.[0]");
   });
 
+  it("keeps ordinary questions text-only unless execution is requested", () => {
+    expect(page).toContain("Casual-response policy: answer the user's question directly in text.");
+    expect(page).toContain("Do not call tools, create or modify files");
+  });
+
   it("keeps the collapsed desktop sidebar at 48px", () => {
     expect(styles).toContain('.manus-sidebar[class~="lg:w-14"] { width:48px');
     expect(app).toContain('collapsed && "lg:w-14"');

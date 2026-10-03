@@ -2214,9 +2214,12 @@ export default function BubbleChatPage() {
       const routeInstruction = videoProductionInstructionRef.current
         ? `\n\n${videoProductionInstructionRef.current}`
         : executionTask ? `\n\nTool routing policy: ${routingHint(text)}` : "";
+      const casualInstruction = !executionTask && !videoProductionInstructionRef.current
+        ? "\n\nCasual-response policy: answer the user's question directly in text. Do not call tools, create or modify files, browse externally, generate media, or claim that an action was performed unless the user explicitly requests execution."
+        : "";
       const retryInstruction = options.isAutoRetry && executionTask ? `\n\nThis is an automatic recovery attempt. ${options.recoveryHint || "Inspect the previous failure, choose a different safe approach, and verify the result."}` : "";
       const resumeInstruction = options.isResume && executionTask ? `\n\nResume from the saved checkpoint${checkpoint?.lastStep ? ` after step: ${checkpoint.lastStep}` : ""}${checkpoint?.videoPipeline ? `; video workflow=${checkpoint.videoPipeline}; recorded video stage=${checkpoint.videoStage || "unknown"}` : ""}. Inspect the current session state first; preserve completed work and continue only from the last verified state. Do not repeat completed media generation.` : "";
-      await gateway.request("prompt.submit", { session_id: sessionId, text: `${text || "Please inspect the attached file(s)."}${languageInstruction}${attachmentContext}${routeInstruction}${repairInstruction}${retryInstruction}${resumeInstruction}` });
+      await gateway.request("prompt.submit", { session_id: sessionId, text: `${text || "Please inspect the attached file(s)."}${languageInstruction}${attachmentContext}${routeInstruction}${casualInstruction}${repairInstruction}${retryInstruction}${resumeInstruction}` });
       setAttachments([]);
     }
     catch (reason: unknown) { setError(friendlyError(reason, "تعذر إرسال الرسالة.")); }
