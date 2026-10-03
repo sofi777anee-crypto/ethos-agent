@@ -88,6 +88,26 @@ def test_semantic_router_selects_video_pipeline(monkeypatch):
     assert result["execution_mode"] == "execute"
 
 
+def test_semantic_router_executes_arabic_thirty_second_explainer(monkeypatch):
+    payload = {
+        "route": "video",
+        "confidence": 0.96,
+        "goal": "إنتاج فيديو شرحي باللغة العربية عن GitHub مدته 30 ثانية",
+        "capabilities": ["video generation", "Arabic narration", "composition"],
+        "pipeline": "animated-explainer",
+        "execution_mode": "execute",
+        "clarification_question": "",
+    }
+    monkeypatch.setattr("openai.OpenAI", lambda **kwargs: FakeClient(json.dumps(payload)))
+
+    result = agent_projects._classify_task_intent("انشئ لي فيدو يشرح GitHub بالعربية في مدة 30 ثانية")
+
+    assert result["route"] == "video"
+    assert result["pipeline"] == "animated-explainer"
+    assert result["execution_mode"] == "execute"
+    assert "30 ثانية" in result["goal"]
+
+
 def test_intent_endpoint_falls_back_to_chat_when_model_unavailable(monkeypatch):
     monkeypatch.setattr(agent_projects, "_classify_task_intent", lambda text: (_ for _ in ()).throw(RuntimeError("offline")))
 
@@ -97,3 +117,15 @@ def test_intent_endpoint_falls_back_to_chat_when_model_unavailable(monkeypatch):
     assert result.confidence == 0
     assert result.execution_mode == "plan_only"
     assert result.clarification_question == ""
+
+
+def test_video_preflight_blocks_execution_when_no_video_provider_is_ready(monkeypatch):
+    monkeypatch.setattr(agent_projects, "_preflight_probe", lambda probe: False)
+    monkeypatch.setattr(agent_projects.shutil, "which", lambda command: "/usr/bin/ffmpeg" if command == "ffmpeg" else None)
+
+    result = agent_projects.video_preflight(agent_projects.VideoPreflightBody(pipeline="cinematic"))
+
+    video_check = next(check for check in result["checks"] if check["name"] == "video_generation")
+    assert video_check["status"] == "missing"
+    assert result["status"] == "needs_configuration"
+    assert "required" in video_check["detail"]

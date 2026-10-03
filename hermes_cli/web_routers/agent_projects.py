@@ -882,7 +882,6 @@ _VIDEO_PREFLIGHT_PIPELINES = {
     "cinematic", "clip-factory", "documentary-montage", "hybrid", "localization-dub",
     "podcast-repurpose", "screen-demo", "talking-head",
 }
-_SOURCE_LED_VIDEO_PIPELINES = {"cinematic", "clip-factory", "documentary-montage", "localization-dub", "podcast-repurpose", "screen-demo", "talking-head"}
 _TTS_REQUIRED_VIDEO_PIPELINES = {"animated-explainer", "avatar-spokesperson", "localization-dub", "podcast-repurpose"}
 _IMAGE_REQUIRED_VIDEO_PIPELINES = {"animated-explainer", "animation", "character-animation"}
 
@@ -908,7 +907,6 @@ def video_preflight(body: VideoPreflightBody):
     pipeline = body.pipeline.strip().lower() or "auto"
     if pipeline not in _VIDEO_PREFLIGHT_PIPELINES:
         pipeline = "auto"
-    source_led = pipeline in _SOURCE_LED_VIDEO_PIPELINES
     checks: list[dict[str, str]] = []
     available_providers: list[str] = []
 
@@ -920,8 +918,8 @@ def video_preflight(body: VideoPreflightBody):
     video_provider = _configured_media_provider("video_gen")
     checks.append({
         "name": "video_generation",
-        "status": "ready" if video_ready else "optional",
-        "detail": "A configured video backend is available." if video_ready else ("No video backend is available; use supplied footage or compose from other assets." if source_led else "No video backend is available; use image/animation and composition fallbacks if feasible."),
+        "status": "ready" if video_ready else "missing",
+        "detail": "A configured video backend is available." if video_ready else "Video generation is required for an executable video request; configure a video provider before starting.",
     })
     if video_ready and video_provider:
         available_providers.append(f"video:{video_provider}")
@@ -965,7 +963,7 @@ def video_preflight(body: VideoPreflightBody):
         "detail": "FFmpeg is available for composition and validation." if ffmpeg_ready else "FFmpeg is required for the final composition path.",
     })
     missing_required = [check["name"] for check in checks if check["status"] == "missing"]
-    degraded = any(check["status"] == "optional" for check in checks if check["name"] in {"video_generation", "image_generation", "speech"})
+    degraded = any(check["status"] == "optional" for check in checks if check["name"] in {"image_generation", "speech"})
     status = "needs_configuration" if missing_required else ("degraded" if degraded else "ready")
     next_steps: list[str] = []
     if missing_required:

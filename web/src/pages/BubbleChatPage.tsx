@@ -40,7 +40,7 @@ import { copyTextToClipboard } from "@/lib/clipboard";
 import { safeMarkdownUrl } from "@/lib/security";
 import { websiteProjectsApi, type WebsiteProject } from "@/lib/website-projects";
 import { agentProjectsApi, type AgentAttachmentInput, type AgentCollaborator, type AgentProject, type AgentRunHistory, type AgentRunResult, useAgentPreviewTicket } from "@/lib/agent-projects";
-import { buildOpenMontageVideoInstruction, checkVideoPreflight, classifyTaskIntent } from "@/lib/task-intent";
+import { buildOpenMontageVideoInstruction, checkVideoPreflight, classifyTaskIntent, validateVideoGenerationResult, videoExecutionPreflightBlocker, videoToolIsAvailable, type TaskIntent, type VideoPreflight, type VideoGenerationProof } from "@/lib/task-intent";
 import { WebsiteProjectResultCard, type WebsiteProjectAction } from "@/components/WebsiteProjectResultCard";
 import { ModelPickerDialog } from "@/components/ModelPickerDialog";
 import { useTheme } from "@/themes";
@@ -1255,6 +1255,7 @@ export default function BubbleChatPage() {
   const videoProductionInstructionRef = useRef("");
   const videoExecutionRequestedRef = useRef(false);
   const videoWorkflowRef = useRef<{ pipeline: string; stage: string; preflightStatus: string } | null>(null);
+  const videoGenerationProofRef = useRef<Promise<VideoGenerationProof> | null>(null);
   const lastRequestRef = useRef<{ text: string; attachmentContext: string } | null>(null);
   const discardCheckpointOnCompletionRef = useRef(false);
   const autoRetryCountRef = useRef(0);
@@ -1423,6 +1424,7 @@ export default function BubbleChatPage() {
     });
     const offStart = on<EventPayload>("message.start", () => {
       startTask();
+      if (videoExecutionRequestedRef.current) videoGenerationProofRef.current = null;
       const existing = assistantIdRef.current;
       const id = existing || `assistant-${Date.now()}`;
       assistantIdRef.current = id;
@@ -1461,14 +1463,48 @@ export default function BubbleChatPage() {
       assistantContentRef.current += text;
       updateAssistant((message) => ({ ...message, content: message.content + text }));
     });
-    const offComplete = on<EventPayload>("message.complete", (event) => {
-      const completedStatus = taskStatusFromEvent(event.payload ?? {}) || "completed";
+    const offComplete = on<EventPayload>("message.complete", async (event) => {
+      let completedStatus = taskStatusFromEvent(event.payload ?? {}) || "completed";
+      let completedText = textOf(event.payload?.text) || assistantContentRef.current || (event.payload?.status === "error" ? "تعذر إكمال الرد." : "");
+      if (videoExecutionRequestedRef.current && completedStatus === "completed") {
+        const proof = await videoGenerationProofRef.current;
+        if (!proof?.valid) {
+          completedStatus = "failed";
+          completedText = proof?.blocker || "توقّف تنفيذ الفيديو: لم يثبت استدعاء video_generate بنجاح مع مخرج قابل للتحقق. لم تكتمل المهمة.";
+          setStatusText(completedText);
+          videoWorkflowRef.current = videoWorkflowRef.current ? { ...videoWorkflowRef.current, stage: "blocked" } : null;
+          const failedSessionId = sessionIdRef.current;
+          if (failedSessionId) {
+            const current = readCheckpoint(failedSessionId);
+            const text = current?.text || lastRequestRef.current?.text || "";
+            if (text) persistCheckpoint(failedSessionId, {
+              ...(current || { text, startedAt: Date.now(), autoRepair, retryCount: autoRetryCountRef.current }),
+              updatedAt: Date.now(), status: "failed", lastError: completedText,
+              videoStage: "blocked", videoQaStatus: "blocked",
+            });
+          }
+        } else if (sessionIdRef.current) {
+          if (proof.artifact && !completedText.includes(proof.artifact)) {
+            const outputLink = /^https:\/\//i.test(proof.artifact)
+              ? `[فتح الفيديو المتحقق](${proof.artifact})`
+              : `\`${proof.artifact}\``;
+            completedText = `${completedText}${completedText.trim() ? "\n\n" : ""}مخرج الفيديو المتحقق (${proof.durationSeconds} ثانية): ${outputLink}`;
+          }
+          const current = readCheckpoint(sessionIdRef.current);
+          if (current) persistCheckpoint(sessionIdRef.current, {
+            ...current, updatedAt: Date.now(), videoStage: "verified",
+            videoArtifacts: [...new Set([...(current.videoArtifacts || []), proof.artifact || ""])].filter(Boolean).slice(-20),
+            videoQaStatus: "passed",
+          });
+        }
+      }
       setTaskStatus(completedStatus);
       updateAssistant((message) => ({
         ...message,
-        content: textOf(event.payload?.text) || message.content || (event.payload?.status === "error" ? "تعذر إكمال الرد." : ""),
+        content: completedText || message.content,
         status: completedStatus === "failed" || completedStatus === "timeout" ? "error" : "complete",
       }));
+      assistantContentRef.current = completedText;
       assistantIdRef.current = null;
       setStatusText("");
       if (discardCheckpointOnCompletionRef.current) {
@@ -1573,6 +1609,20 @@ export default function BubbleChatPage() {
       const resultPath = extractPreviewPath(result) || extractPreviewPath(resultPayload);
       const toolId = textOf(event.payload?.tool_id);
       const completedName = textOf(event.payload?.name) || "الأداة";
+      if (videoExecutionRequestedRef.current && completedName.trim().toLowerCase() === "video_generate") {
+        const requestText = lastRequestRef.current?.text || "";
+        videoGenerationProofRef.current = validateVideoGenerationResult(result, requestText, async (path) => {
+          try {
+            const response = await authedFetch(`/api/files/preview?path=${encodeURIComponent(path)}`, { method: "HEAD" });
+            if (!response.ok) return false;
+            const size = Number(response.headers.get("content-length")) || 0;
+            const mime = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
+            const extension = path.match(/\.(mp4|webm)$/i)?.[1]?.toLowerCase();
+            return size > 0 && (mime === "video/mp4" || mime === "video/webm" || (mime === "application/octet-stream" && Boolean(extension)));
+          } catch { return false; }
+        });
+        if (failed) videoGenerationProofRef.current = Promise.resolve({ valid: false, blocker: "فشل استدعاء video_generate؛ لم يُعتمد أي مخرج." });
+      }
       const completionText = `${completedName}: ${toolResultSummary(result) || (failed ? "فشل التنفيذ" : "اكتمل التنفيذ")}`.replace(/\s+/g, " ").trim();
       saveProgress(`نتيجة الأداة: ${completionText}`);
       updateAssistant((message) => ({ ...message, progress: [...(message.progress ?? []), { text: `نتيجة الأداة: ${completionText}`, at: Date.now() }].slice(-40) }));
@@ -2123,6 +2173,49 @@ export default function BubbleChatPage() {
       setAgentBusy(false);
     }
   }
+
+  function reportVideoBlocker(text: string, blocker: string, intent: TaskIntent, suppressUserBubble = false, preflightStatus = "blocked") {
+    if (!suppressUserBubble) {
+      setMessages((current) => [...current,
+        { id: `user-${Date.now()}`, role: "user", content: text, time: nowLabel(), status: "complete" },
+        { id: `video-blocked-${Date.now()}`, role: "assistant", content: blocker, time: nowLabel(), status: "error" },
+      ]);
+    } else {
+      setMessages((current) => [...current, { id: `video-blocked-${Date.now()}`, role: "assistant", content: blocker, time: nowLabel(), status: "error" }]);
+    }
+    setDraft("");
+    setTaskStatus("failed");
+    setStatusText(blocker);
+    setError({ message: blocker });
+    videoExecutionRequestedRef.current = false;
+    videoWorkflowRef.current = { pipeline: intent.pipeline || "auto", stage: "blocked", preflightStatus };
+    videoProductionInstructionRef.current = "";
+    if (sessionId) {
+      const current = readCheckpoint(sessionId);
+      persistCheckpoint(sessionId, {
+        ...(current || { text, startedAt: Date.now(), autoRepair, retryCount: autoRetryCountRef.current }),
+        text, updatedAt: Date.now(), status: "failed", lastError: blocker,
+        videoPipeline: intent.pipeline || "auto", videoStage: "blocked", videoPreflightStatus: preflightStatus, videoQaStatus: "blocked",
+      });
+    }
+  }
+
+  async function inspectVideoReadiness(gateway: GatewayClient, currentSessionId: string, intent: TaskIntent): Promise<{ preflight: VideoPreflight | null; blocker: string | null }> {
+    try {
+      const preflight = await checkVideoPreflight(intent);
+      const videoCheck = preflight.checks.find((check) => check.name === "video_generation");
+      if (!videoCheck || videoCheck.status !== "ready" || preflight.status === "needs_configuration") {
+        return { preflight, blocker: videoExecutionPreflightBlocker(preflight, false) };
+      }
+      await gateway.connect();
+      const tools = await gateway.request<{ sections?: Array<{ tools?: Array<{ name?: string }> }> }>("tools.show", { session_id: currentSessionId });
+      const toolAvailable = videoToolIsAvailable(tools);
+      return { preflight, blocker: videoExecutionPreflightBlocker(preflight, toolAvailable) };
+    } catch {
+      return { preflight: null, blocker: "توقّف التنفيذ قبل البدء: تعذّر التحقق من مزوّد الفيديو وأداة video_generate. لم أبدأ التوليد ولم أنشئ ملفًا." };
+    }
+  }
+
   async function sendMessage(textOverride?: string, options: { suppressUserBubble?: boolean; isAutoRetry?: boolean; isResume?: boolean; recoveryHint?: string } = {}) {
     const text = (textOverride ?? draft).trim();
     if (!textOverride) {
@@ -2165,17 +2258,33 @@ export default function BubbleChatPage() {
         return;
       }
       if (intent.confidence >= 0.65 && intent.route === "video") {
-        try {
-          const preflight = await checkVideoPreflight(intent);
-          videoExecutionRequestedRef.current = intent.execution_mode === "execute";
-          videoWorkflowRef.current = intent.execution_mode === "execute" ? { pipeline: intent.pipeline || "auto", stage: "preflight", preflightStatus: preflight.status } : null;
-          videoProductionInstructionRef.current = buildOpenMontageVideoInstruction(intent, preflight);
-        } catch {
-          // Preflight is fail-soft: the main agent still inspects the runtime before acting.
-          videoExecutionRequestedRef.current = intent.execution_mode === "execute";
-          videoWorkflowRef.current = intent.execution_mode === "execute" ? { pipeline: intent.pipeline || "auto", stage: "preflight", preflightStatus: "unavailable" } : null;
+        if (intent.execution_mode === "plan_only") {
+          videoExecutionRequestedRef.current = false;
+          videoWorkflowRef.current = null;
           videoProductionInstructionRef.current = buildOpenMontageVideoInstruction(intent);
+        } else {
+          const readiness = await inspectVideoReadiness(gateway, sessionId, intent);
+          if (readiness.blocker) {
+            reportVideoBlocker(text, readiness.blocker, intent, options.suppressUserBubble, readiness.preflight?.status || "unavailable");
+            return;
+          }
+          const preflight = readiness.preflight!;
+          videoExecutionRequestedRef.current = true;
+          videoWorkflowRef.current = { pipeline: intent.pipeline || "auto", stage: "preflight", preflightStatus: preflight.status };
+          videoProductionInstructionRef.current = buildOpenMontageVideoInstruction(intent, preflight);
         }
+      }
+    }
+    if (options.isResume && videoExecutionRequestedRef.current && videoWorkflowRef.current) {
+      const resumeIntent: TaskIntent = { route: "video", confidence: 1, goal: text, capabilities: [], pipeline: videoWorkflowRef.current.pipeline, execution_mode: "execute", clarification_question: "" };
+      const readiness = await inspectVideoReadiness(gateway, sessionId, resumeIntent);
+      if (readiness.blocker) {
+        reportVideoBlocker(text, readiness.blocker, resumeIntent, true, readiness.preflight?.status || "unavailable");
+        return;
+      }
+      if (readiness.preflight) {
+        videoWorkflowRef.current.preflightStatus = readiness.preflight.status;
+        videoProductionInstructionRef.current = buildOpenMontageVideoInstruction(resumeIntent, readiness.preflight);
       }
     }
     pendingToolDescriptionRef.current = null;

@@ -48,6 +48,14 @@ describe("Ethos chat UI contract", () => {
     expect(page).toContain("Do not call tools, create or modify files");
   });
 
+  it("blocks executable video until video_generate is visible and returns a verified artifact", () => {
+    expect(page).toContain('"tools.show", { session_id: currentSessionId }');
+    expect(page).toContain("videoToolIsAvailable(tools)");
+    expect(page).toContain("const proof = await videoGenerationProofRef.current");
+    expect(page).toContain("videoStage: \"blocked\", videoQaStatus: \"blocked\"");
+    expect(page).toContain("videoStage: \"verified\"");
+  });
+
   it("keeps the collapsed desktop sidebar at 48px", () => {
     expect(styles).toContain('.manus-sidebar[class~="lg:w-14"] { width:48px');
     expect(app).toContain('collapsed && "lg:w-14"');

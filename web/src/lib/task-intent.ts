@@ -20,6 +20,14 @@ export type VideoPreflight = {
   next_steps: string[];
 };
 
+export type VideoGenerationProof = {
+  valid: boolean;
+  artifact?: string;
+  durationSeconds?: number;
+  provider?: string;
+  blocker?: string;
+};
+
 type WorkflowGuidance = {
   stages: string;
   review: string;
@@ -129,13 +137,13 @@ export function buildOpenMontageVideoInstruction(intent: TaskIntent, preflight?:
     `Internal review criteria: ${guidance.review}`,
     planOnly
       ? "Plan-only constraint (highest priority): do not call any execution, filesystem, browser, media, generation, or external tools; do not create, modify, or attach files; do not generate media; do not trigger paid or irreversible actions. Return text-only planning and readiness assessment. Do not invent artifact paths, MEDIA references, tool results, or completed work."
-      : `Preferred Hermes tools: ${tools}. Verify each tool is actually available before calling it; never invent a provider or tool result.`,
+      : `Preferred Hermes tools: ${tools}. This execute request requires an actual generated video: call the exact \`video_generate\` tool before reporting completion. Verify each tool is actually available before calling it; never invent a provider or tool result.`,
     planOnly
       ? "Text-only output contract: discuss possible future draft/preview/final deliverables without producing or claiming any artifact."
       : "Output contract: keep draft, preview, and final artifacts distinct; preserve the source/editable files when available; report exact artifact paths or MEDIA references; and never call an unverified render a final delivery.",
     planOnly
       ? "Text-only QA contract: describe the checks that would be run later, without running them now."
-      : "QA contract: before delivery, validate that each media file exists, is readable/playable, has the requested format/dimensions/duration, and has synchronized audio/captions when applicable. Use video_analyze or terminal/ffprobe checks when available, record failures, and return a draft or blocker instead of claiming success.",
+      : "QA contract: before delivery, validate that each media file exists, is readable/playable, has the requested format/dimensions/duration, and has synchronized audio/captions when applicable. Use video_analyze or terminal/ffprobe checks when available, record failures, and return a draft or blocker instead of claiming success. A text-only answer, a missing video_generate call, or a provider error is not a completed video task.",
     planOnly
       ? "No checkpoint or partial-output contract applies because this turn must not execute."
       : "Partial-output contract: checkpoint every verified artifact and stage. If one export fails, keep successful outputs, explain the failed variant, and resume only the failed stage on the next turn.",
@@ -164,4 +172,97 @@ export function classifyTaskIntent(text: string): Promise<TaskIntent> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text }),
   });
+}
+
+export function videoToolIsAvailable(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const sections = (value as { sections?: unknown }).sections;
+  if (!Array.isArray(sections)) return false;
+  return sections.some((section) => {
+    if (!section || typeof section !== "object") return false;
+    const tools = (section as { tools?: unknown }).tools;
+    return Array.isArray(tools) && tools.some((tool) =>
+      !!tool && typeof tool === "object" && (tool as { name?: unknown }).name === "video_generate");
+  });
+}
+
+export function videoExecutionPreflightBlocker(preflight: VideoPreflight, toolAvailable: boolean): string | null {
+  const videoCheck = preflight.checks.find((check) => check.name === "video_generation");
+  if (!videoCheck || videoCheck.status !== "ready") {
+    return "توقّف التنفيذ قبل البدء: لا يتوفر مزوّد توليد فيديو جاهز. لم أبدأ التوليد ولم أنشئ ملفًا.";
+  }
+  const otherMissing = preflight.checks.filter((check) => check.name !== "video_generation" && check.status === "missing");
+  if (otherMissing.length || preflight.status === "needs_configuration") {
+    const missingNames = otherMissing.map((check) => check.name).join("، ") || "قدرة مطلوبة";
+    return `توقّف التنفيذ قبل البدء: يلزم إعداد ${missingNames} في بيئة الإنتاج. لم أبدأ التوليد ولم أنشئ ملفًا.`;
+  }
+  if (!toolAvailable) {
+    return "توقّف التنفيذ قبل البدء: أداة video_generate غير ظاهرة ضمن أدوات هذه الجلسة. لم أبدأ التوليد ولم أنشئ ملفًا.";
+  }
+  return null;
+}
+
+function requestedDuration(text: string): number | null {
+  const match = text.match(/(?:مد(?:ة|ته)\s*)?(\d{1,3})\s*(?:ثانية|ثانيه|ثوانٍ|ثواني|ثوان|second(?:s)?|sec\b)/i);
+  return match ? Number(match[1]) : null;
+}
+
+function videoMime(value: unknown): string {
+  return typeof value === "string" ? value.split(";")[0].trim().toLowerCase() : "";
+}
+
+function parsedVideoArtifact(value: unknown): string {
+  if (typeof value === "string") return value.trim();
+  if (value && typeof value === "object") {
+    const record = value as { url?: unknown; path?: unknown };
+    return (typeof record.url === "string" ? record.url : typeof record.path === "string" ? record.path : "").trim();
+  }
+  return "";
+}
+
+export async function validateVideoGenerationResult(
+  resultText: string,
+  requestText: string,
+  verifyLocalArtifact: (path: string) => Promise<boolean>,
+): Promise<VideoGenerationProof> {
+  let result: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(resultText);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
+    result = parsed as Record<string, unknown>;
+  } catch {
+    return { valid: false, blocker: "لم تُرجع أداة video_generate نتيجة فيديو قابلة للتحقق." };
+  }
+  if (result.success !== true) {
+    return { valid: false, blocker: "فشل مزوّد الفيديو أو لم يثبت نجاح التوليد؛ لم يُعتمد أي مخرج." };
+  }
+  if (typeof result.provider !== "string" || !result.provider.trim()) {
+    return { valid: false, blocker: "لم تتضمن نتيجة التوليد اسم مزوّد فيديو موثقًا." };
+  }
+  const artifact = parsedVideoArtifact(result.video);
+  if (!artifact) return { valid: false, blocker: "لم تُرجع أداة video_generate رابطًا أو ملف فيديو." };
+  const extra = result.extra && typeof result.extra === "object" ? result.extra as Record<string, unknown> : {};
+  const contentType = videoMime(result.content_type ?? result.mime_type ?? extra.content_type);
+  const extension = artifact.split(/[?#]/)[0].match(/\.(mp4|webm)$/i)?.[1]?.toLowerCase();
+  if (contentType && contentType !== "video/mp4" && contentType !== "video/webm") {
+    return { valid: false, artifact, blocker: "صيغة مخرج الفيديو ليست MP4 أو WebM." };
+  }
+  if (!contentType && !extension) {
+    return { valid: false, artifact, blocker: "تعذّر إثبات أن المخرج ملف MP4 أو WebM." };
+  }
+  const duration = Number(result.duration);
+  if (!Number.isFinite(duration) || duration <= 0) {
+    return { valid: false, artifact, blocker: "لم تُرجع أداة الفيديو مدة فعلية قابلة للتحقق." };
+  }
+  const requested = requestedDuration(requestText);
+  if (requested !== null && duration < requested) {
+    return { valid: false, artifact, durationSeconds: duration, blocker: `مدة الفيديو المتحقق منها ${duration} ثانية، وهي أقل من المطلوب (${requested} ثانية).` };
+  }
+  if (/^https:\/\//i.test(artifact)) {
+    return { valid: true, artifact, durationSeconds: duration, provider: typeof result.provider === "string" ? result.provider : undefined };
+  }
+  if (!artifact.startsWith("/") || !(await verifyLocalArtifact(artifact))) {
+    return { valid: false, artifact, durationSeconds: duration, blocker: "ملف الفيديو المحلي غير موجود أو غير قابل للقراءة." };
+  }
+  return { valid: true, artifact, durationSeconds: duration, provider: typeof result.provider === "string" ? result.provider : undefined };
 }

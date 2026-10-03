@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { buildOpenMontageVideoInstruction, type TaskIntent, type VideoPreflight } from "./task-intent";
+import {
+  buildOpenMontageVideoInstruction,
+  validateVideoGenerationResult,
+  videoExecutionPreflightBlocker,
+  videoToolIsAvailable,
+  type TaskIntent,
+  type VideoPreflight,
+} from "./task-intent";
 
 describe("video intent routing", () => {
   it("builds hidden production guidance from the semantic intent", () => {
@@ -25,6 +32,8 @@ describe("video intent routing", () => {
     expect(instruction).toContain("Output contract:");
     expect(instruction).toContain("QA contract:");
     expect(instruction).toContain("Partial-output contract:");
+    expect(instruction).toContain("call the exact `video_generate` tool");
+    expect(instruction).toContain("A text-only answer");
   });
 
   it("passes preflight readiness and approval guidance into the hidden plan", () => {
@@ -58,6 +67,8 @@ describe("video intent routing", () => {
     expect(instruction).toContain("Cost guidance: provider dependent");
     expect(instruction).toContain("Plan-only constraint (highest priority)");
     expect(instruction).toContain("Do not invent artifact paths");
+    expect(instruction).toContain("do not call any execution");
+    expect(instruction).not.toContain("call the exact `video_generate` tool");
   });
 
   it("uses a safe generic plan when the model returns an unknown workflow", () => {
@@ -73,5 +84,47 @@ describe("video intent routing", () => {
 
     expect(instruction).toContain("intake -> source/media review");
     expect(instruction).toContain("final files are playable");
+  });
+
+  it("blocks execution unless both the provider and video_generate tool are available", () => {
+    const ready: VideoPreflight = {
+      pipeline: "cinematic",
+      status: "ready",
+      checks: [{ name: "video_generation", status: "ready", detail: "ready" }],
+      available_providers: ["video:fal"],
+      estimated_cost: "provider dependent",
+      approval_required: true,
+      next_steps: [],
+    };
+    const noProvider = { ...ready, status: "needs_configuration" as const, checks: [{ name: "video_generation", status: "missing" as const, detail: "missing" }] };
+    expect(videoExecutionPreflightBlocker(noProvider, true)).toContain("لا يتوفر مزوّد");
+    expect(videoExecutionPreflightBlocker(ready, false)).toContain("video_generate");
+    expect(videoExecutionPreflightBlocker(ready, true)).toBeNull();
+    expect(videoToolIsAvailable({ sections: [{ name: "video_gen", tools: [{ name: "video_generate" }] }] })).toBe(true);
+    expect(videoToolIsAvailable({ sections: [{ name: "terminal", tools: [{ name: "run_command" }] }] })).toBe(false);
+  });
+
+  it("rejects text-only, failed, wrong-format, unreadable, and short video results", async () => {
+    const verifyLocal = async () => false;
+    expect((await validateVideoGenerationResult("تم إنشاء الفيديو", "أنشئ فيديو", verifyLocal)).valid).toBe(false);
+    expect((await validateVideoGenerationResult(JSON.stringify({ success: false, error: "provider offline" }), "أنشئ فيديو", verifyLocal)).valid).toBe(false);
+    expect((await validateVideoGenerationResult(JSON.stringify({ success: true, video: "https://cdn.example/video.mov", duration: 30, provider: "fal" }), "أنشئ فيديو", verifyLocal)).valid).toBe(false);
+    expect((await validateVideoGenerationResult(JSON.stringify({ success: true, video: "/tmp/out.mp4", duration: 30, provider: "fal" }), "أنشئ فيديو", verifyLocal)).blocker).toContain("غير موجود");
+    const tooShort = await validateVideoGenerationResult(JSON.stringify({ success: true, video: "https://cdn.example/out.mp4", duration: 15, provider: "fal" }), "انشئ لي فيدو يشرح GitHub بالعربية في مدة 30 ثانية", verifyLocal);
+    expect(tooShort.valid).toBe(false);
+    expect(tooShort.blocker).toContain("أقل من المطلوب");
+  });
+
+  it("accepts only a successful MP4/WebM artifact with reported duration", async () => {
+    const proof = await validateVideoGenerationResult(JSON.stringify({
+      success: true,
+      video: "https://cdn.example/out.mp4",
+      content_type: "video/mp4",
+      duration: 30,
+      provider: "fal",
+    }), "أنشئ فيديو مدته 30 ثانية", async () => true);
+    expect(proof.valid).toBe(true);
+    expect(proof.artifact).toBe("https://cdn.example/out.mp4");
+    expect(proof.durationSeconds).toBe(30);
   });
 });
