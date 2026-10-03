@@ -544,13 +544,19 @@ def _raw_config_has_enabled_moa_preset() -> bool:
 
 def _apply_picker_hints(rows: list[dict]) -> None:
     """Add ``authenticated``/``auth_type``/``key_env``/``warning`` per row."""
+    from hermes_cli.auth import PROVIDER_REGISTRY
+
     for row in rows:
-        if "authenticated" in row:
-            continue
         # Skeleton rows (_append_unconfigured_rows) have empty `models` AND source="canonical".
         is_skeleton = row.get("source") == "canonical" and not row.get("models")
-        row["authenticated"] = not is_skeleton
+        row.setdefault("authenticated", not is_skeleton)
         if not is_skeleton or row.get("is_user_defined"):
+            # Authenticated built-in rows already carry a model list, but some providers omit these
+            # hints. Flex relies on them to distinguish API-key providers from OAuth providers.
+            pconfig = PROVIDER_REGISTRY.get(str(row.get("slug") or ""))
+            if pconfig:
+                row.setdefault("auth_type", pconfig.auth_type)
+                row.setdefault("key_env", pconfig.api_key_env_vars[0] if pconfig.api_key_env_vars else "")
             continue
         auth_type, key_env = _provider_auth_hint(row["slug"])
         row["auth_type"] = auth_type

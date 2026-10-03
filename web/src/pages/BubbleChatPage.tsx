@@ -37,6 +37,7 @@ import { cn } from "@/lib/utils";
 import { GatewayClient, type GatewayEvent } from "@/lib/gatewayClient";
 import { api, authedFetch, buildWsUrl, fetchJSON, type SessionInfo } from "@/lib/api";
 import { copyTextToClipboard } from "@/lib/clipboard";
+import { friendlyError, isTechnicalProviderError, type UserFacingError } from "@/lib/user-facing-errors";
 import { safeMarkdownUrl } from "@/lib/security";
 import { websiteProjectsApi, type WebsiteProject } from "@/lib/website-projects";
 import { agentProjectsApi, type AgentAttachmentInput, type AgentCollaborator, type AgentProject, type AgentRunHistory, type AgentRunResult, useAgentPreviewTicket } from "@/lib/agent-projects";
@@ -68,11 +69,6 @@ type PendingToolStart = {
   kind: PreviewState["kind"];
   url?: string;
   filePath?: string;
-};
-
-type UserFacingError = {
-  message: string;
-  technical?: string;
 };
 
 type Message = {
@@ -372,30 +368,6 @@ function sessionMessageTools(item: { tools?: unknown[]; tool_calls?: unknown[] }
     const status = /fail|error/i.test(textOf(value.status ?? value.error)) ? "failed" : "complete";
     return { id: textOf(value.id ?? value.tool_id) || `history-tool-${index}`, name, description, preview, result, startedAt: Date.now(), status };
   });
-}
-
-function friendlyError(value: unknown, fallback = "حدثت مشكلة أثناء تنفيذ الطلب."): UserFacingError {
-  const technical = value instanceof Error ? value.message : textOf(value);
-  const normalized = technical.toLowerCase();
-  let message = fallback;
-  if (normalized.includes("youtube") || normalized.includes("transcript") || normalized.includes("subtitles")) {
-    message = "تعذر الوصول إلى نص الفيديو من المصدر الحالي. يمكنك تجربة مصدر آخر أو لصق النص يدويًا.";
-  } else if (normalized.includes("exa") || normalized.includes("search") || normalized.includes("api_key")) {
-    message = "تعذر تنفيذ البحث الخارجي لأن خدمة البحث غير متاحة في بيئة التشغيل الحالية.";
-  } else if (normalized.includes("timeout") || normalized.includes("timed out")) {
-    message = "استغرق الطلب وقتًا أطول من المتوقع. تم إيقاف المحاولة ويمكنك إعادة الطلب لاحقًا.";
-  } else if (normalized.includes("permission") || normalized.includes("denied") || normalized.includes("forbidden")) {
-    message = "لا يملك الوكيل الإذن الكافي لتنفيذ هذه الخطوة. راجع الصلاحيات ثم أعد المحاولة.";
-  } else if (normalized.includes("connect") || normalized.includes("websocket") || normalized.includes("gateway")) {
-    message = "تعذر الاتصال بـ Ethos حاليًا. تحقق من تشغيل الخدمة ثم أعد المحاولة.";
-  } else if (normalized.includes("attach") || normalized.includes("file")) {
-    message = "تعذر قراءة الملف أو إرفاقه. تحقق من نوع الملف وحجمه ثم أعد المحاولة.";
-  } else if (normalized.includes("copy")) {
-    message = "تعذر نسخ النص إلى الحافظة. يمكنك تحديد النص ونسخه يدويًا.";
-  } else if (normalized.includes("interrupt") || normalized.includes("stop")) {
-    message = "تعذر إيقاف المهمة الآن. ستتوقف تلقائيًا عند انتهاء الخطوة الحالية.";
-  }
-  return { message, technical: technical && technical !== message ? technical : undefined };
 }
 
 function recoveryHint(error: string): string {
@@ -715,7 +687,10 @@ function ToolActivityTimeline({ tools, onRetryFailed }: { tools: ToolActivity[];
 function Bubble({ message, onCopy, onRetry, statusText }: { message: Message; onCopy: (content: string) => void; onRetry: () => void; statusText?: string }) {
   const isUser = message.role === "user";
   const isSystem = message.role === "system";
-  const outputPaths = !isUser && !isSystem ? downloadablePaths(message.content) : [];
+  const displayContent = !isUser && !isSystem && isTechnicalProviderError(message.content)
+    ? friendlyError(message.content).message
+    : message.content;
+  const outputPaths = !isUser && !isSystem ? downloadablePaths(displayContent) : [];
   const [timelineOpen, setTimelineOpen] = useState(message.status === "streaming");
   const hasFailedTool = (message.tools ?? []).some((tool) => tool.status === "failed");
   const runningTool = [...(message.tools ?? [])].reverse().find((tool) => tool.status === "running");
@@ -743,8 +718,8 @@ function Bubble({ message, onCopy, onRetry, statusText }: { message: Message; on
             <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "نشاط الوكيل"}</span><span className="ms-auto">{message.tools.length} خطوات</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
             {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} onRetryFailed={onRetry} /></div>}
           </div>}
-          {message.content ? <div dir="auto" className={cn(message.status !== "complete" && message.tools && message.tools.length > 0 && "mt-4 border-t border-border pt-4")}>
-            {isUser ? <p dir="auto" className="whitespace-pre-wrap text-[0.95rem] leading-7">{message.content}</p> : <AssistantContent content={message.content} />}
+          {displayContent ? <div dir="auto" className={cn(message.status !== "complete" && message.tools && message.tools.length > 0 && "mt-4 border-t border-border pt-4")}>
+            {isUser ? <p dir="auto" className="whitespace-pre-wrap text-[0.95rem] leading-7">{displayContent}</p> : <AssistantContent content={displayContent} />}
             {outputPaths.length > 0 && <div className="mt-3 grid gap-2 border-t border-border pt-3">
               {outputPaths.map((filePath) => <FileOutputCard key={filePath} filePath={filePath} />)}
             </div>}
@@ -754,9 +729,9 @@ function Bubble({ message, onCopy, onRetry, statusText }: { message: Message; on
             <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "نشاط الوكيل"}</span><span className="ms-auto">{message.tools.length} خطوات</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
             {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} onRetryFailed={onRetry} /></div>}
           </div>}
-          {!isUser && !isSystem && message.status === "complete" && (message.tools?.length ?? 0) > 0 && <div className="hermes-task-complete"><span><Check className="h-3.5 w-3.5" /> اكتملت المهمة</span><button type="button" onClick={() => onCopy(message.content)} aria-label="نسخ الرد"><Copy className="h-3.5 w-3.5" /></button><button type="button" onClick={onRetry} aria-label="إعادة المحاولة"><RotateCw className="h-3.5 w-3.5" /></button></div>}
+          {!isUser && !isSystem && message.status === "complete" && (message.tools?.length ?? 0) > 0 && <div className="hermes-task-complete"><span><Check className="h-3.5 w-3.5" /> اكتملت المهمة</span><button type="button" onClick={() => onCopy(displayContent)} aria-label="نسخ الرد"><Copy className="h-3.5 w-3.5" /></button><button type="button" onClick={onRetry} aria-label="إعادة المحاولة"><RotateCw className="h-3.5 w-3.5" /></button></div>}
         </div>
-        <div className={cn("mt-1 flex items-center gap-2 text-[0.68rem] text-text-tertiary", isUser && "justify-end")}><span>{message.time}</span>{!isUser && <><button type="button" onClick={() => onCopy(message.content)} className="rounded p-1 hover:text-midground" aria-label="Copy response" title="Copy response"><Copy className="h-3 w-3" /></button>{(message.status === "error" || hasFailedTool) && <button type="button" onClick={onRetry} className="inline-flex items-center gap-1 rounded px-2 py-1 text-red-200 hover:bg-red-300/10" title="Retry task">إعادة المحاولة</button>}</>}</div>
+        <div className={cn("mt-1 flex items-center gap-2 text-[0.68rem] text-text-tertiary", isUser && "justify-end")}><span>{message.time}</span>{!isUser && <><button type="button" onClick={() => onCopy(displayContent)} className="rounded p-1 hover:text-midground" aria-label="Copy response" title="Copy response"><Copy className="h-3 w-3" /></button>{(message.status === "error" || hasFailedTool) && <button type="button" onClick={onRetry} className="inline-flex items-center gap-1 rounded px-2 py-1 text-red-200 hover:bg-red-300/10" title="Retry task">إعادة المحاولة</button>}</>}</div>
       </div>
     </article>
   );
@@ -1441,7 +1416,9 @@ export default function BubbleChatPage() {
       setError(failure);
       updateAssistant((message) => ({
         ...message,
-        content: message.content || failure.message,
+        content: isTechnicalProviderError(message.content)
+          ? friendlyError(message.content, failure.message).message
+          : message.content || failure.message,
         status: "error",
       }));
       assistantIdRef.current = null;

@@ -70,6 +70,10 @@ describe("Ethos chat UI contract", () => {
     expect(flexDialog).toContain('type="password"');
     expect(flexDialog).toContain('"model.save_key"');
     expect(flexDialog).toContain('"config.set"');
+    expect(flexDialog).toContain("حُفظ المفتاح، لكنه لن يُستخدم في هذه المحادثة");
+    expect(flexDialog).toContain("سيظهر Flex بجوار وضع الوكيل بعد التفعيل");
+    expect(page).toContain("isTechnicalProviderError(message.content)");
+    expect(page).toContain("friendlyError(message.content).message");
   });
 
   it("restricts video generation only in Lite or while Flex is active", () => {

@@ -79,7 +79,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
           ?? rows.find(isApiKeyProvider);
         setProviderSlug(first?.slug ?? "");
         setSelectedModel(
-          first?.slug === response.provider && response.model && (first.models ?? []).includes(response.model)
+          first !== undefined && first.slug === response.provider && response.model && (first.models ?? []).includes(response.model)
             ? response.model
             : first?.models?.[0] ?? "",
         );
@@ -240,6 +240,12 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
                   <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-300/60 bg-emerald-50 px-3 py-2.5 dark:border-emerald-300/20 dark:bg-emerald-300/[0.05]">
                     <span className="flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-100"><Check className="h-4 w-4" /> المزوّد جاهز للاستخدام</span>
                     <button type="button" className="text-xs text-text-secondary underline underline-offset-2 hover:text-midground" onClick={() => setShowKeyField(true)}>تحديث المفتاح</button>
+                  </div>
+                )}
+
+                {provider?.authenticated && !flexActive && (
+                  <div className="rounded-lg border border-sky-300/60 bg-sky-50 px-3 py-2.5 text-xs leading-5 text-sky-900 dark:border-sky-300/20 dark:bg-sky-300/[0.05] dark:text-sky-100" role="status">
+                    حُفظ المفتاح، لكنه لن يُستخدم في هذه المحادثة حتى تختار نموذجاً ثم تضغط «تفعيل Flex لهذه المحادثة». سيظهر Flex بجوار وضع الوكيل بعد التفعيل.
                   </div>
                 )}
 

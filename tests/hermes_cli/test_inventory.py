@@ -364,6 +364,21 @@ def test_picker_hints_marks_authed_rows_authenticated():
     assert payload["providers"][0]["authenticated"] is True
 
 
+def test_picker_hints_add_api_key_metadata_to_authenticated_gemini_row():
+    rows = [
+        {"slug": "gemini", "name": "Google AI Studio", "models": ["example"],
+         "total_models": 1, "is_current": True, "is_user_defined": False,
+         "source": "built-in", "authenticated": True},
+    ]
+    ctx = _empty_ctx()
+    with _list_auth_returning(rows):
+        payload = build_models_payload(ctx, picker_hints=True)
+
+    gemini = next(row for row in payload["providers"] if row["slug"] == "gemini")
+    assert gemini["auth_type"] == "api_key"
+    assert gemini["key_env"] == "GOOGLE_API_KEY"
+
+
 def test_picker_hints_api_key_warning_format():
     """For api_key providers with a defined env var, the warning must
     point to that env var."""
@@ -681,7 +696,6 @@ def _apply_featured_with_dates(rows, dates: dict[str, str]):
 
     with patch("agent.models_dev.get_model_info", side_effect=_fake_get_model_info):
         inventory._apply_featured(rows)
-
 
 
 
