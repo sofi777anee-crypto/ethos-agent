@@ -40,9 +40,11 @@ import { copyTextToClipboard } from "@/lib/clipboard";
 import { safeMarkdownUrl } from "@/lib/security";
 import { websiteProjectsApi, type WebsiteProject } from "@/lib/website-projects";
 import { agentProjectsApi, type AgentAttachmentInput, type AgentCollaborator, type AgentProject, type AgentRunHistory, type AgentRunResult, useAgentPreviewTicket } from "@/lib/agent-projects";
-import { buildOpenMontageVideoInstruction, checkVideoPreflight, classifyTaskIntent, validateVideoGenerationResult, videoExecutionPreflightBlocker, videoToolIsAvailable, type TaskIntent, type VideoPreflight, type VideoGenerationProof } from "@/lib/task-intent";
+import { buildOpenMontageVideoInstruction, checkVideoPreflight, classifyTaskIntent, isVideoCreationRequest, validateVideoGenerationResult, videoExecutionPreflightBlocker, videoToolIsAvailable, type TaskIntent, type VideoPreflight, type VideoGenerationProof } from "@/lib/task-intent";
+import { AGENT_MODE_PROFILES, agentModeFromReasoningEffort, resolveAgentMode, videoExecutionBlocker, videoExecutionIsRestricted, type AgentMode } from "@/lib/agent-modes";
 import { WebsiteProjectResultCard, type WebsiteProjectAction } from "@/components/WebsiteProjectResultCard";
-import { ModelPickerDialog } from "@/components/ModelPickerDialog";
+import { AgentModePicker } from "@/components/AgentModePicker";
+import { FlexBetaDialog } from "@/components/FlexBetaDialog";
 import { useTheme } from "@/themes";
 import { ProfileContext } from "@/contexts/profile-context";
 import { agentLifecycleReducer, initialAgentLifecycle, isAgentTaskActive, type AgentConnectionState, type AgentTaskStatus } from "@/lib/agent-lifecycle";
@@ -87,7 +89,7 @@ type Message = {
 type SessionCreateResponse = {
   session_id?: string;
   messages?: Array<{ role?: string; text?: unknown; content?: unknown; id?: string | number; tools?: unknown[]; tool_calls?: unknown[] }>;
-  info?: { model?: string; provider?: string; cwd?: string };
+  info?: { cwd?: string; reasoning_effort?: string };
 };
 
 type EventPayload = Record<string, unknown>;
@@ -300,6 +302,33 @@ function inferChatSetup(text: string): ChatSetup | null {
 
 function nowLabel() {
   return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+const AGENT_MODE_PREFERENCE_KEY = "hermes.bubbles.agent-mode";
+const sessionModeKey = (id: string) => `hermes.bubbles.agent-mode.${id}`;
+const sessionFlexKey = (id: string) => `hermes.bubbles.flex-active.${id}`;
+const sessionFlexBaseKey = (id: string) => `hermes.bubbles.flex-base.${id}`;
+
+function readAgentModeValue(key: string): AgentMode | null {
+  try {
+    const value = window.localStorage.getItem(key);
+    return value === "lite" || value === "standard" || value === "max" ? value : null;
+  } catch { return null; }
+}
+
+function readSessionFlexActive(id: string): boolean {
+  try { return window.localStorage.getItem(sessionFlexKey(id)) === "1"; } catch { return false; }
+}
+
+function readFlexBaseRuntime(id: string): { model: string; provider: string } | null {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(sessionFlexBaseKey(id)) || "null") as unknown;
+    if (!value || typeof value !== "object") return null;
+    const record = value as { model?: unknown; provider?: unknown };
+    return typeof record.model === "string" && typeof record.provider === "string"
+      ? { model: record.model, provider: record.provider }
+      : null;
+  } catch { return null; }
 }
 
 function textOf(value: unknown): string {
@@ -707,7 +736,7 @@ function Bubble({ message, onCopy, onRetry, statusText }: { message: Message; on
       </div>
       <div className={cn("hermes-message-column max-w-[min(760px,86%)]", isUser && "items-end")}>
           <div className={cn("hermes-message-card rounded-2xl border px-4 py-3 shadow-sm", isUser ? "is-user rounded-tr-md border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system rounded-tl-md border-emerald-300/20 bg-emerald-300/[0.06] text-midground" : "is-agent rounded-tl-md border-border bg-card text-midground")}>
-          <div className="mb-2 flex items-center gap-2 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-text-tertiary"><span>{isUser ? "You" : isSystem ? "Workspace update" : "Ethos"}</span>{!isUser && !isSystem && <span className="hermes-model-label">Lite</span>}{!isUser && !isSystem && message.status === "streaming" && <><span className="hermes-live-pill">Working</span><span className="hermes-live-indicator" role="status" aria-label="Ethos is thinking"><span className="ethos-thinking-orb" aria-hidden="true" /></span></>}</div>
+          <div className="mb-2 flex items-center gap-2 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-text-tertiary"><span>{isUser ? "You" : isSystem ? "Workspace update" : "Ethos"}</span>{!isUser && !isSystem && message.status === "streaming" && <><span className="hermes-live-pill">Working</span><span className="hermes-live-indicator" role="status" aria-label="Ethos is thinking"><span className="ethos-thinking-orb" aria-hidden="true" /></span></>}</div>
           {!isUser && !isSystem && message.plan && <div className="hermes-plan-message mb-3" dir="rtl"><p className="hermes-plan-label">خطة العمل</p><div className="text-[0.95rem] leading-7 text-midground"><AssistantContent content={message.plan} /></div></div>}
           {!isUser && !isSystem && message.status === "complete" && (message.progress?.length ?? 0) > 0 && <details className="hermes-progress-history mb-3" dir="rtl"><summary>سجل مراحل التنفيذ ({message.progress?.length})</summary><ol>{message.progress?.map((step, index) => <li key={`${step.at}-${index}`}><span>{step.text}</span><time dateTime={new Date(step.at).toISOString()}>{new Date(step.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time></li>)}</ol></details>}
           {message.status === "complete" && message.tools && message.tools.length > 0 && <div className="hermes-tool-activity mb-4 border-b border-border pb-3">
@@ -733,7 +762,7 @@ function Bubble({ message, onCopy, onRetry, statusText }: { message: Message; on
   );
 }
 
-function DetailPanel({ messages, model, cwd, statusText, onClose }: { messages: Message[]; model: string; cwd: string; statusText: string; onClose: () => void }) {
+function DetailPanel({ messages, mode, cwd, statusText, onClose }: { messages: Message[]; mode: AgentMode; cwd: string; statusText: string; onClose: () => void }) {
   const tools = messages.flatMap((message) => message.tools ?? []);
   const progress = messages.flatMap((message) => message.progress ?? []).slice(-16);
   const plan = [...messages].reverse().find((message) => message.plan)?.plan;
@@ -745,7 +774,7 @@ function DetailPanel({ messages, model, cwd, statusText, onClose }: { messages: 
       <div className="ethos-agent-panel-header flex items-center justify-between border-b border-border px-4 py-3"><div className="flex items-center gap-2"><span className="ethos-agent-panel-icon"><PanelRight className="h-4 w-4" /></span><div><p className="text-xs font-semibold text-midground">Task details</p><p className="mt-0.5 text-[0.68rem] text-text-tertiary">Live agent activity</p></div></div><Button ghost size="icon" className="h-7 w-7 xl:hidden" onClick={onClose} aria-label="Close details"><X className="h-4 w-4" /></Button></div>
       <div className="ethos-agent-panel-body space-y-5 p-4">
         <div className={cn("rounded-xl border p-3", running ? "border-amber-300/25 bg-amber-300/[0.06]" : "border-blue-300/20 bg-blue-300/[0.06]")}><div className="flex items-center gap-2 text-xs text-blue-200"><span className={cn("h-2 w-2 rounded-full", running ? "animate-pulse bg-amber-300" : "bg-blue-300")} />{running ? "Working" : "Ready"}</div><p className="mt-2 text-sm leading-6 text-midground">{statusText || (running ? "Ethos is executing the task" : "Send a message to start a task")}</p></div>
-        <div><p className="mb-3 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary">Session</p><div className="space-y-2 text-xs text-text-secondary"><div className="flex items-center gap-2"><Sparkles className="h-3.5 w-3.5" /> {model || "Default model"}</div><div className="flex items-center gap-2"><FolderOpen className="h-3.5 w-3.5" /> {cwd || "No workspace"}</div><div className="flex items-center gap-2"><Terminal className="h-3.5 w-3.5" /> {messages.length} messages</div></div></div>
+        <div><p className="mb-3 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary">Session</p><div className="space-y-2 text-xs text-text-secondary"><div className="flex items-center gap-2"><Sparkles className="h-3.5 w-3.5" /> مستوى الوكيل: {AGENT_MODE_PROFILES[mode].label}</div><div className="flex items-center gap-2"><FolderOpen className="h-3.5 w-3.5" /> {cwd || "No workspace"}</div><div className="flex items-center gap-2"><Terminal className="h-3.5 w-3.5" /> {messages.length} messages</div></div></div>
         {plan && <div dir="rtl" className="rounded-xl border border-violet-200/60 bg-violet-50/60 p-3"><p className="mb-2 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-violet-700">خطة الوكيل</p><p className="whitespace-pre-wrap text-xs leading-6 text-slate-700">{plan}</p></div>}
         {progress.length > 0 && <div dir="rtl"><p className="mb-3 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-text-tertiary">خطوات التنفيذ الفعلية</p><ol className="relative ms-2 space-y-3 border-s border-slate-200 ps-4">{progress.map((step, index) => <li key={`${step.at}-${index}`} className="relative text-right"><span className="absolute -start-[1.34rem] top-0.5 grid h-4 w-4 place-items-center rounded-full border border-sky-200 bg-sky-50 text-[0.55rem] font-bold text-sky-700">{index + 1}</span><p className="text-xs leading-5 text-slate-700">{step.text}</p><time className="text-[0.6rem] text-slate-400">{new Date(step.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}</time></li>)}</ol></div>}
         {tools.length > 0 && <div><p className="mb-3 text-[0.68rem] uppercase tracking-[0.16em] text-text-tertiary">أدوات الوكيل</p><ToolActivityTimeline tools={tools.slice(-8)} /></div>}
@@ -1194,7 +1223,12 @@ export default function BubbleChatPage() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const draftStorageKey = `hermes.bubbles.draft.${resumeParam ?? draftParam ?? sessionId ?? "unassigned"}`;
-  const [model, setModel] = useState("");
+  const [agentMode, setAgentMode] = useState<AgentMode>(() => readAgentModeValue(AGENT_MODE_PREFERENCE_KEY) ?? "standard");
+  const agentModeRef = useRef<AgentMode>(agentMode);
+  const [flexActive, setFlexActive] = useState(false);
+  const flexActiveRef = useRef(false);
+  const updateAgentMode = useCallback((mode: AgentMode) => { agentModeRef.current = mode; setAgentMode(mode); }, []);
+  const updateFlexActive = useCallback((active: boolean) => { flexActiveRef.current = active; setFlexActive(active); }, []);
   const [cwd, setCwd] = useState("");
   const [lifecycle, dispatchLifecycle] = useReducer(agentLifecycleReducer, initialAgentLifecycle);
   const connection = lifecycle.connection;
@@ -1208,8 +1242,10 @@ export default function BubbleChatPage() {
   const [reconnectBusy, setReconnectBusy] = useState(false);
   const [error, setError] = useState<UserFacingError | null>(null);
   const [statusText, setStatusText] = useState("");
-  const [modelPickerOpen, setModelPickerOpen] = useState(false);
-  const modelButtonRef = useRef<HTMLButtonElement>(null);
+  const [modePickerOpen, setModePickerOpen] = useState(false);
+  const [flexDialogOpen, setFlexDialogOpen] = useState(false);
+  const [intentRouting, setIntentRouting] = useState(false);
+  const modeButtonRef = useRef<HTMLButtonElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -1700,7 +1736,16 @@ export default function BubbleChatPage() {
       setPreviewOpen(true);
     });
     const offBackground = on<EventPayload>("background.complete", (event) => setMessages((current) => [...current, { id: `background-${Date.now()}`, role: "system", content: textOf(event.payload?.text || event.payload?.summary) || "Background task completed", time: nowLabel(), status: "complete" }]));
-    const offInfo = on<EventPayload>("session.info", (event) => { setModel(textOf(event.payload?.model)); setCwd(textOf(event.payload?.cwd)); });
+    const offInfo = on<EventPayload>("session.info", (event) => {
+      const payload = event.payload ?? {};
+      setCwd(textOf(payload.cwd));
+      const currentId = sessionIdRef.current;
+      const savedMode = currentId ? readAgentModeValue(sessionModeKey(currentId)) : null;
+      const reportedMode = agentModeFromReasoningEffort(payload.reasoning_effort);
+      if (savedMode) updateAgentMode(savedMode);
+      else if (reportedMode) updateAgentMode(reportedMode);
+      if (currentId && readSessionFlexActive(currentId)) updateFlexActive(true);
+    });
     const offApproval = on<EventPayload>("approval.request", (event) => {
       const payload = event.payload ?? {};
       const rawRisk = textOf(payload.risk || payload.severity).toLowerCase();
@@ -1768,7 +1813,25 @@ export default function BubbleChatPage() {
       }
       autoRetryCountRef.current = savedCheckpoint?.retryCount ?? 0;
       try { if (id) window.localStorage.setItem("hermes.bubbles.session", id); } catch { /* storage may be unavailable */ }
-      setModel(response.info?.model || "");
+      const savedMode = id ? readAgentModeValue(sessionModeKey(id)) : null;
+      const preferredMode = readAgentModeValue(AGENT_MODE_PREFERENCE_KEY);
+      const modeResolution = resolveAgentMode({
+        savedMode,
+        reportedEffort: response.info?.reasoning_effort,
+        preferredMode,
+        isResuming: Boolean(requestedSessionId),
+      });
+      updateAgentMode(modeResolution.mode);
+      updateFlexActive(id ? readSessionFlexActive(id) : false);
+      if (id && modeResolution.applyToSession) {
+        try {
+          await gateway.request("config.set", {
+            session_id: id,
+            key: "reasoning",
+            value: AGENT_MODE_PROFILES[modeResolution.mode].reasoningEffort,
+          });
+        } catch { /* preserve access to chat if an older gateway cannot set a session mode */ }
+      }
       setCwd(response.info?.cwd || "");
       let historySource = response.messages ?? [];
       const hasVisibleHistory = historySource.some((item) =>
@@ -1837,7 +1900,7 @@ export default function BubbleChatPage() {
     });
 
     return () => { cancelled = true; toolStartTimersRef.current.forEach(clearTimeout); toolStartTimersRef.current = []; offState(); offError(); offStart(); offDelta(); offComplete(); offStatus(); offReasoning(); offInterim(); offToolStart(); offToolComplete(); offBrowserStreamStatus(); offBrowserStreamMetadata(); offBrowserStreamFrame(); offBrowserStreamAction(); offBackground(); offInfo(); offApproval(); offClarify(); offSudo(); offSecret(); gateway.close(); gatewayRef.current = null; setActiveGateway(null); };
-  }, [newTaskParam, resumeParam, scopedProfile, updateAssistant, autoRepair, persistCheckpoint, readCheckpoint, setConnection, setTaskStatus, startTask]);
+  }, [newTaskParam, resumeParam, scopedProfile, updateAssistant, updateAgentMode, updateFlexActive, autoRepair, persistCheckpoint, readCheckpoint, setConnection, setTaskStatus, startTask]);
 
   useEffect(() => {
     if (!sessionId || !messages.some((message) => (message.tools ?? []).length > 0 || (message.progress ?? []).length > 0)) return;
@@ -2200,6 +2263,66 @@ export default function BubbleChatPage() {
     }
   }
 
+  async function selectAgentMode(mode: AgentMode) {
+    const gateway = activeGateway ?? gatewayRef.current;
+    const id = sessionId;
+    if (!gateway || !id || turnRunning) return;
+    try {
+      await gateway.request("config.set", {
+        session_id: id,
+        key: "reasoning",
+        value: AGENT_MODE_PROFILES[mode].reasoningEffort,
+      });
+      updateAgentMode(mode);
+      try {
+        window.localStorage.setItem(sessionModeKey(id), mode);
+        window.localStorage.setItem(AGENT_MODE_PREFERENCE_KEY, mode);
+      } catch { /* the gateway session setting remains authoritative for this conversation */ }
+      setModePickerOpen(false);
+      setError(null);
+    } catch (reason: unknown) {
+      setError({ message: friendlyError(reason, "تعذر تطبيق مستوى الوكيل على هذه المحادثة.").message });
+    }
+  }
+
+  function markFlexApplied(previous: { model: string; provider: string }) {
+    const id = sessionId;
+    if (!id) throw new Error("لا توجد محادثة نشطة لتفعيل Flex.");
+    try {
+      if (!flexActiveRef.current && previous.model.trim()) {
+        window.localStorage.setItem(sessionFlexBaseKey(id), JSON.stringify({ model: previous.model, provider: previous.provider }));
+      }
+      window.localStorage.setItem(sessionFlexKey(id), "1");
+    } catch {
+      // Keep the current session fail-closed even if local persistence is unavailable.
+      setError({ message: "تم تفعيل Flex لهذه الجلسة، لكن تعذر حفظ حالته محلياً؛ سيظل إنشاء الفيديو محظوراً حتى إعادة تحميل الصفحة." });
+    }
+    updateFlexActive(true);
+    setFlexDialogOpen(false);
+  }
+
+  async function resetFlexRuntime() {
+    const gateway = activeGateway ?? gatewayRef.current;
+    const id = sessionId;
+    if (!gateway || !id) throw new Error("لا توجد محادثة نشطة.");
+    const previous = readFlexBaseRuntime(id);
+    if (!previous?.model.trim()) throw new Error("لم يُحفظ نموذج افتراضي يمكن الرجوع إليه لهذه المحادثة.");
+    const value = previous.provider.trim() ? `${previous.model} --provider ${previous.provider}` : previous.model;
+    const result = await gateway.request<{ confirm_required?: boolean }>("config.set", {
+      session_id: id,
+      key: "model",
+      value,
+      confirm_expensive_model: true,
+    });
+    if (result.confirm_required) throw new Error("تعذر تأكيد الرجوع إلى الإعداد الافتراضي.");
+    try {
+      window.localStorage.removeItem(sessionFlexKey(id));
+      window.localStorage.removeItem(sessionFlexBaseKey(id));
+    } catch { /* returning to the base model still takes effect for this session */ }
+    updateFlexActive(false);
+    setError(null);
+  }
+
   async function inspectVideoReadiness(gateway: GatewayClient, currentSessionId: string, intent: TaskIntent): Promise<{ preflight: VideoPreflight | null; blocker: string | null }> {
     try {
       const preflight = await checkVideoPreflight(intent);
@@ -2228,6 +2351,28 @@ export default function BubbleChatPage() {
     }
     const gateway = gatewayRef.current;
     if ((!text && attachments.length === 0) || !gateway || !sessionId) return;
+    setIntentRouting(true);
+    const restrictedVideoMode = videoExecutionIsRestricted(agentModeRef.current, flexActiveRef.current);
+    if (options.isResume && checkpoint?.videoPipeline && restrictedVideoMode) {
+      const resumeIntent: TaskIntent = { route: "video", confidence: 1, goal: text, capabilities: [], pipeline: checkpoint.videoPipeline, execution_mode: "execute", clarification_question: "" };
+      reportVideoBlocker(text, videoExecutionBlocker(agentModeRef.current, flexActiveRef.current), resumeIntent, true, "mode_restricted");
+      setIntentRouting(false);
+      return;
+    }
+    if (textOverride && !options.isResume && restrictedVideoMode) {
+      let retryIntent: TaskIntent | null = null;
+      try { retryIntent = await classifyTaskIntent(text); } catch { /* direct-language fallback below */ }
+      const retryPlanOnly = retryIntent?.route === "video" && retryIntent.execution_mode === "plan_only";
+      const retryRequestsVideo = retryIntent?.route === "video" && retryIntent.execution_mode !== "plan_only";
+      if (!retryPlanOnly && (retryRequestsVideo || isVideoCreationRequest(text))) {
+        const blockedIntent = retryIntent?.route === "video"
+          ? retryIntent
+          : { route: "video" as const, confidence: 1, goal: text, capabilities: [], pipeline: "auto", execution_mode: "execute" as const, clarification_question: "" };
+        reportVideoBlocker(text, videoExecutionBlocker(agentModeRef.current, flexActiveRef.current), blockedIntent, options.suppressUserBubble, "mode_restricted");
+        setIntentRouting(false);
+        return;
+      }
+    }
     if (options.isResume && checkpoint?.videoPipeline && !videoProductionInstructionRef.current) {
       videoWorkflowRef.current = { pipeline: checkpoint.videoPipeline, stage: checkpoint.videoStage || checkpoint.lastStep || "resume", preflightStatus: checkpoint.videoPreflightStatus || "previously_checked" };
       videoExecutionRequestedRef.current = true;
@@ -2239,7 +2384,18 @@ export default function BubbleChatPage() {
       videoWorkflowRef.current = null;
       videoExecutionRequestedRef.current = false;
       try { intent = await classifyTaskIntent(text); } catch { /* semantic routing is optional; normal chat remains available */ }
+      const planOnlyVideo = intent.route === "video" && intent.execution_mode === "plan_only";
+      const requestsVideoExecution = intent.route === "video" && intent.execution_mode !== "plan_only";
+      if (restrictedVideoMode && !planOnlyVideo && (requestsVideoExecution || isVideoCreationRequest(text))) {
+        const blockedIntent = intent.route === "video"
+          ? intent
+          : { route: "video" as const, confidence: 1, goal: text, capabilities: [], pipeline: "auto", execution_mode: "execute" as const, clarification_question: "" };
+        reportVideoBlocker(text, videoExecutionBlocker(agentModeRef.current, flexActiveRef.current), blockedIntent, options.suppressUserBubble, "mode_restricted");
+        setIntentRouting(false);
+        return;
+      }
       if (intent.confidence >= 0.65 && intent.route === "clarify" && intent.clarification_question.trim()) {
+        setIntentRouting(false);
         setDraft("");
         setMessages((current) => [...current,
           { id: `user-${Date.now()}`, role: "user", content: text, time: nowLabel(), status: "complete" },
@@ -2248,11 +2404,13 @@ export default function BubbleChatPage() {
         return;
       }
       if (intent.confidence >= 0.65 && intent.route === "agent") {
+        setIntentRouting(false);
         setDraft("");
         void runAgentBuilderRequest(text);
         return;
       }
       if (intent.confidence >= 0.65 && intent.route === "website") {
+        setIntentRouting(false);
         setDraft("");
         void runWebsiteBuilderRequest(text);
         return;
@@ -2266,6 +2424,7 @@ export default function BubbleChatPage() {
           const readiness = await inspectVideoReadiness(gateway, sessionId, intent);
           if (readiness.blocker) {
             reportVideoBlocker(text, readiness.blocker, intent, options.suppressUserBubble, readiness.preflight?.status || "unavailable");
+            setIntentRouting(false);
             return;
           }
           const preflight = readiness.preflight!;
@@ -2287,6 +2446,7 @@ export default function BubbleChatPage() {
         videoProductionInstructionRef.current = buildOpenMontageVideoInstruction(resumeIntent, readiness.preflight);
       }
     }
+    setIntentRouting(false);
     pendingToolDescriptionRef.current = null;
     casualRequestRef.current = !(videoExecutionRequestedRef.current || requiresExecutionTools(text));
     startTask();
@@ -2320,6 +2480,7 @@ export default function BubbleChatPage() {
       const repairInstruction = autoRepair && executionTask
         ? "\n\nWork autonomously: after making changes, run the relevant checks or tests, inspect failures, fix them, and repeat verification before reporting completion. Do not stop at the first error."
         : "";
+      const modeInstruction = executionTask ? `\n\n${AGENT_MODE_PROFILES[agentModeRef.current].instruction}` : "";
       const routeInstruction = videoProductionInstructionRef.current
         ? `\n\n${videoProductionInstructionRef.current}`
         : executionTask ? `\n\nTool routing policy: ${routingHint(text)}` : "";
@@ -2328,7 +2489,7 @@ export default function BubbleChatPage() {
         : "";
       const retryInstruction = options.isAutoRetry && executionTask ? `\n\nThis is an automatic recovery attempt. ${options.recoveryHint || "Inspect the previous failure, choose a different safe approach, and verify the result."}` : "";
       const resumeInstruction = options.isResume && executionTask ? `\n\nResume from the saved checkpoint${checkpoint?.lastStep ? ` after step: ${checkpoint.lastStep}` : ""}${checkpoint?.videoPipeline ? `; video workflow=${checkpoint.videoPipeline}; recorded video stage=${checkpoint.videoStage || "unknown"}` : ""}. Inspect the current session state first; preserve completed work and continue only from the last verified state. Do not repeat completed media generation.` : "";
-      await gateway.request("prompt.submit", { session_id: sessionId, text: `${text || "Please inspect the attached file(s)."}${languageInstruction}${attachmentContext}${routeInstruction}${casualInstruction}${repairInstruction}${retryInstruction}${resumeInstruction}` });
+      await gateway.request("prompt.submit", { session_id: sessionId, text: `${text || "Please inspect the attached file(s)."}${languageInstruction}${attachmentContext}${routeInstruction}${casualInstruction}${modeInstruction}${repairInstruction}${retryInstruction}${resumeInstruction}` });
       setAttachments([]);
     }
     catch (reason: unknown) { setError(friendlyError(reason, "تعذر إرسال الرسالة.")); }
@@ -2364,7 +2525,7 @@ export default function BubbleChatPage() {
     }
   }
 
-  const sessionMeta = useMemo(() => connection === "ready" ? `${messages.length} messages · ${model || "Ethos AI"}` : connection === "error" ? "Connection error" : "Connecting to Ethos…", [connection, messages.length, model]);
+  const sessionMeta = useMemo(() => connection === "ready" ? `${messages.length} messages · ${AGENT_MODE_PROFILES[agentMode].label}` : connection === "error" ? "Connection error" : "Connecting to Ethos…", [connection, messages.length, agentMode]);
   const reconnectGateway = useCallback(async () => {
     const gateway = gatewayRef.current;
     if (!gateway || reconnectBusy) return;
@@ -2478,9 +2639,10 @@ export default function BubbleChatPage() {
       const commandKey = event.metaKey || event.ctrlKey;
       if (commandKey && event.shiftKey && event.key.toLowerCase() === "p") {
         event.preventDefault();
-        setModelPickerOpen(true);
+        setModePickerOpen(true);
       } else if (event.key === "Escape") {
-        setModelPickerOpen(false);
+        setModePickerOpen(false);
+        setFlexDialogOpen(false);
         setDetailsOpen(false);
         setPreviewOpen(false);
       }
@@ -2521,15 +2683,15 @@ export default function BubbleChatPage() {
               <span className="ethos-chat-avatar" aria-hidden="true"><Bot className="h-4 w-4" /></span>
               <div><strong>Ethos Agent</strong><span className={cn("ethos-connection-state", `is-${connection}`)}><i aria-hidden="true" />{connection === "ready" ? "Ready to work" : connection === "error" ? "Connection error" : "Connecting…"}</span><span className="ethos-connection-meta">{connectionTime ? `آخر اتصال ${connectionTime}` : "لم يتم الاتصال بعد"}{reconnectAttempts > 0 && ` · ${reconnectAttempts} محاولات`}</span></div>
             </div>
-            <button ref={modelButtonRef} type="button" className="ethos-model-chip" onClick={() => setModelPickerOpen(true)} aria-label="Choose model">
-              <span>Ethos 1.0 Lite</span><ChevronDown className="h-3.5 w-3.5" />
+            <button ref={modeButtonRef} type="button" className="ethos-model-chip" onClick={() => setModePickerOpen(true)} aria-label="Change agent mode">
+              <span>{AGENT_MODE_PROFILES[agentMode].label}{flexActive ? " · Flex" : ""}</span><ChevronDown className="h-3.5 w-3.5" />
             </button>
           </div>
           <div ref={transcriptRef} className="ethos-transcript" onScroll={(event) => {
             const element = event.currentTarget;
             stickToBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 96;
           }}>
-          {messages.length === 0 ? <div className="ethos-empty-state"><div className="ethos-home-head"><strong>Ethos 1.0</strong><button type="button" className="ethos-model-trigger" onClick={() => setModelPickerOpen(true)} aria-label="Choose model">⌄</button></div><div className="ethos-plan-pill"><span>Free plan</span><button type="button" onClick={() => setDraft("Help me understand the available plans")}>Upgrade</button></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p>{suggestionsVisible && <><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)} aria-label="Refresh suggestions" title="Refresh suggestions"><RefreshCw className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSuggestionsVisible(false)} aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions">{visibleSuggestions.map((suggestion) => <button type="button" key={suggestion.title} onClick={() => setDraft(suggestion.draft)}><MessageCircle /><strong>{suggestion.title}</strong><span>↗</span></button>)}</div></>}<div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><span>▣</span>Create slides</button><button type="button" onClick={() => setDraft("أنشئ موقعًا ")}><span>▤</span>Build website</button><button type="button" onClick={() => setDraft("Design ")}><span>⌁</span>Design</button><button type="button" onClick={() => setDraft("Create a browser game about ")}><span>⌾</span>Create games</button><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)}>More</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} statusText={statusText} />)}{websiteProject && <WebsiteProjectResultCard project={websiteProject} busy={websiteBusy} progress={websiteProgress} onRefresh={() => void refreshWebsiteProject()} onBuild={() => void buildWebsiteProject()} onPublish={() => void publishWebsiteProject()} onEdit={requestWebsiteEdit} onRetry={() => void retryWebsiteProject()} onPause={() => void pauseWebsiteProject()} onCancel={() => void cancelWebsiteProject()} onResume={() => void resumeWebsiteProject()} onRollback={(version) => void rollbackWebsiteProject(version)} />}{agentProject && <AgentProjectResultCard project={agentProject} />}<div ref={bottomRef} /></div>}
+          {messages.length === 0 ? <div className="ethos-empty-state"><div className="ethos-home-head"><strong>Ethos 1.0</strong><button type="button" className="ethos-model-trigger" onClick={() => setModePickerOpen(true)} aria-label="Change agent mode">⌄</button></div><div className="ethos-plan-pill"><span>Free plan</span><button type="button" onClick={() => setDraft("Help me understand the available plans")}>Upgrade</button></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p>{suggestionsVisible && <><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)} aria-label="Refresh suggestions" title="Refresh suggestions"><RefreshCw className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSuggestionsVisible(false)} aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions">{visibleSuggestions.map((suggestion) => <button type="button" key={suggestion.title} onClick={() => setDraft(suggestion.draft)}><MessageCircle /><strong>{suggestion.title}</strong><span>↗</span></button>)}</div></>}<div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><span>▣</span>Create slides</button><button type="button" onClick={() => setDraft("أنشئ موقعًا ")}><span>▤</span>Build website</button><button type="button" onClick={() => setDraft("Design ")}><span>⌁</span>Design</button><button type="button" onClick={() => setDraft("Create a browser game about ")}><span>⌾</span>Create games</button><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)}>More</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} statusText={statusText} />)}{websiteProject && <WebsiteProjectResultCard project={websiteProject} busy={websiteBusy} progress={websiteProgress} onRefresh={() => void refreshWebsiteProject()} onBuild={() => void buildWebsiteProject()} onPublish={() => void publishWebsiteProject()} onEdit={requestWebsiteEdit} onRetry={() => void retryWebsiteProject()} onPause={() => void pauseWebsiteProject()} onCancel={() => void cancelWebsiteProject()} onResume={() => void resumeWebsiteProject()} onRollback={(version) => void rollbackWebsiteProject(version)} />}{agentProject && <AgentProjectResultCard project={agentProject} />}<div ref={bottomRef} /></div>}
           </div>
           {taskStatus !== "idle" && <div className={cn("ethos-task-state", `is-${taskStatus}`)} role="status" aria-live="polite" dir="rtl"><span className="ethos-task-state-dot" aria-hidden="true" /><strong>{taskStatusLabel(taskStatus)}</strong>{statusText && ["running", "stopping", "paused"].includes(taskStatus) && <span>{statusText}</span>}{(taskStatus === "timeout" || taskStatus === "stopped" || taskStatus === "failed") && <button type="button" onClick={retryLastRequest}>إعادة المحاولة</button>}</div>}
           {approval && <div className="ethos-approval-prompt" role="dialog" aria-live="assertive" aria-label="طلب موافقة" dir="rtl"><div className="ethos-approval-header"><div><strong>يحتاج Ethos إلى موافقتك</strong><span className={cn("ethos-approval-risk", approval.risk || "unknown")}>{approvalRiskLabel(approval.risk)}</span></div><span className="ethos-approval-lock">لا يُنفّذ قبل قرارك</span></div><div className="ethos-approval-details"><p className="whitespace-pre-wrap">{approval.description}</p>{approval.tool && <div><b>الأداة:</b> {approval.tool}</div>}{approval.scope && <div><b>النطاق:</b> {approval.scope}</div>}{approval.command && <pre>{approval.command}</pre>}{approval.resources && approval.resources.length > 0 && <div><b>الموارد:</b><ul>{approval.resources.map((resource) => <li key={resource}>{resource}</li>)}</ul></div>}</div>{approvalError && <div className="ethos-approval-error" role="alert">{approvalError}</div>}<div className="ethos-blocking-choices" aria-label="خيارات الموافقة">{approval.choices.map((choice) => <button type="button" key={choice} className={cn(choice === "deny" && "is-deny", approvalBusy === choice && "is-busy")} disabled={Boolean(approvalBusy)} onClick={() => void respondToApproval(choice)}><span>{approvalBusy === choice ? "جارٍ التسجيل…" : approvalChoiceLabel(choice)}</span><small>{approvalChoiceHint(choice)}</small></button>)}</div></div>}
@@ -2541,8 +2703,9 @@ export default function BubbleChatPage() {
         </section>
       </main>
       {preview && previewOpen && <PreviewPanel preview={preview} width={previewWidth} onWidthChange={setPreviewWidth} onClose={() => setPreviewOpen(false)} />}
-      {detailsOpen && <DetailPanel messages={messages} model={model} cwd={cwd} statusText={statusText} onClose={() => setDetailsOpen(false)} />}
-      {modelPickerOpen && activeGateway && <ModelPickerDialog gw={activeGateway} sessionId={sessionId ?? undefined} popoverAnchor={modelButtonRef} onSubmit={(command) => { void activeGateway.request("slash.exec", { session_id: sessionId, command: command.replace(/^\/+/, "") }); setModelPickerOpen(false); }} onClose={() => setModelPickerOpen(false)} />}
+      {detailsOpen && <DetailPanel messages={messages} mode={agentMode} cwd={cwd} statusText={statusText} onClose={() => setDetailsOpen(false)} />}
+      {modePickerOpen && <AgentModePicker anchor={modeButtonRef} currentMode={agentMode} flexActive={flexActive} disabled={turnRunning || intentRouting} onClose={() => setModePickerOpen(false)} onSelect={selectAgentMode} onOpenFlex={() => { setModePickerOpen(false); setFlexDialogOpen(true); }} />}
+      {flexDialogOpen && activeGateway && sessionId && <FlexBetaDialog gw={activeGateway} sessionId={sessionId} flexActive={flexActive} onClose={() => setFlexDialogOpen(false)} onApplied={markFlexApplied} onResetFlex={resetFlexRuntime} />}
     </div>
   );
 }

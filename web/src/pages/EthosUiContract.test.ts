@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 const page = readFileSync(resolve(import.meta.dirname, "BubbleChatPage.tsx"), "utf8");
 const styles = readFileSync(resolve(import.meta.dirname, "../index.css"), "utf8");
 const app = readFileSync(resolve(import.meta.dirname, "../App.tsx"), "utf8");
+const agentModes = readFileSync(resolve(import.meta.dirname, "../lib/agent-modes.ts"), "utf8");
+const flexDialog = readFileSync(resolve(import.meta.dirname, "../components/FlexBetaDialog.tsx"), "utf8");
 
 describe("Ethos chat UI contract", () => {
   it("keeps user messages as clean right-aligned bubbles", () => {
@@ -54,6 +56,28 @@ describe("Ethos chat UI contract", () => {
     expect(page).toContain("const proof = await videoGenerationProofRef.current");
     expect(page).toContain("videoStage: \"blocked\", videoQaStatus: \"blocked\"");
     expect(page).toContain("videoStage: \"verified\"");
+  });
+
+  it("shows only agent modes in chat and keeps model selection inside Flex setup", () => {
+    expect(page).toContain("AGENT_MODE_PROFILES[agentMode].label");
+    expect(page).toContain('key: "reasoning"');
+    expect(page).not.toContain('key: "reasoning_effort"');
+    expect(page).toContain("<AgentModePicker");
+    expect(page).toContain("<FlexBetaDialog");
+    expect(page).not.toContain("ModelPickerDialog");
+    expect(page).not.toContain("Ethos 1.0 Lite");
+    expect(page).not.toContain("setModel(textOf(event.payload?.model))");
+    expect(flexDialog).toContain('type="password"');
+    expect(flexDialog).toContain('"model.save_key"');
+    expect(flexDialog).toContain('"config.set"');
+  });
+
+  it("restricts video generation only in Lite or while Flex is active", () => {
+    expect(page).toContain("videoExecutionIsRestricted(agentModeRef.current, flexActiveRef.current)");
+    expect(page).toContain("videoExecutionBlocker(agentModeRef.current, flexActiveRef.current)");
+    expect(agentModes).toContain('return mode === "lite" || flexActive;');
+    expect(agentModes).toContain("حتى لو اخترت Max أو Standard");
+    expect(agentModes).toContain("يمكنك التبديل إلى Standard أو Max");
   });
 
   it("keeps the collapsed desktop sidebar at 48px", () => {

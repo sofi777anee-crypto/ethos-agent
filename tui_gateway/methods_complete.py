@@ -288,6 +288,7 @@ def _(rid, params: dict) -> dict:
 
 
 @method("model.save_key")
+@_profile_scoped
 @_catch(5034)
 def _(rid, params: dict) -> dict:
     """Save an API key for ``slug``; return its refreshed provider row (model.options shape + ``authenticated``)."""

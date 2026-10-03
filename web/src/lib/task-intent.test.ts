@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildOpenMontageVideoInstruction,
+  isVideoCreationRequest,
   validateVideoGenerationResult,
   videoExecutionPreflightBlocker,
   videoToolIsAvailable,
@@ -10,6 +11,13 @@ import {
 } from "./task-intent";
 
 describe("video intent routing", () => {
+  it("recognizes direct Arabic and English video generation requests but not planning-only asks", () => {
+    expect(isVideoCreationRequest("أنشئ لي فيديو قصيراً عن Hermes")).toBe(true);
+    expect(isVideoCreationRequest("Generate a 15 second video about GitHub")).toBe(true);
+    expect(isVideoCreationRequest("اكتب سيناريو لفيديو عن GitHub")) .toBe(false);
+    expect(isVideoCreationRequest("How do I create a video?")) .toBe(false);
+  });
+
   it("builds hidden production guidance from the semantic intent", () => {
     const intent: TaskIntent = {
       route: "video",

@@ -174,6 +174,20 @@ export function classifyTaskIntent(text: string): Promise<TaskIntent> {
   });
 }
 
+/** Conservative fallback for direct video-production asks if semantic routing is unavailable. */
+export function isVideoCreationRequest(text: string): boolean {
+  const normalized = text.trim().toLowerCase();
+  if (!normalized) return false;
+  if (/^(?:how\b|what\b|why\b|can you explain\b|explain how\b|كيف\b|ما (?:طريقة|كيفية)\b)/i.test(normalized)) return false;
+  const planningOnly = /\b(?:plan|planning|outline|script|storyboard|how to|explain)\b|(?:خطة|تخطيط|سيناريو|سكريبت|اشرح|كيف أ|كيف اصنع|كيف أنشئ)/i.test(normalized);
+  const english = /\b(?:create|make|generate|produce|render|animate)\b.{0,36}\b(?:video|clip|movie|animation)\b/i.test(normalized);
+  const arabic = /(?:أنشئ|انشئ|اصنع|اعمل|سوي|سوّي|ولّد|ولد|أنتج|انتج|صمم|صمّم|إنشاء|توليد|إنتاج).{0,36}(?:فيديو|مقطع|فلم|فيلم|انيميشن|أنيميشن)/i.test(normalized);
+  if (!english && !arabic) return false;
+  // Avoid treating explicit planning/writing questions as a request to render media.
+  if (planningOnly && !/(?:\b(?:create|make|generate|produce|render|animate)\s+(?:me\s+)?(?:a\s+)?(?:video|clip|movie)\b|(?:أنشئ|انشئ|اصنع|اعمل|سوي|سوّي|ولّد|ولد|أنتج|انتج)\s*(?:لي\s*)?(?:فيديو|مقطع|فلم|فيلم))/i.test(normalized)) return false;
+  return true;
+}
+
 export function videoToolIsAvailable(value: unknown): boolean {
   if (!value || typeof value !== "object") return false;
   const sections = (value as { sections?: unknown }).sections;
