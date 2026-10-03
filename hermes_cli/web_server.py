@@ -636,6 +636,62 @@ def _is_accepted_host(
     return host_only == bound_lc
 
 
+_PRODUCT_BLOCKED_UI_PATHS = frozenset({
+    "/analytics",
+    "/config",
+    "/env",
+    "/logs",
+    "/mcp",
+    "/models",
+    "/pairing",
+    "/system",
+    "/webhooks",
+})
+_PRODUCT_BLOCKED_API_PREFIXES = frozenset({
+    "/api/analytics",
+    "/api/env",
+    "/api/logs",
+    "/api/mcp",
+    "/api/pairing",
+    "/api/system",
+})
+_PRODUCT_BLOCKED_CONFIG_PATHS = frozenset({
+    "/api/config/defaults",
+    "/api/config/raw",
+    "/api/config/schema",
+})
+
+
+@app.middleware("http")
+async def product_surface_middleware(request: Request, call_next):
+    """Keep internal dashboard pages out of the shipped browser product.
+
+    The headless ``hermes serve`` backend is deliberately exempt: it has no SPA
+    and is used by non-browser clients. The browser dashboard, however, must not
+    serve an administrative page merely because a user guesses its URL.
+    """
+    if os.environ.get("HERMES_SERVE_HEADLESS") != "1":
+        path = request.url.path.rstrip("/") or "/"
+        prefix = request.headers.get("x-forwarded-prefix", "").rstrip("/")
+        if prefix and path.startswith(prefix):
+            path = path[len(prefix):].rstrip("/") or "/"
+        api_path = path
+        if (
+            api_path in _PRODUCT_BLOCKED_CONFIG_PATHS
+            or (api_path == "/api/config" and request.method != "GET")
+            or any(
+                api_path == blocked or api_path.startswith(f"{blocked}/")
+                for blocked in _PRODUCT_BLOCKED_API_PREFIXES
+            )
+        ):
+            return JSONResponse(status_code=404, content={"detail": "Not found"})
+        if path in _PRODUCT_BLOCKED_UI_PATHS or any(
+            path.startswith(f"{blocked}/") for blocked in _PRODUCT_BLOCKED_UI_PATHS
+        ):
+            return JSONResponse(status_code=404, content={"detail": "Not found"})
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def host_header_middleware(request: Request, call_next):
     """Reject requests whose Host header doesn't match the bound interface (DNS rebinding, GHSA-ppp5-vxwm-4cf7)."""

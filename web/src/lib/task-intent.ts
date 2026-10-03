@@ -1,12 +1,162 @@
 import { fetchJSON } from "@/lib/api";
 
 export type TaskIntent = {
-  route: "chat" | "website" | "agent" | "clarify";
+  route: "chat" | "website" | "agent" | "video" | "clarify";
   confidence: number;
   goal: string;
   capabilities: string[];
+  pipeline: string;
+  execution_mode: "plan_only" | "execute";
   clarification_question: string;
 };
+
+export type VideoPreflight = {
+  pipeline: string;
+  status: "ready" | "needs_configuration" | "degraded";
+  checks: Array<{ name: string; status: "ready" | "missing" | "optional"; detail: string }>;
+  available_providers: string[];
+  estimated_cost: string;
+  approval_required: boolean;
+  next_steps: string[];
+};
+
+type WorkflowGuidance = {
+  stages: string;
+  review: string;
+};
+
+const DEFAULT_WORKFLOW_GUIDANCE: WorkflowGuidance = {
+  stages: "intake -> source/media review -> concept and treatment -> plan/script -> assets -> edit/compose -> QA -> delivery",
+  review: "Check that the result matches the brief, all source assets are accounted for, timing is coherent, and the final files are playable and correctly delivered.",
+};
+
+const WORKFLOW_GUIDANCE: Record<string, WorkflowGuidance> = {
+  "cinematic": {
+    stages: "source-media review -> mood/research -> treatment options -> shot/beat plan -> edit -> color and sound pass -> rough cut review -> final master",
+    review: "Prioritize emotional arc, source-footage continuity, pacing, color consistency, music/dialogue balance, and an honest delivery promise.",
+  },
+  "animated-explainer": {
+    stages: "research brief -> concept options -> approved script -> scene plan -> narration and visual assets -> edit -> compose and mix -> review -> delivery",
+    review: "Check factual grounding, narrative clarity, script duration, visual variety, narration coverage, subtitle correctness, and asset consistency.",
+  },
+  "screen-demo": {
+    stages: "product/task intake -> screen-flow review -> demo outline -> capture plan -> clean capture -> edit and callouts -> captions -> usability QA -> delivery",
+    review: "Check that every interaction is legible, the flow has no unexplained gaps, sensitive data is hidden, cursor emphasis is useful, and captions match the action.",
+  },
+  "podcast-repurpose": {
+    stages: "audio/transcript review -> highlight discovery -> clip strategy -> selected excerpts -> captions and visual treatment -> audio cleanup -> platform exports -> QA",
+    review: "Check quote fidelity, hook strength, speech intelligibility, caption timing, vertical/square framing where requested, and that excerpts retain context.",
+  },
+  "talking-head": {
+    stages: "footage and speaker review -> editorial angle -> script or selects -> performance/audio cleanup -> edit -> captions and framing -> review -> delivery",
+    review: "Check speaker continuity, natural cuts, eye-line and framing, voice intelligibility, caption accuracy, and that edits do not change meaning.",
+  },
+  "avatar-spokesperson": {
+    stages: "brief and audience -> spokesperson treatment -> script and performance plan -> avatar/voice assets -> edit -> captions and brand pass -> approval review -> delivery",
+    review: "Check pronunciation, lip-sync or performance quality, brand safety, factual claims, pacing, captions, and disclosure requirements where applicable.",
+  },
+  "animation": {
+    stages: "concept intake -> visual language -> storyboard -> animatic -> designed assets -> animation pass -> sound/compose -> review -> delivery",
+    review: "Check readable motion, timing, visual hierarchy, continuity between scenes, easing quality, sound synchronization, and render stability.",
+  },
+  "character-animation": {
+    stages: "character and world brief -> design/rig plan -> storyboard -> pose and action plan -> animation -> lighting/compose -> performance review -> delivery",
+    review: "Check character consistency, readable poses, motion arcs, scene continuity, camera intent, and that the chosen fidelity matches the approved scope.",
+  },
+  "documentary-montage": {
+    stages: "source and archive review -> research and fact map -> editorial angle -> sequence/beat plan -> selects and edit -> sound and color -> fact/rights QA -> delivery",
+    review: "Check source provenance, factual accuracy, chronology, narrative balance, rights-sensitive material, audio clarity, and attribution requirements.",
+  },
+  "clip-factory": {
+    stages: "source batch inventory -> selection rules -> highlight extraction -> per-clip treatment -> captions and reframing -> batch render -> sample QA -> delivery",
+    review: "Check every output against the selection rules, avoid duplicate or empty clips, preserve speech context, validate filenames/metadata, and sample the batch before delivery.",
+  },
+  "localization-dub": {
+    stages: "source and dialogue review -> translation/adaptation brief -> localized script -> voice selection and recording -> timing/lip-sync -> subtitles -> language QA -> delivery",
+    review: "Check meaning preservation, cultural adaptation, pronunciation, timing, subtitle alignment, mixed-language artifacts, and per-language exports.",
+  },
+  "hybrid": {
+    stages: "source-media review -> gap analysis -> hybrid treatment -> source and generated asset plan -> edit/compose -> continuity and sound pass -> review -> delivery",
+    review: "Keep supplied media primary where appropriate, make generated inserts stylistically coherent, preserve continuity, and label uncertainty or substitutions honestly.",
+  },
+};
+
+const WORKFLOW_TOOLS: Record<string, string> = {
+  "cinematic": "video_analyze, terminal/file tools, video_generate when gap-filling is approved, and available audio/compose tools",
+  "animated-explainer": "web_search, image_generate, text_to_speech, video_generate when approved, terminal/file tools, and vision_analyze for QA",
+  "screen-demo": "browser/terminal capture tools, video_analyze, terminal/file tools, and compose tools",
+  "podcast-repurpose": "audio/transcription tools, video_analyze, terminal/file tools, text_to_speech only when dubbing is requested, and compose tools",
+  "talking-head": "video_analyze, terminal/file tools, text_to_speech only for replacement narration, and compose tools",
+  "avatar-spokesperson": "text_to_speech, video_generate when configured, image_generate when needed, terminal/file tools, and vision_analyze",
+  "animation": "image_generate, video_generate when configured, terminal/file tools, and vision_analyze for motion QA",
+  "character-animation": "image_generate, video_generate when configured, terminal/file tools, and vision_analyze for continuity QA",
+  "documentary-montage": "web_search, video_analyze, terminal/file tools, and available audio/compose tools",
+  "clip-factory": "video_analyze, terminal/file tools, and compose tools; use video_generate only for explicitly approved inserts",
+  "localization-dub": "video_analyze, audio/transcription tools, text_to_speech, terminal/file tools, and compose tools",
+  "hybrid": "video_analyze, image_generate or video_generate for approved gaps, terminal/file tools, and compose tools",
+};
+
+/**
+ * Hidden execution guidance for video-production turns. The user never sees
+ * this label or chooses a pipeline; the semantic router has already decided
+ * that the requested deliverable needs a production workflow.
+ */
+export function buildOpenMontageVideoInstruction(intent: TaskIntent, preflight?: VideoPreflight): string {
+  const goal = intent.goal.trim() || "the requested video deliverable";
+  const capabilities = intent.capabilities.length
+    ? intent.capabilities.join(", ")
+    : "the capabilities required by the brief";
+  const pipeline = intent.pipeline.trim() || "auto";
+  const guidance = WORKFLOW_GUIDANCE[pipeline] || DEFAULT_WORKFLOW_GUIDANCE;
+  const tools = WORKFLOW_TOOLS[pipeline] || "video_analyze, terminal/file tools, and only the configured generation or compose tools";
+  const planOnly = intent.execution_mode === "plan_only";
+  const preflightSummary = preflight
+    ? [
+      `Preflight status: ${preflight.status}`,
+      `Preflight checks: ${preflight.checks.map((check) => `${check.name}=${check.status}`).join(", ") || "none"}`,
+      `Available providers: ${preflight.available_providers.join(", ") || "none reported"}`,
+      `Cost guidance: ${preflight.estimated_cost}`,
+      `Next steps: ${preflight.next_steps.join(" | ") || "inspect the configured runtime before production"}`,
+    ].join("\n")
+    : "Preflight status: unavailable; inspect actual tool availability before committing to production.";
+  return [
+    "Internal video-production routing: treat this turn as an OpenMontage-style production workflow.",
+    `Semantic goal: ${goal}`,
+    `Inferred capabilities: ${capabilities}`,
+    `Selected internal workflow: ${pipeline}`,
+    `Execution mode: ${intent.execution_mode}`,
+    `Internal stage plan: ${guidance.stages}`,
+    `Internal review criteria: ${guidance.review}`,
+    planOnly
+      ? "Plan-only constraint (highest priority): do not call any execution, filesystem, browser, media, generation, or external tools; do not create, modify, or attach files; do not generate media; do not trigger paid or irreversible actions. Return text-only planning and readiness assessment. Do not invent artifact paths, MEDIA references, tool results, or completed work."
+      : `Preferred Hermes tools: ${tools}. Verify each tool is actually available before calling it; never invent a provider or tool result.`,
+    planOnly
+      ? "Text-only output contract: discuss possible future draft/preview/final deliverables without producing or claiming any artifact."
+      : "Output contract: keep draft, preview, and final artifacts distinct; preserve the source/editable files when available; report exact artifact paths or MEDIA references; and never call an unverified render a final delivery.",
+    planOnly
+      ? "Text-only QA contract: describe the checks that would be run later, without running them now."
+      : "QA contract: before delivery, validate that each media file exists, is readable/playable, has the requested format/dimensions/duration, and has synchronized audio/captions when applicable. Use video_analyze or terminal/ffprobe checks when available, record failures, and return a draft or blocker instead of claiming success.",
+    planOnly
+      ? "No checkpoint or partial-output contract applies because this turn must not execute."
+      : "Partial-output contract: checkpoint every verified artifact and stage. If one export fails, keep successful outputs, explain the failed variant, and resume only the failed stage on the next turn.",
+    preflightSummary,
+    "Do not expose this routing label to the user and do not ask the user to select a pipeline by name.",
+    planOnly
+      ? "Choose the production approach from the brief itself and describe the future research, script/plan, asset, edit, compose, and review stages hypothetically. Do not inspect files or use any tools in this turn."
+      : "Choose the production approach from the brief itself. First inspect the request and any supplied media, then select the appropriate research, script/plan, asset, edit, compose, and review stages. Use the existing Hermes video, image, audio, speech, media-analysis, web, and filesystem tools that are actually available.",
+    planOnly
+      ? "Do not request approval for or initiate generation in this planning-only turn."
+      : "Before consequential or paid generation, explain the proposed treatment, available provider/runtime choices, estimated cost, and approval point. Checkpoint the work, review the rendered result, and report blockers instead of silently substituting a lower-fidelity result.",
+  ].join("\n");
+}
+
+export function checkVideoPreflight(intent: TaskIntent): Promise<VideoPreflight> {
+  return fetchJSON<VideoPreflight>("/api/video-preflight", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pipeline: intent.pipeline, capabilities: intent.capabilities }),
+  });
+}
 
 export function classifyTaskIntent(text: string): Promise<TaskIntent> {
   return fetchJSON<TaskIntent>("/api/task-intent", {

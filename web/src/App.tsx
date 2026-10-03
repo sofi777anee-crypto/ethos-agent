@@ -23,7 +23,6 @@ import {
 import {
   Activity,
   BarChart3,
-  Bell,
   Bot,
   Boxes,
   Clock,
@@ -39,7 +38,6 @@ import {
   Heart,
   Menu,
   MessageSquare,
-  MonitorSmartphone,
   Package,
   Plus,
   PanelLeftClose,
@@ -82,24 +80,16 @@ import { useSystemActions } from "@/contexts/useSystemActions";
 import type { SystemAction } from "@/contexts/system-actions-context";
 // Route pages are lazy-loaded so the initial dashboard shell does not pay for
 // every admin surface (and heavy deps like xterm) up front.
-const ConfigPage = lazy(() => import("@/pages/ConfigPage"));
 const DocsPage = lazy(() => import("@/pages/DocsPage"));
 const FilesPage = lazy(() => import("@/pages/FilesPage"));
 const SessionsPage = lazy(() => import("@/pages/SessionsPage"));
-const LogsPage = lazy(() => import("@/pages/LogsPage"));
-const AnalyticsPage = lazy(() => import("@/pages/AnalyticsPage"));
-const ModelsPage = lazy(() => import("@/pages/ModelsPage"));
 const CronPage = lazy(() => import("@/pages/CronPage"));
 const TasksPage = lazy(() => import("@/pages/TasksPage"));
 const ProfilesPage = lazy(() => import("@/pages/ProfilesPage"));
 const ProfileBuilderPage = lazy(() => import("@/pages/ProfileBuilderPage"));
 const SkillsPage = lazy(() => import("@/pages/SkillsPage"));
 const PluginsPage = lazy(() => import("@/pages/PluginsPage"));
-const McpPage = lazy(() => import("@/pages/McpPage"));
-const PairingPage = lazy(() => import("@/pages/PairingPage"));
 const ChannelsPage = lazy(() => import("@/pages/ChannelsPage"));
-const WebhooksPage = lazy(() => import("@/pages/WebhooksPage"));
-const SystemPage = lazy(() => import("@/pages/SystemPage"));
 const ChatPage = lazy(() => import("@/pages/ChatPage"));
 const BubbleChatPage = lazy(() => import("@/pages/BubbleChatPage"));
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
@@ -138,7 +128,7 @@ function UnknownRouteFallback({ pluginsLoading }: { pluginsLoading: boolean }) {
     // Render nothing during the plugin-load window — a spinner here would just flash.
     return null;
   }
-  return <Navigate to="/sessions" replace />;
+  return <Navigate to="/chat-bubbles" replace />;
 }
 
 /**
@@ -156,24 +146,36 @@ const BUILTIN_ROUTES_CORE: Record<string, ComponentType> = {
   "/": RootRedirect,
   "/sessions": SessionsPage,
   "/files": FilesPage,
-  "/analytics": AnalyticsPage,
-  "/models": ModelsPage,
-  "/logs": LogsPage,
   "/cron": CronPage,
   "/tasks": TasksPage,
   "/skills": SkillsPage,
   "/plugins": PluginsPage,
-  "/mcp": McpPage,
-  "/pairing": PairingPage,
   "/channels": ChannelsPage,
-  "/webhooks": WebhooksPage,
-  "/system": SystemPage,
   "/profiles": ProfilesPage,
   "/profiles/new": ProfileBuilderPage,
-  "/config": ConfigPage,
   "/docs": DocsPage,
   "/chat-bubbles": BubbleChatPage,
 };
+
+// The shipped dashboard is a product surface, not an admin console. Keep the
+// internal routes out of the SPA route table entirely so a guessed URL cannot
+// load an administrative page or a plugin override can resurrect one.
+const BLOCKED_PRODUCT_PATHS = new Set([
+  "/analytics",
+  "/config",
+  "/env",
+  "/logs",
+  "/mcp",
+  "/models",
+  "/pairing",
+  "/system",
+  "/webhooks",
+]);
+
+function isProductPath(path: string): boolean {
+  const normalized = `/${path.replace(/^\/+/, "").replace(/\/+$/, "")}`;
+  return !BLOCKED_PRODUCT_PATHS.has(normalized);
+}
 
 // Route placeholder for /chat.  The persistent ChatPage host (rendered
 // outside <Routes> when embedded chat is on) paints on top; this empty
@@ -319,20 +321,10 @@ function buildRoutes(
   for (const m of addons) {
     if (m.tab.hidden) continue;
     if (m.tab.path === "/plugins") continue;
+    if (!isProductPath(m.tab.path)) continue;
     if (builtinRoutes[m.tab.path]) continue;
     routes.push({
       key: `plugin:${m.name}`,
-      path: m.tab.path,
-      element: <PluginPage name={m.name} />,
-    });
-  }
-
-  for (const m of manifests) {
-    if (!m.tab.hidden) continue;
-    if (m.tab.path === "/plugins") continue;
-    if (builtinRoutes[m.tab.path] || m.tab.override) continue;
-    routes.push({
-      key: `plugin:hidden:${m.name}`,
       path: m.tab.path,
       element: <PluginPage name={m.name} />,
     });
@@ -786,14 +778,6 @@ export default function App() {
             >
               <div className="manus-account-row">
                 <AuthWidget />
-                <div className="manus-account-actions" aria-label="Account actions">
-                  <button type="button" aria-label="Connected devices" title="Open connected devices" onClick={() => navigate("/system")} className="manus-sidebar-icon">
-                    <MonitorSmartphone className="h-4 w-4" />
-                  </button>
-                  <button type="button" aria-label="Notifications" title="Open notifications and logs" onClick={() => navigate("/logs")} className="manus-sidebar-icon">
-                    <Bell className="h-4 w-4" />
-                  </button>
-                </div>
               </div>
             </div>
           </aside>

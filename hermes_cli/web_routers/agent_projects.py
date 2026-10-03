@@ -32,7 +32,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from hermes_cli.config import get_hermes_home, load_env
+from hermes_cli.config import cfg_get, get_hermes_home, load_config, load_env
 from hermes_cli.web_routers.website_task_orchestrator import run_opencode
 
 router = APIRouter()
@@ -117,7 +117,14 @@ class TaskIntent(BaseModel):
     confidence: float
     goal: str
     capabilities: list[str]
+    pipeline: str = "auto"
+    execution_mode: Literal["plan_only", "execute"] = "execute"
     clarification_question: str = ""
+
+
+class VideoPreflightBody(BaseModel):
+    pipeline: str = Field(default="auto", max_length=80)
+    capabilities: list[str] = Field(default_factory=list, max_length=8)
 
 
 def _root() -> Path:
@@ -295,14 +302,14 @@ def _classify_task_intent(text: str) -> dict[str, Any]:
     response = client.chat.completions.create(
         model=os.getenv("HERMES_TASK_ROUTER_MODEL", os.getenv("HERMES_WEBSITE_BUILDER_MODEL", "gpt-5-mini")),
         messages=[
-            {"role": "system", "content": "You are Hermes intent router. Understand the user's meaning and choose exactly one route: chat for questions/conversation or ordinary execution; website only when the primary deliverable is a visual website or web application; agent when the primary deliverable is a reusable autonomous system that operates over time, makes decisions, has tools, memory, workflows, scheduled behavior, integrations, or a dedicated testable runtime. If a request includes both an interface and autonomous behavior, choose agent because the autonomous system is the primary deliverable. Choose clarify when it is genuinely unclear whether the user wants a one-time execution or a reusable/recurring autonomous system. Uncertainty markers such as may, might, perhaps, maybe, or an optional future repetition are evidence for clarify, not permission to infer a permanent system. A request to begin with a review, draft, preview, or approval before external action also favors clarify when the user's final operating mode is not settled. For clarify, write one concise question that resolves the specific ambiguity in the user's request; do not use a generic canned question. Do not require the user to use any particular word. Use the full context and implied goal. Return only JSON."},
+            {"role": "system", "content": "You are Hermes intent router. Understand the user's meaning and choose exactly one route: chat for questions/conversation or ordinary execution; website only when the primary deliverable is a visual website or web application; video when the primary deliverable is a produced, edited, animated, narrated, dubbed, or otherwise composed video/media deliverable and the request needs a production workflow; agent when the primary deliverable is a reusable autonomous system that operates over time, makes decisions, has tools, memory, workflows, scheduled behavior, integrations, or a dedicated testable runtime. If a request includes both an interface and autonomous behavior, choose agent because the autonomous system is the primary deliverable. If a request includes video as a supporting asset for a website or agent, keep the route website or agent unless the video itself is the primary deliverable. Choose clarify when it is genuinely unclear whether the user wants a one-time execution or a reusable/recurring autonomous system, or whether media production is the primary deliverable. When route is video, also choose exactly one semantic pipeline from: talking-head, animated-explainer, screen-demo, clip-factory, podcast-repurpose, cinematic, animation, character-animation, hybrid, avatar-spokesperson, localization-dub, documentary-montage. Choose auto for every non-video route. Select the pipeline from the user's goal and supplied media, not from a required keyword. Set execution_mode to plan_only when the user asks for explanation, analysis, a plan, review, preview, or draft-only response, or explicitly prohibits creating files, calling tools, external actions, or paid generation. Set execution_mode to execute only when the user clearly asks Hermes to perform, create, edit, run, render, or deliver the work. A plan_only request must never be treated as permission to invoke tools or create files. Uncertainty markers such as may, might, perhaps, maybe, or an optional future repetition are evidence for clarify, not permission to infer a permanent system. A request to begin with a review, draft, preview, or approval before external action also favors clarify when the user's final operating mode is not settled. For clarify, write one concise question that resolves the specific ambiguity in the user's request; do not use a generic canned question. Do not require the user to use any particular word. Use the full context and implied goal. Return only JSON."},
             {"role": "user", "content": text},
         ],
         # Reasoning models may spend completion budget before emitting the
         # small JSON object; 180 tokens can end with an empty length-truncated
         # message even for a simple intent decision.
         max_completion_tokens=1800,
-        response_format={"type": "json_schema", "json_schema": {"name": "task_intent", "strict": True, "schema": {"type": "object", "properties": {"route": {"type": "string", "enum": ["chat", "website", "agent", "clarify"]}, "confidence": {"type": "number", "minimum": 0, "maximum": 1}, "goal": {"type": "string", "maxLength": 500}, "capabilities": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 120}}, "clarification_question": {"type": "string", "maxLength": 400}}, "required": ["route", "confidence", "goal", "capabilities", "clarification_question"], "additionalProperties": False}}},
+        response_format={"type": "json_schema", "json_schema": {"name": "task_intent", "strict": True, "schema": {"type": "object", "properties": {"route": {"type": "string", "enum": ["chat", "website", "video", "agent", "clarify"]}, "confidence": {"type": "number", "minimum": 0, "maximum": 1}, "goal": {"type": "string", "maxLength": 500}, "capabilities": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 120}}, "pipeline": {"type": "string", "enum": ["auto", "talking-head", "animated-explainer", "screen-demo", "clip-factory", "podcast-repurpose", "cinematic", "animation", "character-animation", "hybrid", "avatar-spokesperson", "localization-dub", "documentary-montage"]}, "execution_mode": {"type": "string", "enum": ["plan_only", "execute"]}, "clarification_question": {"type": "string", "maxLength": 400}}, "required": ["route", "confidence", "goal", "capabilities", "pipeline", "execution_mode", "clarification_question"], "additionalProperties": False}}},
     )
     content = response.choices[0].message.content or ""
     if not content.strip():
@@ -870,6 +877,114 @@ def agent_capabilities():
     return {"enabled": bool(values), "use_env_keys": bool(values), "providers": [{"provider": provider, "configured": any(values.get(key, "").strip() for key in keys), "capabilities": [cap for cap, providers in _CAPABILITY_PROVIDERS.items() if provider in providers]} for provider, keys in _PROVIDER_KEYS.items()]}
 
 
+_VIDEO_PREFLIGHT_PIPELINES = {
+    "animated-explainer", "animation", "character-animation", "avatar-spokesperson",
+    "cinematic", "clip-factory", "documentary-montage", "hybrid", "localization-dub",
+    "podcast-repurpose", "screen-demo", "talking-head",
+}
+_SOURCE_LED_VIDEO_PIPELINES = {"cinematic", "clip-factory", "documentary-montage", "localization-dub", "podcast-repurpose", "screen-demo", "talking-head"}
+_TTS_REQUIRED_VIDEO_PIPELINES = {"animated-explainer", "avatar-spokesperson", "localization-dub", "podcast-repurpose"}
+_IMAGE_REQUIRED_VIDEO_PIPELINES = {"animated-explainer", "animation", "character-animation"}
+
+
+def _preflight_probe(probe: Any) -> bool:
+    try:
+        return bool(probe())
+    except Exception:
+        return False
+
+
+def _configured_media_provider(section: str) -> str:
+    try:
+        value = cfg_get(load_config(), section, "provider")
+        return str(value).strip() if value else ""
+    except Exception:
+        return ""
+
+
+@router.post("/api/video-preflight")
+def video_preflight(body: VideoPreflightBody):
+    """Return a secret-free readiness summary for the chat's internal video planner."""
+    pipeline = body.pipeline.strip().lower() or "auto"
+    if pipeline not in _VIDEO_PREFLIGHT_PIPELINES:
+        pipeline = "auto"
+    source_led = pipeline in _SOURCE_LED_VIDEO_PIPELINES
+    checks: list[dict[str, str]] = []
+    available_providers: list[str] = []
+
+    try:
+        from tools.video_generation_tool import check_video_generation_requirements
+        video_ready = _preflight_probe(check_video_generation_requirements)
+    except Exception:
+        video_ready = False
+    video_provider = _configured_media_provider("video_gen")
+    checks.append({
+        "name": "video_generation",
+        "status": "ready" if video_ready else "optional",
+        "detail": "A configured video backend is available." if video_ready else ("No video backend is available; use supplied footage or compose from other assets." if source_led else "No video backend is available; use image/animation and composition fallbacks if feasible."),
+    })
+    if video_ready and video_provider:
+        available_providers.append(f"video:{video_provider}")
+
+    try:
+        from tools.image_generation_tool import check_image_generation_requirements
+        image_ready = _preflight_probe(check_image_generation_requirements)
+    except Exception:
+        image_ready = False
+    image_required = pipeline in _IMAGE_REQUIRED_VIDEO_PIPELINES
+    image_status = "ready" if image_ready else ("missing" if image_required else "optional")
+    checks.append({
+        "name": "image_generation",
+        "status": image_status,
+        "detail": "A configured image backend is available." if image_ready else ("This workflow needs an image/visual backend." if image_required else "Image generation is optional for this workflow."),
+    })
+    image_provider = _configured_media_provider("image_gen")
+    if image_ready and image_provider:
+        available_providers.append(f"image:{image_provider}")
+
+    try:
+        from tools.tts_tool import check_tts_requirements
+        tts_ready = _preflight_probe(check_tts_requirements)
+    except Exception:
+        tts_ready = False
+    tts_required = pipeline in _TTS_REQUIRED_VIDEO_PIPELINES
+    tts_status = "ready" if tts_ready else ("missing" if tts_required else "optional")
+    checks.append({
+        "name": "speech",
+        "status": tts_status,
+        "detail": "A configured speech provider is available." if tts_ready else ("This workflow needs narration, dubbing, or speech processing." if tts_required else "Speech generation is optional for this workflow."),
+    })
+    tts_provider = _configured_media_provider("tts")
+    if tts_ready and tts_provider:
+        available_providers.append(f"speech:{tts_provider}")
+
+    ffmpeg_ready = bool(shutil.which("ffmpeg"))
+    checks.append({
+        "name": "composition",
+        "status": "ready" if ffmpeg_ready else "missing",
+        "detail": "FFmpeg is available for composition and validation." if ffmpeg_ready else "FFmpeg is required for the final composition path.",
+    })
+    missing_required = [check["name"] for check in checks if check["status"] == "missing"]
+    degraded = any(check["status"] == "optional" for check in checks if check["name"] in {"video_generation", "image_generation", "speech"})
+    status = "needs_configuration" if missing_required else ("degraded" if degraded else "ready")
+    next_steps: list[str] = []
+    if missing_required:
+        next_steps.append("Configure the missing required capability before generation.")
+    if degraded:
+        next_steps.append("Prefer supplied media or available fallbacks and disclose any quality tradeoff.")
+    if not next_steps:
+        next_steps.append("Prepare the treatment and ask for approval before paid or irreversible generation.")
+    return {
+        "pipeline": pipeline,
+        "status": status,
+        "checks": checks,
+        "available_providers": available_providers,
+        "estimated_cost": "Provider/model and duration dependent; do not claim a fixed price before selecting them.",
+        "approval_required": True,
+        "next_steps": next_steps,
+    }
+
+
 @router.post("/api/task-intent", response_model=TaskIntent)
 def task_intent(body: TaskIntentBody):
     try:
@@ -877,4 +992,4 @@ def task_intent(body: TaskIntentBody):
     except Exception:
         # Routing must never prevent ordinary chat. The caller treats this as
         # the neutral route and sends the original request to the main agent.
-        return TaskIntent(route="chat", confidence=0, goal="", capabilities=[], clarification_question="")
+        return TaskIntent(route="chat", confidence=0, goal="", capabilities=[], pipeline="auto", execution_mode="plan_only", clarification_question="")

@@ -32,7 +32,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@nous-research/ui/ui/components/button";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { cn } from "@/lib/utils";
 import { GatewayClient, type GatewayEvent } from "@/lib/gatewayClient";
 import { api, authedFetch, buildWsUrl, fetchJSON, type SessionInfo } from "@/lib/api";
@@ -40,7 +40,7 @@ import { copyTextToClipboard } from "@/lib/clipboard";
 import { safeMarkdownUrl } from "@/lib/security";
 import { websiteProjectsApi, type WebsiteProject } from "@/lib/website-projects";
 import { agentProjectsApi, type AgentAttachmentInput, type AgentCollaborator, type AgentProject, type AgentRunHistory, type AgentRunResult, useAgentPreviewTicket } from "@/lib/agent-projects";
-import { classifyTaskIntent } from "@/lib/task-intent";
+import { buildOpenMontageVideoInstruction, checkVideoPreflight, classifyTaskIntent } from "@/lib/task-intent";
 import { WebsiteProjectResultCard, type WebsiteProjectAction } from "@/components/WebsiteProjectResultCard";
 import { ModelPickerDialog } from "@/components/ModelPickerDialog";
 import { useTheme } from "@/themes";
@@ -215,6 +215,11 @@ type TaskCheckpoint = {
   status: "running" | "failed" | "paused";
   lastStep?: string;
   lastError?: string;
+  videoPipeline?: string;
+  videoStage?: string;
+  videoPreflightStatus?: string;
+  videoArtifacts?: string[];
+  videoQaStatus?: "pending" | "passed" | "blocked";
 };
 
 const PREVIEW_LINE_LIMIT = 120;
@@ -1044,7 +1049,7 @@ export function AgentProjectResultCard({ project }: { project: AgentProject }) {
           setRunTurns((turns) => turns.map((turn, index) => index === turns.length - 1 ? { ...turn, output: turn.output + payload.text } : turn));
         }
         if (payload.session_id) setRunSessionId(payload.session_id);
-        if (payload.status && payload.status !== "running" && payload.status !== "started") {
+        if (payload.status && payload.status !== "running") {
           setRunResult(payload);
           if (payload.status === "approval_required") setPendingCapabilities(payload.required_capabilities || []);
           setRunTurns((turns) => turns.map((turn, index) => index === turns.length - 1 ? { ...turn, status: payload.status } : turn));
@@ -1247,6 +1252,9 @@ export default function BubbleChatPage() {
   const pendingToolResultsRef = useRef(new Map<string, { result: string; failed: boolean; diff?: string }>());
   const pendingToolDescriptionRef = useRef<string | null>(null);
   const casualRequestRef = useRef(false);
+  const videoProductionInstructionRef = useRef("");
+  const videoExecutionRequestedRef = useRef(false);
+  const videoWorkflowRef = useRef<{ pipeline: string; stage: string; preflightStatus: string } | null>(null);
   const lastRequestRef = useRef<{ text: string; attachmentContext: string } | null>(null);
   const discardCheckpointOnCompletionRef = useRef(false);
   const autoRetryCountRef = useRef(0);
@@ -1320,7 +1328,7 @@ export default function BubbleChatPage() {
     try {
       const parsed = JSON.parse(window.localStorage.getItem(checkpointKey(id)) || "null");
       if (!parsed || typeof parsed.text !== "string" || !parsed.text.trim()) return null;
-      return { text: parsed.text, startedAt: Number(parsed.startedAt) || Date.now(), updatedAt: Number(parsed.updatedAt) || Date.now(), autoRepair: parsed.autoRepair !== false, retryCount: Number(parsed.retryCount) || 0, status: parsed.status === "failed" ? "failed" : parsed.status === "paused" ? "paused" : "running", lastStep: typeof parsed.lastStep === "string" ? parsed.lastStep : undefined, lastError: typeof parsed.lastError === "string" ? parsed.lastError : undefined };
+      return { text: parsed.text, startedAt: Number(parsed.startedAt) || Date.now(), updatedAt: Number(parsed.updatedAt) || Date.now(), autoRepair: parsed.autoRepair !== false, retryCount: Number(parsed.retryCount) || 0, status: parsed.status === "failed" ? "failed" : parsed.status === "paused" ? "paused" : "running", lastStep: typeof parsed.lastStep === "string" ? parsed.lastStep : undefined, lastError: typeof parsed.lastError === "string" ? parsed.lastError : undefined, videoPipeline: typeof parsed.videoPipeline === "string" ? parsed.videoPipeline : undefined, videoStage: typeof parsed.videoStage === "string" ? parsed.videoStage : undefined, videoPreflightStatus: typeof parsed.videoPreflightStatus === "string" ? parsed.videoPreflightStatus : undefined, videoArtifacts: Array.isArray(parsed.videoArtifacts) ? parsed.videoArtifacts.filter((item: unknown): item is string => typeof item === "string").slice(-20) : undefined, videoQaStatus: parsed.videoQaStatus === "passed" || parsed.videoQaStatus === "blocked" ? parsed.videoQaStatus : parsed.videoQaStatus === "pending" ? "pending" : undefined };
     } catch { return null; }
   }, []);
   const visibleSuggestions = useMemo(() => HOME_SUGGESTIONS
@@ -1572,7 +1580,12 @@ export default function BubbleChatPage() {
       setPreview((current) => current ? { ...current, kind: resultUrl || screenshotUrl ? "browser" : resultPath ? "file" : current.kind, url: resultUrl || current.url, screenshotUrl: screenshotUrl || current.screenshotUrl, filePath: resultPath || current.filePath, lines: [...current.lines, result || (failed ? "Tool failed." : "Tool completed.")].slice(-PREVIEW_LINE_LIMIT), live: false } : current);
       if (sessionIdRef.current) {
         const current = readCheckpoint(sessionIdRef.current);
-        if (current) persistCheckpoint(sessionIdRef.current, { ...current, updatedAt: Date.now(), lastStep: textOf(event.payload?.name) || current.lastStep, status: "running" });
+        const completedStep = textOf(event.payload?.name) || current?.lastStep;
+        if (current) {
+          const artifact = resultPath || resultUrl;
+          const artifacts = artifact ? [...new Set([...(current.videoArtifacts || []), artifact])].slice(-20) : current.videoArtifacts;
+          persistCheckpoint(sessionIdRef.current, { ...current, updatedAt: Date.now(), lastStep: completedStep, status: "running", videoStage: videoWorkflowRef.current ? completedStep : current.videoStage, videoArtifacts: artifacts, videoQaStatus: videoWorkflowRef.current && (completedName.toLowerCase().includes("qa") || completedName.toLowerCase().includes("verify")) ? (failed ? "blocked" : "passed") : current.videoQaStatus });
+        }
       }
       updateAssistant((message) => ({ ...message, tools: (message.tools ?? []).map((tool) => {
         if (tool.id !== toolId) return tool;
@@ -2122,8 +2135,16 @@ export default function BubbleChatPage() {
     }
     const gateway = gatewayRef.current;
     if ((!text && attachments.length === 0) || !gateway || !sessionId) return;
+    if (options.isResume && checkpoint?.videoPipeline && !videoProductionInstructionRef.current) {
+      videoWorkflowRef.current = { pipeline: checkpoint.videoPipeline, stage: checkpoint.videoStage || checkpoint.lastStep || "resume", preflightStatus: checkpoint.videoPreflightStatus || "previously_checked" };
+      videoExecutionRequestedRef.current = true;
+      videoProductionInstructionRef.current = buildOpenMontageVideoInstruction({ route: "video", confidence: 1, goal: text, capabilities: [], pipeline: checkpoint.videoPipeline, execution_mode: "execute", clarification_question: "" });
+    }
     if (!textOverride && text) {
-      let intent: Awaited<ReturnType<typeof classifyTaskIntent>> = { route: "chat", confidence: 0, goal: "", capabilities: [], clarification_question: "" };
+      let intent: Awaited<ReturnType<typeof classifyTaskIntent>> = { route: "chat", confidence: 0, goal: "", capabilities: [], pipeline: "auto", execution_mode: "execute", clarification_question: "" };
+      videoProductionInstructionRef.current = "";
+      videoWorkflowRef.current = null;
+      videoExecutionRequestedRef.current = false;
       try { intent = await classifyTaskIntent(text); } catch { /* semantic routing is optional; normal chat remains available */ }
       if (intent.confidence >= 0.65 && intent.route === "clarify" && intent.clarification_question.trim()) {
         setDraft("");
@@ -2143,9 +2164,22 @@ export default function BubbleChatPage() {
         void runWebsiteBuilderRequest(text);
         return;
       }
+      if (intent.confidence >= 0.65 && intent.route === "video") {
+        try {
+          const preflight = await checkVideoPreflight(intent);
+          videoExecutionRequestedRef.current = intent.execution_mode === "execute";
+          videoWorkflowRef.current = intent.execution_mode === "execute" ? { pipeline: intent.pipeline || "auto", stage: "preflight", preflightStatus: preflight.status } : null;
+          videoProductionInstructionRef.current = buildOpenMontageVideoInstruction(intent, preflight);
+        } catch {
+          // Preflight is fail-soft: the main agent still inspects the runtime before acting.
+          videoExecutionRequestedRef.current = intent.execution_mode === "execute";
+          videoWorkflowRef.current = intent.execution_mode === "execute" ? { pipeline: intent.pipeline || "auto", stage: "preflight", preflightStatus: "unavailable" } : null;
+          videoProductionInstructionRef.current = buildOpenMontageVideoInstruction(intent);
+        }
+      }
     }
     pendingToolDescriptionRef.current = null;
-    casualRequestRef.current = !requiresExecutionTools(text);
+    casualRequestRef.current = !(videoExecutionRequestedRef.current || requiresExecutionTools(text));
     startTask();
     setError(null);
     const attachmentContext = attachments.length > 0
@@ -2158,7 +2192,7 @@ export default function BubbleChatPage() {
     if (!options.suppressUserBubble) {
       autoRetryCountRef.current = 0;
       setMessages((current) => [...current, { id: `user-${Date.now()}`, role: "user", content: visibleText, time: nowLabel(), status: "complete" }]);
-      persistCheckpoint(sessionId, { text: visibleText, startedAt: Date.now(), updatedAt: Date.now(), autoRepair, retryCount: 0, status: "running" });
+      persistCheckpoint(sessionId, { text: visibleText, startedAt: Date.now(), updatedAt: Date.now(), autoRepair, retryCount: 0, status: "running", videoPipeline: videoWorkflowRef.current?.pipeline, videoStage: videoWorkflowRef.current?.stage, videoPreflightStatus: videoWorkflowRef.current?.preflightStatus, videoQaStatus: videoWorkflowRef.current ? "pending" : undefined });
     } else {
       const current = readCheckpoint(sessionId);
       if (current) persistCheckpoint(sessionId, { ...current, updatedAt: Date.now(), retryCount: autoRetryCountRef.current, status: "running" });
@@ -2170,16 +2204,18 @@ export default function BubbleChatPage() {
       // briefly dropped. Reconnect before submitting so an attachment never
       // turns into the misleading generic "Ethos unavailable" error.
       await gateway.connect();
-      const executionTask = requiresExecutionTools(text) || attachments.length > 0;
+      const executionTask = videoExecutionRequestedRef.current || requiresExecutionTools(text) || attachments.length > 0;
       const languageInstruction = executionTask
         ? "\n\nExecution-language preference: Write the execution plan and progress steps primarily in Arabic. Use English only when it is the correct technical term, such as tool names, commands, file paths, code, URLs, test output, or unavoidable API/status labels. Do not force-translate technical tokens, and do not change the language of the final answer unless the user asks."
         : "";
       const repairInstruction = autoRepair && executionTask
         ? "\n\nWork autonomously: after making changes, run the relevant checks or tests, inspect failures, fix them, and repeat verification before reporting completion. Do not stop at the first error."
         : "";
-      const routeInstruction = executionTask ? `\n\nTool routing policy: ${routingHint(text)}` : "";
+      const routeInstruction = videoProductionInstructionRef.current
+        ? `\n\n${videoProductionInstructionRef.current}`
+        : executionTask ? `\n\nTool routing policy: ${routingHint(text)}` : "";
       const retryInstruction = options.isAutoRetry && executionTask ? `\n\nThis is an automatic recovery attempt. ${options.recoveryHint || "Inspect the previous failure, choose a different safe approach, and verify the result."}` : "";
-      const resumeInstruction = options.isResume && executionTask ? `\n\nResume from the saved checkpoint${checkpoint?.lastStep ? ` after step: ${checkpoint.lastStep}` : ""}. Inspect the current session state first; preserve completed work and continue only from the last verified state.` : "";
+      const resumeInstruction = options.isResume && executionTask ? `\n\nResume from the saved checkpoint${checkpoint?.lastStep ? ` after step: ${checkpoint.lastStep}` : ""}${checkpoint?.videoPipeline ? `; video workflow=${checkpoint.videoPipeline}; recorded video stage=${checkpoint.videoStage || "unknown"}` : ""}. Inspect the current session state first; preserve completed work and continue only from the last verified state. Do not repeat completed media generation.` : "";
       await gateway.request("prompt.submit", { session_id: sessionId, text: `${text || "Please inspect the attached file(s)."}${languageInstruction}${attachmentContext}${routeInstruction}${repairInstruction}${retryInstruction}${resumeInstruction}` });
       setAttachments([]);
     }
