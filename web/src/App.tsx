@@ -102,7 +102,6 @@ const WebhooksPage = lazy(() => import("@/pages/WebhooksPage"));
 const SystemPage = lazy(() => import("@/pages/SystemPage"));
 const ChatPage = lazy(() => import("@/pages/ChatPage"));
 const BubbleChatPage = lazy(() => import("@/pages/BubbleChatPage"));
-const AgentWorkspacePage = lazy(() => import("@/pages/AgentWorkspacePage"));
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { useI18n } from "@/i18n";
@@ -826,7 +825,6 @@ export default function App() {
                       {routes.map(({ key, path, element }) => (
                         <Route key={key} path={path} element={element} />
                       ))}
-                      <Route path="/agent-projects/:projectId" element={<AgentWorkspacePage />} />
                       <Route
                         path="*"
                         element={
