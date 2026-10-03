@@ -3145,3 +3145,11 @@ html[dir="rtl"] {
 .agent-project-chat-metrics { display:flex; flex-wrap:wrap; gap:.45rem; padding:.65rem .85rem; border-top:1px solid #e2e8f0; color:#64748b; font-size:.6rem; }
 .agent-project-chat-metrics span { padding:.25rem .45rem; border-radius:999px; background:#eef6ff; }
 @media (max-width:760px) { .agent-project-chat-grid { grid-template-columns:1fr; } }
+
+/* Manus-like task header: task actions stay in the top-right of the result card. */
+.agent-project-header-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:.35rem; }
+.agent-project-header-action { display:inline-flex; align-items:center; gap:.25rem; min-height:1.75rem; padding:.25rem .45rem; border:1px solid #e5e5eb; border-radius:.45rem; color:#6b7280; background:#fff; font-size:.62rem; font-weight:600; text-decoration:none; cursor:pointer; }
+.agent-project-header-action:hover:not(:disabled) { border-color:#b8c8dd; color:#1d4ed8; background:#f7fbff; }
+.agent-project-header-action:disabled { cursor:not-allowed; opacity:.55; }
+.agent-project-header-action:focus-visible { outline:2px solid #93c5fd; outline-offset:2px; }
+@media (max-width:560px) { .agent-project-header-actions { gap:.25rem; } .agent-project-header-action { font-size:0; padding:.35rem; } .agent-project-header-action svg { width:.85rem; height:.85rem; } }
