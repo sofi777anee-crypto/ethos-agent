@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams, useParams } from "react-router";
 import { Activity, ArrowLeft, Award, Bot, CheckCircle2, ChevronRight, Clock3, Download, FileCode2, FileText, FolderOpen, Gauge, History, LoaderCircle, Play, Share2, ShieldCheck, Users } from "lucide-react";
 import { AgentProjectResultCard } from "@/pages/BubbleChatPage";
+import { Markdown } from "@/components/Markdown";
 import { agentProjectsApi, type AgentCollaborator, type AgentProject, type AgentRunHistory, useAgentPreviewTicket } from "@/lib/agent-projects";
 
 const sections = [
@@ -33,9 +34,36 @@ function WorkspaceCollaborators({ collaborators }: { collaborators: AgentCollabo
   return <section className="agent-workspace-collaboration"><div className="agent-workspace-section-heading"><div><span className="agent-workspace-eyebrow">Team access</span><h2>التعاون والصلاحيات</h2></div><ShieldCheck className="h-5 w-5 text-sky-600" /></div><p>الأدوار تُطبّق من الخادم على القراءة والتشغيل والإدارة.</p>{collaborators.length ? <div className="agent-workspace-member-list">{collaborators.map((member) => <div className="agent-workspace-member" key={member.user_id}><span className="agent-workspace-avatar">{member.user_id.slice(0, 1).toUpperCase()}</span><div><strong>{member.user_id}</strong><small>أضيف بواسطة {member.added_by || "المالك"}</small></div><b>{member.role}</b></div>)}</div> : <div className="agent-workspace-empty"><Users className="h-6 w-6" /><span>لا يوجد متعاونون بعد.</span></div>}</section>;
 }
 
+function WorkspaceExecutionCenter({ history, onRefresh }: { history: AgentRunHistory[]; onRefresh: () => void }) {
+  const latest = history.slice().sort((a, b) => b.created_at - a.created_at)[0];
+  return <section className="agent-workspace-execution-center"><div className="agent-workspace-section-heading"><div><span className="agent-workspace-eyebrow">Background execution</span><h2>مركز التنفيذ</h2></div><button type="button" className="agent-workspace-refresh" onClick={onRefresh}>تحديث الحالة</button></div><div className="agent-workspace-execution-state"><span className={`agent-workspace-execution-dot ${latest?.status === "passed" ? "is-complete" : ""}`} /><div><strong>{latest ? `آخر تشغيل: ${latest.status}` : "لا توجد مهام محفوظة"}</strong><small>{latest ? `تمت استعادة النتيجة من ${new Date(latest.created_at * 1000).toLocaleString()}` : "شغّل الوكيل من تبويب التجربة لبدء التنفيذ."}</small></div></div><div className="agent-workspace-execution-actions"><span>السجل محفوظ على الخادم ويمكن استعادته بعد العودة إلى Workspace.</span><button type="button" onClick={onRefresh}>استعادة آخر النتائج</button></div></section>;
+}
+
+function WorkspaceFilePreview({ project, ticket, file }: { project: AgentProject; ticket: string; file: string }) {
+  const [content, setContent] = useState("");
+  const [loading, setLoading] = useState(true);
+  const url = agentProjectsApi.previewUrl(project.id, file, ticket);
+  const extension = file.split(".").pop()?.toLowerCase() || "";
+  const image = /^(png|jpe?g|webp|gif)$/.test(extension);
+  useEffect(() => {
+    if (image) { setLoading(false); return; }
+    let alive = true; setLoading(true); setContent("");
+    void fetch(url).then((response) => response.ok ? response.text() : Promise.reject(new Error("preview"))).then((text) => { if (alive) setContent(text.slice(0, 250_000)); }).catch(() => { if (alive) setContent("تعذر تحميل المعاينة."); }).finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [image, url]);
+  if (image) return <img className="agent-workspace-image-preview" src={url} alt={`معاينة ${file}`} />;
+  if (loading) return <div className="agent-workspace-preview-loading"><LoaderCircle className="animate-spin" />جارٍ تحميل المعاينة…</div>;
+  if (extension === "md" || extension === "markdown") return <div className="agent-workspace-markdown-preview"><Markdown content={content} /></div>;
+  if (extension === "json") { try { return <pre className="agent-workspace-code-preview">{JSON.stringify(JSON.parse(content), null, 2)}</pre>; } catch { /* fall through to text */ } }
+  if (/^(csv|tsv)$/.test(extension)) { const rows = content.split(/\r?\n/).filter(Boolean).slice(0, 100).map((row) => row.split(extension === "tsv" ? "\t" : ",")); const headers = rows[0] || []; return <div className="agent-workspace-table-wrap"><table><thead><tr>{headers.map((cell, i) => <th key={i}>{cell}</th>)}</tr></thead><tbody>{rows.slice(1).map((row, ri) => <tr key={ri}>{headers.map((_, ci) => <td key={ci}>{row[ci] || ""}</td>)}</tr>)}</tbody></table></div>; }
+  return <pre className="agent-workspace-code-preview">{content}</pre>;
+}
+
 function WorkspaceFiles({ project, ticket }: { project: AgentProject; ticket: string | null }) {
   const files = project.files || [];
-  return <section className="agent-workspace-file-browser"><div className="agent-workspace-section-heading"><div><span className="agent-workspace-eyebrow">Read-only output</span><h2>ملفات المشروع</h2></div>{ticket ? <a className="agent-workspace-download" href={agentProjectsApi.archiveUrl(project.id, ticket)}><Download className="h-4 w-4" />تنزيل ZIP</a> : null}</div>{files.length ? <div className="agent-workspace-file-list">{files.map((file) => <a className="agent-workspace-file-row" key={file} href={ticket ? agentProjectsApi.previewUrl(project.id, file, ticket) : undefined} target="_blank" rel="noreferrer"><FileCode2 className="h-4 w-4" /><span>{file}</span><small>معاينة</small></a>)}</div> : <div className="agent-workspace-empty"><FileText className="h-6 w-6" /><span>لا توجد ملفات جاهزة للعرض بعد.</span><small>ستظهر الملفات هنا بعد اكتمال إنشاء الوكيل.</small></div>}<p className="agent-workspace-note">تظهر هنا الملفات المسموح بها فقط. روابط المعاينة مؤقتة ولا تسمح بتشغيل الكود.</p></section>;
+  const [selectedFile, setSelectedFile] = useState(files[0] || "");
+  useEffect(() => { if (!selectedFile && files[0]) setSelectedFile(files[0]); }, [files, selectedFile]);
+  return <section className="agent-workspace-file-browser"><div className="agent-workspace-section-heading"><div><span className="agent-workspace-eyebrow">Rich output preview</span><h2>ملفات المشروع</h2></div>{ticket ? <a className="agent-workspace-download" href={agentProjectsApi.archiveUrl(project.id, ticket)}><Download className="h-4 w-4" />تنزيل ZIP</a> : null}</div>{files.length && ticket ? <div className="agent-workspace-file-layout"><div className="agent-workspace-file-list">{files.map((file) => <button type="button" className={`agent-workspace-file-row ${selectedFile === file ? "is-selected" : ""}`} key={file} onClick={() => setSelectedFile(file)}><FileCode2 className="h-4 w-4" /><span>{file}</span><small>فتح</small></button>)}</div><div className="agent-workspace-preview"><div className="agent-workspace-preview-title"><strong>{selectedFile}</strong><a href={agentProjectsApi.previewUrl(project.id, selectedFile, ticket)} target="_blank" rel="noreferrer">فتح خارجي</a></div>{selectedFile ? <WorkspaceFilePreview project={project} ticket={ticket} file={selectedFile} /> : null}</div></div> : <div className="agent-workspace-empty"><FileText className="h-6 w-6" /><span>لا توجد ملفات جاهزة للعرض بعد.</span><small>ستظهر الملفات هنا بعد اكتمال إنشاء الوكيل.</small></div>}<p className="agent-workspace-note">المعاينة تدعم Markdown وJSON وCSV/TSV والصور والنصوص. تظهر الملفات المسموح بها فقط.</p></section>;
 }
 
 export default function AgentWorkspacePage() {
@@ -50,6 +78,8 @@ export default function AgentWorkspacePage() {
   const activeView: SectionId = sections.some((item) => item.id === requestedView) ? requestedView! : "overview";
   const ticket = useAgentPreviewTicket(project?.id, Boolean(project?.status === "ready"));
   const activeLabel = useMemo(() => sections.find((item) => item.id === activeView)?.label || "نظرة عامة", [activeView]);
+  const refreshHistory = () => { if (!projectId) return; void agentProjectsApi.history(projectId).then((result) => setHistory(result.runs)).catch(() => undefined); };
+  useEffect(() => { if (!projectId) return; const timer = window.setInterval(refreshHistory, 5000); return () => window.clearInterval(timer); }, [projectId]);
 
   useEffect(() => {
     let alive = true;
@@ -70,7 +100,7 @@ export default function AgentWorkspacePage() {
     <div className="agent-workspace-layout">
       <aside className="agent-workspace-sidebar" aria-label="تنقل مساحة الوكيل"><div className="agent-workspace-project"><div className="agent-workspace-project-icon"><Bot className="h-5 w-5" /></div><div><strong>{project.name}</strong><span>{project.manifest?.description || "وكيل مخصص"}</span></div></div><nav className="agent-workspace-nav">{sections.map(({ id, label, icon: Icon }) => <button type="button" className={activeView === id ? "is-active" : ""} key={id} onClick={() => selectView(id)}><Icon className="h-4 w-4" /><span>{label}</span></button>)}</nav><div className="agent-workspace-sidebar-footer"><span><Clock3 className="h-4 w-4" />تحديثات حية</span><small>الدور: {project.access_role === "owner" ? "المالك" : project.access_role || "مستخدم"}</small></div></aside>
       <main className="agent-workspace-main">
-        {activeView === "overview" ? <><section className="agent-workspace-hero"><div><span className="agent-workspace-eyebrow">مساحة عمل الوكيل</span><h1>{project.name}</h1><p>{project.prompt}</p><button type="button" className="agent-workspace-primary-action" onClick={() => selectView("run")}><Play className="h-4 w-4" />ابدأ تجربة الوكيل</button></div><div className="agent-workspace-hero-icon"><Bot className="h-8 w-8" /></div></section><section className="agent-workspace-metrics" aria-label="ملخص المشروع"><div><FileText className="h-4 w-4" /><strong>{project.files?.length || 0}</strong><span>ملف ناتج</span></div><div><Activity className="h-4 w-4" /><strong>{project.test?.status === "passed" ? "ناجح" : project.test?.status === "blocked" ? "محجوب" : "—"}</strong><span>حالة الاختبار</span></div><div><Share2 className="h-4 w-4" /><strong>20 دقيقة</strong><span>صلاحية الروابط</span></div></section><WorkspaceTimeline project={project} /></> : null}
+        {activeView === "overview" ? <><section className="agent-workspace-hero"><div><span className="agent-workspace-eyebrow">مساحة عمل الوكيل</span><h1>{project.name}</h1><p>{project.prompt}</p><button type="button" className="agent-workspace-primary-action" onClick={() => selectView("run")}><Play className="h-4 w-4" />ابدأ تجربة الوكيل</button></div><div className="agent-workspace-hero-icon"><Bot className="h-8 w-8" /></div></section><section className="agent-workspace-metrics" aria-label="ملخص المشروع"><div><FileText className="h-4 w-4" /><strong>{project.files?.length || 0}</strong><span>ملف ناتج</span></div><div><Activity className="h-4 w-4" /><strong>{project.test?.status === "passed" ? "ناجح" : project.test?.status === "blocked" ? "محجوب" : "—"}</strong><span>حالة الاختبار</span></div><div><Share2 className="h-4 w-4" /><strong>20 دقيقة</strong><span>صلاحية الروابط</span></div></section><WorkspaceTimeline project={project} /><WorkspaceExecutionCenter history={history} onRefresh={refreshHistory} /></> : null}
         {activeView === "files" ? <WorkspaceFiles project={project} ticket={ticket} /> : null}
         {activeView === "history" ? <WorkspaceEvaluation history={history} /> : null}
         {activeView === "collaborators" ? <WorkspaceCollaborators collaborators={collaborators} /> : null}

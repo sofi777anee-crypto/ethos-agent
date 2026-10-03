@@ -3076,3 +3076,34 @@ html[dir="rtl"] {
 .agent-workspace-nav button:focus-visible, .agent-workspace-back:focus-visible, .agent-workspace-file-row:focus-visible, .agent-workspace-primary-action:focus-visible { outline:3px solid rgb(14 165 233 / 35%); outline-offset:2px; }
 @media (max-width:760px) { .agent-workspace-evaluation-metrics { grid-template-columns:1fr; } .agent-workspace-comparison-row { grid-template-columns:4.5rem 1fr; } .agent-workspace-comparison-row b { grid-column:2; } }
 @media (prefers-reduced-motion:reduce) { .agent-workspace-nav button, .agent-workspace-file-row, .agent-run-share-link, .agent-run-share, .agent-run-revoke { transition:none; } }
+
+/* Agent Workspace phases 1–2: background execution rail and rich previews. */
+.agent-workspace-execution-center { margin-top: 1rem; padding: 1rem; border: 1px solid #dbeafe; border-radius: 1rem; background: linear-gradient(135deg, #f8fbff, #eef7ff); }
+.agent-workspace-refresh, .agent-workspace-execution-actions button { border: 1px solid #bae6fd; border-radius: .55rem; padding: .45rem .7rem; color: #0369a1; background: #fff; font-size: .68rem; font-weight: 700; cursor: pointer; }
+.agent-workspace-execution-state { display:flex; align-items:center; gap:.65rem; padding:.7rem; border:1px solid #e0f2fe; border-radius:.7rem; background:#fff; }
+.agent-workspace-execution-dot { width:.55rem; height:.55rem; border-radius:50%; background:#f59e0b; box-shadow:0 0 0 .25rem #fef3c7; }
+.agent-workspace-execution-dot.is-complete { background:#22c55e; box-shadow:0 0 0 .25rem #dcfce7; }
+.agent-workspace-execution-state div { display:grid; gap:.1rem; }
+.agent-workspace-execution-state strong { color:#334155; font-size:.72rem; }
+.agent-workspace-execution-state small, .agent-workspace-execution-actions span { color:#64748b; font-size:.63rem; }
+.agent-workspace-execution-actions { display:flex; justify-content:space-between; align-items:center; gap:.6rem; margin-top:.65rem; }
+.agent-workspace-file-layout { display:grid; grid-template-columns:minmax(12rem,.34fr) minmax(0,1fr); gap:.75rem; margin-top:1rem; }
+.agent-workspace-file-row { width:100%; display:flex; align-items:center; gap:.55rem; border:1px solid #e2e8f0; border-radius:.7rem; padding:.65rem; color:#334155; background:#fff; text-align:start; cursor:pointer; }
+.agent-workspace-file-row + .agent-workspace-file-row { margin-top:.4rem; }
+.agent-workspace-file-row:hover, .agent-workspace-file-row.is-selected { border-color:#7dd3fc; background:#f0f9ff; }
+.agent-workspace-file-row span { min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.7rem; }
+.agent-workspace-file-row small { color:#0284c7; font-size:.6rem; }
+.agent-workspace-preview { min-width:0; overflow:hidden; border:1px solid #e2e8f0; border-radius:.85rem; background:#fff; }
+.agent-workspace-preview-title { display:flex; justify-content:space-between; align-items:center; gap:.75rem; padding:.7rem .85rem; border-bottom:1px solid #e2e8f0; color:#334155; font-size:.72rem; }
+.agent-workspace-preview-title strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.agent-workspace-preview-title a { color:#0369a1; font-size:.65rem; font-weight:700; white-space:nowrap; }
+.agent-workspace-code-preview { direction:ltr; max-height:30rem; overflow:auto; margin:0; padding:1rem; background:#0f172a; color:#dbeafe; font: .75rem/1.7 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; text-align:left; }
+.agent-workspace-markdown-preview { max-height:30rem; overflow:auto; padding:1rem; text-align:start; }
+.agent-workspace-table-wrap { max-height:30rem; overflow:auto; }
+.agent-workspace-table-wrap table { width:100%; border-collapse:collapse; font-size:.68rem; text-align:start; }
+.agent-workspace-table-wrap th { position:sticky; top:0; background:#f0f9ff; color:#0369a1; font-weight:800; }
+.agent-workspace-table-wrap th, .agent-workspace-table-wrap td { padding:.55rem .65rem; border-bottom:1px solid #e2e8f0; white-space:nowrap; }
+.agent-workspace-table-wrap td { color:#475569; }
+.agent-workspace-image-preview { display:block; max-width:100%; max-height:30rem; margin:auto; object-fit:contain; background:#f8fafc; }
+.agent-workspace-preview-loading { display:flex; align-items:center; justify-content:center; gap:.5rem; min-height:12rem; color:#64748b; font-size:.7rem; }
+@media (max-width:760px) { .agent-workspace-file-layout { grid-template-columns:1fr; } .agent-workspace-execution-actions { align-items:flex-start; flex-direction:column; } }
