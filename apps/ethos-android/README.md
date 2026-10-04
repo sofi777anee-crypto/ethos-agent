@@ -1,0 +1,37 @@
+# Ethos Android
+
+هذا هو **تطبيق الجوال الرسمي الذي نعدّله حالياً** داخل مشروع Hermes. وهو مبني من APK Manus الأصلي مع الحفاظ على واجهة Flutter الأصلية، وليس تطبيق Hermes Mobile المستقل.
+
+## الحالة الحالية
+
+- الحزمة: `com.ethos.previewx`
+- الإصدار: `26.17.3`
+- الواجهة: واجهة Manus/Flutter الأصلية مستعادة
+- التثبيت: بجانب تطبيق Manus الأصلي
+- الحالة: **Original UI Base**؛ تكامل تسجيل الدخول الخاص بـEthos وربط Hermes داخل Flutter ما زال مرحلة لاحقة
+
+## تحميل APK
+
+الملف كبير، لذلك محفوظ كأصل (Asset) في GitHub Release بدلاً من وضعه داخل Git history:
+
+- [تحميل Ethos 26.17.3 Original UI Base](https://github.com/sofi777anee-crypto/hermes-agent/releases/download/v26.17.3-ethos-original-ui-base/Ethos_26.17.3_original-ui_base.apks)
+- [صفحة الإصدار](https://github.com/sofi777anee-crypto/hermes-agent/releases/tag/v26.17.3-ethos-original-ui-base)
+
+SHA-256:
+
+```text
+d508bc42c1d65477ef052747f69bc7b5f2b3ad28ddbf99fb1790480540057bb9
+```
+
+## التثبيت
+
+الملف بصيغة `.apks` ويحتاج SAI أو مثبت Split APK يدعم المجموعة كاملة. يجب تثبيت `base.apk` مع split الخاص بـ`arm64-v8a` وsplit الكثافة معاً.
+
+لا تحذف Manus الأصلي؛ هذه حزمة مختلفة للتثبيت الجانبي. لا يمكن تثبيت Ethos فوق نسخة Ethos موقعة بمفتاح مختلف دون إزالة النسخة القديمة.
+
+## الخطة التالية
+
+1. استبدال مصادقة Manus بمصادقة Ethos متعددة المستخدمين.
+2. جعل عنوان Proxy قابلاً للضبط وثابتاً.
+3. إكمال تحويل جلسات Hermes والأحداث وخطوات الأدوات إلى عقود الواجهة الأصلية.
+4. إصدار نسخة Ethos النهائية بعد اختبار دورة محادثة كاملة.

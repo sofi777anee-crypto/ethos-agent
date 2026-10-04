@@ -23,3 +23,9 @@ https://8787-i60p1do9rifle9084e8wm-c1b05718.us1.manus.computer
 الملف هو `APKS` ويحتاج SAI أو مثبت Split APK يدعم المجموعة كاملة. لا تحذف ملفات `split_config`.
 
 هذه نسخة معاينة موقعة بمفتاح Ethos جديد؛ لا يمكن تثبيتها فوق نسخة Manus الموقعة بشهادة مختلفة دون إزالة النسخة الأصلية أولاً، وقد يؤدي ذلك إلى فقدان بيانات التطبيق المحلية.
+
+
+## المسار الرسمي للتطبيق
+
+- [Ethos Android — التطبيق الرسمي الجاري تعديله](apps/ethos-android/README.md)
+- [Ethos Original UI Base — GitHub Release](https://github.com/sofi777anee-crypto/hermes-agent/releases/tag/v26.17.3-ethos-original-ui-base)

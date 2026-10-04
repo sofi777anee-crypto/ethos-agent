@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 
 from fastapi import FastAPI, Request, WebSocket
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.websockets import WebSocket
 
 from .config import AdapterConfig
@@ -24,6 +24,10 @@ def create_app(config: AdapterConfig | None = None) -> FastAPI:
     @app.get("/__ethos/health")
     async def health() -> dict:
         return health_payload(cfg)
+
+    @app.get("/__ethos/demo", response_class=HTMLResponse)
+    async def demo() -> str:
+        return """<!doctype html><html lang="ar" dir="rtl"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ethos Demo</title><style>body{margin:0;background:#101114;color:#f5f6f7;font-family:sans-serif;padding:28px 20px}.card{max-width:620px;margin:30px auto;background:#1b1d22;border:1px solid #343841;border-radius:22px;padding:28px;box-shadow:0 8px 30px #0006}h1{margin:0 0 8px;font-size:32px}p{color:#bbc0c9;line-height:1.7}.ok{color:#69e39a;font-weight:700}button{background:#6d5dfc;color:white;border:0;border-radius:12px;padding:13px 20px;font-size:16px;margin-top:12px}pre{direction:ltr;text-align:left;white-space:pre-wrap;color:#cbd5e1;background:#111318;border-radius:12px;padding:14px;font-size:11px;max-height:260px;overflow:auto}</style></head><body><main class="card"><h1>Ethos</h1><p>وضع التجربة متصل بخادم Hermes الخاص عبر Proxy.</p><p id="status">جارٍ التحقق من الاتصال…</p><button onclick="check()">إعادة فحص الاتصال</button><pre id="details"></pre></main><script>async function check(){const s=document.getElementById('status'),d=document.getElementById('details');s.textContent='جارٍ التحقق…';try{const r=await fetch('/__ethos/health');const j=await r.json();s.innerHTML='<span class="ok">● Proxy متصل ويعمل</span>';d.textContent='الخدمة: '+j.service+'\\nالوضع: '+j.mode+'\\nالحالة: '+j.contract_status+'\\nHermes: '+j.upstream}catch(e){s.textContent='تعذر الاتصال بالـProxy';d.textContent=e}}check()</script></body></html>"""
 
     @app.post("/api/terminals/ticket")
     async def terminal_ticket(request: Request):
