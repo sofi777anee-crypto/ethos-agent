@@ -12,10 +12,18 @@
 
 ## تحميل APK
 
-الملف كبير، لذلك محفوظ كأصل (Asset) في GitHub Release بدلاً من وضعه داخل Git history:
+الملف الكامل موجود الآن داخل هذا المسار باستخدام **Git LFS**:
 
-- [تحميل Ethos 26.17.3 Original UI Base](https://github.com/sofi777anee-crypto/hermes-agent/releases/download/v26.17.3-ethos-original-ui-base/Ethos_26.17.3_original-ui_base.apks)
+- [ملف APK الكامل داخل المستودع](Ethos_26.17.3_original-ui_base.apks)
+- [تحميل من GitHub Release](https://github.com/sofi777anee-crypto/hermes-agent/releases/download/v26.17.3-ethos-original-ui-base/Ethos_26.17.3_original-ui_base.apks)
 - [صفحة الإصدار](https://github.com/sofi777anee-crypto/hermes-agent/releases/tag/v26.17.3-ethos-original-ui-base)
+
+عند استنساخ المستودع، يجب تفعيل Git LFS حتى يتم تنزيل الملف الكامل بدلاً من ملف المؤشر الصغير:
+
+```bash
+git lfs install
+git lfs pull
+```
 
 SHA-256:
 
