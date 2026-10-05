@@ -214,6 +214,9 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
         "google/gemini-3.1-flash-lite-preview", "anthropic/claude-sonnet-5",
         "anthropic/claude-sonnet-4.6", "openai/gpt-5.4",
     ],
+    # Top Tools AI exposes an OpenAI-compatible /v1/models endpoint. Keep the observed
+    # model as an offline fallback; live discovery remains authoritative when available.
+    "top-tools-ai": ["Top-Tools-Ai"],
     # Synced against opencode.ai/docs/zen + live GET /zen/v1/models. Zen/Go are
     # _LIVE_FIRST_PICKER_PROVIDERS, so this is a discovery floor: live entries lead in the picker
     # and stale curated names never pollute the top. "x-preview-f-free" = "Ox Alpha" stealth model.
@@ -340,6 +343,7 @@ CANONICAL_PROVIDERS: list[ProviderEntry] = [ProviderEntry(*row) for row in (
     ("ollama-cloud", "Ollama Cloud", "Ollama Cloud (Cloud-hosted open models, ollama.com)"),
     ("arcee", "Arcee AI", "Arcee AI (Trinity models, direct API)"),
     ("gmi", "GMI Cloud", "GMI Cloud (Multi-model direct API)"),
+    ("top-tools-ai", "Top Tools AI", "Top Tools AI (OpenAI-compatible direct model API)"),
     ("kilocode", "Kilo Code", "Kilo Code (Kilo Gateway API)"),
     ("opencode-zen", "OpenCode Zen", "OpenCode Zen (Curated models, pay-as-you-go)"),
     ("opencode-go", "OpenCode Go", "OpenCode Go (Open models subscription)"),
