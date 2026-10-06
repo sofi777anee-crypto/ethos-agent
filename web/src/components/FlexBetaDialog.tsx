@@ -198,13 +198,13 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
 
           <div className="max-h-[min(72vh,620px)] space-y-5 overflow-y-auto p-5">
             <div className="rounded-lg border border-amber-300/70 bg-amber-50 p-3 text-xs leading-5 text-amber-950 dark:border-amber-300/20 dark:bg-amber-300/[0.06] dark:text-amber-100/90">
-              المفتاح يُحفظ في ملف أسرار Hermes لملف التعريف الحالي، ولا يُعرض مجدداً. قد يفرض مزوّدك رسوماً مباشرة. إنشاء الفيديو غير متاح عند استخدام Flex.
+              المفتاح يُحفظ في ملف أسرار Ethos لملف التعريف الحالي، ولا يُعرض مجدداً. قد يفرض مزوّدك رسوماً مباشرة. إنشاء الفيديو غير متاح عند استخدام Flex.
             </div>
 
             {loading ? (
               <div className="flex items-center justify-center gap-2 py-10 text-sm text-text-secondary"><Loader2 className="h-4 w-4 animate-spin" /> جارٍ تحميل الخيارات…</div>
             ) : apiKeyProviders.length === 0 ? (
-              <div className="rounded-lg border border-border p-4 text-sm leading-6 text-text-secondary">لا توجد حالياً مزوّدات API key متوافقة مع إعداد Flex. أضف مزوّداً مدعوماً من إعدادات Hermes ثم أعد فتح هذه اللوحة.</div>
+              <div className="rounded-lg border border-border p-4 text-sm leading-6 text-text-secondary">لا توجد حالياً مزوّدات API key متوافقة مع إعداد Flex. أضف مزوّداً مدعوماً من إعدادات Ethos ثم أعد فتح هذه اللوحة.</div>
             ) : (
               <>
                 <label className="block space-y-2">
