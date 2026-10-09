@@ -4178,6 +4178,27 @@ Write only the summary body. Do not include any preamble or prefix."""
             return cut_idx
         return max(user_indices[min(n, len(user_indices)) - 1], head_end + 1)
 
+    def _ensure_short_user_messages_in_tail(
+        self, messages: List[Dict[str, Any]], cut_idx: int, head_end: int,
+    ) -> int:
+        """Keep short user turns verbatim instead of relying on a lossy summary.
+
+        Short turns are commonly durable facts, names, IDs, or preferences (for example
+        ``"My name is Ahmed"``). They carry little token cost, but losing one from the
+        summarised middle can make the assistant appear to forget it permanently. Move the
+        cut before the oldest actionable short user turn; this also keeps its following
+        assistant/tool exchange in the protected tail. Long user turns remain eligible for
+        normal compression, so this does not disable compaction for substantive history.
+        """
+        short_indices = [
+            i for i in range(head_end, min(cut_idx, len(messages)))
+            if self._is_actionable_user_turn(messages[i])
+            and len(_content_text_for_contains(messages[i].get("content")).strip()) <= 160
+        ]
+        if not short_indices:
+            return cut_idx
+        return max(min(short_indices), head_end + 1)
+
     def _find_turn_pair_end(self, messages: List[Dict[str, Any]], user_idx: int) -> int:
         """Index after the turn-pair (user -> assistant -> tools) at *user_idx*; ``user_idx + 1`` when no reply yet."""
         idx = user_idx + 1
@@ -4236,6 +4257,12 @@ Write only the summary body. Do not include any preamble or prefix."""
         _min_tail_users = getattr(self, "min_tail_user_messages", 1)
         if isinstance(_min_tail_users, int) and not isinstance(_min_tail_users, bool) and _min_tail_users > 1:
             cut_idx = self._ensure_last_n_user_messages_in_tail(messages, cut_idx, head_end, _min_tail_users)
+
+        # Preserve compact factual turns (names, preferences, identifiers) verbatim. They are
+        # cheap to retain and a summary can omit them even when it accurately captures the
+        # broader conversation. Apply this after the regular anchors so the earliest protected
+        # short turn becomes the new tail boundary without changing tool-group alignment.
+        cut_idx = self._ensure_short_user_messages_in_tail(messages, cut_idx, head_end)
 
         # Floor guarantees progress (>= 1 message claimed); re-align FORWARD only so a raised cut
         # can't split a tool group (backward would give the floor's message back).

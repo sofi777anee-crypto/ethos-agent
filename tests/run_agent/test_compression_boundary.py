@@ -143,3 +143,26 @@ class TestCompressionToolResultPreservation:
             if msg.get("role") == "tool":
                 assert msg["content"] != "[Result from earlier conversation — see context summary above]", \
                     f"Stub result found for {msg.get('tool_call_id')} — real result was lost"
+
+
+class TestShortUserMessagePreservation:
+    """Short factual turns remain available after context compression."""
+
+    def test_short_factual_turn_is_kept_verbatim(self):
+        comp = _make_compressor(protect_first_n=1, protect_last_n=1)
+        comp.tail_token_budget = 200
+        messages = []
+        for index in range(60):
+            messages.extend([
+                {
+                    "role": "user",
+                    "content": "اسمي أحمد" if index == 30 else f"سؤال طويل {index} " + "تفصيل " * 30,
+                },
+                {"role": "assistant", "content": f"رد {index} " + "نتيجة " * 15},
+            ])
+
+        with patch.object(comp, "_generate_summary", return_value="ملخص لا يتضمن الاسم"):
+            result = comp.compress(messages, current_tokens=1000, force=True)
+
+        assert len(result) < len(messages)
+        assert any(message.get("content") == "اسمي أحمد" for message in result)
