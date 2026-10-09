@@ -168,10 +168,9 @@ export function ChatSidebar({
       });
   }, [profile]);
 
-  // Profile or PTY channel change tears down both WebSockets. Bump `version`
-  // (same path as the manual Reconnect button) so the gateway client is
-  // recreated and the events feed resubscribes — otherwise the old events
-  // socket's close handler can leave a stale error banner after a switch.
+  // Profile or PTY channel changes rebuild the scoped Gateway and events feed.
+  // While this surface is mounted, the Gateway itself keeps reconnecting after
+  // transport drops instead of remaining disconnected.
   const scopeKey = `${channel}\0${profile ?? ""}`;
   const prevScopeKey = useRef<string | null>(null);
   useEffect(() => {
@@ -192,7 +191,58 @@ export function ChatSidebar({
       setInfo({});
       setError(null);
     });
-    const offState = gw.onState(setState);
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let reconnectAttempt = 0;
+    let connectInFlight = false;
+    let unmounting = false;
+
+    const clearReconnectTimer = () => {
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+    };
+
+    // Keep the channels sidecar alive for the lifetime of this mounted site
+    // surface. Unlike the events feed, the JSON-RPC GatewayClient does not
+    // reconnect by itself after a silent WebSocket drop, so retry indefinitely
+    // with a capped backoff while the page is still active.
+    const connectSidecar = async () => {
+      if (unmounting || connectInFlight) return;
+      connectInFlight = true;
+      clearReconnectTimer();
+      try {
+        await gw.connect();
+        if (!unmounting) {
+          // Recreate the lightweight sidecar session after a transport drop;
+          // the server reaps the previous one because close_on_disconnect is on.
+          await gw.request<{ session_id: string }>("session.create", sidecarSessionCreateParams(profile));
+          reconnectAttempt = 0;
+        }
+      } catch (e) {
+        if (!unmounting) {
+          setError((current) => current ?? (e instanceof Error ? e.message : "Gateway connection failed"));
+          reconnectAttempt += 1;
+          const delay = Math.min(30_000, 1_000 * 2 ** Math.min(reconnectAttempt - 1, 5));
+          reconnectTimer = setTimeout(() => {
+            reconnectTimer = null;
+            void connectSidecar();
+          }, delay);
+        }
+      } finally {
+        connectInFlight = false;
+      }
+    };
+
+    const offState = gw.onState((nextState) => {
+      setState(nextState);
+      if (nextState === "open") {
+        reconnectAttempt = 0;
+        clearReconnectTimer();
+      } else if ((nextState === "closed" || nextState === "error") && !unmounting) {
+        void connectSidecar();
+      }
+    });
 
     const offSessionInfo = gw.on<SessionInfo>("session.info", (ev) => {
       if (ev.payload) {
@@ -208,27 +258,12 @@ export function ChatSidebar({
       }
     });
 
-    // Create the sidecar session so the gateway surfaces session-scoped
-    // signals (connection state, credential warnings). It's independent of the
-    // PTY pane's session by design. The model picker no longer rides this
-    // session — it writes config.yaml over REST — so we don't track its id.
-    gw.connect()
-      .then(() => {
-        if (cancelled) {
-          return;
-        }
-        // close_on_disconnect: the gateway reaps this sidecar session (and its
-        // slash_worker subprocess) when the WS drops, instead of leaking it.
-        return gw.request<{ session_id: string }>("session.create", sidecarSessionCreateParams(profile));
-      })
-      .catch((e: Error) => {
-        if (!cancelled) {
-          setError(e.message);
-        }
-      });
+    void connectSidecar();
 
     return () => {
+      unmounting = true;
       cancelled = true;
+      clearReconnectTimer();
       offState();
       offSessionInfo();
       offError();

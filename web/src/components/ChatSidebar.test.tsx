@@ -19,11 +19,13 @@ const gatewayMocks = vi.hoisted(() => {
     close: vi.fn(),
     connect: vi.fn(async () => undefined),
     handlers,
+    stateHandler: null as ((state: string) => void) | null,
     on: vi.fn((event: string, handler: (event: unknown) => void) => {
       handlers.set(event, handler);
       return () => handlers.delete(event);
     }),
     onState: vi.fn((handler: (state: string) => void) => {
+      gatewayMocks.stateHandler = handler;
       handler("open");
       return () => undefined;
     }),
@@ -129,6 +131,21 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+describe("ChatSidebar JSON-RPC gateway", () => {
+  it("reconnects the gateway after a transport close while the sidebar is mounted", async () => {
+    const { ChatSidebar } = await import("./ChatSidebar");
+    await render(<ChatSidebar channel="chat-1" />);
+    expect(gatewayMocks.connect).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      gatewayMocks.stateHandler?.("closed");
+      await Promise.resolve();
+    });
+
+    expect(gatewayMocks.connect).toHaveBeenCalledTimes(2);
+    expect(gatewayMocks.request).toHaveBeenCalledTimes(2);
+  });
+});
 describe("ChatSidebar event socket", () => {
   it("routes loopback 4401 closes through stale-token recovery", async () => {
     const { ChatSidebar } = await import("./ChatSidebar");
