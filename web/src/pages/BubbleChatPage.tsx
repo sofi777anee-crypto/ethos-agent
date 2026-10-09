@@ -1228,8 +1228,7 @@ export default function BubbleChatPage() {
   const setConnection = useCallback((state: AgentConnectionState) => dispatchLifecycle({ type: "connection.changed", state }), []);
   const startTask = useCallback(() => dispatchLifecycle({ type: "task.started" }), []);
   const setTaskStatus = useCallback((status: TaskStatus) => dispatchLifecycle({ type: "task.status", status }), []);
-  const [lastConnectedAt, setLastConnectedAt] = useState<number | null>(null);
-  const [reconnectAttempts, setReconnectAttempts] = useState(0);
+  const [, setReconnectAttempts] = useState(0);
   const [reconnectBusy, setReconnectBusy] = useState(false);
   const [error, setError] = useState<UserFacingError | null>(null);
   const [statusText, setStatusText] = useState("");
@@ -1425,7 +1424,7 @@ export default function BubbleChatPage() {
     const on = <P extends EventPayload>(type: string, handler: (event: GatewayEvent<P>) => void) => gateway.on<P>(type, (event) => { if (!cancelled && isEventForSession(event, sessionIdRef.current)) handler(event); });
     const sessionIdRef = { current: null as string | null };
 
-    const offState = gateway.onState((state) => { if (state === "open") { setConnection("ready"); setLastConnectedAt(Date.now()); setReconnectBusy(false); } else if (state === "error") { setConnection("error"); setReconnectBusy(false); } });
+    const offState = gateway.onState((state) => { if (state === "open") { setConnection("ready"); setReconnectBusy(false); } else if (state === "error") { setConnection("error"); setReconnectBusy(false); } });
     const offError = on<EventPayload>("error", (event) => {
       setTaskStatus("failed");
       const failure = friendlyError(textOf(event.payload?.message), "تعذر تنفيذ خطوة الوكيل.");
@@ -2591,7 +2590,7 @@ export default function BubbleChatPage() {
     setError(null);
     try {
       await gateway.connect();
-      setLastConnectedAt(Date.now());
+
       setConnection("ready");
     } catch (reason: unknown) {
       setConnection("error");
@@ -2600,7 +2599,6 @@ export default function BubbleChatPage() {
       setReconnectBusy(false);
     }
   }, [reconnectBusy, setConnection]);
-  const connectionTime = lastConnectedAt ? new Date(lastConnectedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }) : null;
 
   const selectSession = (id: string) => {
     try { window.localStorage.setItem("hermes.bubbles.session", id); } catch { /* storage may be unavailable */ }
@@ -2735,10 +2733,6 @@ export default function BubbleChatPage() {
       <main className="ethos-main">
         <section className="ethos-canvas">
           <div className="ethos-chat-header">
-            <div className="ethos-chat-identity">
-              <span className="ethos-chat-avatar" aria-hidden="true"><Bot className="h-4 w-4" /></span>
-              <div><strong>Ethos Agent</strong><span className={cn("ethos-connection-state", `is-${connection}`)}><i aria-hidden="true" />{connection === "ready" ? "Ready to work" : connection === "error" ? "Connection error" : "Connecting…"}</span><span className="ethos-connection-meta">{connectionTime ? `آخر اتصال ${connectionTime}` : "لم يتم الاتصال بعد"}{reconnectAttempts > 0 && ` · ${reconnectAttempts} محاولات`}</span></div>
-            </div>
             <button ref={modeButtonRef} type="button" className="ethos-model-chip" onClick={() => setModePickerOpen(true)} aria-label="Change agent mode">
               <span>{AGENT_MODE_PROFILES[agentMode].label}{flexActive ? " · Flex" : ""}</span><ChevronDown className="h-3.5 w-3.5" />
             </button>
@@ -2747,7 +2741,7 @@ export default function BubbleChatPage() {
             const element = event.currentTarget;
             stickToBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 96;
           }}>
-          {messages.length === 0 ? <div className="ethos-empty-state"><div className="ethos-home-head"><strong>Ethos 1.0</strong><button type="button" className="ethos-model-trigger" onClick={() => setModePickerOpen(true)} aria-label="Change agent mode">⌄</button></div><div className="ethos-plan-pill"><span>Free plan</span><button type="button" onClick={() => setDraft("Help me understand the available plans")}>Upgrade</button></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p>{suggestionsVisible && <><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)} aria-label="Refresh suggestions" title="Refresh suggestions"><RefreshCw className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSuggestionsVisible(false)} aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions">{visibleSuggestions.map((suggestion) => <button type="button" key={suggestion.title} onClick={() => setDraft(suggestion.draft)}><MessageCircle /><strong>{suggestion.title}</strong><span>↗</span></button>)}</div></>}<div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><span>▣</span>Create slides</button><button type="button" onClick={() => setDraft("أنشئ موقعًا ")}><span>▤</span>Build website</button><button type="button" onClick={() => setDraft("Design ")}><span>⌁</span>Design</button><button type="button" onClick={() => setDraft("Create a browser game about ")}><span>⌾</span>Create games</button><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)}>More</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} statusText={statusText} />)}{websiteProject && <WebsiteProjectResultCard project={websiteProject} busy={websiteBusy} progress={websiteProgress} onRefresh={() => void refreshWebsiteProject()} onBuild={() => void buildWebsiteProject()} onPublish={() => void publishWebsiteProject()} onEdit={requestWebsiteEdit} onRetry={() => void retryWebsiteProject()} onPause={() => void pauseWebsiteProject()} onCancel={() => void cancelWebsiteProject()} onResume={() => void resumeWebsiteProject()} onRollback={(version) => void rollbackWebsiteProject(version)} />}{agentProject && <AgentProjectResultCard project={agentProject} />}<div ref={bottomRef} /></div>}
+          {messages.length === 0 ? <div className="ethos-empty-state"><div className="ethos-plan-pill"><span>Free plan</span><button type="button" onClick={() => setDraft("Help me understand the available plans")}>Upgrade</button></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p>{suggestionsVisible && <><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)} aria-label="Refresh suggestions" title="Refresh suggestions"><RefreshCw className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSuggestionsVisible(false)} aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions">{visibleSuggestions.map((suggestion) => <button type="button" key={suggestion.title} onClick={() => setDraft(suggestion.draft)}><MessageCircle /><strong>{suggestion.title}</strong><span>↗</span></button>)}</div></>}<div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><span>▣</span>Create slides</button><button type="button" onClick={() => setDraft("أنشئ موقعًا ")}><span>▤</span>Build website</button><button type="button" onClick={() => setDraft("Design ")}><span>⌁</span>Design</button><button type="button" onClick={() => setDraft("Create a browser game about ")}><span>⌾</span>Create games</button><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)}>More</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} statusText={statusText} />)}{websiteProject && <WebsiteProjectResultCard project={websiteProject} busy={websiteBusy} progress={websiteProgress} onRefresh={() => void refreshWebsiteProject()} onBuild={() => void buildWebsiteProject()} onPublish={() => void publishWebsiteProject()} onEdit={requestWebsiteEdit} onRetry={() => void retryWebsiteProject()} onPause={() => void pauseWebsiteProject()} onCancel={() => void cancelWebsiteProject()} onResume={() => void resumeWebsiteProject()} onRollback={(version) => void rollbackWebsiteProject(version)} />}{agentProject && <AgentProjectResultCard project={agentProject} />}<div ref={bottomRef} /></div>}
           </div>
           {taskStatus !== "idle" && <div className={cn("ethos-task-state", `is-${taskStatus}`)} role="status" aria-live="polite" dir="rtl"><span className="ethos-task-state-dot" aria-hidden="true" /><strong>{taskStatusLabel(taskStatus)}</strong>{statusText && ["running", "stopping", "paused"].includes(taskStatus) && <span>{statusText}</span>}{(taskStatus === "timeout" || taskStatus === "stopped" || taskStatus === "failed") && <button type="button" onClick={retryLastRequest}>إعادة المحاولة</button>}</div>}
           {approval && <div className="ethos-approval-prompt" role="dialog" aria-live="assertive" aria-label="طلب موافقة" dir="rtl"><div className="ethos-approval-header"><div><strong>يحتاج Ethos إلى موافقتك</strong><span className={cn("ethos-approval-risk", approval.risk || "unknown")}>{approvalRiskLabel(approval.risk)}</span></div><span className="ethos-approval-lock">لا يُنفّذ قبل قرارك</span></div><div className="ethos-approval-details"><p className="whitespace-pre-wrap">{approval.description}</p>{approval.tool && <div><b>الأداة:</b> {approval.tool}</div>}{approval.scope && <div><b>النطاق:</b> {approval.scope}</div>}{approval.command && <pre>{approval.command}</pre>}{approval.resources && approval.resources.length > 0 && <div><b>الموارد:</b><ul>{approval.resources.map((resource) => <li key={resource}>{resource}</li>)}</ul></div>}</div>{approvalError && <div className="ethos-approval-error" role="alert">{approvalError}</div>}<div className="ethos-blocking-choices" aria-label="خيارات الموافقة">{approval.choices.map((choice) => <button type="button" key={choice} className={cn(choice === "deny" && "is-deny", approvalBusy === choice && "is-busy")} disabled={Boolean(approvalBusy)} onClick={() => void respondToApproval(choice)}><span>{approvalBusy === choice ? "جارٍ التسجيل…" : approvalChoiceLabel(choice)}</span><small>{approvalChoiceHint(choice)}</small></button>)}</div></div>}
