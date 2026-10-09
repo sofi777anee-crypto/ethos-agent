@@ -138,6 +138,7 @@ export async function fetchJSON<T>(
       /* non-JSON 401 — let it fall through */
     }
     if (
+      !options?.suppressAuthRedirect &&
       (body.error === "unauthenticated" || body.error === "session_expired") &&
       body.login_url
     ) {
@@ -1841,6 +1842,8 @@ export interface CheckpointsResponse {
 
 /** Per-call overrides for {@link fetchJSON}. */
 interface FetchJSONOptions {
+  /** Optional integration probes must not navigate away from the current dashboard on a 401. */
+  suppressAuthRedirect?: boolean;
   /** When true, a 401 response is surfaced as a normal thrown error rather
    *  than triggering the loopback stale-token page reload. Use for probes
    *  whose 401 is an expected signal (e.g. /api/auth/me in non-gated mode)

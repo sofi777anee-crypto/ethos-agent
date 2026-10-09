@@ -7,14 +7,25 @@ wrappers (git/gh can block).
 """
 
 import asyncio
+import hmac
+import json
+import os
+import secrets
 import shutil
 import subprocess
+import tempfile
 import time
+from pathlib import Path
 from typing import Optional
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from fastapi import APIRouter, HTTPException
+import httpx
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import RedirectResponse
 
 from hermes_cli import web_git as _web_git
+from hermes_cli.config import get_hermes_home
+from hermes_cli.dashboard_auth.prefix import prefix_from_request, resolve_public_url
 from hermes_cli.web_deps import late
 from hermes_cli.web_server_files import _fs_path
 from hermes_cli.web_models import (
@@ -50,41 +61,312 @@ async def git_status_route(path: str):
     return await _git_op(_web_git.repo_status, _git_path(path))
 
 
-# Cached `gh auth status` for the desktop composer's GitHub suggestion pill. GitHub
-# deliberately has NO MCP catalog entry (hosted MCP needs a per-host OAuth app; the
-# gh-CLI skills are the better integration), so the pill offers `/github-auth` —
-# only to users who aren't already authenticated.
-_GH_AUTH_TTL_S = 300.0
-_gh_auth_cache: Optional[tuple] = None  # (monotonic_ts, payload)
+_GITHUB_STATE_TTL_S = 600
+_GITHUB_CALLBACK_PATH = "/api/git/github/oauth/callback"
+_GITHUB_REFRESH_LOCK = asyncio.Lock()
 
 
-def _probe_gh_auth() -> dict:
-    gh = shutil.which("gh")
-    if not gh:
-        return {"available": False, "authenticated": False}
+def _github_oauth_credentials() -> tuple[str, str]:
+    return (
+        os.environ.get("GITHUB_OAUTH_CLIENT_ID", "").strip(),
+        os.environ.get("GITHUB_OAUTH_CLIENT_SECRET", "").strip(),
+    )
+
+
+def _github_storage_path(kind: str) -> Path:
+    """Per-Hermes-user private storage; authenticated middleware scopes this home per user."""
+    folder = get_hermes_home() / "integrations" / "github"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
-        # Exits 0 when at least one host is logged in; DEVNULL stdin guards against any prompt.
-        proc = subprocess.run(
-            [gh, "auth", "status"],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            timeout=10,
-        )
-        return {"available": True, "authenticated": proc.returncode == 0}
+        folder.chmod(0o700)
+    except OSError:
+        pass
+    return folder / f"{kind}.json"
+
+
+def _write_private_json(path: Path, payload: dict) -> None:
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix=".github-", suffix=".tmp", dir=path.parent)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(payload, stream, ensure_ascii=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp_name, path)
+        path.chmod(0o600)
+    finally:
+        try:
+            os.unlink(temp_name)
+        except FileNotFoundError:
+            pass
+
+
+def _read_private_json(path: Path) -> Optional[dict]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _github_connection() -> Optional[dict]:
+    record = _read_private_json(_github_storage_path("connection"))
+    if not record or not isinstance(record.get("access_token"), str) or not record["access_token"].strip():
+        return None
+    return record
+
+
+def _token_expiry(payload: dict, field: str, *, now: Optional[float] = None) -> Optional[float]:
+    value = payload.get(field)
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        return None
+    if seconds < 0:
+        return None
+    return (time.time() if now is None else now) + seconds
+
+
+async def _github_connection_with_fresh_token() -> Optional[dict]:
+    """Refresh expiring GitHub OAuth credentials and persist the rotated token pair."""
+    connection = _github_connection()
+    if not connection:
+        return None
+    try:
+        expires_at = float(connection.get("access_token_expires_at"))
+    except (TypeError, ValueError):
+        return connection  # Non-expiring OAuth token.
+    if expires_at > time.time() + 60:
+        return connection
+
+    async with _GITHUB_REFRESH_LOCK:
+        # Another request may have refreshed this user's token while we waited.
+        connection = _github_connection()
+        if not connection:
+            return None
+        try:
+            expires_at = float(connection.get("access_token_expires_at"))
+        except (TypeError, ValueError):
+            return connection
+        if expires_at > time.time() + 60:
+            return connection
+
+        client_id, client_secret = _github_oauth_credentials()
+        refresh_token = connection.get("refresh_token")
+        if not client_id or not client_secret or not isinstance(refresh_token, str) or not refresh_token:
+            raise HTTPException(status_code=401, detail="GitHub authorization expired; reconnect your GitHub account")
+        try:
+            async with httpx.AsyncClient(timeout=20) as client:
+                response = await client.post(
+                    "https://github.com/login/oauth/access_token",
+                    json={
+                        "client_id": client_id,
+                        "client_secret": client_secret,
+                        "grant_type": "refresh_token",
+                        "refresh_token": refresh_token,
+                    },
+                    headers={"Accept": "application/json"},
+                )
+                response.raise_for_status()
+                token_data = response.json()
+            access_token = token_data.get("access_token") if isinstance(token_data, dict) else None
+            if not isinstance(access_token, str) or not access_token:
+                raise ValueError("GitHub did not return a refreshed access token")
+            now = time.time()
+            connection["access_token"] = access_token
+            connection["access_token_expires_at"] = _token_expiry(token_data, "expires_in", now=now)
+            rotated_refresh_token = token_data.get("refresh_token")
+            if isinstance(rotated_refresh_token, str) and rotated_refresh_token:
+                connection["refresh_token"] = rotated_refresh_token
+            refresh_expires_at = _token_expiry(token_data, "refresh_token_expires_in", now=now)
+            if refresh_expires_at is not None:
+                connection["refresh_token_expires_at"] = refresh_expires_at
+            _write_private_json(_github_storage_path("connection"), connection)
+            return connection
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(status_code=401, detail="GitHub authorization expired; reconnect your GitHub account") from None
+
+
+def _github_redirect_uri(request: Request) -> str:
+    base = resolve_public_url().rstrip("/")
+    if not base:
+        scheme = (request.headers.get("x-forwarded-proto") or request.url.scheme).split(",", 1)[0].strip()
+        host = request.headers.get("host") or request.url.netloc
+        base = f"{scheme}://{host}".rstrip("/")
+    prefix = prefix_from_request(request)
+    configured_path = urlsplit(base).path.rstrip("/")
+    append_prefix = "" if prefix and configured_path.endswith(prefix) else prefix
+    return f"{base}{append_prefix}{_GITHUB_CALLBACK_PATH}"
+
+
+def _safe_return_path(value: object) -> str:
+    if not isinstance(value, str) or not value.startswith("/") or value.startswith("//") or "\\" in value:
+        return "/"
+    parsed = urlsplit(value)
+    if parsed.scheme or parsed.netloc or any(ord(char) < 32 for char in value):
+        return "/"
+    return value[:2048]
+
+
+def _append_query(path: str, key: str, value: str) -> str:
+    parsed = urlsplit(path)
+    query = parse_qsl(parsed.query, keep_blank_values=True)
+    query.append((key, value))
+    return urlunsplit(("", "", parsed.path or "/", urlencode(query), parsed.fragment))
+
+
+@router.get("/api/git/github/status")
+async def github_connection_status_route():
+    client_id, client_secret = _github_oauth_credentials()
+    connection = _github_connection()
+    return {
+        "configured": bool(client_id and client_secret),
+        "connected": connection is not None,
+        "login": str(connection.get("login") or "") if connection else "",
+        "connection_id": str(connection.get("connection_id") or "") if connection else "",
+    }
+
+
+@router.post("/api/git/github/oauth/start")
+async def github_oauth_start_route(request: Request):
+    client_id, client_secret = _github_oauth_credentials()
+    if not client_id or not client_secret:
+        raise HTTPException(status_code=503, detail="GitHub OAuth is not configured on this Hermes server")
+    try:
+        body = await request.json()
     except Exception:
-        return {"available": True, "authenticated": False}
+        body = {}
+    return_to = _safe_return_path(body.get("return_to") if isinstance(body, dict) else None)
+    redirect_uri = _github_redirect_uri(request)
+    state = secrets.token_urlsafe(32)
+    _write_private_json(_github_storage_path("oauth-state"), {
+        "state": state,
+        "return_to": return_to,
+        "redirect_uri": redirect_uri,
+        "created_at": time.time(),
+    })
+    auth_url = "https://github.com/login/oauth/authorize?" + urlencode({
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "scope": "repo",
+        "state": state,
+    })
+    return {"authorization_url": auth_url}
 
 
-@router.get("/api/git/gh-auth")
-async def gh_auth_status_route(refresh: bool = False):
-    """``{"available", "authenticated"}`` for the `gh` CLI; cached 5 min
-    (``refresh=true`` bypasses so the pill withdraws right after a login)."""
-    global _gh_auth_cache
-    if not refresh and _gh_auth_cache and time.monotonic() - _gh_auth_cache[0] < _GH_AUTH_TTL_S:
-        return _gh_auth_cache[1]
-    payload = await asyncio.to_thread(_probe_gh_auth)
-    _gh_auth_cache = (time.monotonic(), payload)
-    return payload
+@router.get("/api/git/github/oauth/callback")
+async def github_oauth_callback_route(request: Request, code: str = "", state: str = "", error: str = ""):
+    client_id, client_secret = _github_oauth_credentials()
+    state_path = _github_storage_path("oauth-state")
+    pending = _read_private_json(state_path)
+    try:
+        state_path.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return_to = _safe_return_path((pending or {}).get("return_to"))
+    expected_state = str((pending or {}).get("state") or "")
+    if not expected_state or not state or not hmac.compare_digest(expected_state, state):
+        raise HTTPException(status_code=400, detail="Invalid or expired GitHub OAuth state")
+    if time.time() - float((pending or {}).get("created_at") or 0) > _GITHUB_STATE_TTL_S:
+        return RedirectResponse(_append_query(return_to, "github_connection", "expired"), status_code=303)
+    if error or not code:
+        return RedirectResponse(_append_query(return_to, "github_connection", "cancelled"), status_code=303)
+    if not client_id or not client_secret:
+        raise HTTPException(status_code=503, detail="GitHub OAuth is not configured on this Hermes server")
+    redirect_uri = str((pending or {}).get("redirect_uri") or _github_redirect_uri(request))
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            token_response = await client.post(
+                "https://github.com/login/oauth/access_token",
+                json={"client_id": client_id, "client_secret": client_secret, "code": code, "redirect_uri": redirect_uri},
+                headers={"Accept": "application/json"},
+            )
+            token_response.raise_for_status()
+            token_data = token_response.json()
+            access_token = token_data.get("access_token") if isinstance(token_data, dict) else None
+            if not isinstance(access_token, str) or not access_token:
+                raise ValueError("GitHub did not return an access token")
+            user_response = await client.get(
+                "https://api.github.com/user",
+                headers={"Authorization": f"Bearer {access_token}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"},
+            )
+            user_response.raise_for_status()
+            user_data = user_response.json()
+        if not isinstance(user_data, dict) or not user_data.get("id") or not user_data.get("login"):
+            raise ValueError("GitHub returned incomplete account details")
+        now = time.time()
+        connection_record = {
+            "access_token": access_token,
+            "access_token_expires_at": _token_expiry(token_data, "expires_in", now=now),
+            "refresh_token": token_data.get("refresh_token") if isinstance(token_data.get("refresh_token"), str) else "",
+            "refresh_token_expires_at": _token_expiry(token_data, "refresh_token_expires_in", now=now),
+            "github_user_id": str(user_data["id"]),
+            "login": str(user_data["login"]),
+            "connection_id": secrets.token_urlsafe(18),
+            "connected_at": now,
+        }
+        _write_private_json(_github_storage_path("connection"), connection_record)
+    except (httpx.HTTPError, ValueError):
+        return RedirectResponse(_append_query(return_to, "github_connection", "failed"), status_code=303)
+    return RedirectResponse(_append_query(return_to, "github_connection", "connected"), status_code=303)
+
+
+@router.get("/api/git/github/repositories")
+async def github_repositories_route():
+    connection = await _github_connection_with_fresh_token()
+    if not connection:
+        raise HTTPException(status_code=401, detail="Connect a GitHub account first")
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            response = await client.get(
+                "https://api.github.com/user/repos",
+                params={"affiliation": "owner,collaborator,organization_member", "sort": "updated", "per_page": 100},
+                headers={"Authorization": f"Bearer {connection['access_token']}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"},
+            )
+            response.raise_for_status()
+            repositories = response.json()
+    except httpx.HTTPStatusError as exc:
+        status = 401 if exc.response.status_code == 401 else 502
+        raise HTTPException(status_code=status, detail="Could not load repositories for this GitHub account") from None
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(status_code=502, detail="Could not load repositories for this GitHub account") from None
+    if not isinstance(repositories, list):
+        raise HTTPException(status_code=502, detail="GitHub returned an invalid repository list")
+    return {"repositories": [
+        {
+            "name": str(repo.get("full_name") or ""),
+            "url": str(repo.get("html_url") or ""),
+            "description": repo.get("description"),
+            "is_private": bool(repo.get("private")),
+        }
+        for repo in repositories
+        if isinstance(repo, dict) and repo.get("full_name") and str(repo.get("html_url") or "").startswith("https://github.com/")
+    ]}
+
+
+@router.delete("/api/git/github/connection")
+async def github_disconnect_route():
+    client_id, client_secret = _github_oauth_credentials()
+    connection = _github_connection()
+    path = _github_storage_path("connection")
+    if connection and client_id and client_secret:
+        try:
+            async with httpx.AsyncClient(timeout=10, auth=(client_id, client_secret)) as client:
+                await client.delete(
+                    f"https://api.github.com/applications/{client_id}/grant",
+                    json={"access_token": connection["access_token"]},
+                    headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"},
+                )
+        except httpx.HTTPError:
+            pass
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        raise HTTPException(status_code=500, detail="Could not remove the GitHub connection") from None
+    return {"connected": False}
 
 
 @router.get("/api/git/worktrees")

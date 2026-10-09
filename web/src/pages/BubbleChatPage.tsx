@@ -10,6 +10,7 @@ import {
   Download,
   Eye,
   FileText,
+  Github,
   Globe,
   FolderOpen,
   GripVertical,
@@ -49,6 +50,7 @@ import { FlexBetaDialog } from "@/components/FlexBetaDialog";
 import { useTheme } from "@/themes";
 import { ProfileContext } from "@/contexts/profile-context";
 import { agentLifecycleReducer, initialAgentLifecycle, isAgentTaskActive, type AgentConnectionState, type AgentTaskStatus } from "@/lib/agent-lifecycle";
+import { disconnectGitHub, getGitHubConnectionStatus, getGitHubRepositories, startGitHubOAuth, type GitHubRepository } from "@/lib/github-connections";
 
 type ToolActivity = {
   id: string;
@@ -1197,7 +1199,31 @@ export default function BubbleChatPage() {
   // task details remain available through the header toggle when needed.
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [connectedRepository, setConnectedRepository] = useState<GitHubRepository | null>(null);
+  const [connectionsOpen, setConnectionsOpen] = useState(false);
+  const [githubRepositories, setGithubRepositories] = useState<GitHubRepository[]>([]);
+  const [githubConfigured, setGithubConfigured] = useState(false);
+  const [githubConnected, setGithubConnected] = useState(false);
+  const [githubLogin, setGithubLogin] = useState("");
+  const [githubBusy, setGithubBusy] = useState(false);
+  const [githubMessage, setGithubMessage] = useState("");
   const draftStorageKey = `hermes.bubbles.draft.${resumeParam ?? draftParam ?? sessionId ?? "unassigned"}`;
+  useEffect(() => {
+    setConnectedRepository(null);
+    let active = true;
+    void getGitHubConnectionStatus().then((status) => {
+      if (!active) return;
+      setGithubConfigured(status.configured);
+      setGithubConnected(status.connected);
+      setGithubLogin(status.login);
+    }).catch(() => {
+      if (!active) return;
+      setGithubConfigured(false);
+      setGithubConnected(false);
+      setGithubLogin("");
+    });
+    return () => { active = false; };
+  }, [sessionId]);
   const [agentMode, setAgentMode] = useState<AgentMode>(() => readAgentModeValue(AGENT_MODE_PREFERENCE_KEY) ?? "standard");
   const agentModeRef = useRef<AgentMode>(agentMode);
   const [flexActive, setFlexActive] = useState(false);
@@ -2316,6 +2342,76 @@ export default function BubbleChatPage() {
     }
   }
 
+  async function toggleConnections() {
+    const opening = !connectionsOpen;
+    setConnectionsOpen(opening);
+    if (!opening) return;
+    setGithubBusy(true);
+    setGithubMessage("");
+    try {
+      const status = await getGitHubConnectionStatus();
+      setGithubConfigured(status.configured);
+      setGithubConnected(status.connected);
+      setGithubLogin(status.login);
+      if (!status.configured) {
+        setGithubMessage("يلزم إعداد تطبيق GitHub OAuth على خادم Hermes. لن نستخدم حساب GitHub مشتركًا على الخادم.");
+        setGithubRepositories([]);
+      } else if (!status.connected) {
+        setGithubMessage("اربط حساب GitHub الخاص بك لعرض مستودعاتك وحدك.");
+        setGithubRepositories([]);
+      } else {
+        setGithubRepositories(await getGitHubRepositories());
+      }
+    } catch (error) {
+      const authFailed = error instanceof Error && error.message.startsWith("401:");
+      setGithubMessage(authFailed
+        ? "تعذر التحقق من جلسة Hermes. لن نسجّل خروجك تلقائيًا؛ أعد تسجيل الدخول يدويًا ثم حاول مرة أخرى."
+        : "تعذر تحميل مستودعات GitHub. تحقق من اتصال الخادم ثم أعد المحاولة.");
+      setGithubRepositories([]);
+    } finally {
+      setGithubBusy(false);
+    }
+  }
+
+  function selectGitHubRepository(repository: GitHubRepository) {
+    setConnectedRepository(repository);
+    setConnectionsOpen(false);
+    setGithubMessage("");
+  }
+
+  function disconnectGitHubRepository() {
+    setConnectedRepository(null);
+  }
+
+  async function connectGitHubAccount() {
+    if (!githubConfigured || githubBusy) return;
+    setGithubBusy(true);
+    setGithubMessage("");
+    try {
+      const authorizationUrl = await startGitHubOAuth(`${window.location.pathname}${window.location.search}`);
+      window.location.assign(authorizationUrl);
+    } catch {
+      setGithubMessage("تعذر بدء تسجيل الدخول إلى GitHub. أعد المحاولة بعد قليل.");
+      setGithubBusy(false);
+    }
+  }
+
+  async function disconnectGitHubAccount() {
+    setGithubBusy(true);
+    setGithubMessage("");
+    try {
+      await disconnectGitHub();
+      setGithubConnected(false);
+      setGithubLogin("");
+      setGithubRepositories([]);
+      setConnectedRepository(null);
+    } catch {
+      setGithubMessage("تعذر إلغاء ربط حساب GitHub.");
+    } finally {
+      setGithubBusy(false);
+    }
+  }
+
   async function sendMessage(textOverride?: string, options: { suppressUserBubble?: boolean; isAutoRetry?: boolean; isResume?: boolean; recoveryHint?: string } = {}) {
     const text = (textOverride ?? draft).trim();
     if (!textOverride) {
@@ -2458,6 +2554,9 @@ export default function BubbleChatPage() {
         ? "\n\nWork autonomously: after making changes, run the relevant checks or tests, inspect failures, fix them, and repeat verification before reporting completion. Do not stop at the first error."
         : "";
       const modeInstruction = executionTask ? `\n\n${AGENT_MODE_PROFILES[agentModeRef.current].instruction}` : "";
+      const repositoryInstruction = connectedRepository
+        ? `\n\nGitHub repository selected by the user: ${connectedRepository.name} (${connectedRepository.url}). Treat this repository as the target for this task. Use the authenticated GitHub CLI to inspect or clone it into the active workspace if it is not already available, and make requested changes only in that repository. Never push, publish, or create a pull request unless the user explicitly asks.`
+        : "";
       const routeInstruction = videoProductionInstructionRef.current
         ? `\n\n${videoProductionInstructionRef.current}`
         : executionTask ? `\n\nTool routing policy: ${routingHint(text)}` : "";
@@ -2466,7 +2565,7 @@ export default function BubbleChatPage() {
         : "";
       const retryInstruction = options.isAutoRetry && executionTask ? `\n\nThis is an automatic recovery attempt. ${options.recoveryHint || "Inspect the previous failure, choose a different safe approach, and verify the result."}` : "";
       const resumeInstruction = options.isResume && executionTask ? `\n\nResume from the saved checkpoint${checkpoint?.lastStep ? ` after step: ${checkpoint.lastStep}` : ""}${checkpoint?.videoPipeline ? `; video workflow=${checkpoint.videoPipeline}; recorded video stage=${checkpoint.videoStage || "unknown"}` : ""}. Inspect the current session state first; preserve completed work and continue only from the last verified state. Do not repeat completed media generation.` : "";
-      await gateway.request("prompt.submit", { session_id: sessionId, text: `${text || "Please inspect the attached file(s)."}${languageInstruction}${attachmentContext}${routeInstruction}${casualInstruction}${modeInstruction}${repairInstruction}${retryInstruction}${resumeInstruction}` });
+      await gateway.request("prompt.submit", { session_id: sessionId, text: `${text || "Please inspect the attached file(s)."}${repositoryInstruction}${languageInstruction}${attachmentContext}${routeInstruction}${casualInstruction}${modeInstruction}${repairInstruction}${retryInstruction}${resumeInstruction}` });
       setAttachments([]);
     }
     catch (reason: unknown) { setError(friendlyError(reason, "تعذر إرسال الرسالة.")); }
@@ -2676,7 +2775,7 @@ export default function BubbleChatPage() {
           {resumableTask && !turnRunning && checkpoint && <div className="ethos-resume-banner" role="status" dir="rtl"><span>مهمة محفوظة: {checkpoint.status === "failed" ? "توقفت بعد خطأ ويمكن إصلاحها" : "يمكن استئنافها من آخر حالة"}{checkpoint.lastStep && ` · آخر خطوة: ${checkpoint.lastStep}`}{checkpoint.retryCount > 0 && ` · محاولات الاسترداد: ${checkpoint.retryCount}`}</span><button type="button" onClick={() => { setResumableTask(false); void sendMessage(checkpoint.text, { isResume: true }); }}>استئناف المهمة</button></div>}
           {error && <div className="ethos-error" role="alert"><span>{error.message}</span>{connection === "error" && <button type="button" onClick={() => void reconnectGateway()} disabled={reconnectBusy} aria-label="إعادة الاتصال بـ Ethos">{reconnectBusy ? "جارٍ إعادة الاتصال…" : "إعادة الاتصال"}</button>}<button type="button" onClick={() => setError(null)}>Dismiss</button></div>}
           {chatSetup && <div className="ethos-setup"><strong>{chatSetup.kind === "schedule" ? "Create a scheduled task" : "Connect a service"}</strong><span>Review the request in the composer before sending it.</span><button type="button" onClick={() => void applyChatSetup()}>Use in message</button><button type="button" onClick={() => setChatSetup(null)}>Cancel</button></div>}
-          <div className="ethos-composer-wrap"><div className={cn("ethos-composer", (composerFocused || draft.trim() || attachments.length > 0) && "is-focused", dragActive && "is-dragging")} onDragEnter={(event) => { event.preventDefault(); if (!attachmentUpload) setDragActive(true); }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (event.currentTarget === event.target) setDragActive(false); }} onDrop={(event) => { event.preventDefault(); setDragActive(false); if (!attachmentUpload) void attachFiles(event.dataTransfer.files); }}>{attachmentUpload && <div className="ethos-upload-status" role="status" aria-live="polite"><span>جارٍ رفع {attachmentUpload.name}</span><span>{attachmentUpload.progress}%</span><div className="ethos-upload-progress" aria-hidden="true"><i style={{ width: `${attachmentUpload.progress}%` }} /></div></div>}{dragActive && !attachmentUpload && <div className="ethos-drop-hint" role="status">أفلت الملفات هنا لإرفاقها</div>}{attachments.length > 0 && <div className="ethos-attachment-list" aria-label="المرفقات"><span className="ethos-attachment-label">مرفقات جاهزة للإرسال</span>{attachments.map((attachment) => <span className="ethos-attachment-chip" key={attachment.path}><FileText className="h-3.5 w-3.5" /><span title={attachment.name}>{attachment.name}</span><button type="button" onClick={() => setAttachments((current) => current.filter((item) => item.path !== attachment.path))} aria-label={`إزالة ${attachment.name}`}><X className="h-3.5 w-3.5" /></button></span>)}</div>}<textarea ref={composerTextareaRef} aria-label="رسالة الوكيل" aria-describedby="ethos-composer-help" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} onFocus={() => setComposerFocused(true)} onBlur={() => setComposerFocused(false)} placeholder={connection === "ready" ? "اكتب مهمتك أو اسأل Ethos…" : "جارٍ الاتصال بـ Ethos…"} disabled={!sessionId || connection !== "ready"} rows={3} /><div className="ethos-composer-toolbar"><div className="ethos-composer-tools"><input ref={fileInputRef} type="file" className="hidden" multiple accept="image/*,.pdf,.txt,.md,.csv,.json,.doc,.docx,.xls,.xlsx" onChange={(event) => { if (event.target.files?.length) void attachFiles(event.target.files); event.currentTarget.value = ""; }} /><button type="button" onClick={() => fileInputRef.current?.click()} disabled={!sessionId || connection !== "ready" || Boolean(attachmentUpload)} aria-label="إرفاق ملفات" title="إرفاق ملف"><Paperclip className="h-4 w-4" /></button><button type="button" onClick={() => setDraft("أنشئ موقعًا ")} aria-label="إنشاء موقع" title="إنشاء موقع"><Globe className="h-4 w-4" /></button><button type="button" onClick={() => setChatSetup({ kind: "integration", service: "", task: "", timing: "" })} aria-label="إضافة ملف أو تكامل" title="إضافة ملف أو تكامل">＋</button><button type="button" onClick={() => setChatSetup({ kind: "schedule", service: "", task: "", timing: "" })} aria-label="جدولة مهمة" title="جدولة مهمة"><Clock3 className="h-4 w-4" /></button><button type="button" className={cn("ethos-preview-action", previewOpen && "is-open", !preview && "is-empty")} onClick={() => preview && setPreviewOpen((value) => !value)} disabled={!preview} aria-pressed={previewOpen} aria-label={preview ? "فتح المعاينة" : "لا توجد معاينة بعد"} title={preview ? "فتح المعاينة" : "لا توجد معاينة بعد"}><Monitor className="h-4 w-4" /></button><button type="button" className="ethos-activity-toggle" onClick={() => setDetailsOpen((value) => !value)} aria-pressed={detailsOpen} aria-label="عرض نشاط الوكيل" title="عرض نشاط الوكيل"><PanelRight className="h-4 w-4" /></button></div><span className="ethos-send-hint">Enter to send · Shift+Enter for newline</span><button type="button" className={cn("ethos-voice-action", voiceListening && "is-listening")} aria-label={voiceListening ? "Stop voice input" : "Voice input"} title={voiceListening ? "إيقاف الإدخال الصوتي" : "الإدخال الصوتي"} onClick={toggleVoiceInput}><Mic className="h-4 w-4" /></button>{turnRunning ? <div className="flex items-center gap-1"><Button size="icon" className="ethos-send ethos-stop-send" onClick={pauseTask} disabled={stopPending || taskStatus === "paused"} aria-label="إيقاف المهمة مؤقتًا" title={stopPending ? "جارٍ إيقاف المهمة…" : "إيقاف المهمة مؤقتًا"}><Pause className="h-4 w-4" /></Button><Button size="icon" className="ethos-send border border-red-200 text-red-600 hover:bg-red-50" onClick={cancelTask} disabled={stopPending || taskStatus === "stopped" || taskStatus === "paused"} aria-label="إلغاء المهمة نهائيًا" title="إلغاء المهمة نهائيًا"><X className="h-4 w-4" /></Button></div> : <Button size="icon" className="ethos-send" disabled={!canSend} onClick={() => void sendMessage()} aria-label="Send message" title="إرسال الرسالة"><ArrowUp className="h-4 w-4" /></Button>}</div></div><p id="ethos-composer-help" className="ethos-disclaimer">Enter للإرسال، و Shift+Enter لسطر جديد. يمكنك أيضًا سحب الملفات إلى الصندوق. Ethos can make mistakes. Review important actions before approving important actions.</p></div>
+          <div className="ethos-composer-wrap"><div className={cn("ethos-composer", (composerFocused || draft.trim() || attachments.length > 0) && "is-focused", dragActive && "is-dragging")} onDragEnter={(event) => { event.preventDefault(); if (!attachmentUpload) setDragActive(true); }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (event.currentTarget === event.target) setDragActive(false); }} onDrop={(event) => { event.preventDefault(); setDragActive(false); if (!attachmentUpload) void attachFiles(event.dataTransfer.files); }}>{attachmentUpload && <div className="ethos-upload-status" role="status" aria-live="polite"><span>جارٍ رفع {attachmentUpload.name}</span><span>{attachmentUpload.progress}%</span><div className="ethos-upload-progress" aria-hidden="true"><i style={{ width: `${attachmentUpload.progress}%` }} /></div></div>}{dragActive && !attachmentUpload && <div className="ethos-drop-hint" role="status">أفلت الملفات هنا لإرفاقها</div>}{attachments.length > 0 && <div className="ethos-attachment-list" aria-label="المرفقات"><span className="ethos-attachment-label">مرفقات جاهزة للإرسال</span>{attachments.map((attachment) => <span className="ethos-attachment-chip" key={attachment.path}><FileText className="h-3.5 w-3.5" /><span title={attachment.name}>{attachment.name}</span><button type="button" onClick={() => setAttachments((current) => current.filter((item) => item.path !== attachment.path))} aria-label={`إزالة ${attachment.name}`}><X className="h-3.5 w-3.5" /></button></span>)}</div>}<textarea ref={composerTextareaRef} aria-label="رسالة الوكيل" aria-describedby="ethos-composer-help" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} onFocus={() => setComposerFocused(true)} onBlur={() => setComposerFocused(false)} placeholder={connection === "ready" ? "اكتب مهمتك أو اسأل Ethos…" : "جارٍ الاتصال بـ Ethos…"} disabled={!sessionId || connection !== "ready"} rows={3} /><div className="ethos-composer-toolbar"><div className="ethos-composer-tools"><div className="relative"><button type="button" className={cn("ethos-connection-button", githubConnected && "is-connected")} onClick={() => void toggleConnections()} aria-haspopup="dialog" aria-expanded={connectionsOpen} aria-label={githubConnected ? `GitHub متصل${githubLogin ? ` بحساب ${githubLogin}` : ""}` : "ربط حساب GitHub"} title={githubConnected ? `GitHub متصل${githubLogin ? ` · ${githubLogin}` : ""}` : "ربط حساب GitHub"}><Github className="h-4 w-4" />{githubConnected ? <span className="ethos-connection-dot" aria-hidden="true" /> : null}</button>{connectionsOpen && <div className="ethos-connections-popover absolute bottom-full right-0 z-50 mb-3 max-h-[min(70vh,32rem)] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-white/10 bg-slate-950 p-3 text-right text-slate-100 shadow-2xl" role="dialog" aria-label="اتصالات الوكيل" dir="rtl"><div className="mb-3 flex items-center justify-between"><div><strong className="block text-sm">الاتصالات</strong><span className="text-xs text-slate-300">اختر اتصالًا للوكيل</span></div><button type="button" className="rounded-lg p-1 text-slate-300 hover:bg-white/10" onClick={() => setConnectionsOpen(false)} aria-label="إغلاق الاتصالات"><X className="h-4 w-4" /></button></div><div className="rounded-xl border border-white/10 bg-white/[0.04] p-3"><div className="flex items-center gap-2"><Github className="h-4 w-4 text-white" /><strong className="text-sm">GitHub</strong><span className="mr-auto text-xs text-slate-400">اتصال خاص بحسابك</span></div>{githubConnected ? <><div className="mt-3 flex items-center justify-between gap-2 rounded-lg bg-emerald-400/10 p-2"><span className="min-w-0 flex-1 truncate text-xs">متصل بحساب @{githubLogin}</span><span className="shrink-0 text-xs text-emerald-300">متصل</span></div>{connectedRepository ? <div className="mt-2 flex items-center gap-2 rounded-lg border border-white/10 p-2"><span className="min-w-0 flex-1 truncate text-xs" title={connectedRepository.name}>محادثة: {connectedRepository.name}</span><button type="button" className="shrink-0 text-xs text-slate-300 underline hover:text-white" onClick={disconnectGitHubRepository}>إزالة</button></div> : null}{githubBusy ? <p className="mt-3 text-xs text-slate-300" role="status">جارٍ تحميل مستودعات GitHub…</p> : null}{githubMessage ? <p className="mt-3 whitespace-pre-wrap text-xs leading-5 text-amber-200" role="status">{githubMessage}</p> : null}{!githubBusy && !githubMessage && githubRepositories.length ? <div className="mt-3 max-h-64 space-y-1 overflow-y-auto" aria-label="مستودعات GitHub">{githubRepositories.map((repository) => <button type="button" key={repository.name} className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-2 text-right text-xs hover:bg-white/10", connectedRepository?.name === repository.name && "bg-emerald-400/10")} onClick={() => selectGitHubRepository(repository)}><span className="min-w-0 flex-1 truncate">{repository.name}</span><span className="shrink-0 text-slate-300">{repository.is_private ? "خاص" : "عام"}</span></button>)}</div> : null}{!githubBusy && !githubMessage && !githubRepositories.length ? <p className="mt-3 text-xs text-slate-300">لا توجد مستودعات متاحة لهذا الحساب.</p> : null}<button type="button" className="mt-3 w-full rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 hover:bg-white/10" disabled={githubBusy} onClick={() => void disconnectGitHubAccount()}>إلغاء ربط حساب GitHub</button></> : <><button type="button" className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-white px-3 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50" disabled={!githubConfigured || githubBusy} onClick={() => void connectGitHubAccount()}><Github className="h-4 w-4" />{githubConfigured ? "ربط حساب GitHub" : "الربط غير مهيأ"}</button>{githubMessage ? <p className="mt-3 whitespace-pre-wrap text-xs leading-5 text-amber-200" role="status">{githubMessage}</p> : <p className="mt-3 text-xs leading-5 text-slate-300">سيطلب GitHub صلاحية repo للوصول إلى مستودعاتك الخاصة (قراءة وكتابة). لا نستخدم اعتمادًا مشتركًا، ولن ندفع تغييرات دون طلبك.</p>}</>}</div></div>}</div><input ref={fileInputRef} type="file" className="hidden" multiple accept="image/*,.pdf,.txt,.md,.csv,.json,.doc,.docx,.xls,.xlsx" onChange={(event) => { if (event.target.files?.length) void attachFiles(event.target.files); event.currentTarget.value = ""; }} /><button type="button" onClick={() => fileInputRef.current?.click()} disabled={!sessionId || connection !== "ready" || Boolean(attachmentUpload)} aria-label="إرفاق ملفات" title="إرفاق ملف"><Paperclip className="h-4 w-4" /></button><button type="button" onClick={() => setDraft("أنشئ موقعًا ")} aria-label="إنشاء موقع" title="إنشاء موقع"><Globe className="h-4 w-4" /></button><button type="button" onClick={() => setChatSetup({ kind: "integration", service: "", task: "", timing: "" })} aria-label="إضافة ملف أو تكامل" title="إضافة ملف أو تكامل">＋</button><button type="button" onClick={() => setChatSetup({ kind: "schedule", service: "", task: "", timing: "" })} aria-label="جدولة مهمة" title="جدولة مهمة"><Clock3 className="h-4 w-4" /></button><button type="button" className={cn("ethos-preview-action", previewOpen && "is-open", !preview && "is-empty")} onClick={() => preview && setPreviewOpen((value) => !value)} disabled={!preview} aria-pressed={previewOpen} aria-label={preview ? "فتح المعاينة" : "لا توجد معاينة بعد"} title={preview ? "فتح المعاينة" : "لا توجد معاينة بعد"}><Monitor className="h-4 w-4" /></button><button type="button" className="ethos-activity-toggle" onClick={() => setDetailsOpen((value) => !value)} aria-pressed={detailsOpen} aria-label="عرض نشاط الوكيل" title="عرض نشاط الوكيل"><PanelRight className="h-4 w-4" /></button></div><span className="ethos-send-hint">Enter to send · Shift+Enter for newline</span><button type="button" className={cn("ethos-voice-action", voiceListening && "is-listening")} aria-label={voiceListening ? "Stop voice input" : "Voice input"} title={voiceListening ? "إيقاف الإدخال الصوتي" : "الإدخال الصوتي"} onClick={toggleVoiceInput}><Mic className="h-4 w-4" /></button>{turnRunning ? <div className="flex items-center gap-1"><Button size="icon" className="ethos-send ethos-stop-send" onClick={pauseTask} disabled={stopPending || taskStatus === "paused"} aria-label="إيقاف المهمة مؤقتًا" title={stopPending ? "جارٍ إيقاف المهمة…" : "إيقاف المهمة مؤقتًا"}><Pause className="h-4 w-4" /></Button><Button size="icon" className="ethos-send border border-red-200 text-red-600 hover:bg-red-50" onClick={cancelTask} disabled={stopPending || taskStatus === "stopped" || taskStatus === "paused"} aria-label="إلغاء المهمة نهائيًا" title="إلغاء المهمة نهائيًا"><X className="h-4 w-4" /></Button></div> : <Button size="icon" className="ethos-send" disabled={!canSend} onClick={() => void sendMessage()} aria-label="Send message" title="إرسال الرسالة"><ArrowUp className="h-4 w-4" /></Button>}</div></div><p id="ethos-composer-help" className="ethos-disclaimer">Enter للإرسال، و Shift+Enter لسطر جديد. يمكنك أيضًا سحب الملفات إلى الصندوق. Ethos can make mistakes. Review important actions before approving important actions.</p></div>
         </section>
       </main>
       {preview && previewOpen && <PreviewPanel preview={preview} width={previewWidth} onWidthChange={setPreviewWidth} onClose={() => setPreviewOpen(false)} />}

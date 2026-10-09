@@ -3176,3 +3176,76 @@ html[dir="rtl"] {
 .agent-project-header-action:disabled { cursor:not-allowed; opacity:.55; }
 .agent-project-header-action:focus-visible { outline:2px solid #93c5fd; outline-offset:2px; }
 @media (max-width:560px) { .agent-project-header-actions { gap:.25rem; } .agent-project-header-action { font-size:0; padding:.35rem; } .agent-project-header-action svg { width:.85rem; height:.85rem; } }
+
+
+/* GitHub repository connection picker in the chat composer. */
+.ethos-composer-tools .ethos-connection-button {
+  display: inline-flex;
+  width: auto;
+  min-width: 2.15rem;
+  max-width: min(16rem, 52vw);
+  height: 2.15rem;
+  min-height: 2.15rem;
+  align-items: center;
+  justify-content: center;
+  gap: .42rem;
+  padding: 0 .65rem;
+  border: 1px solid #dbe4ee;
+  border-radius: .65rem;
+  color: #475569;
+  background: #fff;
+  font-size: .75rem;
+  white-space: nowrap;
+}
+.ethos-composer-tools .ethos-connection-button:hover { color: #0369a1; border-color: #7dd3fc; background: #f0f9ff; }
+.ethos-composer-tools .ethos-connection-button:focus-visible { outline: 3px solid rgb(14 165 233 / 22%); outline-offset: 2px; }
+.ethos-composer-tools .ethos-connection-button.is-connected { color: #047857; border-color: #a7f3d0; background: #ecfdf5; }
+.ethos-connection-repo { max-width: min(10rem, 28vw); overflow: hidden; text-overflow: ellipsis; color: #0f766e; }
+@media (max-width: 640px) {
+  .ethos-composer-tools .ethos-connection-button { max-width: min(12rem, 48vw); padding-inline: .5rem; }
+}
+
+
+/* GitHub connection: compact identity indicator, never place the repository name in the composer. */
+.ethos-composer-tools .ethos-connection-button {
+  position: relative !important;
+  display: inline-grid !important;
+  width: 2.55rem !important;
+  min-width: 2.55rem !important;
+  height: 2.55rem !important;
+  min-height: 2.55rem !important;
+  padding: 0 !important;
+  place-items: center;
+  border: 1px solid #dbe3ed;
+  border-radius: .82rem;
+  color: #475569;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+  transition: border-color .16s ease, color .16s ease, background .16s ease, transform .16s ease;
+}
+.ethos-composer-tools .ethos-connection-button:hover { color: #111827; border-color: #94a3b8; background: #f8fafc; transform: translateY(-1px); }
+.ethos-composer-tools .ethos-connection-button:focus-visible { outline: 3px solid rgb(14 165 233 / 24%); outline-offset: 2px; }
+.ethos-composer-tools .ethos-connection-button.is-connected { color: #166534; border-color: #86efac; background: #f0fdf4; }
+.ethos-connection-dot { position: absolute; inset-block-start: -.12rem; inset-inline-end: -.12rem; width: .62rem; height: .62rem; border: 2px solid #fff; border-radius: 999px; background: #22c55e; box-shadow: 0 0 0 1px #bbf7d0; }
+.ethos-connections-popover { border-color: #334155 !important; background: #0f172a !important; box-shadow: 0 24px 64px rgb(15 23 42 / 34%), 0 4px 12px rgb(15 23 42 / 18%) !important; }
+.ethos-connections-popover button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .ethos-chat-header { min-height: 3.5rem; gap: .45rem; padding-inline: .65rem; }
+  .ethos-chat-header > * { min-width: 0; }
+  .ethos-composer-wrap { padding: .4rem .55rem calc(.55rem + env(safe-area-inset-bottom)) !important; }
+  .ethos-composer { border-radius: 1.15rem !important; padding: .65rem !important; box-shadow: 0 8px 26px rgb(15 23 42 / 9%); }
+  .ethos-composer textarea { min-height: 2.8rem !important; max-height: 8rem !important; font-size: 16px !important; line-height: 1.5 !important; }
+  .ethos-composer-toolbar { display: flex !important; flex-wrap: wrap; align-items: center; gap: .35rem !important; }
+  .ethos-composer-tools { order: 0; flex: 1 0 100%; flex-wrap: wrap; justify-content: flex-start; gap: .3rem !important; max-width: 100%; overflow: visible; }
+  .ethos-composer-tools > button:nth-child(4), .ethos-composer-tools > button:nth-child(5) { display: inline-flex !important; }
+  .ethos-composer-tools > button,
+  .ethos-composer-tools > .ethos-preview-action,
+  .ethos-composer-tools > .ethos-activity-toggle,
+  .ethos-voice-action { width: 2.45rem !important; min-width: 2.45rem !important; height: 2.45rem !important; min-height: 2.45rem !important; border-radius: .78rem !important; }
+  .ethos-composer-tools .ethos-connection-button { width: 2.45rem !important; min-width: 2.45rem !important; height: 2.45rem !important; min-height: 2.45rem !important; }
+  .ethos-send-hint { display: none !important; }
+  .ethos-send { width: 2.45rem !important; min-width: 2.45rem !important; height: 2.45rem !important; min-height: 2.45rem !important; }
+  .ethos-connections-popover { left: 0 !important; right: auto !important; inset-inline-start: auto !important; width: min(22rem, calc(100vw - 3rem)) !important; max-height: 62vh !important; margin-bottom: .55rem !important; }
+  .ethos-disclaimer { padding-inline: .15rem; font-size: .62rem; line-height: 1.5; }
+}

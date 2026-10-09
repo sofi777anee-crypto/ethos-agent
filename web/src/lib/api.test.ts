@@ -73,6 +73,30 @@ describe("fetchJSON", () => {
     expect(reloadMocks.clearDashboardTokenReloadAttempt).not.toHaveBeenCalled();
   });
 
+  it("surfaces optional integration 401s without redirecting to login", async () => {
+    Object.defineProperty(window, "__HERMES_AUTH_REQUIRED__", {
+      configurable: true,
+      value: true,
+      writable: true,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({
+        error: "session_expired",
+        login_url: "/login",
+      }), {
+        headers: { "Content-Type": "application/json" },
+        status: 401,
+      })),
+    );
+
+    await expect(fetchJSON("/api/git/github/status", undefined, {
+      suppressAuthRedirect: true,
+      allowUnauthorized: true,
+    })).rejects.toThrow(/^401:/);
+    expect(reloadMocks.attemptDashboardTokenReloadOnce).not.toHaveBeenCalled();
+  });
+
   it("clears the reload latch after a successful response", async () => {
     vi.stubGlobal(
       "fetch",
