@@ -3371,3 +3371,50 @@ html[dir="rtl"] {
   border-color: #e5e7eb;
   background: rgb(0 0 0 / 7%);
 }
+
+
+/* Quiet chat surface: neutral layers, minimal decoration, semantic colors only. */
+.ethos-workspace { border-color: #e5e7eb; background: #f8fafc; box-shadow: 0 12px 32px rgb(15 23 42 / 5%); }
+.ethos-workspace::before { display: none; }
+.ethos-topbar { background: #ffffff; box-shadow: none; backdrop-filter: none; }
+.ethos-canvas { background: #f8fafc; }
+.ethos-chat-header { border-bottom-color: #e5e7eb; background: #ffffff; backdrop-filter: none; }
+.ethos-chat-avatar { border-color: #d1d5db; color: #374151; background: #f3f4f6; box-shadow: none; }
+.ethos-chat-identity strong { color: #1f2937; }
+.ethos-model-chip { border-color: #d1d5db; color: #4b5563; background: #ffffff; }
+.ethos-model-chip:hover { border-color: #9ca3af; color: #1f2937; background: #f9fafb; }
+.ethos-empty-icon { border-color: #d1d5db; color: #ffffff; background: #374151; box-shadow: none; }
+.ethos-suggestions button { border-color: #e5e7eb; background: #ffffff; box-shadow: 0 4px 12px rgb(15 23 42 / 4%); }
+.ethos-suggestions button:hover { border-color: #cbd5e1; background: #f9fafb; box-shadow: 0 8px 18px rgb(15 23 42 / 6%); transform: translateY(-1px); }
+.ethos-suggestions button::after { display: none; }
+.ethos-message-card, .ethos-message-card.is-agent, .ethos-message-card.is-system, .ethos-message-card.is-user { border-color: #e5e7eb !important; background: #ffffff !important; color: #1f2937; box-shadow: 0 4px 14px rgb(15 23 42 / 4%); }
+.ethos-message-card.is-user { border-color: #d1d5db !important; background: #eef1f4 !important; color: #1f2937; box-shadow: none; }
+.ethos-message-card.is-system { background: #f8fafc !important; }
+.hermes-message-avatar.is-user, .hermes-message-avatar.is-agent, .hermes-message-avatar.is-system { border-color: #e5e7eb; color: #4b5563; background: #f3f4f6; }
+.hermes-message-row:not(.is-user):not(.is-system) > .hermes-message-avatar { border-color: #d1d5db; color: #4b5563; background: #f3f4f6; }
+.ethos-composer-wrap { background: #f8fafc; }
+.ethos-composer { border-color: #d1d5db; background: #ffffff; box-shadow: 0 10px 24px rgb(15 23 42 / 6%); }
+.ethos-composer::before { display: none; }
+.ethos-composer.is-focused { border-color: #9ca3af; box-shadow: 0 12px 28px rgb(15 23 42 / 8%); transform: none; }
+.ethos-composer-tools button, .ethos-activity-toggle { border-color: #e5e7eb; color: #6b7280; background: #ffffff; }
+.ethos-composer-tools button:hover, .ethos-activity-toggle:hover, .ethos-activity-toggle[aria-pressed="true"] { border-color: #cbd5e1; color: #374151; background: #f9fafb; }
+.ethos-send { background: #374151; box-shadow: none; }
+.ethos-send:not(:disabled):hover { background: #1f2937; box-shadow: none; }
+.ethos-send:disabled { background: #e5e7eb; box-shadow: none; }
+.ethos-preview-peek, .ethos-preview-action { background: #ffffff; backdrop-filter: none; }
+.ethos-preview-peek-icon, .ethos-preview-peek-thumb, .ethos-preview-action.is-empty { background: #f3f4f6; }
+.ethos-preview-peek-icon.is-browser, .ethos-preview-peek-thumb.is-browser { background: #f3f4f6; }
+.ethos-chat-page { background: #f8fafc; }
+.ethos-chat-page::before { border-color: #e5e7eb; }
+.ethos-terminal-surface { border-color: #d1d5db; box-shadow: 0 10px 26px rgb(15 23 42 / 7%), 0 1px 0 rgb(255 255 255 / 80%) inset !important; }
+.ethos-terminal-surface .hermes-chat-xterm-host { border-color: #e5e7eb; background: rgb(0 0 0 / 7%); }
+
+/* Unified composer tools menu: the plus button keeps the toolbar compact. */
+.ethos-composer-actions-trigger { position: relative; display: inline-flex; width: 2.25rem; min-width: 2.25rem; height: 2.25rem; align-items: center; justify-content: center; border: 1px solid #e5e7eb; border-radius: .65rem; color: #4b5563; background: #ffffff; font-size: 1.15rem; line-height: 1; }
+.ethos-composer-actions-trigger:hover, .ethos-composer-actions-trigger[aria-expanded="true"] { border-color: #cbd5e1; color: #1f2937; background: #f9fafb; }
+.ethos-composer-actions-menu { width: min(15rem, calc(100vw - 2rem)); border-color: #e5e7eb; background: #ffffff; box-shadow: 0 14px 32px rgb(15 23 42 / 12%); }
+.ethos-composer-actions-menu button { display: flex; width: 100%; align-items: center; gap: .65rem; min-height: 2.35rem; border-radius: .55rem; padding: .5rem .65rem; color: #374151; background: transparent; font-size: .75rem; text-align: start; }
+.ethos-composer-actions-menu button:hover:not(:disabled), .ethos-composer-actions-menu button:focus-visible { color: #111827; background: #f3f4f6; outline: none; }
+.ethos-composer-actions-menu button:disabled { cursor: not-allowed; color: #9ca3af; opacity: .65; }
+.ethos-composer-actions-menu button svg { flex: 0 0 auto; color: #6b7280; }
+@media (max-width: 640px) { .ethos-composer-actions-menu { inset-inline-start: auto; inset-inline-end: 0; } }
