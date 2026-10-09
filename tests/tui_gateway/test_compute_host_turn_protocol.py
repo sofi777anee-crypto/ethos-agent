@@ -85,7 +85,10 @@ def test_turn_start_streams_deltas_then_turn_end_with_history_identity(turn_env)
     sid = "s1"
     server._sessions[sid] = _session(_agent(["a ", "b ", "c "]))
     try:
-        host.handle_frame({"type": "turn.start", "sid": sid, "request_id": "turn", "prompt": "hello"})
+        host.handle_frame({
+            "type": "turn.start", "sid": sid, "request_id": "turn", "prompt": "hello",
+            "client_surface": "dashboard", "dashboard_execution_mode": "plan_only",
+        })
         end = _wait(out, lambda f: f["type"] == "turn.end")
     finally:
         server._sessions.pop(sid, None)

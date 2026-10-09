@@ -563,6 +563,7 @@ def test_busy_submit_claims_attached_image_for_queued_turn(monkeypatch):
         "text": "is this B?",
         "image_paths": ["/tmp/b.png"],
         "transport": None,
+        "client_surface": "",
     }
 
 
@@ -589,7 +590,7 @@ def test_busy_image_prompts_keep_b_and_c_attachments_in_submission_order(monkeyp
 
         assert session["queued_prompt"]["image_paths"] == ["/tmp/b.png"]
         assert session["queued_prompts"] == [
-            {"text": "C", "image_paths": ["/tmp/c.png"], "transport": None}
+            {"text": "C", "image_paths": ["/tmp/c.png"], "transport": None, "client_surface": ""}
         ]
 
         session["running"] = False
@@ -604,13 +605,13 @@ def test_busy_image_prompts_keep_b_and_c_attachments_in_submission_order(monkeyp
             "drain-b",
             "sid",
             "B",
-            {"image_paths": ["/tmp/b.png"], "queued_prompt_generation": 0},
+            {"image_paths": ["/tmp/b.png"], "queued_prompt_generation": 0, "client_surface": ""},
         ),
         (
             "drain-c",
             "sid",
             "C",
-            {"image_paths": ["/tmp/c.png"], "queued_prompt_generation": 0},
+            {"image_paths": ["/tmp/c.png"], "queued_prompt_generation": 0, "client_surface": ""},
         ),
     ]
 
@@ -779,4 +780,3 @@ def test_drain_continues_with_later_queued_prompt_after_dispatch_failure(monkeyp
     assert calls == ["broken", "next"]
     assert session["queued_prompt"] is None
     assert session.get("queued_prompts") is None
-

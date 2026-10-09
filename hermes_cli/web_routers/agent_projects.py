@@ -119,6 +119,7 @@ class TaskIntent(BaseModel):
     capabilities: list[str]
     pipeline: str = "auto"
     execution_mode: Literal["plan_only", "execute"] = "execute"
+    intent_kind: Literal["conversation", "information", "action", "ambiguous"] = "ambiguous"
     clarification_question: str = ""
 
 
@@ -302,20 +303,58 @@ def _classify_task_intent(text: str) -> dict[str, Any]:
     response = client.chat.completions.create(
         model=os.getenv("HERMES_TASK_ROUTER_MODEL", os.getenv("HERMES_WEBSITE_BUILDER_MODEL", "gpt-5-mini")),
         messages=[
-            {"role": "system", "content": "You are Hermes intent router. Understand the user's meaning and choose exactly one route: chat for questions/conversation or ordinary execution; website only when the primary deliverable is a visual website or web application; video when the primary deliverable is a produced, edited, animated, narrated, dubbed, or otherwise composed video/media deliverable and the request needs a production workflow; agent when the primary deliverable is a reusable autonomous system that operates over time, makes decisions, has tools, memory, workflows, scheduled behavior, integrations, or a dedicated testable runtime. If a request includes both an interface and autonomous behavior, choose agent because the autonomous system is the primary deliverable. If a request includes video as a supporting asset for a website or agent, keep the route website or agent unless the video itself is the primary deliverable. Choose clarify when it is genuinely unclear whether the user wants a one-time execution or a reusable/recurring autonomous system, or whether media production is the primary deliverable. When route is video, also choose exactly one semantic pipeline from: talking-head, animated-explainer, screen-demo, clip-factory, podcast-repurpose, cinematic, animation, character-animation, hybrid, avatar-spokesperson, localization-dub, documentary-montage. Choose auto for every non-video route. Select the pipeline from the user's goal and supplied media, not from a required keyword. Set execution_mode to plan_only when the user asks for explanation, analysis, a plan, review, preview, or draft-only response, or explicitly prohibits creating files, calling tools, external actions, or paid generation. Set execution_mode to execute only when the user clearly asks Hermes to perform, create, edit, run, render, or deliver the work. A plan_only request must never be treated as permission to invoke tools or create files. Uncertainty markers such as may, might, perhaps, maybe, or an optional future repetition are evidence for clarify, not permission to infer a permanent system. A request to begin with a review, draft, preview, or approval before external action also favors clarify when the user's final operating mode is not settled. For clarify, write one concise question that resolves the specific ambiguity in the user's request; do not use a generic canned question. Do not require the user to use any particular word. Use the full context and implied goal. Return only JSON."},
+            {"role": "system", "content": (
+                "You are Hermes' semantic intent router. Interpret the whole message in context; "
+                "do not use keyword lists, phrase matching, or trigger words. First classify the "
+                "communicative intent as conversation (social exchange or acknowledgement), "
+                "information (the user wants an answer, explanation, or discussion), action "
+                "(the user is asking Hermes to perform a concrete operation), or ambiguous "
+                "(materially unclear what outcome or level of action is wanted). Distinguish "
+                "the user's speech act from words that merely describe an action. Conversation "
+                "and information requests are always route=chat and execution_mode=plan_only; "
+                "answer them naturally, directly, and without narrating a plan or claiming "
+                "work. Treat a polite question as an action only when its meaning clearly "
+                "requests the operation, not merely asks about ability. Use execution_mode=execute "
+                "only for a clear action request. If intent is ambiguous, prefer route=clarify, "
+                "execution_mode=plan_only, and ask one specific question in the user's language. "
+                "Never infer permission to execute from a topic, a hypothetical, a quoted request, "
+                "or a vague possibility. Choose exactly one route: chat for conversation, "
+                "information, or ordinary tasks; website only when the requested primary "
+                "deliverable is a visual website or web application; video when the requested "
+                "primary deliverable is produced, edited, animated, narrated, dubbed, or composed "
+                "video/media and needs a production workflow; agent when the primary deliverable "
+                "is a reusable autonomous system operating over time with decisions, tools, memory, "
+                "workflows, schedules, integrations, or a dedicated runtime; clarify when a material "
+                "choice remains unresolved. If both interface and autonomous behavior are requested, "
+                "choose agent. If video is only a supporting asset for a website or agent, retain "
+                "that route. For video choose one pipeline from talking-head, animated-explainer, "
+                "screen-demo, clip-factory, podcast-repurpose, cinematic, animation, "
+                "character-animation, hybrid, avatar-spokesperson, localization-dub, or "
+                "documentary-montage; use auto for other routes. A plan, review, explanation, "
+                "preview, or draft request is not permission to create or modify artifacts, call "
+                "tools, contact external services, or incur costs. Return only JSON."
+            )},
             {"role": "user", "content": text},
         ],
         # Reasoning models may spend completion budget before emitting the
         # small JSON object; 180 tokens can end with an empty length-truncated
         # message even for a simple intent decision.
         max_completion_tokens=1800,
-        response_format={"type": "json_schema", "json_schema": {"name": "task_intent", "strict": True, "schema": {"type": "object", "properties": {"route": {"type": "string", "enum": ["chat", "website", "video", "agent", "clarify"]}, "confidence": {"type": "number", "minimum": 0, "maximum": 1}, "goal": {"type": "string", "maxLength": 500}, "capabilities": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 120}}, "pipeline": {"type": "string", "enum": ["auto", "talking-head", "animated-explainer", "screen-demo", "clip-factory", "podcast-repurpose", "cinematic", "animation", "character-animation", "hybrid", "avatar-spokesperson", "localization-dub", "documentary-montage"]}, "execution_mode": {"type": "string", "enum": ["plan_only", "execute"]}, "clarification_question": {"type": "string", "maxLength": 400}}, "required": ["route", "confidence", "goal", "capabilities", "pipeline", "execution_mode", "clarification_question"], "additionalProperties": False}}},
+        response_format={"type": "json_schema", "json_schema": {"name": "task_intent", "strict": True, "schema": {"type": "object", "properties": {"route": {"type": "string", "enum": ["chat", "website", "video", "agent", "clarify"]}, "confidence": {"type": "number", "minimum": 0, "maximum": 1}, "goal": {"type": "string", "maxLength": 500}, "capabilities": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 120}}, "pipeline": {"type": "string", "enum": ["auto", "talking-head", "animated-explainer", "screen-demo", "clip-factory", "podcast-repurpose", "cinematic", "animation", "character-animation", "hybrid", "avatar-spokesperson", "localization-dub", "documentary-montage"]}, "execution_mode": {"type": "string", "enum": ["plan_only", "execute"]}, "intent_kind": {"type": "string", "enum": ["conversation", "information", "action", "ambiguous"]}, "clarification_question": {"type": "string", "maxLength": 400}}, "required": ["route", "confidence", "goal", "capabilities", "pipeline", "execution_mode", "intent_kind", "clarification_question"], "additionalProperties": False}}},
     )
     content = response.choices[0].message.content or ""
     if not content.strip():
         raise RuntimeError("Intent router returned an empty response")
-    result = TaskIntent.model_validate_json(content)
-    return result.model_dump()
+    result = TaskIntent.model_validate_json(content).model_dump()
+    if result["intent_kind"] in {"conversation", "information"}:
+        result.update(route="chat", execution_mode="plan_only", capabilities=[], pipeline="auto", clarification_question="")
+    elif result["intent_kind"] == "ambiguous":
+        result.update(execution_mode="plan_only", capabilities=[], pipeline="auto")
+        if result["clarification_question"].strip():
+            result["route"] = "clarify"
+        else:
+            result.update(route="chat", clarification_question="")
+    return result
 
 
 def _credential_values() -> dict[str, str]:

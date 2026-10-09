@@ -46,8 +46,11 @@ describe("Ethos chat UI contract", () => {
   });
 
   it("keeps ordinary questions text-only unless execution is requested", () => {
-    expect(page).toContain("Casual-response policy: answer the user's question directly in text.");
+    expect(page).toContain("Intent policy: interpret the user's actual meaning");
     expect(page).toContain("Do not call tools, create or modify files");
+    expect(page).toContain('surface: "dashboard", execution_mode: turnExecutionMode');
+    expect(page).toContain("intentAllowsExecution(intent)");
+    expect(page).not.toContain("requiresExecutionTools");
   });
 
   it("blocks executable video until video_generate is visible and returns a verified artifact", () => {

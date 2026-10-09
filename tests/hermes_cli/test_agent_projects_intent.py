@@ -13,6 +13,7 @@ class FakeCompletions:
     def create(self, **kwargs):
         assert kwargs["response_format"]["json_schema"]["schema"]["properties"]["route"]["enum"] == ["chat", "website", "video", "agent", "clarify"]
         assert kwargs["response_format"]["json_schema"]["schema"]["properties"]["execution_mode"]["enum"] == ["plan_only", "execute"]
+        assert kwargs["response_format"]["json_schema"]["schema"]["properties"]["intent_kind"]["enum"] == ["conversation", "information", "action", "ambiguous"]
         return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=self.content))])
 
 
@@ -23,12 +24,13 @@ class FakeClient:
 
 def test_semantic_router_parses_clarify_intent(monkeypatch):
     payload = {
-        "route": "clarify",
+        "route": "website",
         "confidence": 0.91,
         "goal": "determine one-time versus recurring execution",
         "capabilities": ["clarification"],
         "pipeline": "auto",
         "execution_mode": "plan_only",
+        "intent_kind": "ambiguous",
         "clarification_question": "هل تريد تنفيذ المهمة مرة واحدة أم تشغيلها تلقائيًا؟",
     }
     monkeypatch.setattr("openai.OpenAI", lambda **kwargs: FakeClient(json.dumps(payload)))
@@ -38,6 +40,8 @@ def test_semantic_router_parses_clarify_intent(monkeypatch):
     assert result["route"] == "clarify"
     assert result["confidence"] == pytest.approx(0.91)
     assert result["clarification_question"].startswith("هل تريد")
+    assert result["capabilities"] == []
+    assert result["pipeline"] == "auto"
 
 
 def test_semantic_router_rejects_empty_model_response(monkeypatch):
@@ -55,6 +59,7 @@ def test_semantic_router_prioritizes_agent_for_mixed_conversation_and_build_requ
         "capabilities": ["conversation", "tools", "memory"],
         "pipeline": "auto",
         "execution_mode": "execute",
+        "intent_kind": "action",
         "clarification_question": "",
     }
     monkeypatch.setattr("openai.OpenAI", lambda **kwargs: FakeClient(json.dumps(payload)))
@@ -69,6 +74,27 @@ def test_semantic_router_prioritizes_agent_for_mixed_conversation_and_build_requ
     assert result["clarification_question"] == ""
 
 
+def test_semantic_router_forces_non_action_intents_to_chat_without_execution(monkeypatch):
+    payload = {
+        "route": "agent",
+        "confidence": 0.99,
+        "goal": "the user is making a social conversational remark",
+        "capabilities": ["tools", "memory"],
+        "pipeline": "auto",
+        "execution_mode": "execute",
+        "intent_kind": "conversation",
+        "clarification_question": "",
+    }
+    monkeypatch.setattr("openai.OpenAI", lambda **kwargs: FakeClient(json.dumps(payload)))
+
+    result = agent_projects._classify_task_intent("a conversational opening with no requested operation")
+
+    assert result["intent_kind"] == "conversation"
+    assert result["route"] == "chat"
+    assert result["execution_mode"] == "plan_only"
+    assert result["capabilities"] == []
+
+
 def test_semantic_router_selects_video_pipeline(monkeypatch):
     payload = {
         "route": "video",
@@ -77,6 +103,7 @@ def test_semantic_router_selects_video_pipeline(monkeypatch):
         "capabilities": ["video editing", "music"],
         "pipeline": "cinematic",
         "execution_mode": "execute",
+        "intent_kind": "action",
         "clarification_question": "",
     }
     monkeypatch.setattr("openai.OpenAI", lambda **kwargs: FakeClient(json.dumps(payload)))
@@ -96,6 +123,7 @@ def test_semantic_router_executes_arabic_thirty_second_explainer(monkeypatch):
         "capabilities": ["video generation", "Arabic narration", "composition"],
         "pipeline": "animated-explainer",
         "execution_mode": "execute",
+        "intent_kind": "action",
         "clarification_question": "",
     }
     monkeypatch.setattr("openai.OpenAI", lambda **kwargs: FakeClient(json.dumps(payload)))
@@ -116,6 +144,7 @@ def test_intent_endpoint_falls_back_to_chat_when_model_unavailable(monkeypatch):
     assert result.route == "chat"
     assert result.confidence == 0
     assert result.execution_mode == "plan_only"
+    assert result.intent_kind == "ambiguous"
     assert result.clarification_question == ""
 
 

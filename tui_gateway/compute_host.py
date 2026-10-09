@@ -233,8 +233,14 @@ class ComputeHost:
                 hermes_undo.on_user_message_appended(session["session_key"])
             with contextlib.suppress(Exception):
                 server._persist_branch_seed(session)
+            turn_kwargs = {}
+            if frame.get("dashboard_execution_mode") in {"plan_only", "execute"}:
+                turn_kwargs["dashboard_execution_mode"] = frame["dashboard_execution_mode"]
+            if frame.get("client_surface") in {"dashboard", "hud", ""}:
+                turn_kwargs["client_surface"] = frame["client_surface"]
             server._run_prompt_submit(
-                request_id, sid, session, text, display_kind=frame.get("display_kind") or None)
+                request_id, sid, session, text, display_kind=frame.get("display_kind") or None,
+                **turn_kwargs)
             run_thread = session.get("_run_thread")
             if run_thread is not None and hasattr(run_thread, "join"):
                 while run_thread.is_alive():

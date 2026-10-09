@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildOpenMontageVideoInstruction,
-  isVideoCreationRequest,
+  executionModeForTurn,
+  intentAllowsExecution,
   validateVideoGenerationResult,
   videoExecutionPreflightBlocker,
   videoToolIsAvailable,
@@ -10,18 +11,35 @@ import {
   type VideoPreflight,
 } from "./task-intent";
 
-describe("video intent routing", () => {
-  it("recognizes direct Arabic and English video generation requests but not planning-only asks", () => {
-    expect(isVideoCreationRequest("أنشئ لي فيديو قصيراً عن Hermes")).toBe(true);
-    expect(isVideoCreationRequest("Generate a 15 second video about GitHub")).toBe(true);
-    expect(isVideoCreationRequest("اكتب سيناريو لفيديو عن GitHub")) .toBe(false);
-    expect(isVideoCreationRequest("How do I create a video?")) .toBe(false);
+describe("semantic execution gate", () => {
+  const intent = (intent_kind: TaskIntent["intent_kind"], execution_mode: TaskIntent["execution_mode"]): TaskIntent => ({
+    route: "chat",
+    confidence: 0.99,
+    intent_kind,
+    goal: "",
+    capabilities: [],
+    pipeline: "auto",
+    execution_mode,
+    clarification_question: "",
   });
 
+  it("allows tools only for a semantic action explicitly classified for execution", () => {
+    expect(intentAllowsExecution(intent("action", "execute"))).toBe(true);
+    expect(executionModeForTurn(intent("action", "execute"))).toBe("execute");
+    for (const kind of ["conversation", "information", "ambiguous"] as const) {
+      expect(intentAllowsExecution(intent(kind, "execute"))).toBe(false);
+      expect(executionModeForTurn(intent(kind, "execute"))).toBe("plan_only");
+    }
+    expect(intentAllowsExecution(intent("action", "plan_only"))).toBe(false);
+  });
+});
+
+describe("video intent routing", () => {
   it("builds hidden production guidance from the semantic intent", () => {
     const intent: TaskIntent = {
       route: "video",
       confidence: 0.94,
+      intent_kind: "action",
       goal: "Create a short launch story from the supplied footage",
       capabilities: ["video editing", "narration"],
       pipeline: "cinematic",
@@ -48,6 +66,7 @@ describe("video intent routing", () => {
     const intent: TaskIntent = {
       route: "video",
       confidence: 0.9,
+      intent_kind: "action",
       goal: "Make a narrated explainer",
       capabilities: ["narration"],
       pipeline: "animated-explainer",
@@ -83,6 +102,7 @@ describe("video intent routing", () => {
     const instruction = buildOpenMontageVideoInstruction({
       route: "video",
       confidence: 0.8,
+      intent_kind: "action",
       goal: "Produce the requested media",
       capabilities: [],
       pipeline: "future-workflow",

@@ -10,10 +10,28 @@ post-turn follow-ups (queued prompt, goal continuation, notifications).
 from __future__ import annotations
 
 import dataclasses
+import contextlib
 
 from .method_ctx import HandlerRegistry, bind_module
 
 _registry = HandlerRegistry()
+
+
+@contextlib.contextmanager
+def _dashboard_tool_gate(agent, dashboard_turn: bool, execution_mode: str | None):
+    """Temporarily remove every toolset for a dashboard plan-only turn."""
+    if not dashboard_turn or execution_mode != "plan_only":
+        yield
+        return
+    original_toolsets = getattr(agent, "enabled_toolsets", None)
+    try:
+        agent.enabled_toolsets = []
+    except Exception as exc:
+        raise RuntimeError("Could not enforce dashboard plan-only tool policy") from exc
+    try:
+        yield
+    finally:
+        agent.enabled_toolsets = original_toolsets
 
 
 def _hook_failure(what: str, exc: BaseException) -> None:
@@ -536,27 +554,30 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
     if take_speech_interrupted():
         run_message = _prepend_note(run_message, SPEECH_INTERRUPTED_NOTE)
     run_message = _prepend_note(run_message, _pending_reaction_notes(session))
-    # Only execution-oriented requests need a visible plan. Greetings, short questions, and
-    # ordinary conversation must not receive a generic checklist or be marked as a task.
-    import re
-    execution_signal = isinstance(prompt, str) and bool(re.search(
-        r"(?:افحص|حلل|حلّل|عدّل|عدل|أنشئ|انشئ|ابنِ|ابني|ثبّت|ثبت|شغّل|شغل|نفّذ|نفذ|"
-        r"راجع|ابحث|اقرأ|اكتب|برمج|اختبر|أصلح|اصلح|احذف|أضف|اضف|اربط|فعّل|فعل|"
-        r"أنشر|انشر|حوّل|حول|نزّل|نزل|شغّل|شغل|قم|أرسل|ارسل|افتح|أنشئ|deploy|build|test|install|"
-        r"inspect|analy[sz]e|modify|create|implement|debug|run|execute|review|fix|delete|add|"
-        r"connect|enable|publish|convert|download|start|send|open|file|files|repo|repository|"
-        r"project|code|github|terminal|browser|api|مستودع|مشروع|ملف|كود|موقع|اعتماديات|اختبارات)",
-        prompt, re.IGNORECASE))
-    simple_greeting = isinstance(prompt, str) and bool(re.fullmatch(
-        r"\s*(?:هلا(?:\s+والله)?|أهلا|أهلًا|اهلا|مرحبا|مرحبًا|السلام عليكم|السلامعليكم|hello|hi|hey)[!！،,؟? .]*\s*",
-        prompt, re.IGNORECASE))
-    casual_conversation = isinstance(prompt, str) and bool(re.match(
-        r"\s*(?:هل|كيف|لماذا|ماذا|ما هو|ما هي|من هو|من هي|أين|متى|هل يمكنك|يمكنك أن|أريد أن أعرف|اشرح|وضح|فسر|ما رأيك|تحدث عن|ساعدني في فهم|tell me|what is|why|how|can you explain|do you think)\b",
-        prompt, re.IGNORECASE))
-    # Any actionable request gets the concise opening, including polite questions
-    # such as “هل يمكنك إنشاء…؟”. Only greetings and genuinely conversational
-    # questions without an execution signal stay on the no-plan path.
-    plan_required = bool(execution_signal and not simple_greeting)
+    dashboard_mode = session.get("_dashboard_execution_mode") if session.get("client_surface") == "dashboard" else None
+    if dashboard_mode in {"plan_only", "execute"}:
+        # The dashboard's semantic router owns this decision; never infer it from vocabulary.
+        simple_greeting = False
+        casual_conversation = False
+        plan_required = dashboard_mode == "execute"
+    else:
+        # Legacy heuristic retained only for non-dashboard Gateway clients.
+        import re
+        execution_signal = isinstance(prompt, str) and bool(re.search(
+            r"(?:افحص|حلل|حلّل|عدّل|عدل|أنشئ|انشئ|ابنِ|ابني|ثبّت|ثبت|شغّل|شغل|نفّذ|نفذ|"
+            r"راجع|ابحث|اقرأ|اكتب|برمج|اختبر|أصلح|اصلح|احذف|أضف|اضف|اربط|فعّل|فعل|"
+            r"أنشر|انشر|حوّل|حول|نزّل|نزل|شغّل|شغل|قم|أرسل|ارسل|افتح|أنشئ|deploy|build|test|install|"
+            r"inspect|analy[sz]e|modify|create|implement|debug|run|execute|review|fix|delete|add|"
+            r"connect|enable|publish|convert|download|start|send|open|file|files|repo|repository|"
+            r"project|code|github|terminal|browser|api|مستودع|مشروع|ملف|كود|موقع|اعتماديات|اختبارات)",
+            prompt, re.IGNORECASE))
+        simple_greeting = isinstance(prompt, str) and bool(re.fullmatch(
+            r"\s*(?:هلا(?:\s+والله)?|أهلا|أهلًا|اهلا|مرحبا|مرحبًا|السلام عليكم|السلامعليكم|hello|hi|hey)[!！،,؟? .]*\s*",
+            prompt, re.IGNORECASE))
+        casual_conversation = isinstance(prompt, str) and bool(re.match(
+            r"\s*(?:هل|كيف|لماذا|ماذا|ما هو|ما هي|من هو|من هي|أين|متى|هل يمكنك|يمكنك أن|أريد أن أعرف|اشرح|وضح|فسر|ما رأيك|تحدث عن|ساعدني في فهم|tell me|what is|why|how|can you explain|do you think)\b",
+            prompt, re.IGNORECASE))
+        plan_required = bool(execution_signal and not simple_greeting)
     session["simple_greeting"] = simple_greeting
     session["casual_conversation"] = casual_conversation
     session["planning_required"] = plan_required
@@ -863,18 +884,32 @@ def _run_prompt_submit(
     rid, sid: str, session: dict, text: Any, *, display_kind: str | None = None,
     display_metadata: dict | None = None, image_paths: list[str] | None = None,
     queued_prompt_generation: int | None = None,
+    dashboard_execution_mode: str | None = None,
+    client_surface: str | None = None,
     terminal_callback: Callable[[dict[str, Any]], None] | None = None) -> bool:
     admitted = _admit_prompt_turn(sid, session, text, image_paths, queued_prompt_generation)
     if admitted is None:
         return False
     images, agent = admitted
+    if client_surface in {"dashboard", "hud", ""}:
+        session["client_surface"] = client_surface
+    dashboard_turn = (
+        session.get("client_surface") == "dashboard"
+        or dashboard_execution_mode in {"plan_only", "execute"})
+    if dashboard_turn:
+        session["client_surface"] = "dashboard"
+        if dashboard_execution_mode not in {"plan_only", "execute"}:
+            dashboard_execution_mode = (
+                session.get("_dashboard_execution_mode", "plan_only")
+                if display_kind == "auto_continue" else "plan_only")
+        session["_dashboard_execution_mode"] = dashboard_execution_mode
     import re
-    raw_simple_greeting = isinstance(text, str) and bool(re.fullmatch(
+    raw_simple_greeting = not dashboard_turn and isinstance(text, str) and bool(re.fullmatch(
         r"\s*(?:هلا(?:\s+والله)?|أهلا|أهلًا|اهلا|مرحبا|مرحبًا|السلام عليكم|السلامعليكم|hello|hi|hey)[!！،,؟? .]*\s*",
         text, re.IGNORECASE))
-    raw_attention_request = isinstance(text, str) and bool(re.fullmatch(
+    raw_attention_request = not dashboard_turn and isinstance(text, str) and bool(re.fullmatch(
         r"\s*(?:اسمع(?:ني)?|هل تسمعني|انتبه)[!！،,؟? .]*\s*", text, re.IGNORECASE))
-    raw_casual_conversation = isinstance(text, str) and bool(re.match(
+    raw_casual_conversation = not dashboard_turn and isinstance(text, str) and bool(re.match(
         r"\s*(?:هل|كيف|لماذا|ماذا|ما هو|ما هي|من هو|من هي|أين|متى|هل يمكنك|يمكنك أن|أريد أن أعرف|اشرح|وضح|فسر|ما رأيك|تحدث عن|ساعدني في فهم|tell me|what is|why|how|can you explain|do you think)\b",
         text, re.IGNORECASE))
     session["raw_simple_greeting"] = raw_simple_greeting
@@ -907,7 +942,7 @@ def _run_prompt_submit(
         st.marker_key = _record_turn_marker(session, text)
         goal_followup = None
         try:
-            constrained = re.fullmatch(
+            constrained = None if dashboard_turn else re.fullmatch(
                 r"\s*أجب\s+بكلمة\s+واحدة\s+فقط\s*:\s*(\S+)\s*", str(text))
             prepared = _prepare_turn_input(sid, session, st, text, images)
             if prepared is None:
@@ -924,7 +959,7 @@ def _run_prompt_submit(
                 if status == "complete":
                     _after_complete_turn(sid, session, st, raw)
                 return
-            if session.pop("raw_simple_greeting", False) or session.pop("simple_greeting", False):
+            if not dashboard_turn and (session.pop("raw_simple_greeting", False) or session.pop("simple_greeting", False)):
                 greeting = ("أهلًا وسهلًا! كيف يمكنني مساعدتك اليوم?"
                             if any("\u0600" <= ch <= "\u06ff" for ch in str(prompt))
                             else "Hello! How can I help you today?")
@@ -937,7 +972,7 @@ def _run_prompt_submit(
                 if status == "complete":
                     _after_complete_turn(sid, session, st, raw)
                 return
-            if session.pop("raw_attention_request", False):
+            if not dashboard_turn and session.pop("raw_attention_request", False):
                 _complete_local_response(
                     session, st, text, prompt, "نعم، أسمعك. تفضل.", images, run_message)
                 status_note = _absorb_turn_result(
@@ -951,9 +986,10 @@ def _run_prompt_submit(
             skip_opening = (not session.get("planning_required")
                             or session.pop("raw_casual_conversation", False)
                             or session.pop("casual_conversation", False))
-            _invoke_agent(
-                sid, session, st, prompt, run_message, streamer, images, display_kind,
-                display_metadata, skip_opening=skip_opening)
+            with _dashboard_tool_gate(st.agent, dashboard_turn, dashboard_execution_mode):
+                _invoke_agent(
+                    sid, session, st, prompt, run_message, streamer, images, display_kind,
+                    display_metadata, skip_opening=skip_opening)
             status_note = _absorb_turn_result(
                 sid, session, st, text, display_kind, display_metadata)
             payload, raw, status = _complete_turn_payload(session, st, status_note, cols)

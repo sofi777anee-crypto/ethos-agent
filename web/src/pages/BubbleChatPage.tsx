@@ -42,7 +42,7 @@ import { friendlyError, isTechnicalProviderError, type UserFacingError } from "@
 import { safeMarkdownUrl } from "@/lib/security";
 import { websiteProjectsApi, type WebsiteProject } from "@/lib/website-projects";
 import { agentProjectsApi, type AgentAttachmentInput, type AgentCollaborator, type AgentProject, type AgentRunHistory, type AgentRunResult, useAgentPreviewTicket } from "@/lib/agent-projects";
-import { buildOpenMontageVideoInstruction, checkVideoPreflight, classifyTaskIntent, isVideoCreationRequest, validateVideoGenerationResult, videoExecutionPreflightBlocker, videoToolIsAvailable, type TaskIntent, type VideoPreflight, type VideoGenerationProof } from "@/lib/task-intent";
+import { buildOpenMontageVideoInstruction, checkVideoPreflight, classifyTaskIntent, executionModeForTurn, intentAllowsExecution, validateVideoGenerationResult, videoExecutionPreflightBlocker, videoToolIsAvailable, type TaskIntent, type VideoPreflight, type VideoGenerationProof } from "@/lib/task-intent";
 import { AGENT_MODE_PROFILES, agentModeFromReasoningEffort, resolveAgentMode, videoExecutionBlocker, videoExecutionIsRestricted, type AgentMode } from "@/lib/agent-modes";
 import { WebsiteProjectResultCard, type WebsiteProjectAction } from "@/components/WebsiteProjectResultCard";
 import { AgentModePicker } from "@/components/AgentModePicker";
@@ -379,17 +379,6 @@ function recoveryHint(error: string): string {
   if (normalized.includes("schema") || normalized.includes("invalid_request")) return "The previous request had an incompatible schema. Use the simplest compatible tool call and validate arguments before retrying.";
   if (normalized.includes("test") || normalized.includes("check") || normalized.includes("build")) return "A verification step failed. Inspect the exact failure, make the smallest corrective change, and rerun only the relevant check.";
   return "The previous attempt failed. Inspect its last result, preserve completed work, choose a different safe approach, and verify before reporting completion.";
-}
-
-function routingHint(text: string): string {
-  const normalized = text.toLowerCase();
-  if (/(search|بحث|ابحث|مصدر|source|latest|أحدث)/.test(normalized)) return "Route this task through web search/extraction first; do not use terminal or browser interaction unless the source requires it.";
-  if (/(file|ملف|code|كود|repo|مستودع|build|test|اختبار)/.test(normalized)) return "Route this task through file/terminal tools first; keep browser and external search deferred unless explicitly needed.";
-  if (/(browser|متصفح|website|موقع|login|تسجيل دخول)/.test(normalized)) return "Route this task through browser tools first; preserve the current authenticated session and verify the final page state.";
-  return "Classify the task before choosing tools. Start with the narrowest relevant toolset, defer unrelated tools, and verify each external side effect.";
-}
-function requiresExecutionTools(text: string): boolean {
-  return /(search|بحث|ابحث|مصدر|source|latest|أحدث|file|ملف|code|كود|repo|مستودع|build|test|اختبار|browser|متصفح|website|موقع|login|تسجيل دخول|create|إنشاء|أنشئ|نفذ|افعل|اكتب|عدّل|شغّل|schedule|جدول|مجدول|تذكير)/i.test(text);
 }
 
 function downloadablePaths(content: string): string[] {
@@ -2427,46 +2416,35 @@ export default function BubbleChatPage() {
     setIntentRouting(true);
     const restrictedVideoMode = videoExecutionIsRestricted(agentModeRef.current, flexActiveRef.current);
     if (options.isResume && checkpoint?.videoPipeline && restrictedVideoMode) {
-      const resumeIntent: TaskIntent = { route: "video", confidence: 1, goal: text, capabilities: [], pipeline: checkpoint.videoPipeline, execution_mode: "execute", clarification_question: "" };
+      const resumeIntent: TaskIntent = { route: "video", confidence: 1, intent_kind: "action", goal: text, capabilities: [], pipeline: checkpoint.videoPipeline, execution_mode: "execute", clarification_question: "" };
       reportVideoBlocker(text, videoExecutionBlocker(agentModeRef.current, flexActiveRef.current), resumeIntent, true, "mode_restricted");
       setIntentRouting(false);
       return;
     }
-    if (textOverride && !options.isResume && restrictedVideoMode) {
-      let retryIntent: TaskIntent | null = null;
-      try { retryIntent = await classifyTaskIntent(text); } catch { /* direct-language fallback below */ }
-      const retryPlanOnly = retryIntent?.route === "video" && retryIntent.execution_mode === "plan_only";
-      const retryRequestsVideo = retryIntent?.route === "video" && retryIntent.execution_mode !== "plan_only";
-      if (!retryPlanOnly && (retryRequestsVideo || isVideoCreationRequest(text))) {
-        const blockedIntent = retryIntent?.route === "video"
-          ? retryIntent
-          : { route: "video" as const, confidence: 1, goal: text, capabilities: [], pipeline: "auto", execution_mode: "execute" as const, clarification_question: "" };
-        reportVideoBlocker(text, videoExecutionBlocker(agentModeRef.current, flexActiveRef.current), blockedIntent, options.suppressUserBubble, "mode_restricted");
-        setIntentRouting(false);
-        return;
-      }
+    let turnIntent: TaskIntent = { route: "chat", confidence: 0, intent_kind: "ambiguous", goal: "", capabilities: [], pipeline: "auto", execution_mode: "plan_only", clarification_question: "" };
+    if (text && !options.isResume) {
+      try { turnIntent = await classifyTaskIntent(text); } catch { /* fail closed: do not infer execution when routing is unavailable */ }
+    }
+    const planOnlyVideo = turnIntent.route === "video" && turnIntent.execution_mode === "plan_only";
+    const requestsVideoExecution = turnIntent.route === "video" && intentAllowsExecution(turnIntent);
+    if (!options.isResume && restrictedVideoMode && !planOnlyVideo && requestsVideoExecution) {
+      const blockedIntent = turnIntent.route === "video"
+        ? turnIntent
+        : { route: "video" as const, confidence: 1, intent_kind: "action" as const, goal: text, capabilities: [], pipeline: "auto", execution_mode: "execute" as const, clarification_question: "" };
+      reportVideoBlocker(text, videoExecutionBlocker(agentModeRef.current, flexActiveRef.current), blockedIntent, options.suppressUserBubble, "mode_restricted");
+      setIntentRouting(false);
+      return;
     }
     if (options.isResume && checkpoint?.videoPipeline && !videoProductionInstructionRef.current) {
       videoWorkflowRef.current = { pipeline: checkpoint.videoPipeline, stage: checkpoint.videoStage || checkpoint.lastStep || "resume", preflightStatus: checkpoint.videoPreflightStatus || "previously_checked" };
       videoExecutionRequestedRef.current = true;
-      videoProductionInstructionRef.current = buildOpenMontageVideoInstruction({ route: "video", confidence: 1, goal: text, capabilities: [], pipeline: checkpoint.videoPipeline, execution_mode: "execute", clarification_question: "" });
+      videoProductionInstructionRef.current = buildOpenMontageVideoInstruction({ route: "video", confidence: 1, intent_kind: "action", goal: text, capabilities: [], pipeline: checkpoint.videoPipeline, execution_mode: "execute", clarification_question: "" });
     }
     if (!textOverride && text) {
-      let intent: Awaited<ReturnType<typeof classifyTaskIntent>> = { route: "chat", confidence: 0, goal: "", capabilities: [], pipeline: "auto", execution_mode: "execute", clarification_question: "" };
       videoProductionInstructionRef.current = "";
       videoWorkflowRef.current = null;
       videoExecutionRequestedRef.current = false;
-      try { intent = await classifyTaskIntent(text); } catch { /* semantic routing is optional; normal chat remains available */ }
-      const planOnlyVideo = intent.route === "video" && intent.execution_mode === "plan_only";
-      const requestsVideoExecution = intent.route === "video" && intent.execution_mode !== "plan_only";
-      if (restrictedVideoMode && !planOnlyVideo && (requestsVideoExecution || isVideoCreationRequest(text))) {
-        const blockedIntent = intent.route === "video"
-          ? intent
-          : { route: "video" as const, confidence: 1, goal: text, capabilities: [], pipeline: "auto", execution_mode: "execute" as const, clarification_question: "" };
-        reportVideoBlocker(text, videoExecutionBlocker(agentModeRef.current, flexActiveRef.current), blockedIntent, options.suppressUserBubble, "mode_restricted");
-        setIntentRouting(false);
-        return;
-      }
+      const intent = turnIntent;
       if (intent.confidence >= 0.65 && intent.route === "clarify" && intent.clarification_question.trim()) {
         setIntentRouting(false);
         setDraft("");
@@ -2476,20 +2454,20 @@ export default function BubbleChatPage() {
         ]);
         return;
       }
-      if (intent.confidence >= 0.65 && intent.route === "agent") {
+      if (intent.confidence >= 0.65 && intentAllowsExecution(intent) && intent.route === "agent") {
         setIntentRouting(false);
         setDraft("");
         void runAgentBuilderRequest(text);
         return;
       }
-      if (intent.confidence >= 0.65 && intent.route === "website") {
+      if (intent.confidence >= 0.65 && intentAllowsExecution(intent) && intent.route === "website") {
         setIntentRouting(false);
         setDraft("");
         void runWebsiteBuilderRequest(text);
         return;
       }
       if (intent.confidence >= 0.65 && intent.route === "video") {
-        if (intent.execution_mode === "plan_only") {
+        if (!intentAllowsExecution(intent)) {
           videoExecutionRequestedRef.current = false;
           videoWorkflowRef.current = null;
           videoProductionInstructionRef.current = buildOpenMontageVideoInstruction(intent);
@@ -2508,7 +2486,7 @@ export default function BubbleChatPage() {
       }
     }
     if (options.isResume && videoExecutionRequestedRef.current && videoWorkflowRef.current) {
-      const resumeIntent: TaskIntent = { route: "video", confidence: 1, goal: text, capabilities: [], pipeline: videoWorkflowRef.current.pipeline, execution_mode: "execute", clarification_question: "" };
+      const resumeIntent: TaskIntent = { route: "video", confidence: 1, intent_kind: "action", goal: text, capabilities: [], pipeline: videoWorkflowRef.current.pipeline, execution_mode: "execute", clarification_question: "" };
       const readiness = await inspectVideoReadiness(gateway, sessionId, resumeIntent);
       if (readiness.blocker) {
         reportVideoBlocker(text, readiness.blocker, resumeIntent, true, readiness.preflight?.status || "unavailable");
@@ -2521,7 +2499,9 @@ export default function BubbleChatPage() {
     }
     setIntentRouting(false);
     pendingToolDescriptionRef.current = null;
-    casualRequestRef.current = !(videoExecutionRequestedRef.current || requiresExecutionTools(text));
+    const turnExecutionMode = options.isResume || attachments.length > 0 ? "execute" : executionModeForTurn(turnIntent);
+    const executionTask = videoExecutionRequestedRef.current || turnExecutionMode === "execute" || attachments.length > 0;
+    casualRequestRef.current = !executionTask;
     startTask();
     setError(null);
     const attachmentContext = attachments.length > 0
@@ -2546,7 +2526,6 @@ export default function BubbleChatPage() {
       // briefly dropped. Reconnect before submitting so an attachment never
       // turns into the misleading generic "Ethos unavailable" error.
       await gateway.connect();
-      const executionTask = videoExecutionRequestedRef.current || requiresExecutionTools(text) || attachments.length > 0;
       const languageInstruction = executionTask
         ? "\n\nExecution-language preference: Write the execution plan and progress steps primarily in Arabic. Use English only when it is the correct technical term, such as tool names, commands, file paths, code, URLs, test output, or unavoidable API/status labels. Do not force-translate technical tokens, and do not change the language of the final answer unless the user asks."
         : "";
@@ -2554,18 +2533,18 @@ export default function BubbleChatPage() {
         ? "\n\nWork autonomously: after making changes, run the relevant checks or tests, inspect failures, fix them, and repeat verification before reporting completion. Do not stop at the first error."
         : "";
       const modeInstruction = executionTask ? `\n\n${AGENT_MODE_PROFILES[agentModeRef.current].instruction}` : "";
-      const repositoryInstruction = connectedRepository
+      const repositoryInstruction = executionTask && connectedRepository
         ? `\n\nGitHub repository selected by the user: ${connectedRepository.name} (${connectedRepository.url}). Treat this repository as the target for this task. Use the authenticated GitHub CLI to inspect or clone it into the active workspace if it is not already available, and make requested changes only in that repository. Never push, publish, or create a pull request unless the user explicitly asks.`
         : "";
       const routeInstruction = videoProductionInstructionRef.current
         ? `\n\n${videoProductionInstructionRef.current}`
-        : executionTask ? `\n\nTool routing policy: ${routingHint(text)}` : "";
+        : executionTask ? "\n\nTool selection policy: infer the smallest relevant toolset from the user's intended outcome, and verify results before reporting completion." : "";
       const casualInstruction = !executionTask && !videoProductionInstructionRef.current
-        ? "\n\nCasual-response policy: answer the user's question directly in text. Do not call tools, create or modify files, browse externally, generate media, or claim that an action was performed unless the user explicitly requests execution."
+        ? "\n\nIntent policy: interpret the user's actual meaning and respond naturally in the same language. When the message is conversational or informational, address it directly instead of describing a hypothetical action or execution plan. Do not call tools, create or modify files, browse externally, generate media, or claim an action was performed."
         : "";
       const retryInstruction = options.isAutoRetry && executionTask ? `\n\nThis is an automatic recovery attempt. ${options.recoveryHint || "Inspect the previous failure, choose a different safe approach, and verify the result."}` : "";
       const resumeInstruction = options.isResume && executionTask ? `\n\nResume from the saved checkpoint${checkpoint?.lastStep ? ` after step: ${checkpoint.lastStep}` : ""}${checkpoint?.videoPipeline ? `; video workflow=${checkpoint.videoPipeline}; recorded video stage=${checkpoint.videoStage || "unknown"}` : ""}. Inspect the current session state first; preserve completed work and continue only from the last verified state. Do not repeat completed media generation.` : "";
-      await gateway.request("prompt.submit", { session_id: sessionId, text: `${text || "Please inspect the attached file(s)."}${repositoryInstruction}${languageInstruction}${attachmentContext}${routeInstruction}${casualInstruction}${modeInstruction}${repairInstruction}${retryInstruction}${resumeInstruction}` });
+      await gateway.request("prompt.submit", { session_id: sessionId, surface: "dashboard", execution_mode: turnExecutionMode, text: `${text || "Please inspect the attached file(s)."}${repositoryInstruction}${languageInstruction}${attachmentContext}${routeInstruction}${casualInstruction}${modeInstruction}${repairInstruction}${retryInstruction}${resumeInstruction}` });
       setAttachments([]);
     }
     catch (reason: unknown) { setError(friendlyError(reason, "تعذر إرسال الرسالة.")); }
