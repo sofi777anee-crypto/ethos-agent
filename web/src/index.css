@@ -3885,3 +3885,48 @@ html[dir="rtl"] {
   .ethos-chat-header { inset-block-start: .5rem; inset-inline-end: .7rem; }
   .ethos-chat-header .ethos-model-chip { min-height: 1.85rem; padding-inline: .55rem; font-size: .62rem; }
 }
+
+/* Final conversation hierarchy: assistant output is open canvas content; user input is the only bubble. */
+.hermes-message-row:not(.is-user):not(.is-system) {
+  justify-content: flex-start;
+  width: 100%;
+}
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-message-column {
+  width: min(100%, 58rem);
+  max-width: 100%;
+  align-items: stretch;
+  text-align: start;
+}
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-message-card,
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-message-card.is-agent {
+  width: 100% !important;
+  padding: .2rem 0 .35rem !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #273142;
+}
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-message-card > div:first-child { display: none !important; }
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-message-card .hermes-markdown-content {
+  color: #354052;
+  font-size: 1rem;
+  line-height: 1.9;
+}
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-message-card .hermes-markdown-content p { margin: .55rem 0; color: #354052; }
+.hermes-message-row:not(.is-user):not(.is-system) .hermes-message-card .hermes-markdown-content strong { color: #172033; }
+.hermes-message-row.is-user .hermes-message-card {
+  width: auto !important;
+  max-width: min(38rem, 82%);
+  border: 1px solid #d9dee7 !important;
+  border-radius: 1rem 1rem .25rem 1rem !important;
+  background: #f1f3f5 !important;
+  box-shadow: 0 3px 10px rgb(15 23 42 / 5%) !important;
+  color: #273142;
+}
+.hermes-message-row.is-user .hermes-message-card p { color: #273142; }
+.hermes-message-row:not(.is-user):not(.is-system) > .hermes-message-avatar { display: none !important; }
+@media (max-width: 640px) {
+  .hermes-message-row:not(.is-user):not(.is-system) .hermes-message-card .hermes-markdown-content { font-size: .96rem; line-height: 1.8; }
+  .hermes-message-row.is-user .hermes-message-card { max-width: 88%; }
+}
