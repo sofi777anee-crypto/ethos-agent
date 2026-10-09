@@ -3418,3 +3418,84 @@ html[dir="rtl"] {
 .ethos-composer-actions-menu button:disabled { cursor: not-allowed; color: #9ca3af; opacity: .65; }
 .ethos-composer-actions-menu button svg { flex: 0 0 auto; color: #6b7280; }
 @media (max-width: 640px) { .ethos-composer-actions-menu { inset-inline-start: auto; inset-inline-end: 0; } }
+
+
+/* Modern inline composer: one quiet row, with a floating icon dock for (+). */
+.ethos-composer-toolbar { flex-wrap: nowrap !important; align-items: center; }
+.ethos-composer-tools { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; align-items: center; }
+.ethos-composer-actions-menu {
+  display: flex;
+  width: auto;
+  min-width: 0;
+  align-items: center;
+  gap: .35rem;
+  padding: .4rem;
+  border: 1px solid rgb(15 23 42 / 10%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 96%);
+  box-shadow: 0 14px 30px rgb(15 23 42 / 14%), 0 2px 8px rgb(15 23 42 / 7%);
+  backdrop-filter: blur(14px);
+}
+.ethos-composer-actions-menu button {
+  position: relative;
+  display: inline-flex;
+  width: 2.35rem;
+  min-width: 2.35rem;
+  height: 2.35rem;
+  min-height: 2.35rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  border: 1px solid #e5e7eb;
+  border-radius: 999px;
+  padding: 0;
+  color: #6b7280;
+  background: #ffffff;
+  font-size: 0;
+  text-align: center;
+  transition: color .16s ease, border-color .16s ease, background-color .16s ease, transform .16s ease, box-shadow .16s ease;
+}
+.ethos-composer-actions-menu button:hover:not(:disabled),
+.ethos-composer-actions-menu button:focus-visible {
+  border-color: #cbd5e1;
+  color: #111827;
+  background: #f8fafc;
+  outline: none;
+  transform: translateY(-2px);
+  box-shadow: 0 5px 12px rgb(15 23 42 / 10%);
+}
+.ethos-composer-actions-menu button:active:not(:disabled) { transform: scale(.94); }
+.ethos-composer-actions-menu button svg { width: 1rem; height: 1rem; color: currentColor; }
+.ethos-composer-actions-menu button span { display: none; }
+.ethos-composer-actions-menu button::after {
+  position: absolute;
+  bottom: calc(100% + .55rem);
+  left: 50%;
+  z-index: 2;
+  width: max-content;
+  max-width: 10rem;
+  padding: .32rem .5rem;
+  border-radius: .45rem;
+  color: #ffffff;
+  background: #1f2937;
+  content: attr(title);
+  font-size: .65rem;
+  font-weight: 500;
+  line-height: 1.2;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, .2rem);
+  transition: opacity .14s ease, transform .14s ease;
+}
+.ethos-composer-actions-menu button:hover::after,
+.ethos-composer-actions-menu button:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
+.ethos-composer-actions-menu button:disabled { background: #f8fafc; }
+.ethos-composer-actions-menu button:last-child { color: #4b5563; }
+.ethos-composer-actions-menu button:last-child:hover:not(:disabled) { color: #111827; }
+@media (max-width: 640px) {
+  .ethos-composer-toolbar { gap: .22rem !important; }
+  .ethos-composer-tools { flex: 0 1 auto !important; gap: .2rem !important; padding-inline-end: .2rem; }
+  .ethos-composer-actions-menu { inset-inline-start: auto; inset-inline-end: 0; gap: .25rem; padding: .35rem; }
+  .ethos-composer-actions-menu button { width: 2.15rem; min-width: 2.15rem; height: 2.15rem; min-height: 2.15rem; }
+  .ethos-composer-actions-menu button::after { display: none; }
+}
