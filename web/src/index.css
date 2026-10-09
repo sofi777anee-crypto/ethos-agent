@@ -4044,3 +4044,86 @@ html[dir="rtl"] {
   .ethos-chat-header { min-height: 2.45rem; padding-inline: .65rem; }
   .ethos-chat-header .ethos-model-chip { max-width: 9rem; font-size: .64rem; }
 }
+
+/* Refined topbar: one quiet action dock, without duplicating the (+) tool menu. */
+.ethos-chat-header {
+  min-height: 2.85rem;
+  padding: .32rem clamp(1rem, 4vw, 3.5rem);
+  border-bottom-color: #e9edf2;
+  background: rgb(255 255 255 / 98%);
+  box-shadow: 0 2px 9px rgb(15 23 42 / 3%);
+}
+.ethos-chat-header .ethos-model-chip {
+  position: relative;
+  min-height: 2.1rem;
+  gap: .38rem;
+  padding-inline: .25rem .45rem;
+  color: #273142;
+  font-size: .74rem;
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+.ethos-chat-header .ethos-model-chip::before {
+  display: block;
+  width: .48rem;
+  height: .48rem;
+  flex: 0 0 auto;
+  border: 2px solid #64748b;
+  border-radius: .17rem;
+  background: #f8fafc;
+  box-shadow: 0 0 0 2px #eef1f5;
+  content: "";
+}
+.ethos-chat-header .ethos-model-chip:hover { background: #f7f8fa; }
+.ethos-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: .18rem;
+  min-height: 2.1rem;
+  padding: .16rem;
+  border: 1px solid #edf0f3;
+  border-radius: .78rem;
+  background: #fafbfc;
+}
+.ethos-topbar-action,
+.ethos-topbar-upgrade {
+  min-height: 1.82rem;
+  border: 0;
+  border-radius: .52rem;
+  padding: .28rem .45rem;
+  color: #697586;
+  background: transparent;
+  font-size: .67rem;
+  font-weight: 600;
+}
+.ethos-topbar-action:hover,
+.ethos-topbar-action.is-active {
+  border: 0;
+  color: #1f2937;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgb(15 23 42 / 8%);
+}
+.ethos-topbar-upgrade {
+  gap: .3rem;
+  padding-inline: .58rem;
+  color: #286b93;
+  background: #eef7fc;
+}
+.ethos-topbar-upgrade:hover { color: #1f5b80; background: #e3f1f9; }
+.ethos-topbar-share { padding-inline: .58rem; }
+.ethos-topbar-actions > .relative { display: flex; align-items: center; }
+.ethos-topbar-actions > .relative::before {
+  width: 1px;
+  height: 1.05rem;
+  margin-inline: .1rem .12rem;
+  background: #e3e7eb;
+  content: "";
+}
+.ethos-topbar-menu { top: calc(100% + .5rem); border-color: #e5e9ee; border-radius: .8rem; }
+@media (max-width: 640px) {
+  .ethos-chat-header { min-height: 2.55rem; padding-inline: .65rem; }
+  .ethos-chat-header .ethos-model-chip { font-size: .66rem; }
+  .ethos-topbar-actions { min-height: 1.95rem; border-radius: .68rem; }
+  .ethos-topbar-action, .ethos-topbar-upgrade { min-height: 1.68rem; }
+  .ethos-topbar-upgrade { padding-inline: .45rem; }
+}
