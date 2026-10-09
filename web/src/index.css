@@ -3930,3 +3930,71 @@ html[dir="rtl"] {
   .hermes-message-row:not(.is-user):not(.is-system) .hermes-message-card .hermes-markdown-content { font-size: .96rem; line-height: 1.8; }
   .hermes-message-row.is-user .hermes-message-card { max-width: 88%; }
 }
+
+/* Reference-style top action row: model on the left, actions on the right, no extra height. */
+.ethos-chat-header {
+  inset-inline: clamp(1rem, 6vw, 6.5rem);
+  inset-inline-end: clamp(1rem, 6vw, 6.5rem);
+  display: flex;
+  width: auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .55rem 0;
+  pointer-events: none;
+}
+.ethos-chat-header > * { pointer-events: auto; }
+.ethos-chat-header .ethos-model-chip { order: 0; }
+.ethos-topbar-actions { display: flex; align-items: center; gap: .28rem; }
+.ethos-topbar-action,
+.ethos-topbar-upgrade {
+  display: inline-flex;
+  min-height: 1.95rem;
+  align-items: center;
+  justify-content: center;
+  gap: .32rem;
+  border: 1px solid transparent;
+  border-radius: .55rem;
+  padding: .3rem .48rem;
+  color: #748092;
+  background: transparent;
+  font-size: .66rem;
+  font-weight: 550;
+  line-height: 1;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+.ethos-topbar-action:hover,
+.ethos-topbar-action.is-active {
+  border-color: #e2e7ed;
+  color: #273142;
+  background: #ffffff;
+}
+.ethos-topbar-action:active,
+.ethos-topbar-upgrade:active { transform: scale(.96); }
+.ethos-topbar-upgrade { color: #3679a3; background: #f3f8fc; }
+.ethos-topbar-upgrade:hover { color: #1d5f88; background: #eaf3f9; }
+.ethos-topbar-share { padding-inline: .58rem; }
+.ethos-topbar-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + .45rem);
+  right: 0;
+  display: grid;
+  min-width: 10rem;
+  gap: .2rem;
+  border: 1px solid #e1e5eb;
+  border-radius: .75rem;
+  padding: .35rem;
+  background: #ffffff;
+  box-shadow: 0 12px 28px rgb(15 23 42 / 12%);
+}
+.ethos-topbar-menu button { border-radius: .5rem; padding: .48rem .55rem; color: #526174; background: transparent; font-size: .68rem; text-align: start; }
+.ethos-topbar-menu button:hover { color: #1f2937; background: #f4f6f8; }
+@media (max-width: 640px) {
+  .ethos-chat-header { inset-inline: .7rem; gap: .4rem; padding: .4rem 0; }
+  .ethos-topbar-actions { gap: .12rem; }
+  .ethos-topbar-action, .ethos-topbar-upgrade { min-height: 1.8rem; padding-inline: .38rem; font-size: .6rem; }
+  .ethos-topbar-upgrade svg, .ethos-topbar-share svg { width: .75rem; height: .75rem; }
+  .ethos-topbar-share span { display: none; }
+  .ethos-chat-header .ethos-model-chip { max-width: 7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

@@ -17,6 +17,7 @@ import {
   Loader2,
   Maximize2,
   MessageCircle,
+  MoreHorizontal,
   Mic,
   MousePointer2,
   Monitor,
@@ -1239,6 +1240,7 @@ export default function BubbleChatPage() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [topbarActionsOpen, setTopbarActionsOpen] = useState(false);
   const [chatSetup, setChatSetup] = useState<ChatSetup | null>(null);
   const [toast, setToast] = useState("");
   const [composerFocused, setComposerFocused] = useState(false);
@@ -2732,10 +2734,20 @@ export default function BubbleChatPage() {
     <div className={cn("ethos-workspace", preview && previewOpen && "has-preview") }>
       <main className="ethos-main">
         <section className="ethos-canvas">
-          <div className="ethos-chat-header">
-            <button ref={modeButtonRef} type="button" className="ethos-model-chip" onClick={() => setModePickerOpen(true)} aria-label="Change agent mode">
+          <div className="ethos-chat-header" dir="ltr">
+            <button ref={modeButtonRef} type="button" className="ethos-model-chip" onClick={() => setModePickerOpen(true)} aria-label="Change agent mode" title="Change model">
               <span>{AGENT_MODE_PROFILES[agentMode].label}{flexActive ? " · Flex" : ""}</span><ChevronDown className="h-3.5 w-3.5" />
             </button>
+            <div className="ethos-topbar-actions" aria-label="Conversation actions">
+              <button type="button" className="ethos-topbar-upgrade" onClick={() => setDraft("Help me understand the available plans")}><Sparkles className="h-3.5 w-3.5" />Upgrade</button>
+              <button type="button" className="ethos-topbar-action ethos-topbar-share" onClick={copyConversation} aria-label="Share conversation" title="Share"><Share2 className="h-3.5 w-3.5" /><span>Share</span></button>
+              <button type="button" className="ethos-topbar-action" onClick={copyConversation} aria-label="Copy conversation" title="Copy conversation"><Copy className="h-3.5 w-3.5" /></button>
+              <div className="relative">
+                <button type="button" className={cn("ethos-topbar-action", topbarActionsOpen && "is-active")} onClick={() => setTopbarActionsOpen((value) => !value)} aria-haspopup="menu" aria-expanded={topbarActionsOpen} aria-label="More actions" title="More actions"><MoreHorizontal className="h-4 w-4" /></button>
+                {topbarActionsOpen && <div className="ethos-topbar-menu" role="menu"><button type="button" role="menuitem" onClick={() => { copyConversation(); setTopbarActionsOpen(false); }}>Copy conversation</button><button type="button" role="menuitem" onClick={() => { setSuggestionsVisible((value) => !value); setTopbarActionsOpen(false); }}>{suggestionsVisible ? "Hide suggestions" : "Show suggestions"}</button></div>}
+              </div>
+              <button type="button" className={cn("ethos-topbar-action", detailsOpen && "is-active")} onClick={() => setDetailsOpen((value) => !value)} aria-pressed={detailsOpen} aria-label="Toggle side panel" title="Side panel"><PanelRight className="h-3.5 w-3.5" /></button>
+            </div>
           </div>
           <div ref={transcriptRef} className="ethos-transcript" onScroll={(event) => {
             const element = event.currentTarget;
