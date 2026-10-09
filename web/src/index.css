@@ -3838,3 +3838,50 @@ html[dir="rtl"] {
   .ethos-chat-header .ethos-model-chip::before { display: none; }
   .ethos-empty-state { padding-top: 1rem; }
 }
+
+/* Floating model control: it overlays the conversation and consumes no header space. */
+.ethos-canvas { position: relative; }
+.ethos-chat-header {
+  position: absolute;
+  z-index: 12;
+  inset-block-start: .7rem;
+  inset-inline-end: clamp(1rem, 6vw, 6.5rem);
+  display: block;
+  width: fit-content;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+.ethos-chat-header .ethos-model-chip {
+  pointer-events: auto;
+  min-height: 2rem;
+  gap: .42rem;
+  border: 1px solid rgb(148 163 184 / 32%);
+  border-radius: 999px;
+  padding: .3rem .62rem;
+  color: #526174;
+  background: rgb(255 255 255 / 88%);
+  box-shadow: 0 5px 14px rgb(15 23 42 / 9%), 0 1px 2px rgb(15 23 42 / 5%);
+  backdrop-filter: blur(12px);
+  font-size: .68rem;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+.ethos-chat-header .ethos-model-chip::before { display: none; }
+.ethos-chat-header .ethos-model-chip:hover {
+  border-color: #9aa7b8;
+  color: #1f2937;
+  background: #ffffff;
+  box-shadow: 0 7px 18px rgb(15 23 42 / 12%);
+  transform: translateY(-1px);
+}
+.ethos-chat-header .ethos-model-chip:active { transform: scale(.97); }
+.ethos-chat-header .ethos-model-chip svg { width: .78rem; height: .78rem; color: #7b8798; }
+@media (max-width: 640px) {
+  .ethos-chat-header { inset-block-start: .5rem; inset-inline-end: .7rem; }
+  .ethos-chat-header .ethos-model-chip { min-height: 1.85rem; padding-inline: .55rem; font-size: .62rem; }
+}
