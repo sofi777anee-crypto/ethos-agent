@@ -3499,3 +3499,147 @@ html[dir="rtl"] {
   .ethos-composer-actions-menu button { width: 2.15rem; min-width: 2.15rem; height: 2.15rem; min-height: 2.15rem; }
   .ethos-composer-actions-menu button::after { display: none; }
 }
+
+
+/* Public chat composer: tactile writing surface, realistic attachment cards, unified icon language. */
+.ethos-composer-wrap { padding-top: .7rem !important; padding-bottom: 1rem !important; }
+.ethos-composer {
+  width: min(100%, 66rem);
+  min-height: 8.4rem;
+  padding: 1rem 1.1rem .8rem !important;
+  border: 1px solid #d9dee7;
+  border-radius: 1.35rem !important;
+  background: #ffffff;
+  box-shadow: 0 12px 28px rgb(15 23 42 / 7%), 0 2px 5px rgb(15 23 42 / 4%);
+}
+.ethos-composer.is-focused {
+  border-color: #aeb8c6;
+  box-shadow: 0 16px 34px rgb(15 23 42 / 9%), 0 0 0 3px rgb(148 163 184 / 13%);
+}
+.ethos-composer textarea {
+  min-height: 4.2rem !important;
+  max-height: 10rem !important;
+  padding: .1rem .15rem .65rem !important;
+  color: #172033;
+  font-size: .98rem !important;
+  line-height: 1.7 !important;
+}
+.ethos-composer textarea::placeholder { color: #9aa4b2; }
+.ethos-composer-toolbar {
+  min-height: 2.7rem !important;
+  margin-top: .15rem;
+  padding-top: .7rem !important;
+  border-top: 1px solid #edf0f4;
+}
+.ethos-composer-tools { gap: .38rem !important; }
+.ethos-composer-tools > button,
+.ethos-composer-tools > .ethos-preview-action,
+.ethos-composer-tools > .ethos-activity-toggle,
+.ethos-composer-actions-trigger,
+.ethos-voice-action {
+  width: 2.35rem !important;
+  min-width: 2.35rem !important;
+  height: 2.35rem !important;
+  min-height: 2.35rem !important;
+  border: 1px solid #e1e5eb !important;
+  border-radius: .72rem !important;
+  color: #647083;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+}
+.ethos-composer-tools > button:hover:not(:disabled),
+.ethos-composer-tools > .ethos-preview-action:hover:not(:disabled),
+.ethos-composer-tools > .ethos-activity-toggle:hover:not(:disabled),
+.ethos-composer-actions-trigger:hover,
+.ethos-composer-actions-trigger[aria-expanded="true"],
+.ethos-voice-action:hover {
+  border-color: #c4ccd7 !important;
+  color: #1f2937;
+  background: #f7f8fa;
+  box-shadow: 0 5px 12px rgb(15 23 42 / 8%);
+  transform: translateY(-1px);
+}
+.ethos-composer-tools > button svg,
+.ethos-composer-tools > .ethos-preview-action svg,
+.ethos-composer-tools > .ethos-activity-toggle svg,
+.ethos-composer-actions-trigger,
+.ethos-voice-action svg,
+.ethos-send svg { stroke-width: 1.8; }
+.ethos-composer-tools .ethos-connection-button { width: 2.35rem !important; min-width: 2.35rem !important; height: 2.35rem !important; }
+.ethos-composer-tools .ethos-connection-button.is-connected { border-color: #b7d8c3 !important; color: #356b4a; background: #f5faf6; }
+.ethos-connection-dot { width: .5rem; height: .5rem; border-width: 2px; box-shadow: 0 0 0 1px #bbf7d0; }
+.ethos-voice-action { margin-inline-start: auto; }
+.ethos-voice-action.is-listening { color: #b4233f; border-color: #f0b5bf !important; background: #fff7f8; box-shadow: 0 0 0 3px rgb(180 35 63 / 10%); }
+.ethos-send { width: 2.65rem !important; min-width: 2.65rem !important; height: 2.65rem !important; border-radius: .82rem !important; color: #ffffff; background: #202938; box-shadow: 0 6px 14px rgb(15 23 42 / 17%); }
+.ethos-send:not(:disabled):hover { color: #ffffff; background: #111827; box-shadow: 0 8px 18px rgb(15 23 42 / 22%); transform: translateY(-1px); }
+.ethos-send:disabled { color: #aab3c0; background: #e9edf2; box-shadow: none; }
+.ethos-attachment-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+  margin: 0 0 .7rem;
+  padding: 0 0 .75rem;
+  border-bottom: 1px solid #edf0f4;
+}
+.ethos-attachment-label { width: 100%; color: #8a94a3; font-size: .65rem; font-weight: 650; letter-spacing: .02em; }
+.ethos-attachment-chip {
+  display: inline-flex;
+  max-width: min(18rem, 100%);
+  min-height: 2.7rem;
+  align-items: center;
+  gap: .55rem;
+  border: 1px solid #dfe4eb;
+  border-radius: .8rem;
+  padding: .35rem .4rem .35rem .55rem;
+  color: #3d4858;
+  background: #fbfcfd;
+  box-shadow: 0 2px 5px rgb(15 23 42 / 4%);
+}
+.ethos-attachment-chip > svg {
+  width: 1.65rem;
+  height: 1.65rem;
+  flex: 0 0 auto;
+  padding: .34rem;
+  border-radius: .48rem;
+  color: #5b6879;
+  background: #eef1f5;
+  stroke-width: 1.7;
+}
+.ethos-attachment-chip > span:not(.ethos-attachment-label) {
+  min-width: 0;
+  overflow: hidden;
+  color: #3b4655;
+  font-size: .72rem;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ethos-attachment-chip > button {
+  display: inline-flex;
+  width: 1.55rem;
+  min-width: 1.55rem;
+  height: 1.55rem;
+  align-items: center;
+  justify-content: center;
+  margin-inline-start: .15rem;
+  border: 0;
+  border-radius: 999px;
+  color: #8a94a3;
+  background: transparent;
+}
+.ethos-attachment-chip > button:hover { color: #374151; background: #e9edf2; }
+.ethos-attachment-chip > button svg { width: .85rem; height: .85rem; stroke-width: 2; }
+.ethos-upload-status,
+.ethos-drop-hint { border-radius: .8rem; }
+.ethos-drop-hint { border-color: #b9c3d0; color: #4b5563; background: #f7f8fa; }
+.ethos-upload-status { border-color: #d9dee7; color: #4b5563; background: #f8fafc; }
+.ethos-upload-progress { background: #e4e8ee; }
+.ethos-upload-progress i { background: #64748b; }
+@media (max-width: 640px) {
+  .ethos-composer { min-height: 7.6rem; padding: .8rem !important; border-radius: 1.1rem !important; }
+  .ethos-composer textarea { min-height: 3.6rem !important; font-size: .94rem !important; }
+  .ethos-composer-toolbar { padding-top: .55rem !important; }
+  .ethos-composer-tools > button, .ethos-composer-tools > .ethos-preview-action, .ethos-composer-tools > .ethos-activity-toggle, .ethos-composer-actions-trigger, .ethos-voice-action { width: 2.15rem !important; min-width: 2.15rem !important; height: 2.15rem !important; min-height: 2.15rem !important; }
+  .ethos-send { width: 2.35rem !important; min-width: 2.35rem !important; height: 2.35rem !important; }
+  .ethos-attachment-chip { max-width: 100%; }
+}
