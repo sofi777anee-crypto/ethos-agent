@@ -39,7 +39,7 @@ For a self-starting local deployment, run:
 ./scripts/start_apk_stack.sh
 ```
 
-The script creates `~/.hermes/apk-runtime/compose.env` with random, mode-0600 worker and artifact secrets, creates the workspace/keystore directories, builds the Worker image, and starts `apk-worker`, `gateway`, and `dashboard` with `restart: unless-stopped`. The dashboard waits for the Worker health check before starting. The generated secrets persist across restarts and are not committed to Git. Release signing remains intentionally disabled until owner-specific keystores are provisioned; Debug APK creation works automatically.
+The script creates `~/.hermes/apk-runtime/compose.env` with random, mode-0600 worker and artifact secrets, records the current host UID/GID so mounted files remain usable, creates the workspace/keystore directories, attempts to start Docker when its daemon is stopped, builds the Worker image, and starts `apk-worker`, `gateway`, and `dashboard` with `restart: unless-stopped`. The dashboard waits for the Worker health check before starting. The generated secrets persist across restarts and are not committed to Git. Release signing remains intentionally disabled until owner-specific keystores are provisioned; Debug APK creation works automatically.
 
 ## Dashboard contract
 
