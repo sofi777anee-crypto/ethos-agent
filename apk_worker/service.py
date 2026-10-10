@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlencode
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -98,6 +98,10 @@ class WorkerStore:
             row = db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
             return dict(row) if row else None
 
+    def counts(self) -> dict[str, int]:
+        with self._connect() as db:
+            return {row["status"]: int(row["count"]) for row in db.execute("SELECT status, COUNT(*) AS count FROM jobs GROUP BY status")}
+
 
 class ArtifactStore:
     def __init__(self, root: Path, secret: str, public_base_url: str = "") -> None:
@@ -141,6 +145,15 @@ class ArtifactStore:
         query = urlencode({"expires": expires_at, "signature": self.signature(job_id, expires_at)})
         return f"{self.public_base_url}/v1/jobs/{job_id}/artifact?{query}"
 
+    def cleanup(self, ttl_seconds: int) -> int:
+        cutoff = time.time() - max(3600, ttl_seconds)
+        removed = 0
+        for path in self.root.rglob("*"):
+            if path.is_file() and path.stat().st_mtime < cutoff:
+                path.unlink(missing_ok=True)
+                removed += 1
+        return removed
+
 
 class ApkWorker:
     def __init__(self, workspace_root: Path, store: WorkerStore, artifacts: ArtifactStore) -> None:
@@ -166,7 +179,11 @@ class ApkWorker:
         return project
 
     def _loop(self) -> None:
+        last_cleanup = 0.0
         while not self.stop.wait(0.5):
+            if time.time() - last_cleanup > 300:
+                self.artifacts.cleanup(int(os.getenv("APK_ARTIFACT_TTL_SECONDS", "604800")))
+                last_cleanup = time.time()
             job = self.store.claim()
             if job is None:
                 continue
@@ -209,9 +226,26 @@ class ApkWorker:
             shutil.copy2(candidates[0], target)
         if not zipfile.is_zipfile(target):
             raise RuntimeError("Produced artifact is not a valid APK ZIP")
-        result = {"job_id": job["job_id"], "artifact": target.name, "sha256": _sha256(target), "bytes": target.stat().st_size, "finished_at": time.time()}
+        preview = self._preview(project, target)
+        result = {"job_id": job["job_id"], "artifact": target.name, "sha256": _sha256(target), "bytes": target.stat().st_size, "preview": preview, "finished_at": time.time()}
         (project / "worker-result.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
         return target
+
+    @staticmethod
+    def _preview(project: Path, apk: Path) -> dict[str, Any]:
+        adb = shutil.which("adb")
+        if not adb:
+            return {"status": "unavailable", "reason": "adb/emulator is not available"}
+        preview = project / "artifacts" / "preview.png"
+        try:
+            subprocess.run([adb, "install", "-r", str(apk)], capture_output=True, text=True, timeout=120, check=True)
+            subprocess.run([adb, "shell", "monkey", "-p", "com.hermes.generated", "1"], capture_output=True, text=True, timeout=30, check=True)
+            with preview.open("wb") as stream:
+                subprocess.run([adb, "exec-out", "screencap", "-p"], stdout=stream, stderr=subprocess.PIPE, timeout=30, check=True)
+            return {"status": "ready", "name": preview.name}
+        except Exception as exc:  # noqa: BLE001
+            preview.unlink(missing_ok=True)
+            return {"status": "unavailable", "reason": str(exc)[:200]}
 
     def _sign_release(self, source: Path, target: Path, job: dict[str, Any]) -> None:
         root_value = os.getenv("APK_SIGNING_KEY_DIR", "").strip()
@@ -266,18 +300,30 @@ def create_app() -> FastAPI:
 
     app = FastAPI(title="Hermes APK Worker", version="1.1", lifespan=lifespan)
 
+    def authorize(token: str | None) -> None:
+        expected = os.getenv("APK_WORKER_TOKEN", "").strip()
+        if expected and not hmac.compare_digest(token or "", expected):
+            raise HTTPException(401, "Invalid worker token")
+
     @app.get("/healthz")
     def healthz() -> dict[str, Any]:
         return {"status": "ok", "service": "apk-worker", "release_signing": bool(os.getenv("APK_SIGNING_KEY_DIR"))}
 
+    @app.get("/metrics")
+    def metrics(worker_token: str | None = Header(default=None, alias="X-APK-Worker-Token")) -> dict[str, Any]:
+        authorize(worker_token)
+        return {"service": "apk-worker", "jobs": app.state.worker.store.counts()}
+
     @app.post("/v1/jobs", status_code=202)
-    def submit(job: SubmitJob) -> dict[str, Any]:
+    def submit(job: SubmitJob, worker_token: str | None = Header(default=None, alias="X-APK-Worker-Token")) -> dict[str, Any]:
+        authorize(worker_token)
         if job.kind == "release" and not job.approval_id:
             raise HTTPException(400, "Release jobs require approval_id")
         return app.state.worker.store.submit(job)
 
     @app.get("/v1/jobs/{job_id}")
-    def status(job_id: str) -> dict[str, Any]:
+    def status(job_id: str, worker_token: str | None = Header(default=None, alias="X-APK-Worker-Token")) -> dict[str, Any]:
+        authorize(worker_token)
         job = app.state.worker.store.get(job_id)
         if not job:
             raise HTTPException(404, "Job not found")

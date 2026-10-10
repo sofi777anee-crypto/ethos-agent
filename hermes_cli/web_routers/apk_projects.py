@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import threading
@@ -21,6 +22,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
+import httpx
 from pydantic import BaseModel, Field
 
 from hermes_cli.config import get_hermes_home
@@ -37,6 +39,58 @@ _jobs_lock = threading.Lock()
 def _enqueue(project_id: str, owner_id: str, kind: str, payload: dict[str, Any], *, force: bool = False) -> dict[str, Any]:
     """Persist a job before the transitional local dispatcher starts it."""
     return apk_job_queue.enqueue(project_id=project_id, owner_id=owner_id, kind=kind, payload=payload, force=force)
+
+
+def _worker_url() -> str:
+    return os.getenv("APK_WORKER_URL", "").strip().rstrip("/")
+
+
+def _worker_headers() -> dict[str, str]:
+    token = os.getenv("APK_WORKER_TOKEN", "").strip()
+    return {"X-APK-Worker-Token": token} if token else {}
+
+
+def _dispatch_external(job: dict[str, Any], *, owner_id: str, kind: str, approval_id: str | None = None, version_name: str | None = None) -> None:
+    url = _worker_url()
+    if not url:
+        return
+    payload = {"job_id": job["job_id"], "project_id": job["project_id"], "owner_id": owner_id, "kind": kind}
+    if approval_id:
+        payload["approval_id"] = approval_id
+    if version_name:
+        payload["version_name"] = version_name
+    try:
+        response = httpx.post(f"{url}/v1/jobs", json=payload, headers=_worker_headers(), timeout=10)
+        response.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise HTTPException(503, "APK worker is unavailable") from exc
+
+
+def _sync_external_job(project: Path, meta: dict[str, Any]) -> dict[str, Any]:
+    url = _worker_url()
+    job_id = meta.get("job_id")
+    if not url or not job_id or meta.get("status") not in {"Building", "Signing"}:
+        return meta
+    try:
+        response = httpx.get(f"{url}/v1/jobs/{job_id}", headers=_worker_headers(), timeout=5)
+        response.raise_for_status()
+        job = response.json()
+    except (httpx.HTTPError, ValueError):
+        return meta
+    if job.get("status") == "succeeded":
+        result = {}
+        try:
+            result = json.loads((project / "worker-result.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+        meta.update(status="Release ready" if job.get("kind") == "release" else "Ready", phase="release-ready" if job.get("kind") == "release" else "ready", progress=100, updated_at=time.time(), artifact_url=job.get("download_url"), artifact_name=Path(job["artifact"]).name if job.get("artifact") else meta.get("artifact_name"), preview=result.get("preview", meta.get("preview")), last_error=None)
+        apk_job_queue.finish(str(job_id), success=True, artifact=job.get("artifact"), sha256=job.get("artifact_sha256"), bytes_count=job.get("artifact_bytes"))
+        _write_meta(project, meta)
+    elif job.get("status") == "failed":
+        meta.update(status="Failed", phase="failed", progress=0, updated_at=time.time(), last_error=job.get("error") or "APK worker failed")
+        apk_job_queue.finish(str(job_id), success=False, error=str(job.get("error") or "APK worker failed"))
+        _write_meta(project, meta)
+    return meta
 
 
 class ApkCreateBody(BaseModel):
@@ -110,6 +164,7 @@ def _files(project: Path) -> list[str]:
 
 def _summary(project: Path) -> dict[str, Any]:
     value = _meta(project)
+    value = _sync_external_job(project, value)
     value["files"] = _files(project)
     value["events"] = _events(project)[-12:]
     artifact = project / "artifacts" / "app-debug.apk"
@@ -373,6 +428,13 @@ def _capture_emulator_preview(project: Path, apk: Path) -> dict[str, Any]:
 @router.get("/api/apk-projects/capabilities")
 def capabilities(request: Request) -> dict[str, Any]:
     """Expose readiness without leaking paths, versions, or environment values."""
+    if _worker_url():
+        try:
+            health = httpx.get(f"{_worker_url()}/healthz", headers=_worker_headers(), timeout=5).json()
+            release_ready = bool(health.get("release_signing"))
+            return {"ready": True, "java": True, "gradle": True, "android_sdk": True, "adb": False, "preview_ready": False, "apksigner": release_ready, "zipalign": release_ready, "release_ready": release_ready, "release_missing": [] if release_ready else ["worker_release_signing"], "signing": "release-ready" if release_ready else "debug-only", "missing": []}
+        except (httpx.HTTPError, ValueError):
+            return {"ready": False, "java": False, "gradle": False, "android_sdk": False, "adb": False, "preview_ready": False, "apksigner": False, "zipalign": False, "release_ready": False, "release_missing": ["worker_unavailable"], "signing": "debug-only", "missing": ["worker_unavailable"]}
     return _toolchain(_owner_id(request))
 
 
@@ -419,7 +481,7 @@ def generate_project(request: Request, project_id: str) -> dict[str, Any]:
     if meta.get("status") in {"Generating", "Building"}:
         return _summary(project)
     job = _enqueue(project_id, owner_id, "generate", {"prompt": meta["prompt"]}, force=meta.get("status") == "Failed")
-    if job["status"] in {"queued", "running", "succeeded"}:
+    if job["status"] in {"running", "succeeded"}:
         return _summary(project)
     meta.update(status="Generating", phase="queued", progress=5, updated_at=time.time())
     meta["job_id"] = job["job_id"]
@@ -440,11 +502,14 @@ def build_project(request: Request, project_id: str, body: ApkBuildBody | None =
     if meta.get("status") in {"Generating", "Building"}:
         return _summary(project)
     job = _enqueue(project_id, owner_id, "debug", {"force": bool(body and body.force)}, force=bool(body and body.force))
-    if job["status"] in {"queued", "running", "succeeded"}:
+    if job["status"] in {"running", "succeeded"}:
         return _summary(project)
     meta.update(status="Building", phase="queued", progress=60, updated_at=time.time())
     meta["job_id"] = job["job_id"]
     _write_meta(project, meta)
+    if _worker_url():
+        _dispatch_external(job, owner_id=owner_id, kind="debug")
+        return _summary(project)
     thread = threading.Thread(target=_build_worker, args=(project_id, job["job_id"]), daemon=True, name=f"hermes-apk-build-{project_id[:8]}")
     with _jobs_lock:
         _jobs[project_id] = thread
@@ -459,17 +524,29 @@ def release_project(request: Request, project_id: str, body: ApkReleaseBody) -> 
     if not body.confirm:
         raise HTTPException(400, "Release signing requires explicit confirmation")
     owner_id = _owner_id(request)
-    capabilities_value = _toolchain(owner_id)
-    if not capabilities_value["release_ready"]:
-        raise HTTPException(409, {"message": "Release signing is not available", "missing": capabilities_value["release_missing"]})
+    approval_id = secrets.token_urlsafe(24)
+    if _worker_url():
+        try:
+            health = httpx.get(f"{_worker_url()}/healthz", headers=_worker_headers(), timeout=5).json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise HTTPException(503, "APK worker is unavailable") from exc
+        if not health.get("release_signing"):
+            raise HTTPException(409, "Release signing is not configured on APK worker")
+    else:
+        capabilities_value = _toolchain(owner_id)
+        if not capabilities_value["release_ready"]:
+            raise HTTPException(409, {"message": "Release signing is not available", "missing": capabilities_value["release_missing"]})
     meta = _meta(project)
     if meta.get("status") in {"Generating", "Building", "Signing"}:
         return _summary(project)
-    job = _enqueue(project_id, owner_id, "release", {"version_name": body.version_name})
-    if job["status"] in {"queued", "running", "succeeded"}:
+    job = _enqueue(project_id, owner_id, "release", {"version_name": body.version_name, "approval_id": approval_id})
+    if job["status"] in {"running", "succeeded"}:
         return _summary(project)
     meta.update(status="Signing", phase="queued", progress=65, updated_at=time.time(), job_id=job["job_id"])
     _write_meta(project, meta)
+    if _worker_url():
+        _dispatch_external(job, owner_id=owner_id, kind="release", approval_id=approval_id, version_name=body.version_name)
+        return _summary(project)
     thread = threading.Thread(target=_release_worker, args=(project_id, owner_id, body.version_name, job["job_id"]), daemon=True, name=f"hermes-apk-release-{project_id[:8]}")
     with _jobs_lock:
         _jobs[project_id] = thread

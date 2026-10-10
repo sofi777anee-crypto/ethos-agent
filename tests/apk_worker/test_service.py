@@ -28,6 +28,9 @@ def test_worker_http_contract(tmp_path: Path, monkeypatch):
         assert response.status_code == 202
         assert response.json()["status"] == "queued"
         assert client.get("/v1/jobs/" + "c" * 24).status_code == 200
+        metrics = client.get("/metrics")
+        assert metrics.status_code == 200
+        assert metrics.json()["jobs"]["queued"] >= 1
 
 
 def test_artifact_signature_expires_and_verifies(tmp_path: Path):

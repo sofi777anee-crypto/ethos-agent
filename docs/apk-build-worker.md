@@ -40,7 +40,9 @@ The smoke test builds `docker/smoke-project`, checks that the output is a valid 
 - `GET /api/apk-projects/{id}/download` returns the validated debug APK.
 - `GET /api/apk-projects/{id}/preview` returns the screenshot when an emulator is available.
 
-The standalone worker exposes an internal contract with `GET /healthz`, `POST /v1/jobs`, `GET /v1/jobs/{job_id}`, and `GET /v1/jobs/{job_id}/artifact`. Artifact URLs are HMAC-signed and expire. A Release request must include a one-time `approval_id`; the worker resolves the owner-specific Keystore only from its read-only signing mount and verifies the result with `apksigner`.
+The standalone worker exposes an internal contract with `GET /healthz`, `POST /v1/jobs`, `GET /v1/jobs/{job_id}`, `GET /v1/jobs/{job_id}/artifact`, and token-protected `GET /metrics`. Artifact URLs are HMAC-signed and expire. A Release request must include a one-time `approval_id`; the worker resolves the owner-specific Keystore only from its read-only signing mount and verifies the result with `apksigner`.
+
+The worker attempts an optional ADB preview after a successful build. Missing Emulator/ADB changes only `preview.status` to `unavailable`; it does not fail the APK Job. Artifacts older than `APK_ARTIFACT_TTL_SECONDS` are removed by the worker cleanup loop.
 
 Production worker secrets/configuration are supplied at runtime, never baked into the image:
 
@@ -51,6 +53,8 @@ APK_SIGNING_KEY_DIR           # read-only mount containing tenant keystores
 APK_SIGNING_KEY_ALIAS         # optional, defaults to hermes
 APK_ARTIFACT_ROOT             # persistent artifact volume
 ```
+
+To make Hermes Web dispatch builds to the standalone service instead of its transitional local runner, configure `APK_WORKER_URL` and the matching secret `APK_WORKER_TOKEN` on the Hermes Web process. The Web process and Worker must mount the same project workspace path, or use the next artifact-transfer adapter before running on separate hosts. Hermes polls the Worker Job status, propagates the signed artifact URL to the conversation card, and falls back to the local runner only when `APK_WORKER_URL` is absent.
 
 The worker status response deliberately removes `owner_id` and `approval_id`. The signing password is read only during the signing subprocess and is never persisted in the Job database or artifact metadata.
 

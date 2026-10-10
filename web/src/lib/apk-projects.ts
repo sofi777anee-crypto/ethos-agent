@@ -16,6 +16,7 @@ export type ApkProject = {
   events?: ApkProjectEvent[];
   artifact?: { name: string; bytes: number; sha256: string; kind: "debug" } | null;
   release_artifact?: { name: string; bytes: number; sha256: string; version_name: string } | null;
+  artifact_url?: string | null;
   preview?: { status: "pending" | "ready" | "unavailable"; name?: string; reason?: string };
 };
 export type ApkProjectEvent = { id: number; message: string; phase: string; created_at: number; details?: Record<string, unknown> };
