@@ -10,13 +10,14 @@ ENV ANDROID_SDK_ROOT=/opt/android-sdk \
     GRADLE_USER_HOME=/opt/gradle-cache \
     APK_WORKSPACE_ROOT=/workspace-root \
     APK_WORKER_DB=/var/lib/hermes-apk-worker/jobs.sqlite3 \
+    APK_ARTIFACT_ROOT=/var/lib/hermes-apk-worker/artifacts \
     PATH=/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/opt/android-sdk/emulator:$PATH
 
 USER root
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl unzip git python3 python3-pip \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p "${ANDROID_SDK_ROOT}/cmdline-tools" /opt/gradle-cache /workspace-root /var/lib/hermes-apk-worker \
+    && mkdir -p "${ANDROID_SDK_ROOT}/cmdline-tools" /opt/gradle-cache /workspace-root /var/lib/hermes-apk-worker/artifacts \
     && curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS}_latest.zip" -o /tmp/cmdline-tools.zip \
     && unzip -q /tmp/cmdline-tools.zip -d "${ANDROID_SDK_ROOT}/cmdline-tools" \
     && mv "${ANDROID_SDK_ROOT}/cmdline-tools/cmdline-tools" "${ANDROID_SDK_ROOT}/cmdline-tools/latest" \

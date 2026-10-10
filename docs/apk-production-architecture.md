@@ -48,7 +48,7 @@ preview.png
 
 تم تنفيذ أول طبقة انتقالية في Hermes عبر `hermes_cli/apk_job_queue.py`. تحفظ هذه الطبقة Jobs في SQLite داخل `HERMES_HOME`، وتوفر idempotency وlease وattempts وrecovery للحالات المنتهية. التنفيذ المحلي الحالي يكتب Job دائمًا قبل تشغيل thread التوافقي؛ وستستبدل المرحلة التالية هذا التنفيذ بــ Worker API خارجي دون تغيير عقد Job أو واجهة المحادثة.
 
-أضيفت الآن خدمة مستقلة في `apk_worker/service.py` وصورتها `docker/apk-worker.Dockerfile`. الخدمة تحفظ Jobs في SQLite خاص بها، توفر `GET /healthz` و`POST /v1/jobs` و`GET /v1/jobs/{job_id}`، وتقوم ببناء Debug APK من workspace mounted تحت `APK_WORKSPACE_ROOT`. لا تقبل الخدمة مسار host عشوائيًا، ولا تنفذ Release signing في هذه المرحلة؛ التوقيع سيأتي بعد إضافة artifact storage وapproval token.
+أضيفت الآن خدمة مستقلة في `apk_worker/service.py` وصورتها `docker/apk-worker.Dockerfile`. الخدمة تحفظ Jobs في SQLite خاص بها، توفر `GET /healthz` و`POST /v1/jobs` و`GET /v1/jobs/{job_id}`، وتقوم ببناء Debug APK من workspace mounted تحت `APK_WORKSPACE_ROOT`. كما تنقل artifacts إلى `APK_ARTIFACT_ROOT`، وتصدر روابط HMAC مؤقتة عند ضبط `APK_ARTIFACT_SIGNING_SECRET`. يدعم Worker الآن Release jobs بشرط وجود `approval_id` وKeystore المالك داخل `APK_SIGNING_KEY_DIR`، ولا يعيد كلمات المرور أو بيانات المالك في API status.
 
 ## دورة Job الصحيحة
 

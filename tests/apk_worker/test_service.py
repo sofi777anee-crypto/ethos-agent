@@ -20,9 +20,21 @@ def test_worker_store_is_idempotent(tmp_path: Path):
 def test_worker_http_contract(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("APK_WORKSPACE_ROOT", str(tmp_path / "workspace"))
     monkeypatch.setenv("APK_WORKER_DB", str(tmp_path / "worker.sqlite3"))
+    monkeypatch.setenv("APK_ARTIFACT_ROOT", str(tmp_path / "artifacts"))
+    monkeypatch.setenv("APK_ARTIFACT_SIGNING_SECRET", "s" * 32)
     with TestClient(create_app()) as client:
-        assert client.get("/healthz").json() == {"status": "ok", "service": "apk-worker"}
+        assert client.get("/healthz").json() == {"status": "ok", "service": "apk-worker", "release_signing": False}
         response = client.post("/v1/jobs", json={"job_id": "c" * 24, "project_id": "d" * 24, "kind": "debug"})
         assert response.status_code == 202
         assert response.json()["status"] == "queued"
         assert client.get("/v1/jobs/" + "c" * 24).status_code == 200
+
+
+def test_artifact_signature_expires_and_verifies(tmp_path: Path):
+    from apk_worker.service import ArtifactStore
+
+    store = ArtifactStore(tmp_path / "artifacts", "s" * 32)
+    expires = 2_000_000_000
+    signature = store.signature("a" * 24, expires)
+    assert store.verify("a" * 24, expires, signature)
+    assert not store.verify("a" * 24, expires, "bad")

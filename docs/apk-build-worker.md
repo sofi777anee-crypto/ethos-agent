@@ -40,6 +40,20 @@ The smoke test builds `docker/smoke-project`, checks that the output is a valid 
 - `GET /api/apk-projects/{id}/download` returns the validated debug APK.
 - `GET /api/apk-projects/{id}/preview` returns the screenshot when an emulator is available.
 
+The standalone worker exposes an internal contract with `GET /healthz`, `POST /v1/jobs`, `GET /v1/jobs/{job_id}`, and `GET /v1/jobs/{job_id}/artifact`. Artifact URLs are HMAC-signed and expire. A Release request must include a one-time `approval_id`; the worker resolves the owner-specific Keystore only from its read-only signing mount and verifies the result with `apksigner`.
+
+Production worker secrets/configuration are supplied at runtime, never baked into the image:
+
+```text
+APK_ARTIFACT_SIGNING_SECRET   # random secret, at least 32 characters
+APK_ARTIFACT_PUBLIC_BASE_URL  # optional public worker/artifact base URL
+APK_SIGNING_KEY_DIR           # read-only mount containing tenant keystores
+APK_SIGNING_KEY_ALIAS         # optional, defaults to hermes
+APK_ARTIFACT_ROOT             # persistent artifact volume
+```
+
+The worker status response deliberately removes `owner_id` and `approval_id`. The signing password is read only during the signing subprocess and is never persisted in the Job database or artifact metadata.
+
 The default path emits **Debug APK only**. It never reads a shared keystore or claims production signing unless the release prerequisites below are present. Release signing uses per-tenant keystore isolation, secret injection into a short-lived build process, and an explicit approval flow.
 
 The final release path now follows that boundary. Set `HERMES_APK_SIGNING_KEY_DIR` to a directory outside project workspaces. For an owner identity, place a mode `0600` keystore at `<sha256(owner_id)[:32]>.jks` and its password in the matching `<sha256(owner_id)[:32]>.pass` file, also mode `0600`. The dashboard never returns these paths or values. It exposes the Release button only when the worker has `apksigner`, `zipalign`, Android SDK, Gradle, and the owner-specific material. The user must confirm the exact signing action in the conversation card before the worker starts.
