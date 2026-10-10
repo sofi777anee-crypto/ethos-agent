@@ -66,11 +66,48 @@ services:
     restart: unless-stopped
     network_mode: host
     depends_on:
-      - gateway
+      gateway:
+        condition: service_started
+      apk-worker:
+        condition: service_healthy
     volumes:
       - ~/.hermes:/opt/data
     environment:
       - HERMES_UID=${HERMES_UID:-10000}
       - HERMES_GID=${HERMES_GID:-10000}
+      - APK_WORKER_URL=http://127.0.0.1:${APK_WORKER_PORT:-8090}
+      - APK_WORKER_TOKEN=${APK_WORKER_TOKEN:-}
     # Localhost-only. For remote access, tunnel via `ssh -L 9119:localhost:9119`.
     command: ["dashboard", "--host", "127.0.0.1", "--no-open"]
+
+  apk-worker:
+    build:
+      context: .
+      dockerfile: docker/apk-worker.Dockerfile
+      network: host
+    image: hermes-apk-worker
+    container_name: hermes-apk-worker
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${APK_WORKER_PORT:-8090}:8080"
+    environment:
+      APK_WORKER_TOKEN: ${APK_WORKER_TOKEN:-}
+      APK_ARTIFACT_SIGNING_SECRET: ${APK_ARTIFACT_SIGNING_SECRET:-}
+      APK_ARTIFACT_PUBLIC_BASE_URL: ${APK_ARTIFACT_PUBLIC_BASE_URL:-http://127.0.0.1:${APK_WORKER_PORT:-8090}}
+      APK_WORKSPACE_ROOT: /workspace-root
+      APK_WORKER_DB: /var/lib/hermes-apk-worker/jobs.sqlite3
+      APK_ARTIFACT_ROOT: /var/lib/hermes-apk-worker/artifacts
+      APK_SIGNING_KEY_DIR: /run/secrets/apk-keystores
+    volumes:
+      - ~/.hermes/apk-projects:/workspace-root
+      - apk-worker-data:/var/lib/hermes-apk-worker
+      - ${APK_SIGNING_KEY_DIR:-~/.hermes/apk-keystores}:/run/secrets/apk-keystores:ro
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  apk-worker-data:

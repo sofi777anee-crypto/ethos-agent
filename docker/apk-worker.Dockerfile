@@ -29,11 +29,11 @@ RUN apt-get update \
     && chown -R gradle:gradle /opt/android-sdk /opt/gradle-cache /workspace-root /var/lib/hermes-apk-worker
 
 COPY --chown=gradle:gradle apk_worker /opt/hermes/apk_worker
+COPY --chmod=0755 docker/apk-worker-entrypoint.sh /usr/local/bin/apk-worker-entrypoint
 WORKDIR /opt/hermes
 USER gradle
 
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2)"
-
-ENTRYPOINT ["python3", "-m", "uvicorn"]
-CMD ["apk_worker.service:app", "--host", "0.0.0.0", "--port", "8080"]
+ENTRYPOINT ["/usr/local/bin/apk-worker-entrypoint"]
+CMD ["python3", "-m", "uvicorn", "apk_worker.service:app", "--host", "0.0.0.0", "--port", "8080"]

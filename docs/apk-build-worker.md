@@ -31,6 +31,16 @@ docker/smoke-test.sh
 
 The smoke test builds `docker/smoke-project`, checks that the output is a valid APK ZIP, and uses a named Gradle cache volume. The first run needs network access to download Maven/Gradle dependencies. Production workers should pre-warm and pin this cache in the image or allow only an approved dependency proxy; after that, the actual untrusted project build can run with networking disabled.
 
+## Automatic Docker Compose startup
+
+For a self-starting local deployment, run:
+
+```bash
+./scripts/start_apk_stack.sh
+```
+
+The script creates `~/.hermes/apk-runtime/compose.env` with random, mode-0600 worker and artifact secrets, creates the workspace/keystore directories, builds the Worker image, and starts `apk-worker`, `gateway`, and `dashboard` with `restart: unless-stopped`. The dashboard waits for the Worker health check before starting. The generated secrets persist across restarts and are not committed to Git. Release signing remains intentionally disabled until owner-specific keystores are provisioned; Debug APK creation works automatically.
+
 ## Dashboard contract
 
 - `GET /api/apk-projects/capabilities` reports worker readiness.
