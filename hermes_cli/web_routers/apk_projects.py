@@ -84,7 +84,9 @@ def _sync_external_job(project: Path, meta: dict[str, Any]) -> dict[str, Any]:
         except (OSError, ValueError):
             pass
         meta.update(status="Release ready" if job.get("kind") == "release" else "Ready", phase="release-ready" if job.get("kind") == "release" else "ready", progress=100, updated_at=time.time(), artifact_url=job.get("download_url"), artifact_name=Path(job["artifact"]).name if job.get("artifact") else meta.get("artifact_name"), preview=result.get("preview", meta.get("preview")), last_error=None)
-        apk_job_queue.finish(str(job_id), success=True, artifact=job.get("artifact"), sha256=job.get("artifact_sha256"), bytes_count=job.get("artifact_bytes"))
+        # The local queue stores lifecycle state only; artifact metadata is
+        # persisted in the project manifest and served by the worker URL.
+        apk_job_queue.finish(str(job_id), success=True)
         _write_meta(project, meta)
     elif job.get("status") == "failed":
         meta.update(status="Failed", phase="failed", progress=0, updated_at=time.time(), last_error=job.get("error") or "APK worker failed")
