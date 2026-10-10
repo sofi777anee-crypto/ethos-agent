@@ -161,10 +161,12 @@ COPY --chmod=0755 --from=uv_source /usr/local/bin/uv /usr/local/bin/uvx /usr/loc
 #
 # See node_source stage at the top of the file for the version-bump
 # rationale (#4977).
+ARG OPENCODE_VERSION=1.18.35
 COPY --chmod=0755 --from=node_source /usr/local/bin/node /usr/local/bin/
 COPY --from=node_source /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
-    ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+    ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx && \
+    npm install --global --no-audit --no-fund "opencode-ai@${OPENCODE_VERSION}"
 
 WORKDIR /opt/hermes
 
