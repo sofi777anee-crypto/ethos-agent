@@ -18,7 +18,8 @@ import time
 import uuid
 import zipfile
 from pathlib import Path
-from typing import Any
+from contextvars import copy_context
+from typing import Any, Callable
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
@@ -34,6 +35,22 @@ _ID = __import__("re").compile(r"^[a-f0-9]{24,64}$")
 _MAX_PROMPT = 12_000
 _jobs: dict[str, threading.Thread] = {}
 _jobs_lock = threading.Lock()
+
+
+def _context_thread(
+    target: Callable[..., Any],
+    *,
+    args: tuple[Any, ...],
+    name: str,
+) -> threading.Thread:
+    """Create a background worker thread that retains the request's ContextVars."""
+    context = copy_context()
+    return threading.Thread(
+        target=context.run,
+        args=(target, *args),
+        daemon=True,
+        name=name,
+    )
 
 
 def _enqueue(project_id: str, owner_id: str, kind: str, payload: dict[str, Any], *, force: bool = False) -> dict[str, Any]:
@@ -488,7 +505,11 @@ def generate_project(request: Request, project_id: str) -> dict[str, Any]:
     meta.update(status="Generating", phase="queued", progress=5, updated_at=time.time())
     meta["job_id"] = job["job_id"]
     _write_meta(project, meta)
-    thread = threading.Thread(target=_worker, args=(project_id, job["job_id"]), daemon=True, name=f"hermes-apk-generate-{project_id[:8]}")
+    thread = _context_thread(
+        _worker,
+        args=(project_id, job["job_id"]),
+        name=f"hermes-apk-generate-{project_id[:8]}",
+    )
     with _jobs_lock:
         _jobs[project_id] = thread
     thread.start()
@@ -512,7 +533,11 @@ def build_project(request: Request, project_id: str, body: ApkBuildBody | None =
     if _worker_url():
         _dispatch_external(job, owner_id=owner_id, kind="debug")
         return _summary(project)
-    thread = threading.Thread(target=_build_worker, args=(project_id, job["job_id"]), daemon=True, name=f"hermes-apk-build-{project_id[:8]}")
+    thread = _context_thread(
+        _build_worker,
+        args=(project_id, job["job_id"]),
+        name=f"hermes-apk-build-{project_id[:8]}",
+    )
     with _jobs_lock:
         _jobs[project_id] = thread
     thread.start()
@@ -549,7 +574,11 @@ def release_project(request: Request, project_id: str, body: ApkReleaseBody) -> 
     if _worker_url():
         _dispatch_external(job, owner_id=owner_id, kind="release", approval_id=approval_id, version_name=body.version_name)
         return _summary(project)
-    thread = threading.Thread(target=_release_worker, args=(project_id, owner_id, body.version_name, job["job_id"]), daemon=True, name=f"hermes-apk-release-{project_id[:8]}")
+    thread = _context_thread(
+        _release_worker,
+        args=(project_id, owner_id, body.version_name, job["job_id"]),
+        name=f"hermes-apk-release-{project_id[:8]}",
+    )
     with _jobs_lock:
         _jobs[project_id] = thread
     thread.start()
