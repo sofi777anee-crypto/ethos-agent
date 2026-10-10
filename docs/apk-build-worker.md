@@ -22,6 +22,15 @@ A non-zero exit means compilation cannot start. The JSON output deliberately exp
 
 For a reproducible worker host, build the standalone image `docker/apk-builder.Dockerfile`. It installs JDK 17, Gradle, Android command-line tools, platform-tools, API 35, and build-tools 35.0.0. The image is deliberately not wired into the dashboard container: deploy it as a restricted build worker and provide only the project workspace plus the existing OpenCode execution path. Emulator access remains optional and normally requires a separate privileged runner with KVM support.
 
+The image can be validated with a real clean Android build using `docker/smoke-test.sh`:
+
+```bash
+docker build -f docker/apk-builder.Dockerfile -t hermes-apk-worker:local .
+docker/smoke-test.sh
+```
+
+The smoke test builds `docker/smoke-project`, checks that the output is a valid APK ZIP, and uses a named Gradle cache volume. The first run needs network access to download Maven/Gradle dependencies. Production workers should pre-warm and pin this cache in the image or allow only an approved dependency proxy; after that, the actual untrusted project build can run with networking disabled.
+
 ## Dashboard contract
 
 - `GET /api/apk-projects/capabilities` reports worker readiness.
