@@ -1,0 +1,49 @@
+# Hermes APK build worker
+
+The web dashboard creates Android projects from conversation intent and asks OpenCode to implement them. APK compilation is intentionally isolated behind the worker host; the dashboard process does not need to contain Android SDK state.
+
+## Worker prerequisites
+
+The worker host must provide:
+
+- JDK (`java` on `PATH`)
+- Gradle (`gradle` on `PATH`, or an executable `source/gradlew` supplied by the project)
+- Android SDK through `ANDROID_SDK_ROOT` or `ANDROID_HOME`
+- Android platform/build tools required by the generated project (`compileSdk 35` in the starter)
+- `adb` on `PATH`, or `$ANDROID_SDK_ROOT/platform-tools/adb`, for emulator previews
+
+Check readiness without installing anything:
+
+```bash
+python3 scripts/check_android_worker.py
+```
+
+A non-zero exit means compilation cannot start. The JSON output deliberately exposes only capability booleans and missing capability names.
+
+For a reproducible worker host, build the standalone image `docker/apk-builder.Dockerfile`. It installs JDK 17, Gradle, Android command-line tools, platform-tools, API 35, and build-tools 35.0.0. The image is deliberately not wired into the dashboard container: deploy it as a restricted build worker and provide only the project workspace plus the existing OpenCode execution path. Emulator access remains optional and normally requires a separate privileged runner with KVM support.
+
+## Dashboard contract
+
+- `GET /api/apk-projects/capabilities` reports worker readiness.
+- `POST /api/apk-projects` creates an isolated project workspace.
+- `POST /api/apk-projects/{id}/generate` runs OpenCode against that workspace.
+- `POST /api/apk-projects/{id}/build` runs `assembleDebug`, copies the APK to the artifact area, and attempts an emulator screenshot.
+- `GET /api/apk-projects/{id}/download` returns the validated debug APK.
+- `GET /api/apk-projects/{id}/preview` returns the screenshot when an emulator is available.
+
+The default path emits **Debug APK only**. It never reads a shared keystore or claims production signing unless the release prerequisites below are present. Release signing uses per-tenant keystore isolation, secret injection into a short-lived build process, and an explicit approval flow.
+
+The final release path now follows that boundary. Set `HERMES_APK_SIGNING_KEY_DIR` to a directory outside project workspaces. For an owner identity, place a mode `0600` keystore at `<sha256(owner_id)[:32]>.jks` and its password in the matching `<sha256(owner_id)[:32]>.pass` file, also mode `0600`. The dashboard never returns these paths or values. It exposes the Release button only when the worker has `apksigner`, `zipalign`, Android SDK, Gradle, and the owner-specific material. The user must confirm the exact signing action in the conversation card before the worker starts.
+
+## Emulator preview
+
+The worker installs the generated package, launches `com.hermes.generated`, and captures `adb exec-out screencap -p`. If no emulator/device is available, the APK remains downloadable and the UI reports that preview is unavailable.
+
+## Security boundaries
+
+- Project workspaces are owner-scoped and created with mode `0700`.
+- OpenCode receives a project-local home and no application credentials.
+- APK download is authenticated through the existing dashboard API middleware.
+- Artifacts are accepted only when the file is a valid ZIP/APK.
+- The dashboard reports SHA-256 for integrity checking.
+- No APK action appears as a sidebar or composer shortcut; semantic intent routing starts the workflow from normal conversation.

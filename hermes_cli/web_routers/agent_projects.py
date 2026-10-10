@@ -320,7 +320,9 @@ def _classify_task_intent(text: str) -> dict[str, Any]:
                 "Never infer permission to execute from a topic, a hypothetical, a quoted request, "
                 "or a vague possibility. Choose exactly one route: chat for conversation, "
                 "information, or ordinary tasks; website only when the requested primary "
-                "deliverable is a visual website or web application; video when the requested "
+                "deliverable is a visual website or web application; apk only when the requested "
+                "primary deliverable is a buildable Android application package or Android app "
+                "project; use the Android/OpenCode build workflow for apk. Video when the requested "
                 "primary deliverable is produced, edited, animated, narrated, dubbed, or composed "
                 "video/media and needs a production workflow; agent when the primary deliverable "
                 "is a reusable autonomous system operating over time with decisions, tools, memory, "
@@ -340,7 +342,7 @@ def _classify_task_intent(text: str) -> dict[str, Any]:
         # small JSON object; 180 tokens can end with an empty length-truncated
         # message even for a simple intent decision.
         max_completion_tokens=1800,
-        response_format={"type": "json_schema", "json_schema": {"name": "task_intent", "strict": True, "schema": {"type": "object", "properties": {"route": {"type": "string", "enum": ["chat", "website", "video", "agent", "clarify"]}, "confidence": {"type": "number", "minimum": 0, "maximum": 1}, "goal": {"type": "string", "maxLength": 500}, "capabilities": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 120}}, "pipeline": {"type": "string", "enum": ["auto", "talking-head", "animated-explainer", "screen-demo", "clip-factory", "podcast-repurpose", "cinematic", "animation", "character-animation", "hybrid", "avatar-spokesperson", "localization-dub", "documentary-montage"]}, "execution_mode": {"type": "string", "enum": ["plan_only", "execute"]}, "intent_kind": {"type": "string", "enum": ["conversation", "information", "action", "ambiguous"]}, "clarification_question": {"type": "string", "maxLength": 400}}, "required": ["route", "confidence", "goal", "capabilities", "pipeline", "execution_mode", "intent_kind", "clarification_question"], "additionalProperties": False}}},
+        response_format={"type": "json_schema", "json_schema": {"name": "task_intent", "strict": True, "schema": {"type": "object", "properties": {"route": {"type": "string", "enum": ["chat", "website", "apk", "video", "agent", "clarify"]}, "confidence": {"type": "number", "minimum": 0, "maximum": 1}, "goal": {"type": "string", "maxLength": 500}, "capabilities": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 120}}, "pipeline": {"type": "string", "enum": ["auto", "talking-head", "animated-explainer", "screen-demo", "clip-factory", "podcast-repurpose", "cinematic", "animation", "character-animation", "hybrid", "avatar-spokesperson", "localization-dub", "documentary-montage"]}, "execution_mode": {"type": "string", "enum": ["plan_only", "execute"]}, "intent_kind": {"type": "string", "enum": ["conversation", "information", "action", "ambiguous"]}, "clarification_question": {"type": "string", "maxLength": 400}}, "required": ["route", "confidence", "goal", "capabilities", "pipeline", "execution_mode", "intent_kind", "clarification_question"], "additionalProperties": False}}},
     )
     content = response.choices[0].message.content or ""
     if not content.strip():

@@ -1060,6 +1060,7 @@ from hermes_cli.web_routers import (  # noqa: E402
     files as _files_routes,
     task_runtime as _task_runtime_routes,
     agent_projects as _agent_projects_routes,
+    apk_projects as _apk_projects_routes,
     website_projects as _website_projects_routes,
     website_versions as _website_versions_routes,
     git as _git_routes,
@@ -1087,6 +1088,7 @@ from hermes_cli.web_routers import (  # noqa: E402
 app.include_router(_files_routes.router)
 app.include_router(_task_runtime_routes.router)
 app.include_router(_agent_projects_routes.router)
+app.include_router(_apk_projects_routes.router)
 app.include_router(_website_projects_routes.router)
 app.include_router(_website_versions_routes.router)
 app.include_router(_git_routes.router)

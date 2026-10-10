@@ -1,7 +1,7 @@
 import { fetchJSON } from "@/lib/api";
 
 export type TaskIntent = {
-  route: "chat" | "website" | "agent" | "video" | "clarify";
+  route: "chat" | "website" | "apk" | "agent" | "video" | "clarify";
   confidence: number;
   intent_kind: "conversation" | "information" | "action" | "ambiguous";
   goal: string;

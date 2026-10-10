@@ -43,10 +43,12 @@ import { copyTextToClipboard } from "@/lib/clipboard";
 import { friendlyError, isTechnicalProviderError, type UserFacingError } from "@/lib/user-facing-errors";
 import { safeMarkdownUrl } from "@/lib/security";
 import { websiteProjectsApi, type WebsiteProject } from "@/lib/website-projects";
+import { apkProjectsApi, type ApkProject } from "@/lib/apk-projects";
 import { agentProjectsApi, type AgentAttachmentInput, type AgentCollaborator, type AgentProject, type AgentRunHistory, type AgentRunResult, useAgentPreviewTicket } from "@/lib/agent-projects";
 import { buildOpenMontageVideoInstruction, checkVideoPreflight, classifyTaskIntent, executionModeForTurn, intentAllowsExecution, validateVideoGenerationResult, videoExecutionPreflightBlocker, videoToolIsAvailable, type TaskIntent, type VideoPreflight, type VideoGenerationProof } from "@/lib/task-intent";
 import { AGENT_MODE_PROFILES, agentModeFromReasoningEffort, resolveAgentMode, videoExecutionBlocker, videoExecutionIsRestricted, type AgentMode } from "@/lib/agent-modes";
 import { WebsiteProjectResultCard, type WebsiteProjectAction } from "@/components/WebsiteProjectResultCard";
+import { ApkProjectResultCard } from "@/components/ApkProjectResultCard";
 import { AgentModePicker } from "@/components/AgentModePicker";
 import { FlexBetaDialog } from "@/components/FlexBetaDialog";
 import { useTheme } from "@/themes";
@@ -1261,6 +1263,8 @@ export default function BubbleChatPage() {
   const [websiteProject, setWebsiteProject] = useState<WebsiteProject | null>(null);
   const [websiteBusy, setWebsiteBusy] = useState<WebsiteProjectAction>(null);
   const [websiteProgress, setWebsiteProgress] = useState<string | null>(null);
+  const [apkProject, setApkProject] = useState<ApkProject | null>(null);
+  const [apkBusy, setApkBusy] = useState(false);
   const [agentProject, setAgentProject] = useState<AgentProject | null>(null);
   const [agentBusy, setAgentBusy] = useState(false);
   const [voiceListening, setVoiceListening] = useState(false);
@@ -1339,6 +1343,17 @@ export default function BubbleChatPage() {
     const timer = window.setInterval(() => void poll(), 1200);
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [websiteProject, persistWebsiteProject]);
+  useEffect(() => {
+    if (!apkProject || !["Generating", "Building", "Signing"].includes(apkProject.status)) return undefined;
+    let cancelled = false;
+    const poll = async () => {
+      try { const next = await apkProjectsApi.get(apkProject.id); if (!cancelled) setApkProject(next); }
+      catch { /* retain the current card during a transient worker restart */ }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 1200);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [apkProject]);
   const checkpointKey = (id: string) => `hermes.bubbles.checkpoint.${id}`;
   const persistCheckpoint = useCallback((id: string, next: TaskCheckpoint | null) => {
     try {
@@ -2186,6 +2201,81 @@ export default function BubbleChatPage() {
     setDraft("أضف صفحة أسعار واجعل التصميم أكثر فخامة");
     setComposerFocused(true);
   }
+  async function runApkBuilderRequest(instruction: string) {
+    if (apkBusy || !instruction.trim()) return;
+    const userId = `apk-user-${Date.now()}`;
+    const assistantId = `apk-assistant-${Date.now()}`;
+    setApkBusy(true);
+    setError(null);
+    setMessages((current) => [...current,
+      { id: userId, role: "user", content: instruction, time: nowLabel(), status: "complete" },
+      { id: assistantId, role: "assistant", content: "سأحوّل طلبك إلى تطبيق Android، وسيقوم OpenCode بإنشاء المشروع قبل البناء والمعاينة.", time: nowLabel(), status: "streaming" },
+    ]);
+    try {
+      const created = await apkProjectsApi.create(instruction);
+      setApkProject(created);
+      const generated = await apkProjectsApi.generate(created.id);
+      setApkProject(generated);
+      setMessages((current) => current.map((message) => message.id === assistantId
+        ? { ...message, content: "اكتمل إنشاء مشروع Android بواسطة OpenCode. أبدأ الآن بناء Debug APK…", status: "streaming" }
+        : message));
+      let current = generated;
+      for (let attempt = 0; attempt < 1800 && ["Generating"].includes(current.status); attempt += 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1000));
+        current = await apkProjectsApi.get(created.id);
+        setApkProject(current);
+      }
+      if (current.status === "Failed") throw new Error(current.last_error || "فشل توليد مشروع Android");
+      const building = await apkProjectsApi.build(created.id);
+      setApkProject(building);
+      current = building;
+      for (let attempt = 0; attempt < 900 && current.status === "Building"; attempt += 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1000));
+        current = await apkProjectsApi.get(created.id);
+        setApkProject(current);
+      }
+      if (current.status === "Failed") throw new Error(current.last_error || "فشل بناء APK");
+      setMessages((messages) => messages.map((message) => message.id === assistantId
+        ? { ...message, content: `تم تجهيز Debug APK للتطبيق ${current.name}. يمكنك مراجعة المعاينة أو تنزيل الملف من البطاقة أدناه.`, status: "complete" }
+        : message));
+    } catch (reason: unknown) {
+      const message = reason instanceof Error ? reason.message : "تعذر إنشاء تطبيق Android";
+      setError({ message });
+      setMessages((messages) => messages.map((item) => item.id === assistantId
+        ? { ...item, content: `تعذر إنشاء تطبيق Android: ${message}`, status: "error" }
+        : item));
+    } finally {
+      setApkBusy(false);
+    }
+  }
+  async function refreshApkProject() {
+    if (!apkProject || apkBusy) return;
+    try { setApkProject(await apkProjectsApi.get(apkProject.id)); setError(null); }
+    catch (reason: unknown) { setError(friendlyError(reason, "تعذر تحديث حالة تطبيق Android.")); }
+  }
+  async function buildApkProject() {
+    if (!apkProject || apkBusy) return;
+    setApkBusy(true);
+    try { setApkProject(await apkProjectsApi.build(apkProject.id)); }
+    catch (reason: unknown) { setError(friendlyError(reason, "تعذر بدء بناء APK.")); }
+    finally { setApkBusy(false); }
+  }
+  async function retryApkProject() {
+    if (!apkProject || apkBusy) return;
+    if (apkProject.status === "Failed") {
+      setApkBusy(true);
+      try { setApkProject(await apkProjectsApi.generate(apkProject.id)); }
+      catch (reason: unknown) { setError(friendlyError(reason, "تعذر إعادة توليد تطبيق Android.")); }
+      finally { setApkBusy(false); }
+    }
+  }
+  async function releaseApkProject() {
+    if (!apkProject || apkBusy || apkProject.status !== "Ready") return;
+    setApkBusy(true);
+    try { setApkProject(await apkProjectsApi.release(apkProject.id, "1.0.0")); }
+    catch (reason: unknown) { setError(friendlyError(reason, "تعذر بدء توقيع Release APK.")); }
+    finally { setApkBusy(false); }
+  }
   function toggleVoiceInput() {
     if (voiceListening) {
       speechRecognitionRef.current?.stop();
@@ -2481,6 +2571,12 @@ export default function BubbleChatPage() {
         void runAgentBuilderRequest(text);
         return;
       }
+      if (intent.confidence >= 0.65 && intentAllowsExecution(intent) && intent.route === "apk") {
+        setIntentRouting(false);
+        setDraft("");
+        void runApkBuilderRequest(text);
+        return;
+      }
       if (intent.confidence >= 0.65 && intentAllowsExecution(intent) && intent.route === "website") {
         setIntentRouting(false);
         setDraft("");
@@ -2771,7 +2867,7 @@ export default function BubbleChatPage() {
             const element = event.currentTarget;
             stickToBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 96;
           }}>
-          {messages.length === 0 ? <div className="ethos-empty-state"><div className="ethos-plan-pill"><span>Free plan</span><button type="button" onClick={() => setDraft("Help me understand the available plans")}>Upgrade</button></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p>{suggestionsVisible && <><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)} aria-label="Refresh suggestions" title="Refresh suggestions"><RefreshCw className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSuggestionsVisible(false)} aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions">{visibleSuggestions.map((suggestion) => <button type="button" key={suggestion.title} onClick={() => setDraft(suggestion.draft)}><MessageCircle /><strong>{suggestion.title}</strong><span>↗</span></button>)}</div></>}<div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><span>▣</span>Create slides</button><button type="button" onClick={() => setDraft("أنشئ موقعًا ")}><span>▤</span>Build website</button><button type="button" onClick={() => setDraft("Design ")}><span>⌁</span>Design</button><button type="button" onClick={() => setDraft("Create a browser game about ")}><span>⌾</span>Create games</button><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)}>More</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} statusText={statusText} />)}{websiteProject && <WebsiteProjectResultCard project={websiteProject} busy={websiteBusy} progress={websiteProgress} onRefresh={() => void refreshWebsiteProject()} onBuild={() => void buildWebsiteProject()} onPublish={() => void publishWebsiteProject()} onEdit={requestWebsiteEdit} onRetry={() => void retryWebsiteProject()} onPause={() => void pauseWebsiteProject()} onCancel={() => void cancelWebsiteProject()} onResume={() => void resumeWebsiteProject()} onRollback={(version) => void rollbackWebsiteProject(version)} />}{agentProject && <AgentProjectResultCard project={agentProject} />}<div ref={bottomRef} /></div>}
+          {messages.length === 0 ? <div className="ethos-empty-state"><div className="ethos-plan-pill"><span>Free plan</span><button type="button" onClick={() => setDraft("Help me understand the available plans")}>Upgrade</button></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p>{suggestionsVisible && <><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)} aria-label="Refresh suggestions" title="Refresh suggestions"><RefreshCw className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSuggestionsVisible(false)} aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions">{visibleSuggestions.map((suggestion) => <button type="button" key={suggestion.title} onClick={() => setDraft(suggestion.draft)}><MessageCircle /><strong>{suggestion.title}</strong><span>↗</span></button>)}</div></>}<div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><span>▣</span>Create slides</button><button type="button" onClick={() => setDraft("أنشئ موقعًا ")}><span>▤</span>Build website</button><button type="button" onClick={() => setDraft("Design ")}><span>⌁</span>Design</button><button type="button" onClick={() => setDraft("Create a browser game about ")}><span>⌾</span>Create games</button><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)}>More</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} statusText={statusText} />)}{websiteProject && <WebsiteProjectResultCard project={websiteProject} busy={websiteBusy} progress={websiteProgress} onRefresh={() => void refreshWebsiteProject()} onBuild={() => void buildWebsiteProject()} onPublish={() => void publishWebsiteProject()} onEdit={requestWebsiteEdit} onRetry={() => void retryWebsiteProject()} onPause={() => void pauseWebsiteProject()} onCancel={() => void cancelWebsiteProject()} onResume={() => void resumeWebsiteProject()} onRollback={(version) => void rollbackWebsiteProject(version)} />}{apkProject && <ApkProjectResultCard project={apkProject} onRefresh={() => void refreshApkProject()} onBuild={() => void buildApkProject()} onRelease={() => void releaseApkProject()} onRetry={() => void retryApkProject()} />}{agentProject && <AgentProjectResultCard project={agentProject} />}<div ref={bottomRef} /></div>}
           </div>
           {taskStatus !== "idle" && <div className={cn("ethos-task-state", `is-${taskStatus}`)} role="status" aria-live="polite" dir="rtl"><span className="ethos-task-state-dot" aria-hidden="true" /><strong>{taskStatusLabel(taskStatus)}</strong>{statusText && ["running", "stopping", "paused"].includes(taskStatus) && <span>{statusText}</span>}{(taskStatus === "timeout" || taskStatus === "stopped" || taskStatus === "failed") && <button type="button" onClick={retryLastRequest}>إعادة المحاولة</button>}</div>}
           {approval && <div className="ethos-approval-prompt" role="dialog" aria-live="assertive" aria-label="طلب موافقة" dir="rtl"><div className="ethos-approval-header"><div><strong>يحتاج Ethos إلى موافقتك</strong><span className={cn("ethos-approval-risk", approval.risk || "unknown")}>{approvalRiskLabel(approval.risk)}</span></div><span className="ethos-approval-lock">لا يُنفّذ قبل قرارك</span></div><div className="ethos-approval-details"><p className="whitespace-pre-wrap">{approval.description}</p>{approval.tool && <div><b>الأداة:</b> {approval.tool}</div>}{approval.scope && <div><b>النطاق:</b> {approval.scope}</div>}{approval.command && <pre>{approval.command}</pre>}{approval.resources && approval.resources.length > 0 && <div><b>الموارد:</b><ul>{approval.resources.map((resource) => <li key={resource}>{resource}</li>)}</ul></div>}</div>{approvalError && <div className="ethos-approval-error" role="alert">{approvalError}</div>}<div className="ethos-blocking-choices" aria-label="خيارات الموافقة">{approval.choices.map((choice) => <button type="button" key={choice} className={cn(choice === "deny" && "is-deny", approvalBusy === choice && "is-busy")} disabled={Boolean(approvalBusy)} onClick={() => void respondToApproval(choice)}><span>{approvalBusy === choice ? "جارٍ التسجيل…" : approvalChoiceLabel(choice)}</span><small>{approvalChoiceHint(choice)}</small></button>)}</div></div>}
