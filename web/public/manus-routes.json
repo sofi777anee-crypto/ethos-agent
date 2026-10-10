@@ -1,0 +1,17 @@
+{
+  "routes": [
+    { "path": "/", "title": "Home" },
+    { "path": "/sessions", "title": "Sessions" },
+    { "path": "/files", "title": "Files" },
+    { "path": "/cron", "title": "Scheduled" },
+    { "path": "/tasks", "title": "Tasks" },
+    { "path": "/skills", "title": "Skills" },
+    { "path": "/plugins", "title": "Plugins" },
+    { "path": "/channels", "title": "Channels" },
+    { "path": "/profiles", "title": "Profiles" },
+    { "path": "/profiles/new", "title": "New Profile" },
+    { "path": "/docs", "title": "Docs" },
+    { "path": "/chat-bubbles", "title": "Agent" },
+    { "path": "/chat", "title": "Chat" }
+  ]
+}
