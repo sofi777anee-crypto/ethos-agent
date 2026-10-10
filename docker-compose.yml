@@ -28,7 +28,9 @@
 #
 services:
   gateway:
-    build: .
+    build:
+      context: .
+      network: host
     image: hermes-agent
     container_name: hermes
     restart: unless-stopped
