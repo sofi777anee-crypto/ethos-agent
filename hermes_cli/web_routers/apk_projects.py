@@ -24,6 +24,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from hermes_cli.config import get_hermes_home
+from hermes_cli import apk_job_queue
 from hermes_cli.web_routers.website_task_orchestrator import run_opencode
 
 router = APIRouter()
@@ -31,6 +32,11 @@ _ID = __import__("re").compile(r"^[a-f0-9]{24,64}$")
 _MAX_PROMPT = 12_000
 _jobs: dict[str, threading.Thread] = {}
 _jobs_lock = threading.Lock()
+
+
+def _enqueue(project_id: str, owner_id: str, kind: str, payload: dict[str, Any], *, force: bool = False) -> dict[str, Any]:
+    """Persist a job before the transitional local dispatcher starts it."""
+    return apk_job_queue.enqueue(project_id=project_id, owner_id=owner_id, kind=kind, payload=payload, force=force)
 
 
 class ApkCreateBody(BaseModel):
@@ -220,10 +226,12 @@ def _write_starter(project: Path) -> None:
         target.write_text(content, encoding="utf-8")
 
 
-def _worker(project_id: str) -> None:
+def _worker(project_id: str, job_id: str) -> None:
     project = _project_dir(project_id)
     meta = _meta(project)
     try:
+        if apk_job_queue.claim(job_id) is None:
+            return
         meta.update(status="Generating", phase="generating", progress=15, last_error=None, updated_at=time.time())
         _write_meta(project, meta)
         _event(project, "OpenCode بدأ بناء مشروع Android داخل workspace معزول", "generating")
@@ -238,16 +246,20 @@ def _worker(project_id: str) -> None:
         meta.update(status="Generated", phase="generated", progress=55, updated_at=time.time(), files=_files(project))
         _write_meta(project, meta)
         _event(project, "اكتمل توليد كود التطبيق بواسطة OpenCode", "generated", files=len(_files(project)))
+        apk_job_queue.finish(job_id, success=True)
     except Exception as exc:
         meta.update(status="Failed", phase="failed", progress=0, last_error=str(exc)[:1000], updated_at=time.time())
         _write_meta(project, meta)
         _event(project, "فشل توليد مشروع Android", "failed", error=str(exc)[:500])
+        apk_job_queue.finish(job_id, success=False, error=str(exc))
 
 
-def _build_worker(project_id: str) -> None:
+def _build_worker(project_id: str, job_id: str) -> None:
     project = _project_dir(project_id)
     meta = _meta(project)
     try:
+        if apk_job_queue.claim(job_id) is None:
+            return
         meta.update(status="Building", phase="building", progress=65, last_error=None, updated_at=time.time())
         _write_meta(project, meta)
         _event(project, "بدأ بناء Debug APK", "building")
@@ -280,16 +292,20 @@ def _build_worker(project_id: str) -> None:
         meta.update(status="Ready", phase="ready", progress=100, updated_at=time.time(), artifact_name=target.name, preview=preview, build_output=(result.stdout or "")[-2000:])
         _write_meta(project, meta)
         _event(project, "اكتمل بناء Debug APK", "ready", artifact=target.name, preview=preview.get("status"))
+        apk_job_queue.finish(job_id, success=True)
     except Exception as exc:
         meta.update(status="Failed", phase="failed", progress=0, last_error=str(exc)[:1000], updated_at=time.time())
         _write_meta(project, meta)
         _event(project, "فشل بناء APK", "failed", error=str(exc)[:500])
+        apk_job_queue.finish(job_id, success=False, error=str(exc))
 
 
-def _release_worker(project_id: str, owner_id: str, version_name: str | None) -> None:
+def _release_worker(project_id: str, owner_id: str, version_name: str | None, job_id: str) -> None:
     project = _project_dir(project_id)
     meta = _meta(project)
     try:
+        if apk_job_queue.claim(job_id) is None:
+            return
         material = _signing_material(owner_id)
         sdk = _android_sdk()
         apksigner, zipalign = _signing_commands(sdk)
@@ -328,10 +344,12 @@ def _release_worker(project_id: str, owner_id: str, version_name: str | None) ->
         meta.update(status="Release ready", phase="release-ready", progress=100, updated_at=time.time(), release_artifact={"name": target.name, "version_name": version_name or "0.1.0", "sha256": _sha256(target), "bytes": target.stat().st_size}, release_preview=preview)
         _write_meta(project, meta)
         _event(project, "اكتمل توقيع Release APK والتحقق منه", "release-ready", preview=preview.get("status"))
+        apk_job_queue.finish(job_id, success=True)
     except Exception as exc:
         meta.update(status="Failed", phase="failed", progress=0, last_error=str(exc)[:1000], updated_at=time.time())
         _write_meta(project, meta)
         _event(project, "فشل توقيع Release APK", "failed", error=str(exc)[:500])
+        apk_job_queue.finish(job_id, success=False, error=str(exc))
 
 
 def _capture_emulator_preview(project: Path, apk: Path) -> dict[str, Any]:
@@ -395,13 +413,18 @@ def get_project(request: Request, project_id: str) -> dict[str, Any]:
 @router.post("/api/apk-projects/{project_id}/generate")
 def generate_project(request: Request, project_id: str) -> dict[str, Any]:
     project = _project_dir(project_id)
+    owner_id = _owner_id(request)
     _access(project, request)
     meta = _meta(project)
     if meta.get("status") in {"Generating", "Building"}:
         return _summary(project)
+    job = _enqueue(project_id, owner_id, "generate", {"prompt": meta["prompt"]}, force=meta.get("status") == "Failed")
+    if job["status"] in {"queued", "running", "succeeded"}:
+        return _summary(project)
     meta.update(status="Generating", phase="queued", progress=5, updated_at=time.time())
+    meta["job_id"] = job["job_id"]
     _write_meta(project, meta)
-    thread = threading.Thread(target=_worker, args=(project_id,), daemon=True, name=f"hermes-apk-generate-{project_id[:8]}")
+    thread = threading.Thread(target=_worker, args=(project_id, job["job_id"]), daemon=True, name=f"hermes-apk-generate-{project_id[:8]}")
     with _jobs_lock:
         _jobs[project_id] = thread
     thread.start()
@@ -411,13 +434,18 @@ def generate_project(request: Request, project_id: str) -> dict[str, Any]:
 @router.post("/api/apk-projects/{project_id}/build")
 def build_project(request: Request, project_id: str, body: ApkBuildBody | None = None) -> dict[str, Any]:
     project = _project_dir(project_id)
+    owner_id = _owner_id(request)
     _access(project, request)
     meta = _meta(project)
     if meta.get("status") in {"Generating", "Building"}:
         return _summary(project)
+    job = _enqueue(project_id, owner_id, "debug", {"force": bool(body and body.force)}, force=bool(body and body.force))
+    if job["status"] in {"queued", "running", "succeeded"}:
+        return _summary(project)
     meta.update(status="Building", phase="queued", progress=60, updated_at=time.time())
+    meta["job_id"] = job["job_id"]
     _write_meta(project, meta)
-    thread = threading.Thread(target=_build_worker, args=(project_id,), daemon=True, name=f"hermes-apk-build-{project_id[:8]}")
+    thread = threading.Thread(target=_build_worker, args=(project_id, job["job_id"]), daemon=True, name=f"hermes-apk-build-{project_id[:8]}")
     with _jobs_lock:
         _jobs[project_id] = thread
     thread.start()
@@ -437,13 +465,31 @@ def release_project(request: Request, project_id: str, body: ApkReleaseBody) -> 
     meta = _meta(project)
     if meta.get("status") in {"Generating", "Building", "Signing"}:
         return _summary(project)
-    meta.update(status="Signing", phase="queued", progress=65, updated_at=time.time())
+    job = _enqueue(project_id, owner_id, "release", {"version_name": body.version_name})
+    if job["status"] in {"queued", "running", "succeeded"}:
+        return _summary(project)
+    meta.update(status="Signing", phase="queued", progress=65, updated_at=time.time(), job_id=job["job_id"])
     _write_meta(project, meta)
-    thread = threading.Thread(target=_release_worker, args=(project_id, owner_id, body.version_name), daemon=True, name=f"hermes-apk-release-{project_id[:8]}")
+    thread = threading.Thread(target=_release_worker, args=(project_id, owner_id, body.version_name, job["job_id"]), daemon=True, name=f"hermes-apk-release-{project_id[:8]}")
     with _jobs_lock:
         _jobs[project_id] = thread
     thread.start()
     return _summary(project)
+
+
+@router.get("/api/apk-projects/{project_id}/job")
+def project_job(request: Request, project_id: str) -> dict[str, Any]:
+    project = _project_dir(project_id)
+    _access(project, request)
+    job_id = _meta(project).get("job_id")
+    if not job_id:
+        raise HTTPException(404, "APK job not found")
+    job = apk_job_queue.get(str(job_id))
+    if not job or job["project_id"] != project_id:
+        raise HTTPException(404, "APK job not found")
+    job.pop("payload", None)
+    job.pop("owner_id", None)
+    return job
 
 
 @router.get("/api/apk-projects/{project_id}/events")

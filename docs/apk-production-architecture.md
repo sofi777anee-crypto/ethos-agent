@@ -46,6 +46,8 @@ preview.png
 
 في أول نشر يمكن دمج `apk-dispatcher` داخل Hermes Web، لكن يجب أن يتواصل مع Queue/Worker بدل إنشاء `threading.Thread` محلي. أما `apk-worker` فيظل حاوية مستقلة.
 
+تم تنفيذ أول طبقة انتقالية في Hermes عبر `hermes_cli/apk_job_queue.py`. تحفظ هذه الطبقة Jobs في SQLite داخل `HERMES_HOME`، وتوفر idempotency وlease وattempts وrecovery للحالات المنتهية. التنفيذ المحلي الحالي يكتب Job دائمًا قبل تشغيل thread التوافقي؛ وستستبدل المرحلة التالية هذا التنفيذ بــ Worker API خارجي دون تغيير عقد Job أو واجهة المحادثة.
+
 ## دورة Job الصحيحة
 
 1. يكتشف Hermes أن طلب المستخدم تطبيق Android.
