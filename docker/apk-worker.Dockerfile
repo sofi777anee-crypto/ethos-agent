@@ -4,6 +4,7 @@ FROM gradle:8.11.1-jdk17
 ARG ANDROID_CMDLINE_TOOLS=11076708
 ARG ANDROID_API_LEVEL=35
 ARG ANDROID_BUILD_TOOLS=35.0.0
+ARG ANDROID_COMPAT_BUILD_TOOLS=34.0.0
 
 ENV ANDROID_SDK_ROOT=/opt/android-sdk \
     ANDROID_HOME=/opt/android-sdk \
@@ -22,8 +23,8 @@ RUN apt-get update \
     && unzip -q /tmp/cmdline-tools.zip -d "${ANDROID_SDK_ROOT}/cmdline-tools" \
     && mv "${ANDROID_SDK_ROOT}/cmdline-tools/cmdline-tools" "${ANDROID_SDK_ROOT}/cmdline-tools/latest" \
     && yes | sdkmanager --licenses >/dev/null \
-    && sdkmanager "platform-tools" "platforms;android-${ANDROID_API_LEVEL}" "build-tools;${ANDROID_BUILD_TOOLS}" \
-    && python3 -m pip install --no-cache-dir --break-system-packages "fastapi==0.141.1" "uvicorn[standard]==0.41.0" \
+    && sdkmanager "platform-tools" "platforms;android-${ANDROID_API_LEVEL}" "build-tools;${ANDROID_BUILD_TOOLS}" "build-tools;${ANDROID_COMPAT_BUILD_TOOLS}" \
+    && python3 -m pip install --no-cache-dir "fastapi==0.141.1" "uvicorn[standard]==0.41.0" \
     && rm -f /tmp/cmdline-tools.zip \
     && chown -R gradle:gradle /opt/android-sdk /opt/gradle-cache /workspace-root /var/lib/hermes-apk-worker
 
