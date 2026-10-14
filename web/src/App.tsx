@@ -555,6 +555,12 @@ export default function App() {
           <Menu />
         </Button>
 
+        <img
+          src="/ethos-logo.png"
+          alt=""
+          aria-hidden="true"
+          className="h-[19px] w-6 shrink-0 object-contain"
+        />
         <Typography className="font-bold text-[0.95rem] leading-[0.95] tracking-[0.05em] text-midground">
           {t.app.brand}
         </Typography>
@@ -617,7 +623,12 @@ export default function App() {
               >
                 <PluginSlot name="header-left" />
 
-                <Sparkles className="h-5 w-5 text-[#171717]" strokeWidth={2.2} />
+                <img
+                  src="/ethos-logo.png"
+                  alt=""
+                  aria-hidden="true"
+                  className="h-[19px] w-6 shrink-0 object-contain"
+                />
                 <div className="manus-brand-copy">
                   <Typography className="manus-brand text-[1.05rem] font-semibold leading-none tracking-[-0.03em]">
                     Ethos
