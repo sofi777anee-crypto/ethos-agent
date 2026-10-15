@@ -55,7 +55,7 @@ export const it: Translations = {
     closeNavigation: "Chiudi navigazione",
     closeModelTools: "Chiudi modello e strumenti",
     footer: {
-      org: "Veyra Intelligence",
+      org: "Ethos AI",
     },
     activeSessionsLabel: "Sessioni attive:",
     gatewayStatusLabel: "Stato gateway:",
@@ -120,8 +120,8 @@ export const it: Translations = {
     starting: "Avvio in corso",
     startedInBackground: "Avviato in background — controlla i log per i progressi",
     stopped: "Arrestato",
-    updateHermes: "Aggiorna Ethos",
-    updatingHermes: "Aggiornamento di Ethos…",
+    updateEthos: "Aggiorna Ethos",
+    updatingEthos: "Aggiornamento di Ethos…",
     waitingForOutput: "In attesa di output…",
   },
 

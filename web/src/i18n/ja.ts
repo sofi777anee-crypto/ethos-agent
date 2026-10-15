@@ -55,7 +55,7 @@ export const ja: Translations = {
     closeNavigation: "ナビゲーションを閉じる",
     closeModelTools: "モデルとツールを閉じる",
     footer: {
-      org: "Veyra Intelligence",
+      org: "Ethos AI",
     },
     activeSessionsLabel: "アクティブなセッション:",
     gatewayStatusLabel: "ゲートウェイの状態:",
@@ -120,8 +120,8 @@ export const ja: Translations = {
     starting: "起動中",
     startedInBackground: "バックグラウンドで起動しました — 進行状況はログをご確認ください",
     stopped: "停止",
-    updateHermes: "Ethos を更新",
-    updatingHermes: "Ethos を更新しています…",
+    updateEthos: "Ethos を更新",
+    updatingEthos: "Ethos を更新しています…",
     waitingForOutput: "出力を待機しています…",
   },
 

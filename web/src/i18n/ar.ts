@@ -55,7 +55,7 @@ export const ar = defineLocale({
     closeNavigation: "إغلاق التنقل",
     closeModelTools: "إغلاق النموذج والأدوات",
     footer: {
-      org: "Veyra Intelligence",
+      org: "Ethos AI",
     },
     activeSessionsLabel: "الجلسات النشطة:",
     gatewayStatusLabel: "حالة البوابة:",
@@ -120,8 +120,8 @@ export const ar = defineLocale({
     starting: "قيد البدء",
     startedInBackground: "بدء في الخلفية — تحقق من السجلات للتقدم",
     stopped: "متوقف",
-    updateHermes: "تحديث Ethos",
-    updatingHermes: "جاري تحديث Ethos…",
+    updateEthos: "تحديث Ethos",
+    updatingEthos: "جاري تحديث Ethos…",
     waitingForOutput: "في انتظار الناتج…",
   },
 

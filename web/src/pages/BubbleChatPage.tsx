@@ -306,10 +306,10 @@ function nowLabel() {
   return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-const AGENT_MODE_PREFERENCE_KEY = "hermes.bubbles.agent-mode";
-const sessionModeKey = (id: string) => `hermes.bubbles.agent-mode.${id}`;
-const sessionFlexKey = (id: string) => `hermes.bubbles.flex-active.${id}`;
-const sessionFlexBaseKey = (id: string) => `hermes.bubbles.flex-base.${id}`;
+const AGENT_MODE_PREFERENCE_KEY = "ethos.bubbles.agent-mode";
+const sessionModeKey = (id: string) => `ethos.bubbles.agent-mode.${id}`;
+const sessionFlexKey = (id: string) => `ethos.bubbles.flex-active.${id}`;
+const sessionFlexBaseKey = (id: string) => `ethos.bubbles.flex-base.${id}`;
 
 function readAgentModeValue(key: string): AgentMode | null {
   try {
@@ -463,9 +463,9 @@ function FileOutputCard({ filePath }: { filePath: string }) {
     }
   };
 
-  return <div className="hermes-file-output-card group flex items-center gap-3 rounded-2xl border border-blue-300/20 bg-blue-300/[0.06] p-3">
-    <div className="hermes-file-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-300/15 text-blue-200"><FileText className="h-5 w-5" /></div>
-    <div className="min-w-0 flex-1"><button type="button" className="hermes-file-name max-w-full truncate text-start text-sm font-medium text-midground" title={filePath} onClick={() => void handleFile(previewable ? "preview" : "download")} disabled={busy !== null}>{name}</button><p className="mt-1 text-[0.68rem] text-text-tertiary">{fileKind(filePath, meta.mimeType)} · {formatFileSize(meta.size)}</p>{error && <p className="mt-1 text-[0.68rem] text-red-200">{error}</p>}</div>
+  return <div className="ethos-file-output-card group flex items-center gap-3 rounded-2xl border border-blue-300/20 bg-blue-300/[0.06] p-3">
+    <div className="ethos-file-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-300/15 text-blue-200"><FileText className="h-5 w-5" /></div>
+    <div className="min-w-0 flex-1"><button type="button" className="ethos-file-name max-w-full truncate text-start text-sm font-medium text-midground" title={filePath} onClick={() => void handleFile(previewable ? "preview" : "download")} disabled={busy !== null}>{name}</button><p className="mt-1 text-[0.68rem] text-text-tertiary">{fileKind(filePath, meta.mimeType)} · {formatFileSize(meta.size)}</p>{error && <p className="mt-1 text-[0.68rem] text-red-200">{error}</p>}</div>
     <div className="flex shrink-0 items-center gap-1">{previewable && <button type="button" onClick={() => void handleFile("preview")} disabled={busy !== null} className="rounded-lg p-2 text-blue-200 hover:bg-blue-300/15 disabled:opacity-50" title="فتح ومعاينة الملف" aria-label={`Preview ${name}`}>{busy === "preview" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}</button>}<button type="button" onClick={() => void handleFile("download")} disabled={busy !== null} className="rounded-lg p-2 text-blue-200 hover:bg-blue-300/15 disabled:opacity-50" title="رابط تحميل الملف" aria-label={`Download ${name}`}>{busy === "download" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}</button></div>
   </div>;
 }
@@ -565,7 +565,7 @@ function markdownTable(lines: string[], start: number): { node: ReactNode; next:
   const rows: string[][] = [];
   let next = start + 2;
   while (next < lines.length && lines[next].includes("|") && lines[next].trim()) { rows.push(cells(lines[next])); next += 1; }
-  return { next, node: <div className="my-3 overflow-x-auto rounded-xl border border-border"><table className="hermes-markdown-table w-full border-collapse text-start text-[0.84rem]"><thead><tr>{headers.map((header, index) => <th key={index} className="border-b border-border bg-white/[0.04] px-3 py-2 text-start font-semibold text-midground">{inlineMarkdown(header)}</th>)}</tr></thead><tbody>{rows.map((row, rowIndex) => <tr key={rowIndex} className="even:bg-white/[0.025]">{headers.map((_, cellIndex) => <td key={cellIndex} className="border-b border-border/60 px-3 py-2 align-top text-text-secondary">{inlineMarkdown(row[cellIndex] ?? "")}</td>)}</tr>)}</tbody></table></div> };
+  return { next, node: <div className="my-3 overflow-x-auto rounded-xl border border-border"><table className="ethos-markdown-table w-full border-collapse text-start text-[0.84rem]"><thead><tr>{headers.map((header, index) => <th key={index} className="border-b border-border bg-white/[0.04] px-3 py-2 text-start font-semibold text-midground">{inlineMarkdown(header)}</th>)}</tr></thead><tbody>{rows.map((row, rowIndex) => <tr key={rowIndex} className="even:bg-white/[0.025]">{headers.map((_, cellIndex) => <td key={cellIndex} className="border-b border-border/60 px-3 py-2 align-top text-text-secondary">{inlineMarkdown(row[cellIndex] ?? "")}</td>)}</tr>)}</tbody></table></div> };
 }
 
 function AssistantContent({ content }: { content: string }) {
@@ -586,7 +586,7 @@ function AssistantContent({ content }: { content: string }) {
     const table = markdownTable(lines, index);
     if (table) { blocks.push(<div key={`table-${index}`}>{table.node}</div>); index = table.next; continue; }
     const heading = line.match(/^\s*(#{1,6})\s+(.+?)\s*#*\s*$/);
-    if (heading) { const Tag = `h${heading[1].length}` as ElementType; blocks.push(<Tag key={`heading-${index}`} className={cn("hermes-markdown-heading", heading[1].length <= 2 ? "text-xl font-semibold" : "text-base font-semibold")}>{inlineMarkdown(heading[2])}</Tag>); index += 1; continue; }
+    if (heading) { const Tag = `h${heading[1].length}` as ElementType; blocks.push(<Tag key={`heading-${index}`} className={cn("ethos-markdown-heading", heading[1].length <= 2 ? "text-xl font-semibold" : "text-base font-semibold")}>{inlineMarkdown(heading[2])}</Tag>); index += 1; continue; }
     if (/^\s*(---+|\*\s*\*\s*\*|___+)\s*$/.test(line)) { blocks.push(<hr key={`hr-${index}`} className="my-4 border-border" />); index += 1; continue; }
     if (/^\s*>/.test(line)) { const quote: string[] = []; while (index < lines.length && /^\s*>/.test(lines[index])) { quote.push(lines[index].replace(/^\s*>\s?/, "")); index += 1; } blocks.push(<blockquote key={`quote-${index}`} className="my-3 border-s-2 border-blue-300/50 ps-3 text-text-secondary">{quote.map((part, quoteIndex) => <p key={quoteIndex}>{inlineMarkdown(part)}</p>)}</blockquote>); continue; }
     if (/^\s*([-*+] |\d+\. )/.test(line)) {
@@ -598,7 +598,7 @@ function AssistantContent({ content }: { content: string }) {
     while (index < lines.length && lines[index].trim() && !/^\s*(#{1,6})\s+|^\s*```|^\s*>|^\s*([-*+] |\d+\. )/.test(lines[index]) && !markdownTable(lines, index)) { paragraph.push(lines[index]); index += 1; }
     blocks.push(<p key={`paragraph-${index}`} className="my-2 whitespace-pre-wrap text-[0.95rem] leading-7">{inlineMarkdown(paragraph.join("\n"))}</p>);
   }
-  return <div className="hermes-markdown-content space-y-1">{blocks}</div>;
+  return <div className="ethos-markdown-content space-y-1">{blocks}</div>;
 }
 
 function AgentRichOutput({ content }: { content: string }) {
@@ -638,9 +638,9 @@ function SessionRail({ currentId, onSelect, onNew }: { currentId: string | null;
     void api.getSessions(20, 0, { order: "recent" }).then((result) => { if (active) setSessions(result.sessions ?? []); }).catch(() => { if (active) setSessions([]); });
     return () => { active = false; };
   }, [currentId]);
-  return <aside className={cn("hermes-session-rail hidden shrink-0 border-e border-white/10 bg-black/10 transition-all lg:block", open ? "w-60" : "w-12")}>
-    <div className="hermes-rail-header flex items-center justify-between border-b border-white/10 p-3"><span className={cn("text-xs font-medium text-midground", !open && "sr-only")}>Conversations</span><Button ghost size="icon" className="h-7 w-7" onClick={() => setOpen((value) => !value)} aria-label="Toggle conversations"><PanelRight className="h-3.5 w-3.5" /></Button></div>
-    {open && <div className="space-y-2 p-2"><Button size="sm" className="hermes-new-chat-button w-full justify-start" onClick={onNew}><Sparkles className="me-2 h-3.5 w-3.5" /> New conversation</Button><div className="hermes-session-list max-h-[calc(100vh-190px)] space-y-1 overflow-y-auto">{sessions.map((session) => <button key={session.id} onClick={() => onSelect(session.id)} className={cn("hermes-session-item w-full rounded-lg px-3 py-2 text-start transition-colors", currentId === session.id && "is-current")}><p className="truncate text-xs text-midground">{session.title || session.preview || "Untitled conversation"}</p><p className="mt-1 text-[0.62rem] text-text-tertiary">{session.message_count} messages</p></button>)}{sessions.length === 0 && <p className="px-2 py-4 text-center text-[0.68rem] text-text-tertiary">No previous conversations</p>}</div></div>}
+  return <aside className={cn("ethos-session-rail hidden shrink-0 border-e border-white/10 bg-black/10 transition-all lg:block", open ? "w-60" : "w-12")}>
+    <div className="ethos-rail-header flex items-center justify-between border-b border-white/10 p-3"><span className={cn("text-xs font-medium text-midground", !open && "sr-only")}>Conversations</span><Button ghost size="icon" className="h-7 w-7" onClick={() => setOpen((value) => !value)} aria-label="Toggle conversations"><PanelRight className="h-3.5 w-3.5" /></Button></div>
+    {open && <div className="space-y-2 p-2"><Button size="sm" className="ethos-new-chat-button w-full justify-start" onClick={onNew}><Sparkles className="me-2 h-3.5 w-3.5" /> New conversation</Button><div className="ethos-session-list max-h-[calc(100vh-190px)] space-y-1 overflow-y-auto">{sessions.map((session) => <button key={session.id} onClick={() => onSelect(session.id)} className={cn("ethos-session-item w-full rounded-lg px-3 py-2 text-start transition-colors", currentId === session.id && "is-current")}><p className="truncate text-xs text-midground">{session.title || session.preview || "Untitled conversation"}</p><p className="mt-1 text-[0.62rem] text-text-tertiary">{session.message_count} messages</p></button>)}{sessions.length === 0 && <p className="px-2 py-4 text-center text-[0.68rem] text-text-tertiary">No previous conversations</p>}</div></div>}
   </aside>;
 }
 
@@ -700,16 +700,16 @@ function Bubble({ message, onCopy, onRetry, statusText }: { message: Message; on
     return parts.join(" · ");
   }, [message.tools]);
   return (
-    <article className={cn("hermes-message-row flex gap-3", isUser && "is-user flex-row-reverse", isSystem && "is-system")}>
-      <div className={cn("hermes-message-avatar mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border", isUser ? "is-user border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system border-emerald-300/20 bg-emerald-300/10 text-emerald-200" : "is-agent border-slate-300/20 bg-slate-300/10 text-slate-300")}>
+    <article className={cn("ethos-message-row flex gap-3", isUser && "is-user flex-row-reverse", isSystem && "is-system")}>
+      <div className={cn("ethos-message-avatar mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border", isUser ? "is-user border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system border-emerald-300/20 bg-emerald-300/10 text-emerald-200" : "is-agent border-slate-300/20 bg-slate-300/10 text-slate-300")}>
         {isUser ? <User className="h-4 w-4" /> : isSystem ? <Check className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
       </div>
-      <div className={cn("hermes-message-column max-w-[min(760px,86%)]", isUser && "items-end")}>
-          <div className={cn("hermes-message-card rounded-2xl border px-4 py-3 shadow-sm", isUser ? "is-user rounded-tr-md border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system rounded-tl-md border-emerald-300/20 bg-emerald-300/[0.06] text-midground" : "is-agent rounded-tl-md border-border bg-card text-midground")}>
-          <div className="mb-2 flex items-center gap-2 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-text-tertiary"><span>{isUser ? "You" : isSystem ? "Workspace update" : "Ethos"}</span>{!isUser && !isSystem && message.status === "streaming" && <><span className="hermes-live-pill">Working</span><span className="hermes-live-indicator" role="status" aria-label="Ethos is thinking"><span className="ethos-thinking-orb" aria-hidden="true" /></span></>}</div>
-          {!isUser && !isSystem && message.plan && <div className="hermes-plan-message mb-3" dir="rtl"><p className="hermes-plan-label">خطة العمل</p><div className="text-[0.95rem] leading-7 text-midground"><AssistantContent content={message.plan} /></div></div>}
-          {!isUser && !isSystem && message.status === "complete" && (message.progress?.length ?? 0) > 0 && <details className="hermes-progress-history mb-3" dir="rtl"><summary>سجل مراحل التنفيذ ({message.progress?.length})</summary><ol>{message.progress?.map((step, index) => <li key={`${step.at}-${index}`}><span>{step.text}</span><time dateTime={new Date(step.at).toISOString()}>{new Date(step.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time></li>)}</ol></details>}
-          {message.status === "complete" && message.tools && message.tools.length > 0 && <div className="hermes-tool-activity mb-4 border-b border-border pb-3">
+      <div className={cn("ethos-message-column max-w-[min(760px,86%)]", isUser && "items-end")}>
+          <div className={cn("ethos-message-card rounded-2xl border px-4 py-3 shadow-sm", isUser ? "is-user rounded-tr-md border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system rounded-tl-md border-emerald-300/20 bg-emerald-300/[0.06] text-midground" : "is-agent rounded-tl-md border-border bg-card text-midground")}>
+          <div className="mb-2 flex items-center gap-2 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-text-tertiary"><span>{isUser ? "You" : isSystem ? "Workspace update" : "Ethos"}</span>{!isUser && !isSystem && message.status === "streaming" && <><span className="ethos-live-pill">Working</span><span className="ethos-live-indicator" role="status" aria-label="Ethos is thinking"><span className="ethos-thinking-orb" aria-hidden="true" /></span></>}</div>
+          {!isUser && !isSystem && message.plan && <div className="ethos-plan-message mb-3" dir="rtl"><p className="ethos-plan-label">خطة العمل</p><div className="text-[0.95rem] leading-7 text-midground"><AssistantContent content={message.plan} /></div></div>}
+          {!isUser && !isSystem && message.status === "complete" && (message.progress?.length ?? 0) > 0 && <details className="ethos-progress-history mb-3" dir="rtl"><summary>سجل مراحل التنفيذ ({message.progress?.length})</summary><ol>{message.progress?.map((step, index) => <li key={`${step.at}-${index}`}><span>{step.text}</span><time dateTime={new Date(step.at).toISOString()}>{new Date(step.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time></li>)}</ol></details>}
+          {message.status === "complete" && message.tools && message.tools.length > 0 && <div className="ethos-tool-activity mb-4 border-b border-border pb-3">
             <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "نشاط الوكيل"}</span><span className="ms-auto">{message.tools.length} خطوات</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
             {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} onRetryFailed={onRetry} /></div>}
           </div>}
@@ -720,11 +720,11 @@ function Bubble({ message, onCopy, onRetry, statusText }: { message: Message; on
             </div>}
             {!isUser && !isSystem && message.status === "streaming" && <div className="ethos-working-status" role="status" aria-live="polite"><span dir="rtl">{liveStep}</span><span className="ethos-working-dots" aria-hidden="true"><i /><i /><i /></span></div>}
           </div> : message.status === "streaming" ? <div className="ethos-working-status ethos-working-status-empty" role="status" aria-live="polite"><span dir="rtl">{liveStep}</span><span className="ethos-working-dots" aria-hidden="true"><i /><i /><i /></span></div> : null}
-          {message.status !== "complete" && message.tools && message.tools.length > 0 && <div className="hermes-tool-activity mt-4 border-t border-border pt-3">
+          {message.status !== "complete" && message.tools && message.tools.length > 0 && <div className="ethos-tool-activity mt-4 border-t border-border pt-3">
             <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "نشاط الوكيل"}</span><span className="ms-auto">{message.tools.length} خطوات</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
             {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} onRetryFailed={onRetry} /></div>}
           </div>}
-          {!isUser && !isSystem && message.status === "complete" && (message.tools?.length ?? 0) > 0 && <div className="hermes-task-complete"><span><Check className="h-3.5 w-3.5" /> اكتملت المهمة</span><button type="button" onClick={() => onCopy(displayContent)} aria-label="نسخ الرد"><Copy className="h-3.5 w-3.5" /></button><button type="button" onClick={onRetry} aria-label="إعادة المحاولة"><RotateCw className="h-3.5 w-3.5" /></button></div>}
+          {!isUser && !isSystem && message.status === "complete" && (message.tools?.length ?? 0) > 0 && <div className="ethos-task-complete"><span><Check className="h-3.5 w-3.5" /> اكتملت المهمة</span><button type="button" onClick={() => onCopy(displayContent)} aria-label="نسخ الرد"><Copy className="h-3.5 w-3.5" /></button><button type="button" onClick={onRetry} aria-label="إعادة المحاولة"><RotateCw className="h-3.5 w-3.5" /></button></div>}
         </div>
         <div className={cn("mt-1 flex items-center gap-2 text-[0.68rem] text-text-tertiary", isUser && "justify-end")}><span>{message.time}</span>{!isUser && <><button type="button" onClick={() => onCopy(displayContent)} className="rounded p-1 hover:text-midground" aria-label="Copy response" title="Copy response"><Copy className="h-3 w-3" /></button>{(message.status === "error" || hasFailedTool) && <button type="button" onClick={onRetry} className="inline-flex items-center gap-1 rounded px-2 py-1 text-red-200 hover:bg-red-300/10" title="Retry task">إعادة المحاولة</button>}</>}</div>
       </div>
@@ -757,7 +757,7 @@ function DetailPanel({ messages, mode, cwd, statusText, onClose }: { messages: M
 
 function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: PreviewState; width: number; onWidthChange: (width: number) => void; onClose: () => void }) {
   const { themeName } = useTheme();
-  const isLightTheme = themeName === "nous-blue";
+  const isLightTheme = themeName === "ethos-blue";
   const label = preview.kind === "browser" ? "Browser" : preview.kind === "file" ? "Files" : preview.kind === "terminal" ? "Terminal" : "Agent activity";
   const [fileContent, setFileContent] = useState<string | null>(null);
   const activeFile = preview.filePath || (preview.kind === "file" ? preview.title : "");
@@ -1183,7 +1183,7 @@ export default function BubbleChatPage() {
   const resumeParam = searchParams.get("resume");
   const newTaskParam = searchParams.get("new") === "1";
   const draftParam = searchParams.get("draft");
-  const initialDraftStorageKey = `hermes.bubbles.draft.${resumeParam ?? draftParam ?? "unassigned"}`;
+  const initialDraftStorageKey = `ethos.bubbles.draft.${resumeParam ?? draftParam ?? "unassigned"}`;
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState(() => {
     try { return window.localStorage.getItem(initialDraftStorageKey) ?? ""; } catch { return ""; }
@@ -1200,7 +1200,7 @@ export default function BubbleChatPage() {
   const [githubLogin, setGithubLogin] = useState("");
   const [githubBusy, setGithubBusy] = useState(false);
   const [githubMessage, setGithubMessage] = useState("");
-  const draftStorageKey = `hermes.bubbles.draft.${resumeParam ?? draftParam ?? sessionId ?? "unassigned"}`;
+  const draftStorageKey = `ethos.bubbles.draft.${resumeParam ?? draftParam ?? sessionId ?? "unassigned"}`;
   useEffect(() => {
     setConnectedRepository(null);
     let active = true;
@@ -1295,8 +1295,8 @@ export default function BubbleChatPage() {
   const speechRecognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const progressEventsRef = useRef<Array<{ text: string; at: number }>>([]);
   const canSend = (draft.trim().length > 0 || attachments.length > 0) && connection === "ready" && !!sessionId && !attachmentUpload;
-  const websiteProjectKey = (id: string) => `hermes.bubbles.website-project.${id}`;
-  const websiteSessionKey = (id: string) => `hermes.bubbles.website-session.${id}`;
+  const websiteProjectKey = (id: string) => `ethos.bubbles.website-project.${id}`;
+  const websiteSessionKey = (id: string) => `ethos.bubbles.website-session.${id}`;
   const persistWebsiteProject = useCallback((project: WebsiteProject) => {
     setWebsiteProject(project);
     try {
@@ -1354,7 +1354,7 @@ export default function BubbleChatPage() {
     const timer = window.setInterval(() => void poll(), 1200);
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [apkProject]);
-  const checkpointKey = (id: string) => `hermes.bubbles.checkpoint.${id}`;
+  const checkpointKey = (id: string) => `ethos.bubbles.checkpoint.${id}`;
   const persistCheckpoint = useCallback((id: string, next: TaskCheckpoint | null) => {
     try {
       if (next) window.localStorage.setItem(checkpointKey(id), JSON.stringify(next));
@@ -1804,7 +1804,7 @@ export default function BubbleChatPage() {
       if (cancelled) return;
       setActiveGateway(gateway);
       let storedSessionId: string | null = null;
-      try { storedSessionId = window.localStorage.getItem("hermes.bubbles.session"); } catch { /* storage may be unavailable */ }
+      try { storedSessionId = window.localStorage.getItem("ethos.bubbles.session"); } catch { /* storage may be unavailable */ }
       let response: SessionCreateResponse;
       const requestedSessionId = newTaskParam ? null : (resumeParam || storedSessionId);
       if (requestedSessionId) {
@@ -1836,7 +1836,7 @@ export default function BubbleChatPage() {
           .catch(() => { /* server checkpoint is optional during upgrades */ });
       }
       autoRetryCountRef.current = savedCheckpoint?.retryCount ?? 0;
-      try { if (id) window.localStorage.setItem("hermes.bubbles.session", id); } catch { /* storage may be unavailable */ }
+      try { if (id) window.localStorage.setItem("ethos.bubbles.session", id); } catch { /* storage may be unavailable */ }
       const savedMode = id ? readAgentModeValue(sessionModeKey(id)) : null;
       const preferredMode = readAgentModeValue(AGENT_MODE_PREFERENCE_KEY);
       const modeResolution = resolveAgentMode({
@@ -1883,7 +1883,7 @@ export default function BubbleChatPage() {
       let restoredHistory = history;
       if (requestedSessionId && !history.some((message) => (message.tools ?? []).length > 0 || (message.progress ?? []).length > 0)) {
         try {
-          const cached = JSON.parse(window.localStorage.getItem(`hermes.bubbles.history.${requestedSessionId}`) || "null");
+          const cached = JSON.parse(window.localStorage.getItem(`ethos.bubbles.history.${requestedSessionId}`) || "null");
           if (Array.isArray(cached) && cached.some((message) => (Array.isArray(message?.tools) && message.tools.length > 0) || (Array.isArray(message?.progress) && message.progress.length > 0))) {
             restoredHistory = cached
               .filter((message) => message && (message.role === "user" || message.role === "assistant"))
@@ -1932,7 +1932,7 @@ export default function BubbleChatPage() {
 
   useEffect(() => {
     if (!sessionId || !messages.some((message) => (message.tools ?? []).length > 0 || (message.progress ?? []).length > 0)) return;
-    try { window.localStorage.setItem(`hermes.bubbles.history.${sessionId}`, JSON.stringify(messages.slice(-40))); } catch { /* local history is optional */ }
+    try { window.localStorage.setItem(`ethos.bubbles.history.${sessionId}`, JSON.stringify(messages.slice(-40))); } catch { /* local history is optional */ }
   }, [messages, sessionId]);
 
   useEffect(() => {
@@ -2454,7 +2454,7 @@ export default function BubbleChatPage() {
       setGithubConnected(status.connected);
       setGithubLogin(status.login);
       if (!status.configured) {
-        setGithubMessage("يلزم إعداد تطبيق GitHub OAuth على خادم Hermes. لن نستخدم حساب GitHub مشتركًا على الخادم.");
+        setGithubMessage("يلزم إعداد تطبيق GitHub OAuth على خادم Ethos. لن نستخدم حساب GitHub مشتركًا على الخادم.");
         setGithubRepositories([]);
       } else if (!status.connected) {
         setGithubMessage("اربط حساب GitHub الخاص بك لعرض مستودعاتك وحدك.");
@@ -2465,7 +2465,7 @@ export default function BubbleChatPage() {
     } catch (error) {
       const authFailed = error instanceof Error && error.message.startsWith("401:");
       setGithubMessage(authFailed
-        ? "تعذر التحقق من جلسة Hermes. لن نسجّل خروجك تلقائيًا؛ أعد تسجيل الدخول يدويًا ثم حاول مرة أخرى."
+        ? "تعذر التحقق من جلسة Ethos. لن نسجّل خروجك تلقائيًا؛ أعد تسجيل الدخول يدويًا ثم حاول مرة أخرى."
         : "تعذر تحميل مستودعات GitHub. تحقق من اتصال الخادم ثم أعد المحاولة.");
       setGithubRepositories([]);
     } finally {
@@ -2718,11 +2718,11 @@ export default function BubbleChatPage() {
   }, [reconnectBusy, setConnection]);
 
   const selectSession = (id: string) => {
-    try { window.localStorage.setItem("hermes.bubbles.session", id); } catch { /* storage may be unavailable */ }
+    try { window.localStorage.setItem("ethos.bubbles.session", id); } catch { /* storage may be unavailable */ }
     window.location.reload();
   };
   const createNewSession = () => {
-    try { window.localStorage.removeItem("hermes.bubbles.session"); } catch { /* storage may be unavailable */ }
+    try { window.localStorage.removeItem("ethos.bubbles.session"); } catch { /* storage may be unavailable */ }
     window.location.reload();
   };
   const copyText = async (content: string) => {
@@ -2778,15 +2778,15 @@ export default function BubbleChatPage() {
   const turnRunning = isAgentTaskActive(taskStatus) || messages.some((message) => message.status === "streaming" || (message.tools ?? []).some((tool) => tool.status === "running"));
   useEffect(() => {
     if (!sessionId || resumeParam || draftParam) return;
-    const sessionDraftKey = `hermes.bubbles.draft.${sessionId}`;
+    const sessionDraftKey = `ethos.bubbles.draft.${sessionId}`;
     try {
       const sessionDraft = window.localStorage.getItem(sessionDraftKey);
       draftHydratingRef.current = true;
       if (sessionDraft !== null) {
         setDraft(sessionDraft);
       }
-      window.localStorage.removeItem("hermes.bubbles.draft.pending");
-      window.localStorage.removeItem("hermes.bubbles.draft.new");
+      window.localStorage.removeItem("ethos.bubbles.draft.pending");
+      window.localStorage.removeItem("ethos.bubbles.draft.new");
     } catch { /* storage may be unavailable */ }
   }, [sessionId, resumeParam, draftParam]);
   useEffect(() => {
@@ -2824,12 +2824,12 @@ export default function BubbleChatPage() {
   }, []);
   useEffect(() => {
     if (!sessionId) return;
-    const key = `hermes.bubbles.running.${sessionId}`;
+    const key = `ethos.bubbles.running.${sessionId}`;
     try { window.localStorage.setItem(key, String(turnRunning)); } catch { /* storage may be unavailable */ }
-    window.dispatchEvent(new Event("hermes-task-state"));
+    window.dispatchEvent(new Event("ethos-task-state"));
     return () => {
       try { window.localStorage.setItem(key, "false"); } catch { /* storage may be unavailable */ }
-      window.dispatchEvent(new Event("hermes-task-state"));
+      window.dispatchEvent(new Event("ethos-task-state"));
     };
   }, [sessionId, turnRunning]);
 	  void SessionRail;

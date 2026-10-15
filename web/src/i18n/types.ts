@@ -157,11 +157,11 @@ export interface Translations {
     starting: string;
     startedInBackground: string;
     stopped: string;
-    updateHermes: string;
-    updateHermesConfirmMessage?: string;
-    updateHermesConfirmNow?: string;
-    updateHermesConfirmTitle?: string;
-    updatingHermes: string;
+    updateEthos: string;
+    updateEthosConfirmMessage?: string;
+    updateEthosConfirmNow?: string;
+    updateEthosConfirmTitle?: string;
+    updatingEthos: string;
     waitingForOutput: string;
   };
 
@@ -592,7 +592,7 @@ export interface Translations {
     fontMono?: string;
   };
 
-  // ── Achievements plugin (plugins/hermes-achievements) ──
+  // ── Achievements plugin (plugins/ethos-achievements) ──
   achievements: {
     hero: {
       kicker: string;

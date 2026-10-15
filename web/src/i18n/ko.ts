@@ -55,7 +55,7 @@ export const ko: Translations = {
     closeNavigation: "내비게이션 닫기",
     closeModelTools: "모델 및 도구 닫기",
     footer: {
-      org: "Veyra Intelligence",
+      org: "Ethos AI",
     },
     activeSessionsLabel: "활성 세션:",
     gatewayStatusLabel: "게이트웨이 상태:",
@@ -120,8 +120,8 @@ export const ko: Translations = {
     starting: "시작 중",
     startedInBackground: "백그라운드에서 시작됨 — 진행 상황은 로그를 확인하세요",
     stopped: "중지됨",
-    updateHermes: "Ethos 업데이트",
-    updatingHermes: "Ethos 업데이트 중…",
+    updateEthos: "Ethos 업데이트",
+    updatingEthos: "Ethos 업데이트 중…",
     waitingForOutput: "출력 대기 중…",
   },
 

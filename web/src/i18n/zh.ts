@@ -54,7 +54,7 @@ export const zh: Translations = {
     closeNavigation: "关闭导航",
     closeModelTools: "关闭模型与工具",
     footer: {
-      org: "Veyra Intelligence",
+      org: "Ethos AI",
     },
     activeSessionsLabel: "活跃会话：",
     gatewayStatusLabel: "网关状态：",
@@ -119,8 +119,8 @@ export const zh: Translations = {
     starting: "启动中",
     startedInBackground: "已在后台启动 — 请查看日志",
     stopped: "已停止",
-    updateHermes: "更新 Ethos",
-    updatingHermes: "正在更新 Ethos…",
+    updateEthos: "更新 Ethos",
+    updatingEthos: "正在更新 Ethos…",
     waitingForOutput: "等待输出…",
   },
 

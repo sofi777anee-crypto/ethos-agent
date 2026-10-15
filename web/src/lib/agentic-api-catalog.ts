@@ -44,7 +44,7 @@ export const AGENTIC_API_CATALOG: AgenticApiCatalogEntry[] = [
     auth: "api_key",
     risk: "low",
     readOnly: true,
-    rationale: "يدعم فحص المشاريع والبحث التقني، وهو قريب من تدفق تحليل Hermes.",
+    rationale: "يدعم فحص المشاريع والبحث التقني، وهو قريب من تدفق تحليل Ethos.",
   },
   {
     id: "agentic-crawler",

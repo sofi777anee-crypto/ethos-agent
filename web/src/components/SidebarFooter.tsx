@@ -20,7 +20,7 @@ export function SidebarFooter() {
       </Typography>
 
       <a
-        href="https://nousresearch.com"
+        href="#"
         target="_blank"
         rel="noopener noreferrer"
         className={cn(

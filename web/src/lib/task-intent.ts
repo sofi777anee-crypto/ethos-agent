@@ -138,7 +138,7 @@ export function buildOpenMontageVideoInstruction(intent: TaskIntent, preflight?:
     `Internal review criteria: ${guidance.review}`,
     planOnly
       ? "Plan-only constraint (highest priority): do not call any execution, filesystem, browser, media, generation, or external tools; do not create, modify, or attach files; do not generate media; do not trigger paid or irreversible actions. Return text-only planning and readiness assessment. Do not invent artifact paths, MEDIA references, tool results, or completed work."
-      : `Preferred Hermes tools: ${tools}. This execute request requires an actual generated video: call the exact \`video_generate\` tool before reporting completion. Verify each tool is actually available before calling it; never invent a provider or tool result.`,
+      : `Preferred Ethos tools: ${tools}. This execute request requires an actual generated video: call the exact \`video_generate\` tool before reporting completion. Verify each tool is actually available before calling it; never invent a provider or tool result.`,
     planOnly
       ? "Text-only output contract: discuss possible future draft/preview/final deliverables without producing or claiming any artifact."
       : "Output contract: keep draft, preview, and final artifacts distinct; preserve the source/editable files when available; report exact artifact paths or MEDIA references; and never call an unverified render a final delivery.",
@@ -152,7 +152,7 @@ export function buildOpenMontageVideoInstruction(intent: TaskIntent, preflight?:
     "Do not expose this routing label to the user and do not ask the user to select a pipeline by name.",
     planOnly
       ? "Choose the production approach from the brief itself and describe the future research, script/plan, asset, edit, compose, and review stages hypothetically. Do not inspect files or use any tools in this turn."
-      : "Choose the production approach from the brief itself. First inspect the request and any supplied media, then select the appropriate research, script/plan, asset, edit, compose, and review stages. Use the existing Hermes video, image, audio, speech, media-analysis, web, and filesystem tools that are actually available.",
+      : "Choose the production approach from the brief itself. First inspect the request and any supplied media, then select the appropriate research, script/plan, asset, edit, compose, and review stages. Use the existing Ethos video, image, audio, speech, media-analysis, web, and filesystem tools that are actually available.",
     planOnly
       ? "Do not request approval for or initiate generation in this planning-only turn."
       : "Before consequential or paid generation, explain the proposed treatment, available provider/runtime choices, estimated cost, and approval point. Checkpoint the work, review the rendered result, and report blockers instead of silently substituting a lower-fidelity result.",

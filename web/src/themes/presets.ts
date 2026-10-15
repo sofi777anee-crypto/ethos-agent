@@ -34,8 +34,8 @@ export const defaultTheme: DashboardTheme = {
 };
 
 /** Ethos Light — the single light workspace theme. */
-export const nousBlueTheme: DashboardTheme = {
-  name: "nous-blue",
+export const ethosBlueTheme: DashboardTheme = {
+  name: "ethos-blue",
   label: "Ethos Light",
   description: "Light mode — soft contrast and clear surfaces",
   palette: {
@@ -58,5 +58,5 @@ export const nousBlueTheme: DashboardTheme = {
 
 export const BUILTIN_THEMES: Record<string, DashboardTheme> = {
   default: defaultTheme,
-  "nous-blue": nousBlueTheme,
+  "ethos-blue": ethosBlueTheme,
 };

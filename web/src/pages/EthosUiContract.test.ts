@@ -10,9 +10,9 @@ const flexDialog = readFileSync(resolve(import.meta.dirname, "../components/Flex
 
 describe("Ethos chat UI contract", () => {
   it("keeps user messages as clean right-aligned bubbles", () => {
-    expect(styles).toContain(".hermes-message-row.is-user .hermes-message-card");
+    expect(styles).toContain(".ethos-message-row.is-user .ethos-message-card");
     expect(styles).toContain("background:#fff !important");
-    expect(styles).toContain(".hermes-message-row.is-user > .hermes-message-avatar { display:none; }");
+    expect(styles).toContain(".ethos-message-row.is-user > .ethos-message-avatar { display:none; }");
   });
 
   it("keeps the working status inline at the start of an empty agent reply", () => {

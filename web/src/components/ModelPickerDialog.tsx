@@ -402,8 +402,8 @@ export function ModelPickerDialog(props: Props) {
       <div className={cn(
         themedBody,
         popover
-          ? "hermes-model-picker hermes-model-picker-popover relative w-[min(34rem,calc(100vw-1.5rem))] max-h-[min(36rem,calc(100vh-6rem))] border border-border bg-card shadow-2xl flex flex-col"
-          : "hermes-model-picker relative w-full max-w-3xl max-h-[80vh] border border-border bg-card shadow-2xl flex flex-col",
+          ? "ethos-model-picker ethos-model-picker-popover relative w-[min(34rem,calc(100vw-1.5rem))] max-h-[min(36rem,calc(100vh-6rem))] border border-border bg-card shadow-2xl flex flex-col"
+          : "ethos-model-picker relative w-full max-w-3xl max-h-[80vh] border border-border bg-card shadow-2xl flex flex-col",
       )}>
         <Button
           ghost
@@ -415,7 +415,7 @@ export function ModelPickerDialog(props: Props) {
           <X />
         </Button>
 
-        <header className="hermes-model-picker-header p-5 pb-3 border-b border-border">
+        <header className="ethos-model-picker-header p-5 pb-3 border-b border-border">
           <h2
             id="model-picker-title"
             className="font-mondwest text-display text-base tracking-wider"
@@ -428,7 +428,7 @@ export function ModelPickerDialog(props: Props) {
           </p>
         </header>
 
-        <div className="hermes-model-picker-search px-5 pt-3 pb-2 border-b border-border">
+        <div className="ethos-model-picker-search px-5 pt-3 pb-2 border-b border-border">
           <div className="relative">
             <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
@@ -441,7 +441,7 @@ export function ModelPickerDialog(props: Props) {
           </div>
         </div>
 
-        <div className="hermes-model-picker-columns flex-1 min-h-0 grid grid-cols-[200px_1fr] overflow-hidden">
+        <div className="ethos-model-picker-columns flex-1 min-h-0 grid grid-cols-[200px_1fr] overflow-hidden">
           <ProviderColumn
             loading={loading}
             error={error}
@@ -475,7 +475,7 @@ export function ModelPickerDialog(props: Props) {
           />
         </div>
 
-        <footer className="hermes-model-picker-footer border-t border-border p-3 flex items-center justify-between gap-3 flex-wrap">
+        <footer className="ethos-model-picker-footer border-t border-border p-3 flex items-center justify-between gap-3 flex-wrap">
           {alwaysGlobal ? (
             <span className="text-xs text-muted-foreground">
               Saves to config.yaml — applies to new sessions.

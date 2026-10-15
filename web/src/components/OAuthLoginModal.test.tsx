@@ -40,7 +40,7 @@ const provider = {
   docs_url: "https://example.com/nous",
   flow: "device_code" as const,
   id: "nous",
-  name: "Nous Portal",
+  name: "Ethos Account",
   status: { logged_in: false },
 };
 

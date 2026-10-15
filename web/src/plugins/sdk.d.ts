@@ -1,5 +1,5 @@
 /**
- * Hermes Dashboard Plugin SDK — typed contract (SPIKE)
+ * Ethos Dashboard Plugin SDK — typed contract (SPIKE)
  * ====================================================
  *
  * This is the public type surface for ``window.__HERMES_PLUGIN_SDK__`` and
@@ -19,7 +19,7 @@
  *      it is a deliberate act, visible in review, not an accidental
  *      consequence of refactoring an internal helper.
  *
- * Versioning: bump ``HermesPluginSDK["sdkVersion"]`` (and the
+ * Versioning: bump ``EthosPluginSDK["sdkVersion"]`` (and the
  * ``SDK_CONTRACT_VERSION`` const the host exposes) on any
  * backwards-incompatible change to this surface. Additive changes
  * (new optional fields, new helpers) don't require a major bump.
@@ -91,7 +91,7 @@ export interface PluginRegistry {
 // SDK surface (window.__HERMES_PLUGIN_SDK__)
 // ---------------------------------------------------------------------------
 
-export interface HermesPluginSDK {
+export interface EthosPluginSDK {
   /** Contract version of this SDK surface (see SDK_CONTRACT_VERSION). */
   readonly sdkVersion: string;
 
@@ -149,7 +149,7 @@ export interface HermesPluginSDK {
   buildWsAuthParam: BuildWsAuthParam;
 
   /**
-   * Shared UI primitives (Nous DS / shadcn). Typed permissively at the
+   * Shared UI primitives (Ethos UI / shadcn). Typed permissively at the
    * boundary: the host's concrete components (some of which require props like
    * ``active``/``value``/``name``) must be assignable here, and external plugin
    * authors render them dynamically without the host's internal prop types.
@@ -176,7 +176,7 @@ export interface HermesPluginSDK {
 
 declare global {
   interface Window {
-    __HERMES_PLUGIN_SDK__?: HermesPluginSDK;
+    __HERMES_PLUGIN_SDK__?: EthosPluginSDK;
     __HERMES_PLUGINS__?: PluginRegistry;
   }
 }

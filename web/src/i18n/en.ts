@@ -58,7 +58,7 @@ export const en: Translations = {
     closeNavigation: "Close navigation",
     closeModelTools: "Close model and tools",
     footer: {
-      org: "Veyra Intelligence",
+      org: "Ethos AI",
     },
     activeSessionsLabel: "Active Sessions:",
     gatewayStatusLabel: "Gateway Status:",
@@ -141,12 +141,12 @@ export const en: Translations = {
     starting: "Starting",
     startedInBackground: "Started in background — check logs for progress",
     stopped: "Stopped",
-    updateHermes: "Update Ethos",
-    updateHermesConfirmMessage:
-      "This runs hermes update and restarts the gateway when it finishes. Active sessions keep their prompt cache until then.",
-    updateHermesConfirmNow: "Update now",
-    updateHermesConfirmTitle: "Update Ethos?",
-    updatingHermes: "Updating Ethos…",
+    updateEthos: "Update Ethos",
+    updateEthosConfirmMessage:
+      "This updates Ethos and restarts the gateway when it finishes. Active sessions keep their prompt cache until then.",
+    updateEthosConfirmNow: "Update now",
+    updateEthosConfirmTitle: "Update Ethos?",
+    updatingEthos: "Updating Ethos…",
     waitingForOutput: "Waiting for output…",
   },
 
