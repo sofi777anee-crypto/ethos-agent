@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
@@ -14,6 +14,7 @@ import {
 import { api, type AuthMeResponse } from "@/lib/api";
 import { HERMES_DOCS_URL, HERMES_HOMEPAGE_URL } from "@/lib/links";
 import { cn } from "@/lib/utils";
+import { SettingsDialog } from "./SettingsDialog";
 
 interface AuthWidgetProps {
   className?: string;
@@ -32,14 +33,14 @@ interface AccountMenuItem {
   external?: boolean;
   destructive?: boolean;
   href?: string;
-  action?: "account" | "signout";
+  action?: "account" | "settings" | "signout";
 }
 
 // Rows without a verified route or destination remain presentational.
 const ACCOUNT_MENU_GROUPS: AccountMenuItem[][] = [
   [
     { label: "Account", icon: UserRound, action: "account" },
-    { label: "Settings", icon: SlidersHorizontal },
+    { label: "Settings", icon: SlidersHorizontal, action: "settings" },
   ],
   [
     { label: "Homepage", icon: House, external: true, href: HERMES_HOMEPAGE_URL },
@@ -61,6 +62,7 @@ export function AuthWidget({ className }: AuthWidgetProps) {
   const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountViewOpen, setAccountViewOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const [avatarSrc] = useState(
@@ -68,6 +70,7 @@ export function AuthWidget({ className }: AuthWidgetProps) {
   );
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLElement>(null);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
   const gated =
     typeof window !== "undefined" && !!window.__HERMES_AUTH_REQUIRED__;
@@ -284,6 +287,20 @@ export function AuthWidget({ className }: AuthWidgetProps) {
                               >
                                 {rowContents}
                               </button>
+                            ) : item.action === "settings" ? (
+                              <button
+                                type="button"
+                                className="manus-account-menu-item manus-account-menu-item-action"
+                                onClick={() => {
+                                  setAccountViewOpen(false);
+                                  setMenuOpen(false);
+                                  setSettingsOpen(true);
+                                }}
+                                aria-label="Open settings"
+                                data-testid="settings-action"
+                              >
+                                {rowContents}
+                              </button>
                             ) : item.action === "signout" ? (
                               <button
                                 type="button"
@@ -339,6 +356,15 @@ export function AuthWidget({ className }: AuthWidgetProps) {
           </section>,
           document.body,
         )}
+      {settingsOpen && (
+        <SettingsDialog
+          onClose={closeSettings}
+          displayName={label}
+          avatarSrc={avatarSrc}
+          email={me.email}
+          provider={me.provider}
+        />
+      )}
     </>
   );
 }

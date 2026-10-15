@@ -33,6 +33,28 @@ import { api } from "@/lib/api";
 /** LocalStorage key — pre-applied before the React tree mounts to avoid
  *  a visible flash of the default palette on theme-overridden installs. */
 const STORAGE_KEY = "hermes-dashboard-theme";
+const THEME_MODE_STORAGE_KEY = "hermes-dashboard-theme-mode";
+const LIGHT_THEME_NAME = "nous-blue";
+const DARK_THEME_NAME = "default";
+
+type ThemeModePreference = "auto" | "manual";
+export type AppearanceMode = "light" | "dark" | "auto" | "custom";
+
+function getSystemThemeName(): string {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return LIGHT_THEME_NAME;
+  }
+  return window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? DARK_THEME_NAME
+    : LIGHT_THEME_NAME;
+}
+
+function getThemeModePreference(): ThemeModePreference {
+  if (typeof window === "undefined") return "manual";
+  return window.localStorage.getItem(THEME_MODE_STORAGE_KEY) === "auto"
+    ? "auto"
+    : "manual";
+}
 
 /** LocalStorage key for the font override (independent of theme). Holds a
  *  font id from the catalog in `fonts.ts`, or the `THEME_DEFAULT_FONT_ID`
@@ -416,10 +438,12 @@ function applyTheme(theme: DashboardTheme) {
 // ---------------------------------------------------------------------------
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const DEFAULT_THEME_NAME = "nous-blue";
+  const DEFAULT_THEME_NAME = LIGHT_THEME_NAME;
+  const [themeMode, setThemeMode] = useState<ThemeModePreference>(getThemeModePreference);
   /** Name of the currently active theme (built-in id or user YAML name). */
   const [themeName, setThemeName] = useState<string>(() => {
     if (typeof window === "undefined") return DEFAULT_THEME_NAME;
+    if (getThemeModePreference() === "auto") return getSystemThemeName();
     const stored = window.localStorage.getItem(STORAGE_KEY) ?? DEFAULT_THEME_NAME;
     const migrated = migrateThemeName(stored);
     // Write the migrated name back so future reads converge on the new
@@ -478,6 +502,26 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     applyTheme(resolveTheme(themeName));
   }, [themeName, resolveTheme, fontId]);
 
+  useEffect(() => {
+    if (themeMode !== "auto" || typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const applySystemTheme = () => {
+      const next = media.matches ? DARK_THEME_NAME : LIGHT_THEME_NAME;
+      setThemeName(next);
+      window.localStorage.setItem(STORAGE_KEY, next);
+      api.setTheme(next).catch(() => {});
+    };
+    const supportsModernListeners = typeof media.addEventListener === "function";
+    if (supportsModernListeners) media.addEventListener("change", applySystemTheme);
+    else media.addListener(applySystemTheme);
+    return () => {
+      if (supportsModernListeners) media.removeEventListener("change", applySystemTheme);
+      else media.removeListener(applySystemTheme);
+    };
+  }, [themeMode]);
+
   // Load server-side themes (built-ins + user YAMLs) once on mount.
   useEffect(() => {
     let cancelled = false;
@@ -504,10 +548,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
           if (Object.keys(defs).length > 0) setUserThemeDefs(defs);
         }
         if (resp.active) {
+          const prefersSystemTheme =
+            window.localStorage.getItem(THEME_MODE_STORAGE_KEY) === "auto";
           const hasExplicitLocalTheme = Boolean(window.localStorage.getItem(STORAGE_KEY));
-          const serverTheme = !hasExplicitLocalTheme && resp.active === "default"
-            ? DEFAULT_THEME_NAME
-            : resp.active;
+          const serverTheme = prefersSystemTheme
+            ? getSystemThemeName()
+            : !hasExplicitLocalTheme && resp.active === "default"
+              ? DEFAULT_THEME_NAME
+              : resp.active;
           const migratedActive = migrateThemeName(serverTheme);
           if (migratedActive !== themeName) {
             setThemeName(migratedActive);
@@ -561,14 +609,32 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         ...Object.keys(userThemeDefs),
       ]);
       const next = knownNames.has(name) ? name : "default";
+      setThemeMode("manual");
       setThemeName(next);
       if (typeof window !== "undefined") {
+        window.localStorage.setItem(THEME_MODE_STORAGE_KEY, "manual");
         window.localStorage.setItem(STORAGE_KEY, next);
       }
       api.setTheme(next).catch(() => {});
     },
     [availableThemes, userThemeDefs],
   );
+
+  const setAppearanceMode = useCallback((mode: "light" | "dark" | "auto") => {
+    const next = mode === "auto"
+      ? getSystemThemeName()
+      : mode === "dark"
+        ? DARK_THEME_NAME
+        : LIGHT_THEME_NAME;
+    const preference: ThemeModePreference = mode === "auto" ? "auto" : "manual";
+    setThemeMode(preference);
+    setThemeName(next);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(THEME_MODE_STORAGE_KEY, preference);
+      window.localStorage.setItem(STORAGE_KEY, next);
+    }
+    api.setTheme(next).catch(() => {});
+  }, []);
 
   const setFont = useCallback((id: string) => {
     const next = getFontChoice(id) ? id : THEME_DEFAULT_FONT_ID;
@@ -583,13 +649,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     () => ({
       theme: resolveTheme(themeName),
       themeName,
+      appearanceMode: themeMode === "auto"
+        ? "auto"
+        : themeName === DARK_THEME_NAME
+          ? "dark"
+          : themeName === LIGHT_THEME_NAME
+            ? "light"
+            : "custom",
       availableThemes,
       setTheme,
+      setAppearanceMode,
       fontId,
       fontChoices: FONT_CHOICES,
       setFont,
     }),
-    [themeName, availableThemes, setTheme, resolveTheme, fontId, setFont],
+    [themeName, themeMode, availableThemes, setTheme, setAppearanceMode, resolveTheme, fontId, setFont],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -602,12 +676,14 @@ export function useTheme(): ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue>({
   theme: defaultTheme,
   themeName: "default",
+  appearanceMode: "dark",
   availableThemes: Object.values(BUILTIN_THEMES).map((t) => ({
     name: t.name,
     label: t.label,
     description: t.description,
   })),
   setTheme: () => {},
+  setAppearanceMode: () => {},
   fontId: THEME_DEFAULT_FONT_ID,
   fontChoices: FONT_CHOICES,
   setFont: () => {},
@@ -616,6 +692,8 @@ const ThemeContext = createContext<ThemeContextValue>({
 interface ThemeContextValue {
   availableThemes: ThemeListEntry[];
   setTheme: (name: string) => void;
+  appearanceMode: AppearanceMode;
+  setAppearanceMode: (mode: "light" | "dark" | "auto") => void;
   theme: DashboardTheme;
   themeName: string;
   /** Active font-override id (`THEME_DEFAULT_FONT_ID` = no override). */

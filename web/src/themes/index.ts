@@ -1,4 +1,5 @@
 export { ThemeProvider, useTheme } from "./context";
+export type { AppearanceMode } from "./context";
 export { BUILTIN_THEMES, defaultTheme } from "./presets";
 export {
   FONT_CHOICES,

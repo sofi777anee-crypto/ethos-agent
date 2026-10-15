@@ -84,7 +84,7 @@ describe("AuthWidget account menu", () => {
     expect(menu.textContent).toContain("Get help");
     expect(menu.textContent).toContain("Docs");
     expect(menu.textContent).toContain("Sign out");
-    expect(menu.querySelectorAll("button")).toHaveLength(2);
+    expect(menu.querySelectorAll("button")).toHaveLength(3);
     expect(menu.querySelectorAll("a")).toHaveLength(2);
     expect(menu.querySelector('[data-testid="account-action"]')?.textContent).toContain("Account");
     const homepageLink = Array.from(menu.querySelectorAll("a")).find((link) =>
@@ -104,12 +104,28 @@ describe("AuthWidget account menu", () => {
     const helpRow = Array.from(menu.querySelectorAll("li")).find((row) =>
       row.textContent?.includes("Get help"),
     );
-    expect(settingsRow?.querySelector("a, button")).toBeNull();
+    expect(settingsRow?.querySelector("button")).not.toBeNull();
     expect(helpRow?.querySelector("a, button")).toBeNull();
-    await act(async () => settingsRow?.click());
-    expect(document.body.querySelector('[data-testid="account-menu"]')).toBe(menu);
+    await act(async () => {
+      (menu.querySelector('[data-testid="settings-action"]') as HTMLButtonElement).click();
+    });
+    const settingsDialog = document.body.querySelector(
+      '[data-testid="settings-dialog"]',
+    ) as HTMLElement;
+    expect(settingsDialog).not.toBeNull();
+    expect(settingsDialog.textContent).toContain("General");
+    expect(document.body.querySelector('[data-testid="account-menu"]')).toBeNull();
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(document.body.querySelector('[data-testid="settings-dialog"]')).toBeNull();
 
-    const signOutAction = menu.querySelector(
+    await act(async () => trigger.click());
+    const reopenedMenu = document.body.querySelector(
+      '[data-testid="account-menu"]',
+    ) as HTMLElement;
+
+    const signOutAction = reopenedMenu.querySelector(
       '[data-testid="sign-out-action"]',
     ) as HTMLButtonElement;
     await act(async () => {
@@ -117,7 +133,7 @@ describe("AuthWidget account menu", () => {
       await Promise.resolve();
     });
     expect(apiMocks.logout).toHaveBeenCalledTimes(1);
-    expect(document.body.querySelector('[data-testid="account-menu"]')).toBe(menu);
+    expect(document.body.querySelector('[data-testid="account-menu"]')).toBe(reopenedMenu);
 
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
