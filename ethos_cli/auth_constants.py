@@ -15,6 +15,16 @@ from typing import Any, Callable, Dict, Optional
 import importlib as _importlib
 from typing import TYPE_CHECKING
 
+from ethos_cli.integrations.portal_provider import (
+    AUTH_PATH_INVOKE_JWT,
+    BILLING_SCOPE,
+    CLIENT_ID,
+    DEVICE_CODE_SOURCE,
+    INFERENCE_BASE_URL,
+    INFERENCE_SCOPE,
+    PORTAL_BASE_URL,
+)
+
 if TYPE_CHECKING:
     import httpx
 else:
@@ -49,15 +59,16 @@ else:
 AUTH_STORE_VERSION = 1
 AUTH_LOCK_TIMEOUT_SECONDS = 15.0
 
-# Ethos Portal defaults
-DEFAULT_NOUS_PORTAL_URL = "https://portal.nousresearch.com"
-DEFAULT_NOUS_INFERENCE_URL = "https://inference-api.nousresearch.com/v1"
-DEFAULT_NOUS_CLIENT_ID = "ethos-cli"
-NOUS_INFERENCE_INVOKE_SCOPE = "inference:invoke"
-NOUS_BILLING_MANAGE_SCOPE = "billing:manage"
+# Compatibility names remain stable for persisted config, plugins, and tests;
+# their wire values now live in the Ethos Portal adapter.
+DEFAULT_NOUS_PORTAL_URL = PORTAL_BASE_URL
+DEFAULT_NOUS_INFERENCE_URL = INFERENCE_BASE_URL
+DEFAULT_NOUS_CLIENT_ID = CLIENT_ID
+NOUS_INFERENCE_INVOKE_SCOPE = INFERENCE_SCOPE
+NOUS_BILLING_MANAGE_SCOPE = BILLING_SCOPE
 DEFAULT_NOUS_SCOPE = NOUS_INFERENCE_INVOKE_SCOPE
-NOUS_DEVICE_CODE_SOURCE = "device_code"
-NOUS_AUTH_PATH_INVOKE_JWT = "invoke_jwt"
+NOUS_DEVICE_CODE_SOURCE = DEVICE_CODE_SOURCE
+NOUS_AUTH_PATH_INVOKE_JWT = AUTH_PATH_INVOKE_JWT
 ACCESS_TOKEN_REFRESH_SKEW_SECONDS = 120       # refresh 2 min before expiry
 NOUS_INVOKE_JWT_MIN_TTL_SECONDS = ACCESS_TOKEN_REFRESH_SKEW_SECONDS
 DEVICE_AUTH_POLL_INTERVAL_CAP_SECONDS = 1     # poll at most every 1s
