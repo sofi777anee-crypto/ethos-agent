@@ -53,7 +53,7 @@ describe("Ethos chat UI contract", () => {
     expect(page).not.toContain("requiresExecutionTools");
   });
 
-  it("keeps the execution preview closed for text-only replies until a tool starts", () => {
+  it("keeps text-only replies free of previews and opens execution preview only on request", () => {
     const start = page.indexOf('const offStart = on<EventPayload>("message.start"');
     const end = page.indexOf("const saveProgress =", start);
     const messageStart = page.slice(start, end);
@@ -61,7 +61,20 @@ describe("Ethos chat UI contract", () => {
     expect(start).toBeGreaterThanOrEqual(0);
     expect(messageStart).toContain("setPreviewOpen(false);");
     expect(messageStart).not.toContain("setPreviewOpen(true);");
-    expect(toolStart).toContain("setPreviewOpen(true);");
+    expect(toolStart).not.toContain("setPreviewOpen(true);");
+    expect(page).toContain('setPreview({ kind, title: name');
+    expect(page).toContain('preview.kind !== "status"');
+    expect(page).toContain('onOpen={() => setPreviewOpen(true)}');
+  });
+
+  it("uses a compact expandable execution card and a roomy rounded composer", () => {
+    expect(page).toContain('className="ethos-execution-hud"');
+    expect(page).toContain('className="ethos-preview-mini"');
+    expect(styles).toContain(".ethos-execution-hud");
+    expect(styles).toContain(".ethos-preview-mini");
+    expect(styles).toContain("min-height: 15rem;");
+    expect(styles).toContain("font-size: 2.35rem !important;");
+    expect(styles).toContain("border-radius: 999px !important;");
   });
 
   it("blocks executable video until video_generate is visible and returns a verified artifact", () => {
