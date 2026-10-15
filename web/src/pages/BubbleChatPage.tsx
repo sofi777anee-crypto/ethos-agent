@@ -1257,7 +1257,6 @@ export default function BubbleChatPage() {
   const setConnection = useCallback((state: AgentConnectionState) => dispatchLifecycle({ type: "connection.changed", state }), []);
   const startTask = useCallback(() => dispatchLifecycle({ type: "task.started" }), []);
   const setTaskStatus = useCallback((status: TaskStatus) => dispatchLifecycle({ type: "task.status", status }), []);
-  const [, setReconnectAttempts] = useState(0);
   const [reconnectBusy, setReconnectBusy] = useState(false);
   const [error, setError] = useState<UserFacingError | null>(null);
   const [statusText, setStatusText] = useState("");
@@ -2728,7 +2727,6 @@ export default function BubbleChatPage() {
     const gateway = gatewayRef.current;
     if (!gateway || reconnectBusy) return;
     setReconnectBusy(true);
-    setReconnectAttempts((value) => value + 1);
     setConnection("connecting");
     setError(null);
     try {
