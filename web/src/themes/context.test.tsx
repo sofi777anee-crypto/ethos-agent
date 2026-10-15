@@ -79,6 +79,8 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   container?.remove();
   window.localStorage.clear();
+  document.documentElement.classList.remove("dark");
+  document.documentElement.style.removeProperty("color-scheme");
   Reflect.deleteProperty(window, "matchMedia");
   vi.unstubAllGlobals();
 });
@@ -88,11 +90,15 @@ describe("ThemeProvider appearance mode", () => {
     await renderTheme();
     const state = () => document.body.querySelector('[data-testid="theme-state"]')?.textContent;
     expect(state()).toBe("nous-blue|light");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    expect(document.documentElement.style.colorScheme).toBe("light");
 
     await act(async () => {
       (container.querySelector("button") as HTMLButtonElement).click();
     });
     expect(state()).toBe("default|auto");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(document.documentElement.style.colorScheme).toBe("dark");
     expect(window.localStorage.getItem("hermes-dashboard-theme-mode")).toBe("auto");
 
     await act(async () => {
@@ -100,11 +106,14 @@ describe("ThemeProvider appearance mode", () => {
       mediaListener?.();
     });
     expect(state()).toBe("nous-blue|auto");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    expect(document.documentElement.style.colorScheme).toBe("light");
 
     await act(async () => {
       (container.querySelectorAll("button")[1] as HTMLButtonElement).click();
     });
     expect(state()).toBe("default|dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(window.localStorage.getItem("hermes-dashboard-theme-mode")).toBe("manual");
   });
 });

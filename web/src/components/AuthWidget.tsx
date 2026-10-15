@@ -363,6 +363,7 @@ export function AuthWidget({ className }: AuthWidgetProps) {
           avatarSrc={avatarSrc}
           email={me.email}
           provider={me.provider}
+          userId={me.user_id}
         />
       )}
     </>

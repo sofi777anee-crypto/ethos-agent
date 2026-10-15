@@ -376,6 +376,9 @@ function applyTheme(theme: DashboardTheme) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   root.dataset.hermesTheme = theme.name;
+  const isDark = isDarkPalette(theme.palette.background.hex, theme.name);
+  root.classList.toggle("dark", isDark);
+  root.style.colorScheme = isDark ? "dark" : "light";
 
   // Clear any overrides from a previous theme before applying the new set.
   for (const cssVar of ALL_OVERRIDE_VARS) {
@@ -431,6 +434,19 @@ function applyTheme(theme: DashboardTheme) {
   // Re-assert the font override last: theme application just rewrote
   // --theme-font-sans/-display, so an active override has to win again.
   applyFontOverride(_ACTIVE_FONT_OVERRIDE);
+}
+
+function isDarkPalette(color: string, themeName: string): boolean {
+  const match = color.trim().match(/^#([\da-f]{3}|[\da-f]{6})$/i);
+  if (!match) return themeName === DARK_THEME_NAME;
+  const raw = match[1];
+  const hex = raw.length === 3
+    ? raw.split("").map((channel) => channel + channel).join("")
+    : raw;
+  const channels = [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255);
+  const linear = channels.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+  const luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  return luminance < 0.45;
 }
 
 // ---------------------------------------------------------------------------

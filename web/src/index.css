@@ -56,6 +56,11 @@
   --midground: color-mix(in srgb, #f3f4f6 100%, transparent);
   --midground-base: #f3f4f6;
   --midground-alpha: 1;
+  /* Text tiers track the selected palette at full opacity for legibility. */
+  --text-primary: var(--midground-base);
+  --text-secondary: var(--midground-base);
+  --text-tertiary: var(--midground-base);
+  --text-disabled: var(--midground-base);
   --background: color-mix(in srgb, #0f1117 100%, transparent);
   --background-base: #0f1117;
   --background-alpha: 1;
@@ -94,6 +99,8 @@ html {
   font-size: var(--theme-base-size);
   line-height: var(--theme-line-height);
   letter-spacing: var(--theme-letter-spacing);
+  color: var(--midground-base);
+  background-color: var(--background-base);
   height: 100dvh;
   max-height: 100dvh;
   overflow: hidden;
@@ -101,6 +108,8 @@ html {
 
 body {
   font-family: var(--theme-font-sans);
+  color: var(--midground-base);
+  background-color: var(--background-base);
   min-height: 0;
   height: 100%;
   margin: 0;
@@ -4974,3 +4983,169 @@ html[dir="rtl"] {
   .hermes-settings-preference select { width: 100%; max-width: 11rem; }
   .hermes-settings-preference p { font-size: .82rem; }
 }
+
+
+/* Account and Developer settings panels. */
+.hermes-account-hero {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--color-border, rgb(15 23 42 / 12%));
+  border-radius: 1rem;
+  background: var(--color-card, var(--background-base));
+}
+.hermes-account-hero > img {
+  width: 3.5rem;
+  height: 3.5rem;
+  flex: 0 0 auto;
+  border: 1px solid var(--color-border, rgb(15 23 42 / 12%));
+  border-radius: 50%;
+  object-fit: cover;
+}
+.hermes-account-hero-copy { min-width: 0; flex: 1; }
+.hermes-account-hero-copy h2 { margin: 0; font-size: 1.15rem; font-weight: 650; overflow-wrap: anywhere; }
+.hermes-account-hero-copy p { margin: .2rem 0 0; color: var(--text-secondary, #64748b); font-size: .88rem; overflow-wrap: anywhere; }
+.hermes-account-status,
+.hermes-developer-key-status { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
+.hermes-account-status { padding: .35rem .65rem; border: 1px solid color-mix(in srgb, #16a34a 28%, transparent); border-radius: 999px; color: #15803d; background: color-mix(in srgb, #16a34a 8%, var(--background-base)); font-size: .75rem; font-weight: 600; }
+.hermes-account-status i { width: .45rem; height: .45rem; border-radius: 50%; background: #16a34a; }
+.hermes-account-card,
+.hermes-account-access-card,
+.hermes-developer-keys-card,
+.hermes-developer-security-card {
+  border: 1px solid var(--color-border, rgb(15 23 42 / 12%));
+  border-radius: 1rem;
+  background: var(--color-card, var(--background-base));
+}
+.hermes-account-card { margin-top: 1rem; padding: 1.2rem; }
+.hermes-account-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.hermes-account-card-heading h3,
+.hermes-account-access-card h3,
+.hermes-developer-keys-heading h3,
+.hermes-developer-security-card h3 { margin: 0; font-size: 1rem; font-weight: 650; }
+.hermes-account-card-heading p { margin: .3rem 0 0; color: var(--text-secondary, #64748b); font-size: .84rem; }
+.hermes-account-card-heading > svg { width: 1.2rem; height: 1.2rem; color: var(--text-secondary, #64748b); }
+.hermes-account-detail-list { margin: .8rem 0 0; }
+.hermes-account-detail-list > div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.15rem; padding: .65rem 0; border-top: 1px solid var(--color-border, rgb(15 23 42 / 12%)); }
+.hermes-account-detail-list dt { color: var(--text-secondary, #64748b); font-size: .86rem; }
+.hermes-account-detail-list dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.hermes-account-detail-list code { font-size: .78rem; }
+.hermes-account-id-row > div { min-width: 0; }
+.hermes-account-copy { display: inline-flex; min-height: 2.25rem; align-items: center; justify-content: center; gap: .4rem; padding: .4rem .7rem; border: 1px solid var(--color-border, rgb(15 23 42 / 12%)); border-radius: .6rem; color: var(--text-primary, #111827); background: transparent; font: inherit; font-size: .8rem; cursor: pointer; touch-action: manipulation; }
+.hermes-account-copy:hover:not(:disabled) { background: color-mix(in srgb, var(--midground-base) 8%, var(--background-base)); }
+.hermes-account-copy:disabled { cursor: not-allowed; }
+.hermes-account-copy svg { width: .95rem; height: .95rem; }
+.hermes-account-copy-status { min-height: 1.2rem; margin: .35rem 0 0; color: var(--text-secondary, #64748b); font-size: .75rem; }
+.hermes-account-access-card { display: flex; align-items: center; gap: .8rem; margin-top: 1rem; padding: 1rem 1.2rem; }
+.hermes-account-access-card > svg { width: 1.25rem; height: 1.25rem; flex: 0 0 auto; color: var(--text-secondary, #64748b); }
+.hermes-account-access-card > div { min-width: 0; flex: 1; }
+.hermes-account-access-card p { margin: .25rem 0 0; color: var(--text-secondary, #64748b); font-size: .82rem; line-height: 1.45; }
+.hermes-account-access-card > span { color: #15803d; font-size: .76rem; font-weight: 600; white-space: nowrap; }
+.hermes-settings-developers { max-width: 58rem; margin-inline: auto; }
+.hermes-developers-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: .15rem 0 1.15rem; }
+.hermes-developers-eyebrow { margin: 0 0 .25rem; color: var(--text-secondary, #64748b); font-size: .68rem; font-weight: 700; letter-spacing: .12em; }
+.hermes-developers-heading h2 { margin: 0; font-size: 1.45rem; font-weight: 700; letter-spacing: -.025em; }
+.hermes-developers-heading > div > p:last-child { margin: .35rem 0 0; color: var(--text-secondary, #64748b); font-size: .88rem; }
+.hermes-developers-mark { display: grid; width: 3.2rem; height: 3.2rem; flex: 0 0 auto; place-items: center; border: 1px solid var(--color-border, rgb(15 23 42 / 12%)); border-radius: .9rem; color: var(--text-primary, #111827); background: color-mix(in srgb, var(--midground-base) 7%, var(--background-base)); font-family: var(--theme-font-mono); font-size: 1.05rem; font-weight: 700; }
+.hermes-developer-keys-card { overflow: hidden; }
+.hermes-developer-keys-heading { display: flex; align-items: center; gap: .8rem; padding: 1.1rem 1.2rem; border-bottom: 1px solid var(--color-border, rgb(15 23 42 / 12%)); }
+.hermes-developer-key-icon,
+.hermes-developer-security-icon { display: grid; width: 2.55rem; height: 2.55rem; flex: 0 0 auto; place-items: center; border: 1px solid var(--color-border, rgb(15 23 42 / 12%)); border-radius: .75rem; color: var(--text-primary, #111827); background: color-mix(in srgb, var(--midground-base) 7%, var(--background-base)); }
+.hermes-developer-key-icon svg,
+.hermes-developer-security-icon svg { width: 1.15rem; height: 1.15rem; }
+.hermes-developer-keys-heading > div:nth-child(2) { min-width: 0; flex: 1; }
+.hermes-developer-keys-heading p { margin: .25rem 0 0; color: var(--text-secondary, #64748b); font-size: .82rem; }
+.hermes-coming-soon { display: inline-flex; align-items: center; padding: .3rem .55rem; border: 1px solid color-mix(in srgb, #2563eb 24%, transparent); border-radius: 999px; color: #1d4ed8; background: color-mix(in srgb, #2563eb 8%, var(--background-base)); font-size: .7rem; font-weight: 650; white-space: nowrap; }
+.hermes-developer-key-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.2rem; }
+.hermes-developer-key-toolbar strong { font-size: .92rem; }
+.hermes-developer-key-toolbar p { margin: .25rem 0 0; color: var(--text-secondary, #64748b); font-size: .8rem; }
+.hermes-developer-create-key { display: inline-flex; min-height: 2.7rem; flex: 0 0 auto; align-items: center; justify-content: center; gap: .5rem; padding: .55rem .85rem; border: 0; border-radius: .7rem; color: var(--background-base); background: var(--midground-base); font: inherit; font-size: .83rem; font-weight: 650; cursor: not-allowed; }
+.hermes-developer-create-key svg { width: 1rem; height: 1rem; }
+.hermes-developer-key-table { margin: 0 1.2rem 1.2rem; overflow: hidden; border: 1px solid var(--color-border, rgb(15 23 42 / 12%)); border-radius: .75rem; }
+.hermes-developer-key-columns { display: grid; grid-template-columns: 1.2fr 1.5fr 1fr 1fr .7fr; gap: .6rem; padding: .7rem .8rem; border-bottom: 1px solid var(--color-border, rgb(15 23 42 / 12%)); color: var(--text-secondary, #64748b); background: color-mix(in srgb, var(--midground-base) 4%, var(--background-base)); font-size: .7rem; font-weight: 650; }
+.hermes-developer-key-empty { display: flex; min-height: 8rem; flex-direction: column; align-items: center; justify-content: center; gap: .35rem; padding: 1rem; text-align: center; }
+.hermes-developer-key-empty > svg { width: 1.3rem; height: 1.3rem; margin-bottom: .15rem; color: var(--text-secondary, #64748b); }
+.hermes-developer-key-empty strong { font-size: .88rem; }
+.hermes-developer-key-empty p { margin: 0; color: var(--text-secondary, #64748b); font-size: .78rem; }
+.hermes-developer-security-card { display: flex; align-items: flex-start; gap: .85rem; margin-top: 1rem; padding: 1rem 1.2rem; }
+.hermes-developer-security-icon { color: #15803d; background: color-mix(in srgb, #16a34a 8%, var(--background-base)); }
+.hermes-developer-security-card h3 { padding-top: .15rem; }
+.hermes-developer-security-card ul { display: grid; gap: .4rem; margin: .65rem 0 0; padding-inline-start: 1.1rem; color: var(--text-secondary, #64748b); font-size: .82rem; line-height: 1.45; }
+.hermes-developer-security-card li::marker { color: #16a34a; }
+@media (max-width: 640px) {
+  .hermes-account-hero { flex-wrap: wrap; padding: .9rem; }
+  .hermes-account-hero > img { width: 3rem; height: 3rem; }
+  .hermes-account-status { margin-inline-start: auto; }
+  .hermes-account-card { padding: .95rem; }
+  .hermes-account-detail-list > div { align-items: flex-start; }
+  .hermes-account-id-row { flex-wrap: wrap; }
+  .hermes-account-access-card { align-items: flex-start; padding: .9rem; }
+  .hermes-developers-heading { align-items: flex-start; }
+  .hermes-developer-keys-heading { flex-wrap: wrap; padding: .9rem; }
+  .hermes-developer-key-toolbar { align-items: flex-start; flex-direction: column; padding: .9rem; }
+  .hermes-developer-create-key { width: 100%; }
+  .hermes-developer-key-table { margin: 0 .9rem .9rem; }
+  .hermes-developer-key-columns { grid-template-columns: 1fr 1fr; }
+  .hermes-developer-key-columns span:nth-child(n+3) { display: none; }
+  .hermes-developer-security-card { padding: .9rem; }
+}
+
+/* The theme provider toggles .dark on <html>; these tokens keep muted copy
+   fully legible and make static light utility classes follow the selected theme. */
+html.dark {
+  --ethos-dark-surface: #171c26;
+  --ethos-dark-surface-raised: #202734;
+  --ethos-dark-border: rgb(148 163 184 / 24%);
+}
+html.dark :is(.bg-white, .bg-gray-50, .bg-gray-100, .bg-slate-50, .bg-slate-100, .bg-zinc-50, .bg-neutral-50) {
+  background-color: var(--ethos-dark-surface) !important;
+}
+html.dark :is(.text-black, .text-gray-400, .text-gray-500, .text-gray-600, .text-gray-700, .text-gray-800, .text-gray-900, .text-slate-700, .text-slate-900, .text-slate-950) {
+  color: var(--midground-base) !important;
+}
+html.dark :is(.border-gray-100, .border-gray-200, .border-slate-100, .border-slate-200) {
+  border-color: var(--ethos-dark-border) !important;
+}
+html.dark :is(.ethos-chat-page, .ethos-workspace, .ethos-main, .ethos-canvas, .ethos-composer-wrap, .ethos-topbar, .ethos-execution-hud) {
+  color: var(--midground-base) !important;
+  background: var(--background-base) !important;
+  border-color: var(--ethos-dark-border) !important;
+}
+html.dark :is(.ethos-chat-header, .ethos-message-card, .ethos-composer, .ethos-model-chip, .ethos-suggestions button, .ethos-composer-actions-menu, .ethos-topbar-menu, .ethos-preview-mini, .ethos-preview-peek, .ethos-preview-action, .ethos-attachment-chip, .ethos-drop-hint, .ethos-upload-status, .ethos-preview-panel, .ethos-agent-computer-panel, .ethos-agent-panel-header, .ethos-execution-work-status > button, .ethos-composer-tools > button, .ethos-activity-toggle) {
+  color: var(--midground-base) !important;
+  background: var(--ethos-dark-surface) !important;
+  border-color: var(--ethos-dark-border) !important;
+}
+html.dark [class*="ethos-"] {
+  color: var(--midground-base);
+  border-color: var(--ethos-dark-border);
+}
+html.dark [class*="ethos-"] :where(p, span, small, strong, em, label, button, a, dt, dd, li, th, td) {
+  color: var(--midground-base) !important;
+}
+html.dark [class*="ethos-"] :is(input, textarea, select) {
+  color: var(--midground-base) !important;
+  background: #0c1017 !important;
+  border-color: var(--ethos-dark-border) !important;
+}
+html.dark [class*="ethos-"] :is(input, textarea, select)::placeholder {
+  color: var(--midground-base) !important;
+  opacity: .78;
+}
+html.dark .ethos-send:not(:disabled) {
+  color: var(--background-base) !important;
+  background: var(--midground-base) !important;
+}
+html.dark .ethos-send:not(:disabled):hover { background: #dbeafe !important; }
+html.dark .ethos-send:disabled { color: var(--midground-base) !important; background: var(--ethos-dark-surface-raised) !important; }
+html.dark .hermes-account-status,
+html.dark .hermes-account-access-card > span { color: #86efac; }
+html.dark .hermes-account-status { border-color: rgb(134 239 172 / 28%); background: rgb(22 163 74 / 12%); }
+html.dark .hermes-coming-soon { color: #bfdbfe; border-color: rgb(147 197 253 / 30%); background: rgb(37 99 235 / 14%); }
+html.dark .hermes-developer-security-icon { color: #86efac; border-color: rgb(134 239 172 / 22%); background: rgb(22 163 74 / 10%); }
+html.dark .hermes-settings-nav-wrap,
+html.dark .hermes-settings-group + .hermes-settings-group,
+html.dark .hermes-account-detail-list > div,
+html.dark .hermes-developer-keys-heading,
+html.dark .hermes-developer-key-columns { border-color: var(--ethos-dark-border); }
