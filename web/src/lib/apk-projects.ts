@@ -1,4 +1,4 @@
-import { fetchJSON, HERMES_BASE_PATH } from "@/lib/api";
+import { fetchJSON, ETHOS_BASE_PATH } from "@/lib/api";
 import { useEffect } from "react";
 
 export type ApkProjectStatus = "Draft" | "Generating" | "Generated" | "Building" | "Signing" | "Ready" | "Release ready" | "Failed";
@@ -32,9 +32,9 @@ export const apkProjectsApi = {
   release: (id: string, version_name?: string) => fetchJSON<ApkProject>(`/api/apk-projects/${encodeURIComponent(id)}/release`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirm: true, version_name }) }),
   events: (id: string) => fetchJSON<{ project_id: string; events: ApkProjectEvent[] }>(`/api/apk-projects/${encodeURIComponent(id)}/events`),
   capabilities: () => fetchJSON<ApkCapabilities>("/api/apk-projects/capabilities"),
-  previewUrl: (id: string) => `${HERMES_BASE_PATH}/api/apk-projects/${encodeURIComponent(id)}/preview`,
-  downloadUrl: (id: string) => `${HERMES_BASE_PATH}/api/apk-projects/${encodeURIComponent(id)}/download`,
-  releaseDownloadUrl: (id: string) => `${HERMES_BASE_PATH}/api/apk-projects/${encodeURIComponent(id)}/release-download`,
+  previewUrl: (id: string) => `${ETHOS_BASE_PATH}/api/apk-projects/${encodeURIComponent(id)}/preview`,
+  downloadUrl: (id: string) => `${ETHOS_BASE_PATH}/api/apk-projects/${encodeURIComponent(id)}/download`,
+  releaseDownloadUrl: (id: string) => `${ETHOS_BASE_PATH}/api/apk-projects/${encodeURIComponent(id)}/release-download`,
 };
 
 export function useApkProjectPolling(project: ApkProject | null, onUpdate: (next: ApkProject) => void): void {

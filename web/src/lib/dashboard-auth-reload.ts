@@ -3,7 +3,7 @@ type StorageLike = Pick<Storage, "getItem" | "removeItem" | "setItem">;
 const TOKEN_RELOAD_STORAGE_KEY = "ethos.tokenReloadAttempted";
 
 function dashboardAuthRequired(): boolean {
-  return typeof window !== "undefined" && !!window.__HERMES_AUTH_REQUIRED__;
+  return typeof window !== "undefined" && !!window.__ETHOS_AUTH_REQUIRED__;
 }
 
 function reloadDashboardWindow(): void {

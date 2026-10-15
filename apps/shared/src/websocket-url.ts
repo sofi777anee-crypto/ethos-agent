@@ -149,3 +149,6 @@ export function buildHermesWebSocketUrl(options: HermesWebSocketUrlOptions): str
 
   return `${wsScheme}//${host}${normalizeBasePath(options.basePath)}${normalizeEndpointPath(options.path)}${suffix}`
 }
+
+/** Ethos dashboard naming alias; kept alongside the legacy export for other clients. */
+export const buildEthosWebSocketUrl = buildHermesWebSocketUrl

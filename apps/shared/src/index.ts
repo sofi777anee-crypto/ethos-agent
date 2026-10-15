@@ -102,6 +102,7 @@ export {
 } from './translucency'
 export {
   buildHermesWebSocketUrl,
+  buildEthosWebSocketUrl,
   type GatewayAuthMode,
   GatewayReauthRequiredError,
   type GatewayWsConnection,

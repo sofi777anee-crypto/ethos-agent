@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchJSON, HERMES_BASE_PATH } from "@/lib/api";
+import { fetchJSON, ETHOS_BASE_PATH } from "@/lib/api";
 
 export type WebsiteStatus = "Draft" | "Generating" | "Building" | "Paused" | "Preview ready" | "Deploying" | "Published" | "Failed";
 export type WebsiteProjectManifest = { project_type: "static" | "source" | "node"; entry_file: string | null; build_command: string | null; output_directory: string; file_count: number };
@@ -65,10 +65,10 @@ export const websiteProjectsApi = {
     if (version) params.set("version", version);
     if (ticket) params.set("ticket", ticket);
     const query = params.toString();
-    return `${HERMES_BASE_PATH}/api/website-projects/${encodeURIComponent(id)}/preview/${path.split("/").map(encodeURIComponent).join("/")}${query ? `?${query}` : ""}`;
+    return `${ETHOS_BASE_PATH}/api/website-projects/${encodeURIComponent(id)}/preview/${path.split("/").map(encodeURIComponent).join("/")}${query ? `?${query}` : ""}`;
   },
   verificationUrl: (id: string, version: string, assetPath: string, ticket?: string | null) => {
     const query = ticket ? `?ticket=${encodeURIComponent(ticket)}` : "";
-    return `${HERMES_BASE_PATH}/api/website-projects/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}/verification/${assetPath.split("/").map(encodeURIComponent).join("/")}${query}`;
+    return `${ETHOS_BASE_PATH}/api/website-projects/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}/verification/${assetPath.split("/").map(encodeURIComponent).join("/")}${query}`;
   },
 };

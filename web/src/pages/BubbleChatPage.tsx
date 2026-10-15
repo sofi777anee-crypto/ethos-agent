@@ -912,7 +912,7 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
     let cancelled = false;
     let objectUrl: string | null = null;
     const screenshotHeaders: HeadersInit = {};
-    if (window.__HERMES_SESSION_TOKEN__) screenshotHeaders["X-Ethos-Session-Token"] = window.__HERMES_SESSION_TOKEN__;
+    if (window.__ETHOS_SESSION_TOKEN__) screenshotHeaders["X-Ethos-Session-Token"] = window.__ETHOS_SESSION_TOKEN__;
     void fetch(`${browserScreenshotUrl}&t=${encodeURIComponent(preview.lines.length)}`, { credentials: "include", headers: screenshotHeaders })
       .then((response) => { if (!response.ok) throw new Error(`Screenshot request failed: ${response.status}`); return response.blob(); })
       .then((blob) => { if (!cancelled) { objectUrl = URL.createObjectURL(blob); setBrowserImageSrc(objectUrl); } })
