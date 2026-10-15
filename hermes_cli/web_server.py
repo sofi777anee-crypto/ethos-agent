@@ -1734,6 +1734,7 @@ _PLUGIN_COMPAT_LAZY = {
     'cancel_whatsapp_onboarding': ('hermes_cli.web_routers.messaging', 'cancel_whatsapp_onboarding'),
     'cfg_get': ('hermes_cli.config', 'cfg_get'),
     'check_config_version': ('hermes_cli.config', 'check_config_version'),
+    'check_ethos_update': ('hermes_cli.web_routers.actions', 'check_ethos_update'),
     'check_hermes_update': ('hermes_cli.web_routers.actions', 'check_hermes_update'),
     'clear_model_endpoint_credentials': ('hermes_cli.config', 'clear_model_endpoint_credentials'),
     'clear_pending_pairing': ('hermes_cli.web_routers.ops', 'clear_pending_pairing'),

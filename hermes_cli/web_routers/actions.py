@@ -197,8 +197,9 @@ def _update_refused(error: str, message: str, update_command: str) -> Dict[str, 
     }
 
 
-@router.post("/api/hermes/update")
-async def update_hermes():
+@router.post("/api/ethos/update")
+@router.post("/api/hermes/update")  # Compatibility alias for older clients.
+async def update_ethos():
     """Kick off ``hermes update`` in the background."""
     if _dashboard_local_update_managed_externally():
         message = _MANAGED_EXTERNALLY_MESSAGE + " The built-in local updater is disabled here."
@@ -260,14 +261,16 @@ def _recent_upstream_commits(n: int = 20) -> List[Dict[str, Any]]:
         return []
 
 
+
 _NON_APPLYABLE_MESSAGES = {
     "docker": format_docker_update_message,
-    "apt": lambda: "Hermes is managed by Termux APT; run `pkg upgrade hermes-agent`.",
+    "apt": lambda: "The agent is managed by Termux APT; run the package upgrade command.",
 }
 
 
-@router.get("/api/hermes/update/check")
-async def check_hermes_update(force: bool = False):
+@router.get("/api/ethos/update/check")
+@router.get("/api/hermes/update/check")  # Compatibility alias for older clients.
+async def check_ethos_update(force: bool = False):
     """Report whether a Hermes update is available, without applying it.
 
     Returns install_method ('apt'|'git'|'docker'|'nix'|'nixos'|'unknown'),
@@ -320,6 +323,10 @@ async def check_hermes_update(force: bool = False):
         if install_method == "git":
             payload["commits"] = await asyncio.to_thread(_recent_upstream_commits)
     return payload
+
+
+# Legacy callable alias retained while non-web clients migrate.
+check_hermes_update = check_ethos_update
 
 
 def _completed_exit_code(
@@ -420,7 +427,8 @@ def _latest_update_receipt_summary() -> Optional[Dict[str, Any]]:
         return None
 
 
-@status_router.get("/api/hermes/update/receipt")
+@status_router.get("/api/ethos/update/receipt")
+@status_router.get("/api/hermes/update/receipt")  # Compatibility alias for older clients.
 async def get_update_receipt():
     """The FULL latest update receipt (steps, skips, gateway restart outcome, fleet
     matrix) plus a compact ``summary``; 404 when no update has run since receipts landed.
