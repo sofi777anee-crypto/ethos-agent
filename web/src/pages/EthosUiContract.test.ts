@@ -77,6 +77,23 @@ describe("Ethos chat UI contract", () => {
     expect(styles).toContain("border-radius: 999px !important;");
   });
 
+  it("keeps preview controls touchable and icon-only on phones", () => {
+    expect(page).toContain('className="ethos-preview-backdrop"');
+    expect(page).toContain("onClick={onClose}");
+    expect(page).toContain('aria-label="إغلاق المعاينة"');
+    expect(page).toContain("ethos-preview-header-action");
+    expect(page).not.toContain('aria-label="Previous step"');
+    expect(page).not.toContain('aria-label="Next step"');
+    expect(page).not.toContain('aria-label="New browser tab"');
+    expect(styles).toContain("@media (max-width: 1279px)");
+    expect(styles).toContain("height: 100dvh !important");
+    expect(styles).toContain("min-width: 48px; min-height: 48px;");
+    expect(styles).toContain('.ethos-composer-actions-menu .ethos-action-label { display: none !important; }');
+    expect(styles).toContain(".ethos-topbar-label,");
+    expect(styles).toContain(".ethos-topbar-menu-label { display: none !important; }");
+    expect(page).toContain('aria-label="إغلاق تفاصيل المهمة"');
+  });
+
   it("blocks executable video until video_generate is visible and returns a verified artifact", () => {
     expect(page).toContain('"tools.show", { session_id: currentSessionId }');
     expect(page).toContain("videoToolIsAvailable(tools)");
