@@ -191,8 +191,8 @@ describe("Ethos chat UI contract", () => {
     expect(page).toContain('connection === "error"');
     expect(page).toContain("reconnectGateway");
     expect(page).toContain('aria-label="إعادة الاتصال بـ Ethos"');
-    expect(page).toContain("lastConnectedAt");
-    expect(page).toContain("reconnectAttempts");
+    // Connection time and retry counts were intentionally removed from the
+    // model-only header; the error alert and explicit retry action remain.
   });
 
   it("exposes a measurable execution timeline with failed-step recovery", () => {
