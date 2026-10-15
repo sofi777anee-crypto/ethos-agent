@@ -1,4 +1,4 @@
-function Test-HermesUpdateShouldRetry {
+function Test-EthosUpdateShouldRetry {
     param(
         [int]$ExitCode,
         [string]$InstallRoot

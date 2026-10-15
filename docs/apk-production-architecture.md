@@ -1,11 +1,11 @@
-# التصميم الإنتاجي لمنصة بناء APK في Hermes
+# التصميم الإنتاجي لمنصة بناء APK في Ethos
 
 ## القرار المعماري
 
-لا ينبغي لخادم Hermes Web أن يثبت Android SDK أو يشغّل Gradle أو يحتفظ بمفاتيح التوقيع. الحل الدائم هو فصل هذه المسؤوليات في منصة بناء مستقلة:
+لا ينبغي لخادم Ethos Web أن يثبت Android SDK أو يشغّل Gradle أو يحتفظ بمفاتيح التوقيع. الحل الدائم هو فصل هذه المسؤوليات في منصة بناء مستقلة:
 
 ```text
-المحادثة في Hermes Web
+المحادثة في Ethos Web
         |
         | نية APK + project_id
         v
@@ -29,7 +29,7 @@ Android Emulator Pool (اختياري)
 preview.png
 ```
 
-بهذا يبقى Hermes Web سريعًا وعديم الحالة نسبيًا، بينما تصبح عمليات Android الثقيلة قابلة لإعادة المحاولة والمراقبة والتوسع.
+بهذا يبقى Ethos Web سريعًا وعديم الحالة نسبيًا، بينما تصبح عمليات Android الثقيلة قابلة لإعادة المحاولة والمراقبة والتوسع.
 
 ## البنية الموصى بها للإصدار الأول
 
@@ -37,22 +37,22 @@ preview.png
 
 | الخدمة | المسؤولية | التخزين |
 |---|---|---|
-| `hermes-web` | المحادثة، فهم النية، إنشاء المشروع، عرض الحالة | قاعدة بيانات Hermes الحالية |
+| `ethos-web` | المحادثة، فهم النية، إنشاء المشروع، عرض الحالة | قاعدة بيانات Ethos الحالية |
 | `apk-dispatcher` | إنشاء Job، idempotency، الانتظار، retry | Postgres أو SQLite مخصص للـ Jobs |
 | `apk-worker` | Gradle وAndroid SDK وبناء APK | workspace مؤقت + Gradle cache |
 | `artifact-store` | حفظ APK والصور والسجلات مع TTL | S3/MinIO أو volume مشفر |
 | `apk-emulator` | تثبيت APK والتقاط المعاينة | جهاز/حاوية Emulator منفصلة |
 | `metrics/logs` | حالة العمال، زمن البناء، الأخطاء | Prometheus/Loki أو سجلات المضيف |
 
-في أول نشر يمكن دمج `apk-dispatcher` داخل Hermes Web، لكن يجب أن يتواصل مع Queue/Worker بدل إنشاء `threading.Thread` محلي. أما `apk-worker` فيظل حاوية مستقلة.
+في أول نشر يمكن دمج `apk-dispatcher` داخل Ethos Web، لكن يجب أن يتواصل مع Queue/Worker بدل إنشاء `threading.Thread` محلي. أما `apk-worker` فيظل حاوية مستقلة.
 
-تم تنفيذ أول طبقة انتقالية في Hermes عبر `hermes_cli/apk_job_queue.py`. تحفظ هذه الطبقة Jobs في SQLite داخل `HERMES_HOME`، وتوفر idempotency وlease وattempts وrecovery للحالات المنتهية. التنفيذ المحلي الحالي يكتب Job دائمًا قبل تشغيل thread التوافقي؛ وستستبدل المرحلة التالية هذا التنفيذ بــ Worker API خارجي دون تغيير عقد Job أو واجهة المحادثة.
+تم تنفيذ أول طبقة انتقالية في Ethos عبر `ethos_cli/apk_job_queue.py`. تحفظ هذه الطبقة Jobs في SQLite داخل `ETHOS_HOME`، وتوفر idempotency وlease وattempts وrecovery للحالات المنتهية. التنفيذ المحلي الحالي يكتب Job دائمًا قبل تشغيل thread التوافقي؛ وستستبدل المرحلة التالية هذا التنفيذ بــ Worker API خارجي دون تغيير عقد Job أو واجهة المحادثة.
 
 أضيفت الآن خدمة مستقلة في `apk_worker/service.py` وصورتها `docker/apk-worker.Dockerfile`. الخدمة تحفظ Jobs في SQLite خاص بها، توفر `GET /healthz` و`POST /v1/jobs` و`GET /v1/jobs/{job_id}`، وتقوم ببناء Debug APK من workspace mounted تحت `APK_WORKSPACE_ROOT`. كما تنقل artifacts إلى `APK_ARTIFACT_ROOT`، وتصدر روابط HMAC مؤقتة عند ضبط `APK_ARTIFACT_SIGNING_SECRET`. يدعم Worker الآن Release jobs بشرط وجود `approval_id` وKeystore المالك داخل `APK_SIGNING_KEY_DIR`، ولا يعيد كلمات المرور أو بيانات المالك في API status.
 
 ## دورة Job الصحيحة
 
-1. يكتشف Hermes أن طلب المستخدم تطبيق Android.
+1. يكتشف Ethos أن طلب المستخدم تطبيق Android.
 2. ينشئ `project_id` و`job_id` مع idempotency key مشتق من المشروع والنسخة.
 3. تُحفظ الحالة `queued` في قاعدة البيانات.
 4. يلتقط Worker الـ Job ويحوّل حالته إلى `running` مع lease ووقت انتهاء.
@@ -87,7 +87,7 @@ workspace volume منفصل لكل Job
 
 Debug APK لا يحتاج Keystore خاصًا ويمكن بناؤه تلقائيًا.
 
-Release APK لا يُوقّع داخل Hermes Web. يُرسل Job توقيع منفصل إلى Worker موثوق بعد تأكيد المستخدم. لكل مالك Keystore مستقل، ولا توجد Keystore مشتركة بين المستأجرين.
+Release APK لا يُوقّع داخل Ethos Web. يُرسل Job توقيع منفصل إلى Worker موثوق بعد تأكيد المستخدم. لكل مالك Keystore مستقل، ولا توجد Keystore مشتركة بين المستأجرين.
 
 الأسرار يجب أن تأتي من Secret Manager أو mount للقراءة فقط، وليس من `project.json` أو Git أو image layer. لا تُطبع كلمات المرور في logs. يجب أن تكون عملية Release قصيرة العمر، وأن يُمسح workspace والبيئة بعد انتهاء التوقيع.
 
@@ -108,13 +108,13 @@ Release APK لا يُوقّع داخل Hermes Web. يُرسل Job توقيع م�
 
 ## التخزين والتنزيل
 
-لا يُفضّل تقديم ملفات APK من filesystem خادم Hermes مباشرة عند التوسع. يخزّن Worker artifact في S3/MinIO بمفتاح غير قابل للتخمين:
+لا يُفضّل تقديم ملفات APK من filesystem خادم Ethos مباشرة عند التوسع. يخزّن Worker artifact في S3/MinIO بمفتاح غير قابل للتخمين:
 
 ```text
 artifacts/{owner_hash}/{project_id}/{job_id}/app-release.apk
 ```
 
-يعيد Hermes رابطًا موقّتًا signed URL مع TTL قصير، ويعرض SHA-256 في البطاقة. تُحذف artifacts تلقائيًا بعد TTL، مع سياسة احتفاظ أطول فقط إذا طلب المستخدم ذلك صراحة.
+يعيد Ethos رابطًا موقّتًا signed URL مع TTL قصير، ويعرض SHA-256 في البطاقة. تُحذف artifacts تلقائيًا بعد TTL، مع سياسة احتفاظ أطول فقط إذا طلب المستخدم ذلك صراحة.
 
 ## المعاينة
 
@@ -130,7 +130,7 @@ artifacts/{owner_hash}/{project_id}/{job_id}/app-release.apk
 
 ## ما يجب تغييره في الكود الحالي
 
-الكود الحالي في `hermes_cli/web_routers/apk_projects.py` مناسب كنموذج أولي، لكنه يستخدم `threading.Thread` وfilesystem محليًا. في النسخة الإنتاجية يجب استبدال ذلك بالتالي:
+الكود الحالي في `ethos_cli/web_routers/apk_projects.py` مناسب كنموذج أولي، لكنه يستخدم `threading.Thread` وfilesystem محليًا. في النسخة الإنتاجية يجب استبدال ذلك بالتالي:
 
 1. استخراج Job repository مستقل بدل `project.json` فقط.
 2. استبدال `_jobs` و`threading.Thread` بطابور دائم وWorker lease.
@@ -196,4 +196,4 @@ artifacts/{owner_hash}/{project_id}/{job_id}/app-release.apk
 
 ## القرار العملي
 
-للمشروع الحالي، أفضل تنفيذ هو **APK Worker مستقل على Docker Compose مع Queue وvolume/artifact storage في الإصدار الأول**. لا ننقل Hermes Web نفسه إلى Docker SDK، ولا نربط Docker socket بخادم المحادثة، ولا نبدأ بتوقيع Release قبل اكتمال lease وartifact storage وapproval token.
+للمشروع الحالي، أفضل تنفيذ هو **APK Worker مستقل على Docker Compose مع Queue وvolume/artifact storage في الإصدار الأول**. لا ننقل Ethos Web نفسه إلى Docker SDK، ولا نربط Docker socket بخادم المحادثة، ولا نبدأ بتوقيع Release قبل اكتمال lease وartifact storage وapproval token.

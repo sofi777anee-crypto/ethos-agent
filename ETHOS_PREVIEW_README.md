@@ -28,4 +28,4 @@ https://8787-i60p1do9rifle9084e8wm-c1b05718.us1.manus.computer
 ## المسار الرسمي للتطبيق
 
 - [Ethos Android — التطبيق الرسمي الجاري تعديله](apps/ethos-android/README.md)
-- [Ethos Original UI Base — GitHub Release](https://github.com/sofi777anee-crypto/hermes-agent/releases/tag/v26.17.3-ethos-original-ui-base)
+- [Ethos Original UI Base — GitHub Release](https://github.com/sofi777anee-crypto/ethos-agent/releases/tag/v26.17.3-ethos-original-ui-base)

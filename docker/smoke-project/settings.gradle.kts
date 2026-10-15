@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "HermesWorkerSmoke"
+rootProject.name = "EthosWorkerSmoke"
 include(":app")

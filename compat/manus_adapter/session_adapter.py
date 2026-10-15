@@ -25,19 +25,19 @@ def extract_session_id(payload: Any, query: Mapping[str, str] | None = None) -> 
     raise ContractError("session id is required")
 
 
-def map_hermes_history(payload: Any, *, max_effort: Any = None) -> dict[str, Any]:
-    """Place Hermes messages in the observed Manus segment container.
+def map_ethos_history(payload: Any, *, max_effort: Any = None) -> dict[str, Any]:
+    """Place Ethos messages in the observed Manus segment container.
 
     The AOT dump proves the container keys but not the complete event schema.
     Each message is therefore preserved under ``message`` rather than guessed
     into a richer Manus event type.
     """
     if not isinstance(payload, Mapping):
-        raise ContractError("Hermes session response must be an object")
+        raise ContractError("Ethos session response must be an object")
     data = payload.get("data", [])
     if not isinstance(data, list):
-        raise ContractError("Hermes session data must be a list")
-    segments = [{"event": map_hermes_message_to_frontend_event(item, index)} for index, item in enumerate(data)]
+        raise ContractError("Ethos session data must be a list")
+    segments = [{"event": map_ethos_message_to_frontend_event(item, index)} for index, item in enumerate(data)]
     result = {
         "segmentEndpoints": segments,
         "startSegmentEndpoint": "",
@@ -48,11 +48,11 @@ def map_hermes_history(payload: Any, *, max_effort: Any = None) -> dict[str, Any
     return result
 
 
-def map_hermes_message_to_frontend_event(message: Any, index: int) -> dict[str, Any]:
+def map_ethos_message_to_frontend_event(message: Any, index: int) -> dict[str, Any]:
     """Map the stable assistant-message subset to the AOT-observed chatDelta event."""
     if not isinstance(message, Mapping):
-        return {"type": "unknown", "id": f"hermes-{index}", "rawData": message}
-    message_id = str(message.get("id") or f"hermes-{index}")
+        return {"type": "unknown", "id": f"ethos-{index}", "rawData": message}
+    message_id = str(message.get("id") or f"ethos-{index}")
     content = message.get("content", "")
     if isinstance(content, list):
         content = "".join(str(part.get("text", "")) if isinstance(part, Mapping) else str(part) for part in content)
@@ -62,13 +62,13 @@ def map_hermes_message_to_frontend_event(message: Any, index: int) -> dict[str, 
     return {"type": "unknown", "id": message_id, "rawData": dict(message)}
 
 
-def map_hermes_files(payload: Any) -> dict[str, list[dict[str, Any]]]:
-    """Return Manus' two observed file lists, preserving Hermes artifact rows."""
+def map_ethos_files(payload: Any) -> dict[str, list[dict[str, Any]]]:
+    """Return Manus' two observed file lists, preserving Ethos artifact rows."""
     if not isinstance(payload, Mapping):
-        raise ContractError("Hermes file response must be an object")
+        raise ContractError("Ethos file response must be an object")
     data = payload.get("data", [])
     if not isinstance(data, list):
-        raise ContractError("Hermes file data must be a list")
+        raise ContractError("Ethos file data must be a list")
     files: list[dict[str, Any]] = []
     for row in data:
         if not isinstance(row, Mapping):
@@ -101,7 +101,7 @@ async def fetch_session_json(config: AdapterConfig, session_id: str, *, files: b
         return JSONResponse({"error": {"type": "upstream_session_error", "status": response.status_code}}, status_code=response.status_code)
     try:
         payload = response.json()
-        mapped = map_hermes_files(payload) if files else map_hermes_history(payload)
+        mapped = map_ethos_files(payload) if files else map_ethos_history(payload)
     except (ValueError, ContractError) as exc:
         return JSONResponse({"error": {"type": "invalid_upstream_session", "message": str(exc)}}, status_code=502)
     return JSONResponse(mapped)

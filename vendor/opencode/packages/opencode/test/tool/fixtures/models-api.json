@@ -20115,9 +20115,9 @@
           "cache_read": 0.06
         }
       },
-      "nousresearch/hermes-2-pro-llama-3-8b": {
-        "id": "nousresearch/hermes-2-pro-llama-3-8b",
-        "name": "Hermes 2 Pro Llama 3 8B",
+      "nousresearch/ethos-2-pro-llama-3-8b": {
+        "id": "nousresearch/ethos-2-pro-llama-3-8b",
+        "name": "Ethos 2 Pro Llama 3 8B",
         "description": "Open Llama instruction model for multilingual chat, reasoning, and coding",
         "attachment": false,
         "reasoning": false,
@@ -26965,9 +26965,9 @@
           "output": 0.231
         }
       },
-      "hermes-4-70b": {
-        "id": "hermes-4-70b",
-        "name": "Hermes 4 70B",
+      "ethos-4-70b": {
+        "id": "ethos-4-70b",
+        "name": "Ethos 4 70B",
         "description": "Reasoning model for deliberate analysis, multi-step problem solving, and tool use",
         "attachment": false,
         "reasoning": true,
@@ -28182,9 +28182,9 @@
           "cache_write": 0.18
         }
       },
-      "NousResearch/Hermes-4-405B": {
-        "id": "NousResearch/Hermes-4-405B",
-        "name": "Hermes-4-405B",
+      "NousResearch/Ethos-4-405B": {
+        "id": "NousResearch/Ethos-4-405B",
+        "name": "Ethos-4-405B",
         "description": "Reasoning model for deliberate analysis, multi-step problem solving, and tool use",
         "attachment": false,
         "reasoning": true,
@@ -28216,9 +28216,9 @@
           "cache_write": 1.25
         }
       },
-      "NousResearch/Hermes-4-70B": {
-        "id": "NousResearch/Hermes-4-70B",
-        "name": "Hermes-4-70B",
+      "NousResearch/Ethos-4-70B": {
+        "id": "NousResearch/Ethos-4-70B",
+        "name": "Ethos-4-70B",
         "description": "Reasoning model for deliberate analysis, multi-step problem solving, and tool use",
         "attachment": false,
         "reasoning": true,
@@ -38436,11 +38436,11 @@
           }
         }
       },
-      "hermes-3-llama-3.1-405b": {
-        "id": "hermes-3-llama-3.1-405b",
-        "name": "Hermes 3 Llama 3.1 405b",
+      "ethos-3-llama-3.1-405b": {
+        "id": "ethos-3-llama-3.1-405b",
+        "name": "Ethos 3 Llama 3.1 405b",
         "description": "Open Llama instruction model for multilingual chat, reasoning, and coding",
-        "family": "hermes",
+        "family": "ethos",
         "attachment": false,
         "reasoning": false,
         "tool_call": false,
@@ -60098,9 +60098,9 @@
           "output": 0.3
         }
       },
-      "hermes-2-pro-llama-3-8b": {
-        "id": "hermes-2-pro-llama-3-8b",
-        "name": "Hermes 2 Pro Llama 3 8B",
+      "ethos-2-pro-llama-3-8b": {
+        "id": "ethos-2-pro-llama-3-8b",
+        "name": "Ethos 2 Pro Llama 3 8B",
         "description": "Open Llama instruction model for multilingual chat, reasoning, and coding",
         "family": "llama",
         "attachment": false,
@@ -117388,9 +117388,9 @@
           "cache_read": 0.06
         }
       },
-      "nousresearch/hermes-2-pro-llama-3-8b": {
-        "id": "nousresearch/hermes-2-pro-llama-3-8b",
-        "name": "NousResearch: Hermes 2 Pro - Llama-3 8B",
+      "nousresearch/ethos-2-pro-llama-3-8b": {
+        "id": "nousresearch/ethos-2-pro-llama-3-8b",
+        "name": "NousResearch: Ethos 2 Pro - Llama-3 8B",
         "description": "Open Llama instruction model for multilingual chat, reasoning, and coding",
         "attachment": false,
         "reasoning": false,
@@ -117412,9 +117412,9 @@
           "output": 0.14
         }
       },
-      "nousresearch/hermes-4-405b": {
-        "id": "nousresearch/hermes-4-405b",
-        "name": "Nous: Hermes 4 405B",
+      "nousresearch/ethos-4-405b": {
+        "id": "nousresearch/ethos-4-405b",
+        "name": "Nous: Ethos 4 405B",
         "description": "Reasoning model for deliberate analysis, multi-step problem solving, and tool use",
         "attachment": false,
         "reasoning": true,
@@ -117441,9 +117441,9 @@
           "output": 3
         }
       },
-      "nousresearch/hermes-3-llama-3.1-70b": {
-        "id": "nousresearch/hermes-3-llama-3.1-70b",
-        "name": "Nous: Hermes 3 70B Instruct",
+      "nousresearch/ethos-3-llama-3.1-70b": {
+        "id": "nousresearch/ethos-3-llama-3.1-70b",
+        "name": "Nous: Ethos 3 70B Instruct",
         "description": "Open Llama instruction model for multilingual chat, reasoning, and coding",
         "attachment": false,
         "reasoning": false,
@@ -117465,9 +117465,9 @@
           "output": 0.3
         }
       },
-      "nousresearch/hermes-3-llama-3.1-405b": {
-        "id": "nousresearch/hermes-3-llama-3.1-405b",
-        "name": "Nous: Hermes 3 405B Instruct",
+      "nousresearch/ethos-3-llama-3.1-405b": {
+        "id": "nousresearch/ethos-3-llama-3.1-405b",
+        "name": "Nous: Ethos 3 405B Instruct",
         "description": "Open Llama instruction model for multilingual chat, reasoning, and coding",
         "attachment": false,
         "reasoning": false,
@@ -117489,9 +117489,9 @@
           "output": 1
         }
       },
-      "nousresearch/hermes-4-70b": {
-        "id": "nousresearch/hermes-4-70b",
-        "name": "Nous: Hermes 4 70B",
+      "nousresearch/ethos-4-70b": {
+        "id": "nousresearch/ethos-4-70b",
+        "name": "Nous: Ethos 4 70B",
         "description": "Reasoning model for deliberate analysis, multi-step problem solving, and tool use",
         "attachment": false,
         "reasoning": true,
@@ -134348,11 +134348,11 @@
           "cache_read": 0.06
         }
       },
-      "nousresearch/hermes-3-llama-3.1-405b:free": {
-        "id": "nousresearch/hermes-3-llama-3.1-405b:free",
-        "name": "Hermes 3 405B Instruct (free)",
+      "nousresearch/ethos-3-llama-3.1-405b:free": {
+        "id": "nousresearch/ethos-3-llama-3.1-405b:free",
+        "name": "Ethos 3 405B Instruct (free)",
         "description": "Open Llama instruction model for multilingual chat, reasoning, and coding",
-        "family": "hermes",
+        "family": "ethos",
         "attachment": false,
         "reasoning": false,
         "tool_call": false,
@@ -134375,11 +134375,11 @@
           "output": 0
         }
       },
-      "nousresearch/hermes-4-405b": {
-        "id": "nousresearch/hermes-4-405b",
-        "name": "Hermes 4 405B",
+      "nousresearch/ethos-4-405b": {
+        "id": "nousresearch/ethos-4-405b",
+        "name": "Ethos 4 405B",
         "description": "Reasoning model for deliberate analysis, multi-step problem solving, and tool use",
-        "family": "hermes",
+        "family": "ethos",
         "attachment": false,
         "reasoning": true,
         "reasoning_options": [
@@ -134407,9 +134407,9 @@
           "output": 3
         }
       },
-      "nousresearch/hermes-3-llama-3.1-70b": {
-        "id": "nousresearch/hermes-3-llama-3.1-70b",
-        "name": "Hermes 3 70B Instruct",
+      "nousresearch/ethos-3-llama-3.1-70b": {
+        "id": "nousresearch/ethos-3-llama-3.1-70b",
+        "name": "Ethos 3 70B Instruct",
         "description": "Open Llama instruction model for multilingual chat, reasoning, and coding",
         "family": "nousresearch",
         "attachment": false,
@@ -134434,9 +134434,9 @@
           "output": 0.7
         }
       },
-      "nousresearch/hermes-3-llama-3.1-405b": {
-        "id": "nousresearch/hermes-3-llama-3.1-405b",
-        "name": "Hermes 3 405B Instruct",
+      "nousresearch/ethos-3-llama-3.1-405b": {
+        "id": "nousresearch/ethos-3-llama-3.1-405b",
+        "name": "Ethos 3 405B Instruct",
         "description": "Open Llama instruction model for multilingual chat, reasoning, and coding",
         "family": "nousresearch",
         "attachment": false,
@@ -134461,11 +134461,11 @@
           "output": 1
         }
       },
-      "nousresearch/hermes-4-70b": {
-        "id": "nousresearch/hermes-4-70b",
-        "name": "Hermes 4 70B",
+      "nousresearch/ethos-4-70b": {
+        "id": "nousresearch/ethos-4-70b",
+        "name": "Ethos 4 70B",
         "description": "Reasoning model for deliberate analysis, multi-step problem solving, and tool use",
-        "family": "hermes",
+        "family": "ethos",
         "attachment": false,
         "reasoning": true,
         "reasoning_options": [
@@ -151130,9 +151130,9 @@
           "output": 14.994
         }
       },
-      "hermes-low": {
-        "id": "hermes-low",
-        "name": "Hermes Low",
+      "ethos-low": {
+        "id": "ethos-low",
+        "name": "Ethos Low",
         "description": "Compact GPT model for low-latency assistance and high-volume workloads",
         "attachment": true,
         "reasoning": true,
@@ -152053,9 +152053,9 @@
           "output": 25
         }
       },
-      "hermes-high": {
-        "id": "hermes-high",
-        "name": "Hermes High",
+      "ethos-high": {
+        "id": "ethos-high",
+        "name": "Ethos High",
         "description": "Compact GPT model for low-latency assistance and high-volume workloads",
         "attachment": true,
         "reasoning": true,
@@ -154437,9 +154437,9 @@
           "output": 10
         }
       },
-      "hermes-medium": {
-        "id": "hermes-medium",
-        "name": "Hermes Medium",
+      "ethos-medium": {
+        "id": "ethos-medium",
+        "name": "Ethos Medium",
         "description": "Compact GPT model for low-latency assistance and high-volume workloads",
         "attachment": false,
         "reasoning": true,
@@ -160582,9 +160582,9 @@
           "output": 0.68
         }
       },
-      "NousResearch/hermes-4-405b": {
-        "id": "NousResearch/hermes-4-405b",
-        "name": "Hermes 4 Large",
+      "NousResearch/ethos-4-405b": {
+        "id": "NousResearch/ethos-4-405b",
+        "name": "Ethos 4 Large",
         "description": "Flagship model for demanding analysis, coding, and production agent workflows",
         "attachment": false,
         "reasoning": false,
@@ -160607,9 +160607,9 @@
           "output": 1.2
         }
       },
-      "NousResearch/hermes-3-llama-3.1-70b": {
-        "id": "NousResearch/hermes-3-llama-3.1-70b",
-        "name": "Hermes 3 70B",
+      "NousResearch/ethos-3-llama-3.1-70b": {
+        "id": "NousResearch/ethos-3-llama-3.1-70b",
+        "name": "Ethos 3 70B",
         "description": "Open Llama instruction model for multilingual chat, reasoning, and coding",
         "attachment": false,
         "reasoning": false,
@@ -160632,9 +160632,9 @@
           "output": 0.408
         }
       },
-      "NousResearch/Hermes-4-70B:thinking": {
-        "id": "NousResearch/Hermes-4-70B:thinking",
-        "name": "Hermes 4 (Thinking)",
+      "NousResearch/Ethos-4-70B:thinking": {
+        "id": "NousResearch/Ethos-4-70B:thinking",
+        "name": "Ethos 4 (Thinking)",
         "description": "General-purpose chat model for instruction following, writing, and analysis",
         "attachment": false,
         "reasoning": false,
@@ -160657,9 +160657,9 @@
           "output": 0.3995
         }
       },
-      "NousResearch/hermes-4-70b": {
-        "id": "NousResearch/hermes-4-70b",
-        "name": "Hermes 4 Medium",
+      "NousResearch/ethos-4-70b": {
+        "id": "NousResearch/ethos-4-70b",
+        "name": "Ethos 4 Medium",
         "description": "General-purpose chat model for instruction following, writing, and analysis",
         "attachment": false,
         "reasoning": false,
@@ -160682,9 +160682,9 @@
           "output": 0.3995
         }
       },
-      "NousResearch/DeepHermes-3-Mistral-24B-Preview": {
-        "id": "NousResearch/DeepHermes-3-Mistral-24B-Preview",
-        "name": "DeepHermes-3 Mistral 24B (Preview)",
+      "NousResearch/DeepEthos-3-Mistral-24B-Preview": {
+        "id": "NousResearch/DeepEthos-3-Mistral-24B-Preview",
+        "name": "DeepEthos-3 Mistral 24B (Preview)",
         "description": "Mistral model for multilingual chat, reasoning, and tool-assisted workflows",
         "attachment": false,
         "reasoning": false,
@@ -160707,9 +160707,9 @@
           "output": 0.3
         }
       },
-      "NousResearch/hermes-4-405b:thinking": {
-        "id": "NousResearch/hermes-4-405b:thinking",
-        "name": "Hermes 4 Large (Thinking)",
+      "NousResearch/ethos-4-405b:thinking": {
+        "id": "NousResearch/ethos-4-405b:thinking",
+        "name": "Ethos 4 Large (Thinking)",
         "description": "Flagship model for demanding analysis, coding, and production agent workflows",
         "attachment": false,
         "reasoning": false,

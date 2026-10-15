@@ -1,11 +1,11 @@
 from pathlib import Path
 import tempfile
 
-from hermes_cli.web_routers.website_task_orchestrator import run_task
+from ethos_cli.web_routers.website_task_orchestrator import run_task
 
 
 def main() -> None:
-    with tempfile.TemporaryDirectory(prefix="hermes-website-smoke-") as raw:
+    with tempfile.TemporaryDirectory(prefix="ethos-website-smoke-") as raw:
         project = Path(raw)
         engine, result = run_task(
             project,

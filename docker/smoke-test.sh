@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-IMAGE="${HERMES_APK_WORKER_IMAGE:-hermes-apk-worker:local}"
+IMAGE="${ETHOS_APK_WORKER_IMAGE:-ethos-apk-worker:local}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT="$ROOT/docker/smoke-project"
-CACHE_VOLUME="${HERMES_GRADLE_CACHE_VOLUME:-hermes-gradle-cache}"
-NETWORK_MODE="${HERMES_APK_SMOKE_NETWORK:-host}"
+CACHE_VOLUME="${ETHOS_GRADLE_CACHE_VOLUME:-ethos-gradle-cache}"
+NETWORK_MODE="${ETHOS_APK_SMOKE_NETWORK:-host}"
 
 command -v docker >/dev/null || { echo "docker is required" >&2; exit 2; }
 

@@ -23,14 +23,14 @@ describe("safeLoginUrl", () => {
   const origin = "https://dashboard.example";
 
   it("accepts the local login route with a dashboard prefix", () => {
-    expect(safeLoginUrl("/hermes/login?next=%2Fchat", "/hermes", origin)).toBe(
-      "https://dashboard.example/hermes/login?next=%2Fchat",
+    expect(safeLoginUrl("/ethos/login?next=%2Fchat", "/ethos", origin)).toBe(
+      "https://dashboard.example/ethos/login?next=%2Fchat",
     );
   });
 
   it("rejects external or non-login redirects", () => {
     expect(safeLoginUrl("https://evil.example/login", "", origin)).toBeNull();
-    expect(safeLoginUrl("/hermes/auth/login", "/hermes", origin)).toBeNull();
+    expect(safeLoginUrl("/ethos/auth/login", "/ethos", origin)).toBeNull();
     expect(safeLoginUrl("/\\evil.example/login", "", origin)).toBeNull();
   });
 });

@@ -16,7 +16,7 @@ from websockets.asyncio.server import ServerConnection, serve
 
 HOST = "127.0.0.1"
 PORT = 8765
-TOKEN_PATH = Path.home() / ".hermes" / "browser-operator-token"
+TOKEN_PATH = Path.home() / ".ethos" / "browser-operator-token"
 clients: set[ServerConnection] = set()
 roles: dict[ServerConnection, str] = {}
 MAX_FRAME_MESSAGE_BYTES = 1_200_000

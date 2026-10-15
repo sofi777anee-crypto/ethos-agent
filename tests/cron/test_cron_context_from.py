@@ -11,20 +11,20 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 @pytest.fixture
 def cron_env(tmp_path, monkeypatch):
-    """Isolated cron environment with temp HERMES_HOME."""
-    hermes_home = tmp_path / ".hermes"
-    hermes_home.mkdir()
-    (hermes_home / "cron").mkdir()
-    (hermes_home / "cron" / "output").mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+    """Isolated cron environment with temp ETHOS_HOME."""
+    ethos_home = tmp_path / ".ethos"
+    ethos_home.mkdir()
+    (ethos_home / "cron").mkdir()
+    (ethos_home / "cron" / "output").mkdir()
+    monkeypatch.setenv("ETHOS_HOME", str(ethos_home))
 
     import cron.jobs as jobs_mod
-    monkeypatch.setattr(jobs_mod, "HERMES_DIR", hermes_home)
-    monkeypatch.setattr(jobs_mod, "CRON_DIR", hermes_home / "cron")
-    monkeypatch.setattr(jobs_mod, "JOBS_FILE", hermes_home / "cron" / "jobs.json")
-    monkeypatch.setattr(jobs_mod, "OUTPUT_DIR", hermes_home / "cron" / "output")
+    monkeypatch.setattr(jobs_mod, "ETHOS_DIR", ethos_home)
+    monkeypatch.setattr(jobs_mod, "CRON_DIR", ethos_home / "cron")
+    monkeypatch.setattr(jobs_mod, "JOBS_FILE", ethos_home / "cron" / "jobs.json")
+    monkeypatch.setattr(jobs_mod, "OUTPUT_DIR", ethos_home / "cron" / "output")
 
-    return hermes_home
+    return ethos_home
 
 
 class TestJobContextFromField:

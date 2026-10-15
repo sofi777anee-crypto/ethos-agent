@@ -4,7 +4,7 @@
 above the ``if self.provider in ("openai-codex", "xai-oauth", "anthropic"):`` branch in
 ``agent/credential_pool.py``) that single-use OAuth refresh tokens require
 the whole sync -> POST -> write-back sequence to be serialized across
-Hermes *processes* via the cross-process ``_auth_store_lock`` flock,
+Ethos *processes* via the cross-process ``_auth_store_lock`` flock,
 otherwise "two processes can both adopt the same on-disk token, both POST
 it, and the loser gets ``refresh_token_reused``".
 
@@ -16,7 +16,7 @@ rotates the pair and invalidates the old refresh token." Before the PR, ``"anthr
 and the *only* on-failure recovery path
 (``CredentialPool._sync_anthropic_entry_from_credentials_file``) was
 hard-scoped to ``entry.source == "claude_code"``. Entries sourced from
-Hermes's own PKCE login (``manual:hermes_pkce`` / ``hermes_pkce``) got no
+Ethos's own PKCE login (``manual:ethos_pkce`` / ``ethos_pkce``) got no
 recovery at all and were marked exhausted on a lost race, even though a
 fresh, valid token pair existed on disk (written by the winner). The old
 dashboard source ``manual:dashboard_pkce`` is now retired with the removed
@@ -62,7 +62,7 @@ def _entry(*, id: str, access_token: str, refresh_token: str, source: str) -> Po
 def _fake_pool_store(monkeypatch):
     """Back write/read_credential_pool with a shared in-memory dict.
 
-    This stands in for ``~/.hermes/auth.json`` so the two "process-local"
+    This stands in for ``~/.ethos/auth.json`` so the two "process-local"
     CredentialPool instances used by the race tests can actually see each
     other's persisted writes (exactly what the real cross-process recovery
     path depends on), without touching the real filesystem.
@@ -149,7 +149,7 @@ def test_anthropic_refresh_is_protected_by_cross_process_lock(monkeypatch):
 
     pool = CredentialPool(
         "anthropic",
-        [_entry(id="a1", access_token="stale-at", refresh_token="stale-rt", source="manual:hermes_pkce")],
+        [_entry(id="a1", access_token="stale-at", refresh_token="stale-rt", source="manual:ethos_pkce")],
     )
     entry = pool.entries()[0]
     pool._refresh_entry(entry, force=True)
@@ -162,8 +162,8 @@ def test_anthropic_refresh_is_protected_by_cross_process_lock(monkeypatch):
     )
 
 
-def test_concurrent_hermes_pkce_refresh_loses_credential_despite_valid_token_on_disk(monkeypatch):
-    """Two 'Hermes processes' race to refresh the same stale hermes_pkce
+def test_concurrent_ethos_pkce_refresh_loses_credential_despite_valid_token_on_disk(monkeypatch):
+    """Two 'Ethos processes' race to refresh the same stale ethos_pkce
     refresh token. The winner gets a valid new pair. The loser -- despite a
     fresh, valid credential now existing -- has no recovery path and is
     marked exhausted, because ``_sync_anthropic_entry_from_credentials_file``
@@ -183,7 +183,7 @@ def test_concurrent_hermes_pkce_refresh_loses_credential_despite_valid_token_on_
         id="pool-entry",
         access_token="stale-at",
         refresh_token="stale-rt",
-        source="manual:hermes_pkce",
+        source="manual:ethos_pkce",
     )
 
     # Simulate two independent OS processes, each with its own in-memory
@@ -229,17 +229,17 @@ def test_concurrent_hermes_pkce_refresh_loses_credential_despite_valid_token_on_
         "regression: the losing process's CredentialPool._refresh_entry() "
         "returned None (unrecoverable) after losing the single-use-token "
         "race, even though a fresh valid Anthropic credential exists on "
-        "disk. hermes_pkce-sourced entries must adopt the winner's token "
+        "disk. ethos_pkce-sourced entries must adopt the winner's token "
         "via _sync_anthropic_entry_from_pool_store(), same as claude_code."
     )
     loser_entry_after = loser_pool.entries()[0]
     assert loser_entry_after.last_status != STATUS_EXHAUSTED, (
-        "regression: the losing process marked its Anthropic hermes_pkce "
+        "regression: the losing process marked its Anthropic ethos_pkce "
         "credential STATUS_EXHAUSTED after a lost refresh race, even "
-        "though the account is not actually exhausted -- a sibling Hermes "
+        "though the account is not actually exhausted -- a sibling Ethos "
         "process holds a perfectly valid rotated token. This causes "
         "spurious 're-authenticate with Anthropic' failures under "
-        "ordinary concurrent Hermes usage (fleet workers, cron jobs, "
+        "ordinary concurrent Ethos usage (fleet workers, cron jobs, "
         "multiple CLI sessions)."
     )
 
@@ -248,7 +248,7 @@ def test_concurrent_claude_code_refresh_recovers_via_credentials_file(monkeypatc
     """Contrast case: entry.source == 'claude_code' DOES recover from a lost
     race, because ``_sync_anthropic_entry_from_credentials_file`` re-reads
     ``~/.claude/.credentials.json`` on failure. This asymmetry is itself
-    evidence that hermes_pkce/dashboard-sourced credentials were simply
+    evidence that ethos_pkce/dashboard-sourced credentials were simply
     never given the same treatment, not that recovery is impossible.
     """
     server = _SingleUseTokenServer()

@@ -1,7 +1,7 @@
 from pathlib import Path
 import yaml
 
-for path in [Path.home() / ".hermes" / "config.yaml", Path.home() / ".hermes" / "users" / "admin" / "config.yaml"]:
+for path in [Path.home() / ".ethos" / "config.yaml", Path.home() / ".ethos" / "users" / "admin" / "config.yaml"]:
     config = yaml.safe_load(path.read_text()) or {}
     model = config.get("model") if isinstance(config.get("model"), dict) else {}
     model["default"] = "gpt-5-mini"

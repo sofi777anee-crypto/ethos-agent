@@ -92,7 +92,7 @@ const SOURCE_CONFIG: Record<string, { icon: typeof Terminal; color: string }> =
     tool: { icon: Play, color: "text-warning" },
     api_server: { icon: Globe, color: "text-muted-foreground" },
     acp: { icon: Database, color: "text-muted-foreground" },
-    hermes_flow: { icon: Play, color: "text-warning" },
+    ethos_flow: { icon: Play, color: "text-warning" },
     vulcan_delegate: { icon: Play, color: "text-warning" },
     webhook: { icon: Globe, color: "text-warning" },
   };
@@ -102,12 +102,12 @@ const AUTOMATION_SESSION_SOURCES = [
   "tool",
   "api_server",
   "acp",
-  "hermes_flow",
+  "ethos_flow",
   "vulcan_delegate",
   "webhook",
 ];
 const AUTOMATION_SESSION_SOURCE_SET = new Set(AUTOMATION_SESSION_SOURCES);
-const NO_MATCHING_SESSION_SOURCE = "__hermes_dashboard_no_matching_source__";
+const NO_MATCHING_SESSION_SOURCE = "__ethos_dashboard_no_matching_source__";
 
 type SessionFilterCategory = "chats" | "automation" | "all";
 type SourceSelectionsByCategory = Record<SessionFilterCategory, string[] | null>;
@@ -151,7 +151,7 @@ function sourceLabel(source: string): string {
       return "Cron";
     case "tool":
       return "Tool";
-    case "hermes_flow":
+    case "ethos_flow":
       return "Ethos Flow";
     case "vulcan_delegate":
       return "Vulcan delegate";

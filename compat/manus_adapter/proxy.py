@@ -149,11 +149,11 @@ def health_payload(config: AdapterConfig) -> dict:
     return {
         "service": "ethos-manus-adapter",
         "mode": "transport-proxy",
-        "contract_status": "active-upload-session-adapters" if config.contract_adapters else "manus-routes-observed-hermes-schema-pending",
+        "contract_status": "active-upload-session-adapters" if config.contract_adapters else "manus-routes-observed-ethos-schema-pending",
         "upstream": config.upstream_url,
         "observed_manus_api": MANUS_API_BASE_URL,
         "observed_manus_routes": list(OBSERVED_MANUS_ROUTES),
         "observed_schema_hints": {key: list(value) for key, value in OBSERVED_MANUS_SCHEMA_HINTS.items()},
         "features": {"http_proxy": True, "sse_passthrough": True, "websocket_passthrough": websocket_connect is not None, "candidate_mappings": config.candidate_mappings, "contract_adapters": config.contract_adapters, "upload_bridge": config.contract_adapters, "session_bridge": config.contract_adapters, "terminal_bridge": bool(config.contract_adapters and config.terminal_upstream_ws)},
-        "hermes_candidates": ["/v1/runs", "/v1/chat/completions", "/v1/responses", "/v1/runs/{run_id}/events"],
+        "ethos_candidates": ["/v1/runs", "/v1/chat/completions", "/v1/responses", "/v1/runs/{run_id}/events"],
     }

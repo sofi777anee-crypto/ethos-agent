@@ -7,4 +7,4 @@
 - https://manus.im/docs/features/scheduled-tasks
   - Scheduled Tasks support recurring/one-time schedules, pause/edit/delete, execution history, and errors.
 
-These are reference points for implementing real resume/checkpoint and auto-repair behavior in Hermes.
+These are reference points for implementing real resume/checkpoint and auto-repair behavior in Ethos.

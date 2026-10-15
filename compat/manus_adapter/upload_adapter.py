@@ -8,7 +8,7 @@ import httpx
 from starlette.responses import JSONResponse
 
 from .config import AdapterConfig
-from .contracts import ContractError, hermes_artifact_headers, parse_upload_completion, parse_upload_init
+from .contracts import ContractError, ethos_artifact_headers, parse_upload_completion, parse_upload_init
 
 _MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
@@ -63,7 +63,7 @@ class UploadAdapter:
         if not pending.body:
             return JSONResponse({"error": {"type": "upload_incomplete", "message": "PUT upload body first"}}, status_code=400)
 
-        headers = hermes_artifact_headers(pending)
+        headers = ethos_artifact_headers(pending)
         if config.upstream_token:
             headers["authorization"] = f"Bearer {config.upstream_token}"
         target = config.upstream_url.rstrip("/") + "/v1/artifacts/upload"

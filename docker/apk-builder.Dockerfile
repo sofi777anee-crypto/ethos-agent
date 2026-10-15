@@ -1,4 +1,4 @@
-# Standalone Android build worker image for Hermes web APK projects.
+# Standalone Android build worker image for Ethos web APK projects.
 # It is intentionally separate from the dashboard image and contains no app credentials.
 FROM gradle:8.11.1-jdk17
 

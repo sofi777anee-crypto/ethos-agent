@@ -187,7 +187,7 @@ function seriesColorVars(
 // ---------------------------------------------------------------------------
 
 /** Well-known named asset slots a theme may populate. Kept in sync with
- *  `_THEME_NAMED_ASSET_KEYS` in `hermes_cli/web_server.py`. */
+ *  `_THEME_NAMED_ASSET_KEYS` in `ethos_cli/web_server.py`. */
 const NAMED_ASSET_KEYS = ["bg", "hero", "logo", "crest", "sidebar", "header"] as const;
 
 /** Component buckets mirrored from the backend's `_THEME_COMPONENT_BUCKETS`.
@@ -353,7 +353,7 @@ function applyFontOverride(fontId: string | undefined) {
 function applyTheme(theme: DashboardTheme) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
-  root.dataset.hermesTheme = theme.name;
+  root.dataset.ethosTheme = theme.name;
 
   // Clear any overrides from a previous theme before applying the new set.
   for (const cssVar of ALL_OVERRIDE_VARS) {

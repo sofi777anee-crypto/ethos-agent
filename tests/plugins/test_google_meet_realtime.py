@@ -15,10 +15,10 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _isolate_home(tmp_path, monkeypatch):
-    hermes_home = tmp_path / ".hermes"
-    hermes_home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
-    yield hermes_home
+    ethos_home = tmp_path / ".ethos"
+    ethos_home.mkdir()
+    monkeypatch.setenv("ETHOS_HOME", str(ethos_home))
+    yield ethos_home
 
 
 # ---------------------------------------------------------------------------

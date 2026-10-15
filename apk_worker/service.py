@@ -161,7 +161,7 @@ class ApkWorker:
         self.store = store
         self.artifacts = artifacts
         self.stop = threading.Event()
-        self.thread = threading.Thread(target=self._loop, name="hermes-apk-worker", daemon=True)
+        self.thread = threading.Thread(target=self._loop, name="ethos-apk-worker", daemon=True)
 
     def start(self) -> None:
         self.thread.start()
@@ -239,7 +239,7 @@ class ApkWorker:
         preview = project / "artifacts" / "preview.png"
         try:
             subprocess.run([adb, "install", "-r", str(apk)], capture_output=True, text=True, timeout=120, check=True)
-            subprocess.run([adb, "shell", "monkey", "-p", "com.hermes.generated", "1"], capture_output=True, text=True, timeout=30, check=True)
+            subprocess.run([adb, "shell", "monkey", "-p", "com.ethos.generated", "1"], capture_output=True, text=True, timeout=30, check=True)
             with preview.open("wb") as stream:
                 subprocess.run([adb, "exec-out", "screencap", "-p"], stdout=stream, stderr=subprocess.PIPE, timeout=30, check=True)
             return {"status": "ready", "name": preview.name}
@@ -269,7 +269,7 @@ class ApkWorker:
         aligned = target.with_name(".aligned-release.apk")
         subprocess.run([zipalign, "-f", "4", str(source), str(aligned)], capture_output=True, text=True, timeout=120, check=True)
         signing_env = dict(os.environ, APK_KEYSTORE_PASSWORD=password, APK_KEY_PASSWORD=password)
-        alias = os.getenv("APK_SIGNING_KEY_ALIAS", "hermes").strip() or "hermes"
+        alias = os.getenv("APK_SIGNING_KEY_ALIAS", "ethos").strip() or "ethos"
         subprocess.run([apksigner, "sign", "--ks", str(key), "--ks-key-alias", alias, "--ks-pass", "env:APK_KEYSTORE_PASSWORD", "--key-pass", "env:APK_KEY_PASSWORD", "--out", str(target), str(aligned)], env=signing_env, capture_output=True, text=True, timeout=120, check=True)
         aligned.unlink(missing_ok=True)
         subprocess.run([apksigner, "verify", "--verbose", str(target)], capture_output=True, text=True, timeout=120, check=True)
@@ -288,8 +288,8 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         workspace.mkdir(mode=0o700, parents=True, exist_ok=True)
-        store = WorkerStore(Path(os.getenv("APK_WORKER_DB", "/var/lib/hermes-apk-worker/jobs.sqlite3")))
-        artifacts = ArtifactStore(Path(os.getenv("APK_ARTIFACT_ROOT", "/var/lib/hermes-apk-worker/artifacts")), os.getenv("APK_ARTIFACT_SIGNING_SECRET", ""), os.getenv("APK_ARTIFACT_PUBLIC_BASE_URL", ""))
+        store = WorkerStore(Path(os.getenv("APK_WORKER_DB", "/var/lib/ethos-apk-worker/jobs.sqlite3")))
+        artifacts = ArtifactStore(Path(os.getenv("APK_ARTIFACT_ROOT", "/var/lib/ethos-apk-worker/artifacts")), os.getenv("APK_ARTIFACT_SIGNING_SECRET", ""), os.getenv("APK_ARTIFACT_PUBLIC_BASE_URL", ""))
         state = ApkWorker(workspace, store, artifacts)
         app.state.worker = state
         state.start()
@@ -298,7 +298,7 @@ def create_app() -> FastAPI:
         finally:
             state.close()
 
-    app = FastAPI(title="Hermes APK Worker", version="1.1", lifespan=lifespan)
+    app = FastAPI(title="Ethos APK Worker", version="1.1", lifespan=lifespan)
 
     def authorize(token: str | None) -> None:
         expected = os.getenv("APK_WORKER_TOKEN", "").strip()

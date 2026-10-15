@@ -49,8 +49,8 @@ async function openUntil(action: () => Promise<void>, expected: () => Promise<vo
   }
 }
 
-async function seedBot(hermesHome: string, mockUrl: string, name: string): Promise<void> {
-  const dir = path.join(hermesHome, 'profiles', name)
+async function seedBot(ethosHome: string, mockUrl: string, name: string): Promise<void> {
+  const dir = path.join(ethosHome, 'profiles', name)
   fs.mkdirSync(dir, { recursive: true })
   writeMockProviderConfig(dir, mockUrl)
   writeEnvFile(dir)
@@ -76,10 +76,10 @@ function mainStripTabTitles(page: Page): Promise<string[]> {
 test.beforeAll(async () => {
   const mock = await startMockServer()
   const sandbox = createSandbox('bots-tabname')
-  writeMockProviderConfig(sandbox.hermesHome, mock.url)
-  writeEnvFile(sandbox.hermesHome)
-  await seedBot(sandbox.hermesHome, mock.url, 'alpha')
-  await seedBot(sandbox.hermesHome, mock.url, 'beta')
+  writeMockProviderConfig(sandbox.ethosHome, mock.url)
+  writeEnvFile(sandbox.ethosHome)
+  await seedBot(sandbox.ethosHome, mock.url, 'alpha')
+  await seedBot(sandbox.ethosHome, mock.url, 'beta')
 
   const { app, page } = await launchDesktop(buildAppEnv(sandbox))
 

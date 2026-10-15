@@ -2,7 +2,7 @@ from __future__ import annotations
 
 """Routes and schema hints observed in Manus 26.17.3's Flutter AOT binary.
 
-These values are evidence from the uploaded APK, not a claim that Hermes has
+These values are evidence from the uploaded APK, not a claim that Ethos has
 identical request/response schemas. They remain pass-through routes until a
 runtime trace or schema mapping proves otherwise.
 """

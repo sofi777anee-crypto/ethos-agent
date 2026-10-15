@@ -15,7 +15,7 @@ The test is continuing with six additional messages.
 - Screenshot: `/home/ubuntu/screenshots/9120-ih0wjiiskuyu2y7_2026-09-19_07-53-27_2516.webp`
 
 - Message 3: `من أنت؟`
-- Final visible response identifies the agent as Ethos AI on Hermes Agent and lists relevant capabilities.
+- Final visible response identifies the agent as Ethos AI on Ethos Agent and lists relevant capabilities.
 - The turn has one execution-stage record and one final assistant response; no duplicated response was visible.
 - Final screenshot: `/home/ubuntu/screenshots/9120-ih0wjiiskuyu2y7_2026-09-19_07-53-50_9998.webp`
 
@@ -45,9 +45,9 @@ All seven sequential messages completed successfully. Each turn displayed one ex
 
 ## Deep website-builder investigation
 
-A live Chrome test submitted an Arabic cafe-site request. The project eventually reached `Preview ready`, but its metadata reported `agent_summary: تم تطبيق التعديل محليًا بسبب انقطاع مؤقت في خدمة التوليد.` and `routing_engine: hermes`. The project name became the hard-coded fallback `موقع نواة - منصة إدارة المشاريع`, and the generated preview contained only a generic starter page rather than the requested cafe brief. This confirms that a successful build can still represent a semantic generation failure.
+A live Chrome test submitted an Arabic cafe-site request. The project eventually reached `Preview ready`, but its metadata reported `agent_summary: تم تطبيق التعديل محليًا بسبب انقطاع مؤقت في خدمة التوليد.` and `routing_engine: ethos`. The project name became the hard-coded fallback `موقع نواة - منصة إدارة المشاريع`, and the generated preview contained only a generic starter page rather than the requested cafe brief. This confirms that a successful build can still represent a semantic generation failure.
 
-The backend fallback is hard-coded in `hermes_cli/web_routers/website_projects.py` inside `_generate_site_files`: connection/timeout-related exceptions return `name: موقع نواة - منصة إدارة المشاريع` and fallback files. The frontend then unconditionally displays `تم إنشاء الموقع وتجهيز المعاينة: ${built.name}` in `web/src/pages/BubbleChatPage.tsx`, without surfacing that fallback was used.
+The backend fallback is hard-coded in `ethos_cli/web_routers/website_projects.py` inside `_generate_site_files`: connection/timeout-related exceptions return `name: موقع نواة - منصة إدارة المشاريع` and fallback files. The frontend then unconditionally displays `تم إنشاء الموقع وتجهيز المعاينة: ${built.name}` in `web/src/pages/BubbleChatPage.tsx`, without surfacing that fallback was used.
 
 There is also a request-classification risk in `isWebsiteBuilderRequest`: its second alternative matches the bare word `موقع`/`website`/`site` in ordinary questions, so non-builder messages containing that word can be routed into website creation.
 

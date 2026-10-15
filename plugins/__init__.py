@@ -1,1 +1,1 @@
-# Hermes plugins package
+# Ethos plugins package

@@ -21,12 +21,12 @@ async def _start(app: FastAPI, port: int) -> tuple[uvicorn.Server, asyncio.Task]
     return server, task
 
 
-def _fake_hermes() -> FastAPI:
+def _fake_ethos() -> FastAPI:
     app = FastAPI()
 
     @app.post("/echo")
     async def echo(payload: dict) -> JSONResponse:
-        return JSONResponse({"received": payload, "source": "fake-hermes"})
+        return JSONResponse({"received": payload, "source": "fake-ethos"})
 
     @app.post("/v1/runs")
     async def runs(payload: dict) -> JSONResponse:
@@ -55,18 +55,18 @@ def _fake_hermes() -> FastAPI:
 
 
 async def run() -> None:
-    os.environ["ETHOS_HERMES_URL"] = "http://127.0.0.1:9886"
+    os.environ["ETHOS_ETHOS_URL"] = "http://127.0.0.1:9886"
     os.environ["ETHOS_ENABLE_CANDIDATE_MAPPINGS"] = "1"
     os.environ["ETHOS_ENABLE_CONTRACT_ADAPTERS"] = "0"
     os.environ.pop("ETHOS_ACCESS_TOKEN", None)
     cfg = AdapterConfig.from_env()
-    fake_server, fake_task = await _start(_fake_hermes(), 9886)
+    fake_server, fake_task = await _start(_fake_ethos(), 9886)
     proxy_server, proxy_task = await _start(create_app(cfg), 9887)
     os.environ["ETHOS_ENABLE_CONTRACT_ADAPTERS"] = "1"
     upload_server, upload_task = await _start(create_app(AdapterConfig.from_env()), 9889)
     os.environ["ETHOS_ACCESS_TOKEN"] = "secret"
     auth_server, auth_task = await _start(create_app(AdapterConfig.from_env()), 9888)
-    os.environ["ETHOS_HERMES_URL"] = "http://127.0.0.1:9999"
+    os.environ["ETHOS_ETHOS_URL"] = "http://127.0.0.1:9999"
     os.environ["ETHOS_ENABLE_CONTRACT_ADAPTERS"] = "0"
     os.environ.pop("ETHOS_ACCESS_TOKEN", None)
     failure_server, failure_task = await _start(create_app(AdapterConfig.from_env()), 9891)
@@ -74,7 +74,7 @@ async def run() -> None:
         async with httpx.AsyncClient(base_url="http://127.0.0.1:9887", timeout=5) as client:
             response = await client.post("/echo", json={"message": "hello"})
             response.raise_for_status()
-            assert response.json() == {"received": {"message": "hello"}, "source": "fake-hermes"}
+            assert response.json() == {"received": {"message": "hello"}, "source": "fake-ethos"}
 
             mapped = await client.post("/api/runs", json={"input": "hello"})
             mapped.raise_for_status()

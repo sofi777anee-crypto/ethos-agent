@@ -1,4 +1,4 @@
-# Hermes APK build worker
+# Ethos APK build worker
 
 The web dashboard creates Android projects from conversation intent and asks OpenCode to implement them. APK compilation is intentionally isolated behind the worker host; the dashboard process does not need to contain Android SDK state.
 
@@ -25,7 +25,7 @@ For a reproducible worker host, build the standalone image `docker/apk-builder.D
 The image can be validated with a real clean Android build using `docker/smoke-test.sh`:
 
 ```bash
-docker build -f docker/apk-builder.Dockerfile -t hermes-apk-worker:local .
+docker build -f docker/apk-builder.Dockerfile -t ethos-apk-worker:local .
 docker/smoke-test.sh
 ```
 
@@ -39,7 +39,7 @@ For a self-starting local deployment, run:
 ./scripts/start_apk_stack.sh
 ```
 
-The script creates `~/.hermes/apk-runtime/compose.env` with random, mode-0600 worker and artifact secrets, records the current host UID/GID so mounted files remain usable, creates the workspace/keystore directories, attempts to start Docker when its daemon is stopped, builds the Worker image, and starts `apk-worker`, `gateway`, and `dashboard` with `restart: unless-stopped`. The dashboard waits for the Worker health check before starting. The generated secrets persist across restarts and are not committed to Git. Release signing remains intentionally disabled until owner-specific keystores are provisioned; Debug APK creation works automatically.
+The script creates `~/.ethos/apk-runtime/compose.env` with random, mode-0600 worker and artifact secrets, records the current host UID/GID so mounted files remain usable, creates the workspace/keystore directories, attempts to start Docker when its daemon is stopped, builds the Worker image, and starts `apk-worker`, `gateway`, and `dashboard` with `restart: unless-stopped`. The dashboard waits for the Worker health check before starting. The generated secrets persist across restarts and are not committed to Git. Release signing remains intentionally disabled until owner-specific keystores are provisioned; Debug APK creation works automatically.
 
 ## Dashboard contract
 
@@ -60,21 +60,21 @@ Production worker secrets/configuration are supplied at runtime, never baked int
 APK_ARTIFACT_SIGNING_SECRET   # random secret, at least 32 characters
 APK_ARTIFACT_PUBLIC_BASE_URL  # optional public worker/artifact base URL
 APK_SIGNING_KEY_DIR           # read-only mount containing tenant keystores
-APK_SIGNING_KEY_ALIAS         # optional, defaults to hermes
+APK_SIGNING_KEY_ALIAS         # optional, defaults to ethos
 APK_ARTIFACT_ROOT             # persistent artifact volume
 ```
 
-To make Hermes Web dispatch builds to the standalone service instead of its transitional local runner, configure `APK_WORKER_URL` and the matching secret `APK_WORKER_TOKEN` on the Hermes Web process. The Web process and Worker must mount the same project workspace path, or use the next artifact-transfer adapter before running on separate hosts. Hermes polls the Worker Job status, propagates the signed artifact URL to the conversation card, and falls back to the local runner only when `APK_WORKER_URL` is absent.
+To make Ethos Web dispatch builds to the standalone service instead of its transitional local runner, configure `APK_WORKER_URL` and the matching secret `APK_WORKER_TOKEN` on the Ethos Web process. The Web process and Worker must mount the same project workspace path, or use the next artifact-transfer adapter before running on separate hosts. Ethos polls the Worker Job status, propagates the signed artifact URL to the conversation card, and falls back to the local runner only when `APK_WORKER_URL` is absent.
 
 The worker status response deliberately removes `owner_id` and `approval_id`. The signing password is read only during the signing subprocess and is never persisted in the Job database or artifact metadata.
 
 The default path emits **Debug APK only**. It never reads a shared keystore or claims production signing unless the release prerequisites below are present. Release signing uses per-tenant keystore isolation, secret injection into a short-lived build process, and an explicit approval flow.
 
-The final release path now follows that boundary. Set `HERMES_APK_SIGNING_KEY_DIR` to a directory outside project workspaces. For an owner identity, place a mode `0600` keystore at `<sha256(owner_id)[:32]>.jks` and its password in the matching `<sha256(owner_id)[:32]>.pass` file, also mode `0600`. The dashboard never returns these paths or values. It exposes the Release button only when the worker has `apksigner`, `zipalign`, Android SDK, Gradle, and the owner-specific material. The user must confirm the exact signing action in the conversation card before the worker starts.
+The final release path now follows that boundary. Set `ETHOS_APK_SIGNING_KEY_DIR` to a directory outside project workspaces. For an owner identity, place a mode `0600` keystore at `<sha256(owner_id)[:32]>.jks` and its password in the matching `<sha256(owner_id)[:32]>.pass` file, also mode `0600`. The dashboard never returns these paths or values. It exposes the Release button only when the worker has `apksigner`, `zipalign`, Android SDK, Gradle, and the owner-specific material. The user must confirm the exact signing action in the conversation card before the worker starts.
 
 ## Emulator preview
 
-The worker installs the generated package, launches `com.hermes.generated`, and captures `adb exec-out screencap -p`. If no emulator/device is available, the APK remains downloadable and the UI reports that preview is unavailable.
+The worker installs the generated package, launches `com.ethos.generated`, and captures `adb exec-out screencap -p`. If no emulator/device is available, the APK remains downloadable and the UI reports that preview is unavailable.
 
 ## Security boundaries
 
@@ -87,7 +87,7 @@ The worker installs the generated package, launches `com.hermes.generated`, and 
 
 ## OpenCode prerequisite for Android generation
 
-Android project generation runs through the same OpenCode worker boundary used by website tasks. The production `Dockerfile` now installs the pinned `opencode-ai` CLI (`1.18.35`) into the Hermes Dashboard image, so a clean deployment no longer reaches the misleading `Complex website tasks are not available on this server` error merely because the binary is absent.
+Android project generation runs through the same OpenCode worker boundary used by website tasks. The production `Dockerfile` now installs the pinned `opencode-ai` CLI (`1.18.35`) into the Ethos Dashboard image, so a clean deployment no longer reaches the misleading `Complex website tasks are not available on this server` error merely because the binary is absent.
 
 After pulling this change, rebuild the Dashboard/Gateway image before starting the stack:
 
@@ -96,4 +96,4 @@ COMPOSE_BAKE=false docker compose build gateway dashboard
 ./scripts/start_apk_stack.sh
 ```
 
-The image must also receive a configured model provider/API key through the normal Hermes provider configuration. The OpenCode binary is installed in the image; credentials are never baked into it.
+The image must also receive a configured model provider/API key through the normal Ethos provider configuration. The OpenCode binary is installed in the image; credentials are never baked into it.

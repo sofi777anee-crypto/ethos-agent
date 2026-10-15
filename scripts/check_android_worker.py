@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the host prerequisites for Hermes' APK build worker.
+"""Check the host prerequisites for Ethos' APK build worker.
 
 This script never installs packages and never prints environment values. It is
 safe to run as a readiness probe in a worker image or deployment health check.
@@ -32,7 +32,7 @@ def main() -> int:
     adb = bool(shutil.which("adb")) or bool(sdk and (sdk / "platform-tools" / "adb").is_file())
     apksigner = sdk_tool(sdk, "apksigner")
     zipalign = sdk_tool(sdk, "zipalign")
-    signing_dir = bool(os.getenv("HERMES_APK_SIGNING_KEY_DIR", "").strip())
+    signing_dir = bool(os.getenv("ETHOS_APK_SIGNING_KEY_DIR", "").strip())
     result = {
         "ready": bool(java and gradle and sdk),
         "java": java,

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -e
-cd /home/ubuntu/hermes-agent
+cd /home/ubuntu/ethos-agent
 set -a
 . ./.env
 . /home/ubuntu/ethos-public.env
 set +a
 export OPENAI_BASE_URL="$OPENAI_API_BASE"
-uv run hermes dashboard --host 0.0.0.0 --port 9120 --no-open --skip-build &
+uv run ethos dashboard --host 0.0.0.0 --port 9120 --no-open --skip-build &
 child=$!
 trap 'kill "$child" 2>/dev/null || true; wait "$child" 2>/dev/null || true' EXIT INT TERM
 while kill -0 "$child" 2>/dev/null; do

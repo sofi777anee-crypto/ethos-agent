@@ -50,7 +50,7 @@ def _should_stream(agent: Any) -> bool:
     # The Manus OpenAI-compatible proxy currently supports non-streaming
     # Responses calls but may return an empty SSE body for streamed Codex
     # requests. Keep this fallback narrowly scoped to that proxy; other
-    # OpenAI-compatible endpoints retain Hermes' normal streaming behavior.
+    # OpenAI-compatible endpoints retain Ethos' normal streaming behavior.
     if "api.manus.im/api/llm-proxy" in _base:
         return False
     if agent.provider in {"copilot-acp"} or _base.startswith(("acp://", "acp+tcp://")):
@@ -118,7 +118,7 @@ def perform_api_call(
             defer_logical_completion=True,
         )
 
-    from hermes_cli.middleware import run_llm_execution_middleware
+    from ethos_cli.middleware import run_llm_execution_middleware
 
     # The ``_model_request_active`` bracket is taken under the redirect lock when one exists,
     # so redirect() can't observe a half-toggled flag.

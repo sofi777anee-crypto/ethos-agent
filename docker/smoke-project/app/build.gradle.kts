@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.hermes.smoke"
+    namespace = "com.ethos.smoke"
     compileSdk = 35
 
     compileOptions {
@@ -13,7 +13,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.hermes.smoke"
+        applicationId = "com.ethos.smoke"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

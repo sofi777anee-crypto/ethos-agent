@@ -25,12 +25,12 @@ import pytest
 
 
 def _seed_pool(tmp_path, monkeypatch, entries, provider="openrouter"):
-    hermes_home = tmp_path / "hermes"
-    hermes_home.mkdir(parents=True, exist_ok=True)
-    (hermes_home / "auth.json").write_text(
+    ethos_home = tmp_path / "ethos"
+    ethos_home.mkdir(parents=True, exist_ok=True)
+    (ethos_home / "auth.json").write_text(
         json.dumps({"version": 1, "credential_pool": {provider: entries}})
     )
-    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+    monkeypatch.setenv("ETHOS_HOME", str(ethos_home))
     from agent.credential_pool import load_pool
 
     return load_pool(provider)

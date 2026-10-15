@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Strict, side-effect-free Manus-to-Hermes contract helpers.
+"""Strict, side-effect-free Manus-to-Ethos contract helpers.
 
 The helpers normalize only fields observed in the Manus Flutter AOT binary.
 They do not invent endpoint semantics and therefore are safe to use before a
@@ -76,8 +76,8 @@ def parse_upload_completion(payload: Any) -> UploadCompletion:
     return UploadCompletion(upload_id=upload_id, cdn_url=cdn_url, file_url=file_url)
 
 
-def hermes_artifact_headers(upload: UploadInit) -> dict[str, str]:
-    """Build the Hermes raw-artifact headers for an already-buffered upload."""
+def ethos_artifact_headers(upload: UploadInit) -> dict[str, str]:
+    """Build the Ethos raw-artifact headers for an already-buffered upload."""
     return {
         "content-type": upload.content_type,
         "x-artifact-filename": upload.filename,

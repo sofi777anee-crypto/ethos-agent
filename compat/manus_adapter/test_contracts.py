@@ -4,7 +4,7 @@ import pytest
 
 from .contracts import (
     ContractError,
-    hermes_artifact_headers,
+    ethos_artifact_headers,
     normalize_session_history,
     parse_upload_completion,
     parse_upload_init,
@@ -16,7 +16,7 @@ def test_upload_init_normalizes_observed_aliases() -> None:
     assert upload.filename == "report.pdf"
     assert upload.content_type == "application/pdf"
     assert upload.size == 12
-    assert hermes_artifact_headers(upload) == {
+    assert ethos_artifact_headers(upload) == {
         "content-type": "application/pdf",
         "x-artifact-filename": "report.pdf",
     }

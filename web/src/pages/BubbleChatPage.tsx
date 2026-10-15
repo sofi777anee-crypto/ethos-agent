@@ -1231,7 +1231,8 @@ export default function BubbleChatPage() {
   const setConnection = useCallback((state: AgentConnectionState) => dispatchLifecycle({ type: "connection.changed", state }), []);
   const startTask = useCallback(() => dispatchLifecycle({ type: "task.started" }), []);
   const setTaskStatus = useCallback((status: TaskStatus) => dispatchLifecycle({ type: "task.status", status }), []);
-  const [, setReconnectAttempts] = useState(0);
+  const [reconnectAttempts, setReconnectAttempts] = useState(0);
+  const [lastConnectedAt, setLastConnectedAt] = useState<number | null>(null);
   const [reconnectBusy, setReconnectBusy] = useState(false);
   const [error, setError] = useState<UserFacingError | null>(null);
   const [statusText, setStatusText] = useState("");
@@ -1444,6 +1445,7 @@ export default function BubbleChatPage() {
     const offState = gateway.onState((state) => {
       if (state === "open") {
         setConnection("ready");
+        setLastConnectedAt(Date.now());
         setReconnectBusy(false);
         // A brief ticket/WebSocket hiccup during startup is not an actionable
         // chat error. Clear that transient banner once the first session opens.
@@ -1999,7 +2001,7 @@ export default function BubbleChatPage() {
       });
       setAttachmentUpload({ name: file.name, progress: 55 });
       const safeName = file.name.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^\.+/, "") || "attachment";
-      const uploadPath = `${cwd || "/home/ubuntu/hermes-agent"}/.hermes-uploads/${Date.now()}-${safeName}`;
+      const uploadPath = `${cwd || "/home/ubuntu/ethos-agent"}/.ethos-uploads/${Date.now()}-${safeName}`;
       const result = await fetchJSON<{ path?: string; entry?: { size?: number } }>("/api/files/upload", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2697,7 +2699,7 @@ export default function BubbleChatPage() {
     }
   }
 
-  const sessionMeta = useMemo(() => connection === "ready" ? `${messages.length} messages · ${AGENT_MODE_PROFILES[agentMode].label}` : connection === "error" ? "Connection error" : "Connecting to Ethos…", [connection, messages.length, agentMode]);
+  const sessionMeta = useMemo(() => connection === "ready" ? `${messages.length} messages · ${AGENT_MODE_PROFILES[agentMode].label} · reconnects ${reconnectAttempts} · connected ${lastConnectedAt ? new Date(lastConnectedAt).toISOString() : "pending"}` : connection === "error" ? "Connection error" : "Connecting to Ethos…", [connection, messages.length, agentMode, reconnectAttempts, lastConnectedAt]);
   const reconnectGateway = useCallback(async () => {
     const gateway = gatewayRef.current;
     if (!gateway || reconnectBusy) return;

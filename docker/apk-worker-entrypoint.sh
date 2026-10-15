@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-STATE_DIR="${APK_WORKER_STATE_DIR:-/var/lib/hermes-apk-worker}"
+STATE_DIR="${APK_WORKER_STATE_DIR:-/var/lib/ethos-apk-worker}"
 SECRET_FILE="$STATE_DIR/artifact-signing.secret"
 umask 077
 mkdir -p "$STATE_DIR"

@@ -6,7 +6,7 @@ from .config import AdapterConfig, ConfigError
 
 
 def test_defaults_are_loopback_and_local(monkeypatch):
-    for key in ("ETHOS_HERMES_URL", "ETHOS_PROXY_HOST", "ETHOS_PROXY_PORT", "ETHOS_ACCESS_TOKEN", "ETHOS_HERMES_TOKEN"):
+    for key in ("ETHOS_ETHOS_URL", "ETHOS_PROXY_HOST", "ETHOS_PROXY_PORT", "ETHOS_ACCESS_TOKEN", "ETHOS_ETHOS_TOKEN"):
         monkeypatch.delenv(key, raising=False)
     cfg = AdapterConfig.from_env()
     cfg.require_secure_network_defaults()
@@ -24,7 +24,7 @@ def test_public_listener_requires_access_token(monkeypatch):
 
 
 def test_remote_insecure_upstream_is_rejected(monkeypatch):
-    monkeypatch.setenv("ETHOS_HERMES_URL", "http://example.invalid:8765")
+    monkeypatch.setenv("ETHOS_ETHOS_URL", "http://example.invalid:8765")
     cfg = AdapterConfig.from_env()
     with pytest.raises(ConfigError, match="insecure upstream"):
         cfg.require_secure_network_defaults()

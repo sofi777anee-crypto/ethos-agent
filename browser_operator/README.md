@@ -8,12 +8,12 @@ This directory contains the first real Browser Operator implementation for Ethos
 - `bridge/server.py`: local-only WebSocket relay on `127.0.0.1:8765`.
 - `run-bridge.sh`: starts the bridge with Ethos' Python environment.
 
-No browser API key is required. The bridge generates a local token at `~/.hermes/browser-operator-token` for future dashboard/CLI clients; the extension connects over loopback and does not require the user to copy it.
+No browser API key is required. The bridge generates a local token at `~/.ethos/browser-operator-token` for future dashboard/CLI clients; the extension connects over loopback and does not require the user to copy it.
 
 ## Run the bridge
 
 ```bash
-cd /home/ubuntu/hermes-agent
+cd /home/ubuntu/ethos-agent
 ./browser_operator/run-bridge.sh
 ```
 

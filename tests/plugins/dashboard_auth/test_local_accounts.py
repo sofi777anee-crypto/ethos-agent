@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from plugins.dashboard_auth.basic import BasicAuthProvider, hash_password
-from hermes_cli.dashboard_auth import InvalidCredentialsError
+from ethos_cli.dashboard_auth import InvalidCredentialsError
 
 
 def make_provider(tmp_path: Path) -> BasicAuthProvider:

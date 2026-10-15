@@ -28,10 +28,10 @@ class AdapterConfig:
 
     @classmethod
     def from_env(cls) -> "AdapterConfig":
-        upstream_url = _env("ETHOS_HERMES_URL", "http://127.0.0.1:8765").rstrip("/")
+        upstream_url = _env("ETHOS_ETHOS_URL", "http://127.0.0.1:8765").rstrip("/")
         parsed = urlparse(upstream_url)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-            raise ConfigError("ETHOS_HERMES_URL must be an absolute http(s) URL")
+            raise ConfigError("ETHOS_ETHOS_URL must be an absolute http(s) URL")
         try:
             port = int(_env("ETHOS_PROXY_PORT", "8787"))
             timeout = float(_env("ETHOS_UPSTREAM_TIMEOUT", "120"))
@@ -47,7 +47,7 @@ class AdapterConfig:
             listen_host=_env("ETHOS_PROXY_HOST", "127.0.0.1"),
             listen_port=port,
             access_token=_env("ETHOS_ACCESS_TOKEN"),
-            upstream_token=_env("ETHOS_HERMES_TOKEN"),
+            upstream_token=_env("ETHOS_ETHOS_TOKEN"),
             upstream_timeout_seconds=timeout,
             allow_insecure_upstream=_env("ETHOS_ALLOW_INSECURE_UPSTREAM", "0").lower() in {"1", "true", "yes"},
             candidate_mappings=_env("ETHOS_ENABLE_CANDIDATE_MAPPINGS", "0").lower() in {"1", "true", "yes"},

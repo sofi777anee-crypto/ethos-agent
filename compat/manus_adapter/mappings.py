@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-# Candidate aliases are deliberately opt-in. They are useful for early Hermes
+# Candidate aliases are deliberately opt-in. They are useful for early Ethos
 # compatibility testing, but are not claimed to be the Manus wire contract.
 CANDIDATE_PREFIX_ALIASES: tuple[tuple[str, str], ...] = (
     ("/api/chat/completions", "/v1/chat/completions"),
@@ -16,8 +16,8 @@ CANDIDATE_PREFIX_ALIASES: tuple[tuple[str, str], ...] = (
 )
 
 CANDIDATE_SESSION_HEADERS: tuple[tuple[str, str], ...] = (
-    ("x-manus-session-id", "x-hermes-session-id"),
-    ("x-manus-session-key", "x-hermes-session-key"),
+    ("x-manus-session-id", "x-ethos-session-id"),
+    ("x-manus-session-key", "x-ethos-session-key"),
 )
 
 

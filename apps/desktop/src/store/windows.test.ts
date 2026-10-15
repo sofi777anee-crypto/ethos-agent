@@ -12,8 +12,8 @@ import {
   openSessionInNewWindow
 } from './windows'
 
-const desktopWindow = window as unknown as { hermesDesktop?: Window['hermesDesktop'] }
-const initialHermesDesktop = desktopWindow.hermesDesktop
+const desktopWindow = window as unknown as { ethosDesktop?: Window['ethosDesktop'] }
+const initialEthosDesktop = desktopWindow.ethosDesktop
 
 const notifyError = vi.fn()
 
@@ -22,15 +22,15 @@ vi.mock('./notifications', () => ({
 }))
 
 function installBridge(
-  openSessionWindow?: Window['hermesDesktop']['openSessionWindow'],
-  openWindow?: Window['hermesDesktop']['openWindow'],
-  openBrowserWindow?: Window['hermesDesktop']['openBrowserWindow']
+  openSessionWindow?: Window['ethosDesktop']['openSessionWindow'],
+  openWindow?: Window['ethosDesktop']['openWindow'],
+  openBrowserWindow?: Window['ethosDesktop']['openBrowserWindow']
 ) {
-  desktopWindow.hermesDesktop = {
+  desktopWindow.ethosDesktop = {
     ...(openSessionWindow ? { openSessionWindow } : {}),
     ...(openWindow ? { openWindow } : {}),
     ...(openBrowserWindow ? { openBrowserWindow } : {})
-  } as unknown as Window['hermesDesktop']
+  } as unknown as Window['ethosDesktop']
 }
 
 beforeEach(() => {
@@ -38,16 +38,16 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  if (initialHermesDesktop) {
-    desktopWindow.hermesDesktop = initialHermesDesktop
+  if (initialEthosDesktop) {
+    desktopWindow.ethosDesktop = initialEthosDesktop
   } else {
-    delete desktopWindow.hermesDesktop
+    delete desktopWindow.ethosDesktop
   }
 })
 
 describe('canOpenSessionWindow', () => {
   it('is false when the desktop bridge is absent', () => {
-    delete desktopWindow.hermesDesktop
+    delete desktopWindow.ethosDesktop
     expect(canOpenSessionWindow()).toBe(false)
   })
 
@@ -83,7 +83,7 @@ describe('openSessionInNewWindow', () => {
   })
 
   it('no-ops gracefully when the bridge is absent (web fallback)', async () => {
-    delete desktopWindow.hermesDesktop
+    delete desktopWindow.ethosDesktop
 
     await openSessionInNewWindow('s1')
 
@@ -123,7 +123,7 @@ describe('openSessionInNewWindow', () => {
 
 describe('canOpenNewWindow', () => {
   it('is false when the desktop bridge is absent', () => {
-    delete desktopWindow.hermesDesktop
+    delete desktopWindow.ethosDesktop
     expect(canOpenNewWindow()).toBe(false)
   })
 
@@ -140,7 +140,7 @@ describe('canOpenNewWindow', () => {
 
 describe('openNewWindow', () => {
   it('no-ops gracefully when the bridge is absent (web fallback)', async () => {
-    delete desktopWindow.hermesDesktop
+    delete desktopWindow.ethosDesktop
 
     await openNewWindow()
 
@@ -176,7 +176,7 @@ describe('openNewWindow', () => {
 
 describe('canOpenBrowserWindow', () => {
   it('is false when the desktop bridge is absent', () => {
-    delete desktopWindow.hermesDesktop
+    delete desktopWindow.ethosDesktop
     expect(canOpenBrowserWindow()).toBe(false)
   })
 
@@ -202,7 +202,7 @@ describe('openBrowserInNewWindow', () => {
   })
 
   it('returns false when the bridge is absent', async () => {
-    delete desktopWindow.hermesDesktop
+    delete desktopWindow.ethosDesktop
 
     expect(await openBrowserInNewWindow('tab-1')).toBe(false)
     expect(notifyError).not.toHaveBeenCalled()

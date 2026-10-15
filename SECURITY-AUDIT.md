@@ -1,6 +1,6 @@
 # Security Audit — Web APIs and Authentication
 
-**Repository:** `sofi777anee-crypto/hermes-agent`  
+**Repository:** `sofi777anee-crypto/ethos-agent`  
 **Scope:** Web application only; agent-project APIs, preview/share tickets, collaboration roles, dashboard authentication middleware, cookies, token gates, Bubblewrap execution, file previews, and run history. Desktop application was not audited.  
 **Audit date:** 2026-10-03  
 **Commit audited:** `f4911c52` plus the credential-argv hardening change in this audit
@@ -20,7 +20,7 @@ Two design risks remain and should be addressed before treating the system as pr
 
 ### SEC-001 — Provider credentials exposed in process arguments — **Fixed, High for local multi-user hosts**
 
-**Location:** `hermes_cli/web_routers/agent_projects.py` (`_sandbox_command`, test/run/stream subprocess creation)
+**Location:** `ethos_cli/web_routers/agent_projects.py` (`_sandbox_command`, test/run/stream subprocess creation)
 
 Before this audit, `_sandbox_command()` appended each credential using Bubblewrap's `--setenv KEY VALUE`. The secret therefore existed in the Bubblewrap command line and could be observed through `/proc/<pid>/cmdline` by a local process with sufficient access. This is not a remote unauthenticated leak, but it is an avoidable credential disclosure on shared hosts.
 
@@ -34,9 +34,9 @@ Before this audit, `_sandbox_command()` appended each credential using Bubblewra
 
 ### SEC-002 — User-home scope and shared-project resolution mismatch — **Medium, unresolved design issue**
 
-**Locations:** `hermes_cli/dashboard_auth/middleware.py` (`_user_home_scope`, `_call_in_user_home`), agent project routes, preview/share ticket bypass
+**Locations:** `ethos_cli/dashboard_auth/middleware.py` (`_user_home_scope`, `_call_in_user_home`), agent project routes, preview/share ticket bypass
 
-Authenticated gated requests are scoped to a per-user home directory. Agent projects are stored below the active Hermes home. A public preview/share request with a valid ticket is allowed through the gate before `_call_in_user_home()` runs, so it does not receive the ticket owner's home override. A collaborator request receives the collaborator's home override, not the owner's project home.
+Authenticated gated requests are scoped to a per-user home directory. Agent projects are stored below the active Ethos home. A public preview/share request with a valid ticket is allowed through the gate before `_call_in_user_home()` runs, so it does not receive the ticket owner's home override. A collaborator request receives the collaborator's home override, not the owner's project home.
 
 **Impact:**
 
@@ -88,10 +88,10 @@ Collaborator records contain `added_at` and `added_by`, but add/update/remove op
 ## Verification performed
 
 ```text
-python -m pytest -q tests/hermes_cli/test_agent_preview_security.py tests/hermes_cli/test_dashboard_auth_ws_tickets.py
+python -m pytest -q tests/ethos_cli/test_agent_preview_security.py tests/ethos_cli/test_dashboard_auth_ws_tickets.py
 25 passed
 
-python -m compileall -q hermes_cli/web_routers/agent_projects.py hermes_cli/dashboard_auth hermes_cli/web_server.py
+python -m compileall -q ethos_cli/web_routers/agent_projects.py ethos_cli/dashboard_auth ethos_cli/web_server.py
 passed
 
 git diff --check

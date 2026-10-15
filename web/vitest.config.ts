@@ -15,6 +15,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
+      "@ethos/shared": path.resolve(__dirname, "../apps/shared/src"),
     },
   },
   test: {
