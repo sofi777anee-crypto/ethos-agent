@@ -30,8 +30,8 @@ def _fake_ticket_subprotocol_ws(ticket):
         query_params={},
         headers={
             "sec-websocket-protocol": (
-                f"{_web_server_chat._GATEWAY_WS_PROTOCOL}, "
-                f"{_web_server_chat._GATEWAY_WS_TICKET_PROTOCOL_PREFIX}{ticket}"
+                f"{_web_server_chat._ETHOS_GATEWAY_WS_PROTOCOL}, "
+                f"{_web_server_chat._ETHOS_GATEWAY_WS_TICKET_PROTOCOL_PREFIX}{ticket}"
             )
         },
         client=SimpleNamespace(host="203.0.113.7"),
@@ -56,7 +56,7 @@ def test_dashboard_ticket_identity_is_carried_forward_without_trusting_rpc_param
     ws = _fake_ticket_ws(ticket)
 
     assert _web_server_chat._ws_auth_ok(ws) is True
-    assert ws._hermes_auth_identity == {
+    assert ws._ethos_auth_identity == {
         "user_id": "user-fixture",
         "provider": "provider-fixture",
     }
@@ -69,11 +69,11 @@ def test_dashboard_ticket_subprotocol_carries_the_same_server_identity(gated_das
     ws = _fake_ticket_subprotocol_ws(ticket)
 
     assert _web_server_chat._ws_auth_ok(ws) is True
-    assert ws._hermes_auth_identity == {
+    assert ws._ethos_auth_identity == {
         "user_id": "subprotocol-user",
         "provider": "provider-fixture",
     }
-    assert ws._hermes_ws_subprotocol == _web_server_chat._GATEWAY_WS_PROTOCOL
+    assert ws._ethos_ws_subprotocol == _web_server_chat._ETHOS_GATEWAY_WS_PROTOCOL
 
 
 def test_ws_transport_records_only_server_authenticated_identity():

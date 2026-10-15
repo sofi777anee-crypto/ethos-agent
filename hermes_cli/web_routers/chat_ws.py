@@ -426,7 +426,7 @@ async def pty_ws(ws: WebSocket) -> None:
     # The browser-side ticket is the identity authority for WebSockets. Resolve the active
     # session file and child environment inside that user's Home; otherwise the PTY was
     # correctly authenticated but wrote its transcript to the process-wide Home.
-    identity = getattr(ws, "_hermes_auth_identity", None) or {}
+    identity = getattr(ws, "_ethos_auth_identity", None) or {}
     from hermes_cli.dashboard_auth.middleware import _user_home_scope
     user_scope = _user_home_scope(str(identity.get("user_id", ""))) if identity.get("user_id") else nullcontext()
     with user_scope:
@@ -551,14 +551,14 @@ async def gateway_ws(ws: WebSocket) -> None:
     # The authenticated identity (ticket / internal credential) stamped by
     # _ws_auth_reason becomes the identity authority for privileged RPCs
     # (browser.controller.register). None on the legacy token path.
-    identity = getattr(ws, "_hermes_auth_identity", None) or {}
+    identity = getattr(ws, "_ethos_auth_identity", None) or {}
     from hermes_cli.dashboard_auth.middleware import _user_home_scope
     user_scope = _user_home_scope(str(identity.get("user_id", ""))) if identity.get("user_id") else nullcontext()
     with user_scope:
         await handle_ws(
             ws,
-            auth_identity=getattr(ws, "_hermes_auth_identity", None),
-            subprotocol=getattr(ws, "_hermes_ws_subprotocol", None),
+            auth_identity=getattr(ws, "_ethos_auth_identity", None),
+            subprotocol=getattr(ws, "_ethos_ws_subprotocol", None),
         )
 
 

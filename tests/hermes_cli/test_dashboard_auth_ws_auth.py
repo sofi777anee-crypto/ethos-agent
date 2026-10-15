@@ -224,19 +224,19 @@ class TestWsAuthOkGated:
     def test_ticket_subprotocol_is_single_use_and_selects_only_the_public_protocol(self, gated_app):
         ticket = mint_ticket(user_id="subprotocol-user", provider="stub")
         protocols = (
-            _web_server_chat._GATEWAY_WS_PROTOCOL,
-            f"{_web_server_chat._GATEWAY_WS_TICKET_PROTOCOL_PREFIX}{ticket}",
+            _web_server_chat._ETHOS_GATEWAY_WS_PROTOCOL,
+            f"{_web_server_chat._ETHOS_GATEWAY_WS_TICKET_PROTOCOL_PREFIX}{ticket}",
         )
         ws_one = _fake_ws(query={}, path="/api/ws", protocols=protocols)
         ws_two = _fake_ws(query={}, path="/api/ws", protocols=protocols)
 
         assert _web_server_chat._ws_auth_ok(ws_one) is True
-        assert ws_one._hermes_auth_identity == {
+        assert ws_one._ethos_auth_identity == {
             "user_id": "subprotocol-user",
             "provider": "stub",
         }
-        assert ws_one._hermes_ws_subprotocol == _web_server_chat._GATEWAY_WS_PROTOCOL
-        assert ticket not in ws_one._hermes_ws_subprotocol
+        assert ws_one._ethos_ws_subprotocol == _web_server_chat._ETHOS_GATEWAY_WS_PROTOCOL
+        assert ticket not in ws_one._ethos_ws_subprotocol
         assert _web_server_chat._ws_auth_ok(ws_two) is False
 
     def test_ticket_subprotocol_rejects_missing_public_protocol_or_ambiguous_tickets(self, gated_app):
@@ -244,7 +244,7 @@ class TestWsAuthOkGated:
         missing_public = _fake_ws(
             query={},
             path="/api/ws",
-            protocols=(f"hermes-gateway-ticket.{first}",),
+            protocols=(f"ethos-gateway-ticket.{first}",),
         )
         assert _web_server_chat._ws_auth_ok(missing_public) is False
 
@@ -253,9 +253,9 @@ class TestWsAuthOkGated:
             query={},
             path="/api/ws",
             protocols=(
-                "hermes-gateway-v1",
-                f"hermes-gateway-ticket.{first}",
-                f"hermes-gateway-ticket.{second}",
+                "ethos-gateway-v1",
+                f"ethos-gateway-ticket.{first}",
+                f"ethos-gateway-ticket.{second}",
             ),
         )
         assert _web_server_chat._ws_auth_ok(ambiguous) is False

@@ -199,8 +199,8 @@ def _ws_request_is_allowed(ws: "WebSocket") -> bool:
     return _ws_host_origin_is_allowed(ws) and _ws_client_is_allowed(ws)
 
 
-_GATEWAY_WS_PROTOCOL = "hermes-gateway-v1"
-_GATEWAY_WS_TICKET_PROTOCOL_PREFIX = "hermes-gateway-ticket."
+_ETHOS_GATEWAY_WS_PROTOCOL = "ethos-gateway-v1"
+_ETHOS_GATEWAY_WS_TICKET_PROTOCOL_PREFIX = "ethos-gateway-ticket."
 
 
 def _gateway_ws_ticket_from_subprotocol(ws: "WebSocket") -> tuple[str, str]:
@@ -208,12 +208,12 @@ def _gateway_ws_ticket_from_subprotocol(ws: "WebSocket") -> tuple[str, str]:
     raw = str(ws.headers.get("sec-websocket-protocol", "") or "")
     protocols = [value.strip() for value in raw.split(",") if value.strip()]
     ticket_protocols = [
-        value for value in protocols if value.startswith(_GATEWAY_WS_TICKET_PROTOCOL_PREFIX)]
+        value for value in protocols if value.startswith(_ETHOS_GATEWAY_WS_TICKET_PROTOCOL_PREFIX)]
     if not ticket_protocols:
         return "", "none"
-    if _GATEWAY_WS_PROTOCOL not in protocols or len(ticket_protocols) != 1:
+    if _ETHOS_GATEWAY_WS_PROTOCOL not in protocols or len(ticket_protocols) != 1:
         return "", "invalid"
-    ticket = ticket_protocols[0][len(_GATEWAY_WS_TICKET_PROTOCOL_PREFIX):]
+    ticket = ticket_protocols[0][len(_ETHOS_GATEWAY_WS_TICKET_PROTOCOL_PREFIX):]
     return (ticket, "ok") if ticket else ("", "invalid")
 
 
@@ -236,7 +236,7 @@ def _ws_auth_reason(ws: "WebSocket") -> tuple[Optional[str], str]:
     auth_required = bool(getattr(app.state, "auth_required", False))
 
     def _stamp_identity(info) -> None:
-        ws._hermes_auth_identity = {
+        ws._ethos_auth_identity = {
             "user_id": info.get("user_id"), "provider": info.get("provider")}
 
     protocol_ticket, protocol_reason = _gateway_ws_ticket_from_subprotocol(ws)
@@ -247,7 +247,7 @@ def _ws_auth_reason(ws: "WebSocket") -> tuple[Optional[str], str]:
         try:
             _stamp_identity(consume_ticket(ticket))
             if protocol_ticket:
-                ws._hermes_ws_subprotocol = _GATEWAY_WS_PROTOCOL
+                ws._ethos_ws_subprotocol = _ETHOS_GATEWAY_WS_PROTOCOL
                 return None, "ticket-subprotocol"
             return None, "ticket"
         except TicketInvalid as exc:
@@ -383,10 +383,13 @@ _WILDCARD_HOSTS = frozenset({"0.0.0.0", "::"})
 
 
 def _resolve_client_ws_host() -> Optional[str]:
-    """Host the in-container WS client should dial: ``HERMES_DASHBOARD_WS_HOST``
-    wins always; a wildcard bind becomes ``127.0.0.1``; others verbatim."""
+    """Host the in-container WS client should dial: ``ETHOS_DASHBOARD_WS_HOST``
+    wins always; the old Hermes variable remains a compatibility fallback."""
     from hermes_cli.web_server import app
-    explicit = os.environ.get("HERMES_DASHBOARD_WS_HOST", "").strip()
+    explicit = (
+        os.environ.get("ETHOS_DASHBOARD_WS_HOST", "").strip()
+        or os.environ.get("HERMES_DASHBOARD_WS_HOST", "").strip()
+    )
     if explicit:
         return explicit
     host = getattr(app.state, "bound_host", None)
