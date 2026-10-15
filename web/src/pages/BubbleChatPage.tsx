@@ -1496,6 +1496,9 @@ export default function BubbleChatPage() {
         ? current.map((message) => message.id === existing ? { ...message, status: "streaming" as const } : message)
         : [...current, { id, role: "assistant", content: "", time: nowLabel(), status: "streaming", tools: [], progress: [] }]);
       setStatusText("Ethos is working…");
+      // Do not carry a previous execution preview into a text-only reply.
+      // An actual tool.start event opens the panel again when execution begins.
+      setPreviewOpen(false);
       setPreview({ kind: "status", title: "Ethos is working", lines: ["Preparing response…"], live: true });
     });
     const saveProgress = (text: string) => {

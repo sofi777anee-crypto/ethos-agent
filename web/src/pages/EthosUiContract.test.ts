@@ -53,6 +53,17 @@ describe("Ethos chat UI contract", () => {
     expect(page).not.toContain("requiresExecutionTools");
   });
 
+  it("keeps the execution preview closed for text-only replies until a tool starts", () => {
+    const start = page.indexOf('const offStart = on<EventPayload>("message.start"');
+    const end = page.indexOf("const saveProgress =", start);
+    const messageStart = page.slice(start, end);
+    const toolStart = page.slice(page.indexOf("const publishToolStart"), page.indexOf('const offToolStart ='));
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(messageStart).toContain("setPreviewOpen(false);");
+    expect(messageStart).not.toContain("setPreviewOpen(true);");
+    expect(toolStart).toContain("setPreviewOpen(true);");
+  });
+
   it("blocks executable video until video_generate is visible and returns a verified artifact", () => {
     expect(page).toContain('"tools.show", { session_id: currentSessionId }');
     expect(page).toContain("videoToolIsAvailable(tools)");
