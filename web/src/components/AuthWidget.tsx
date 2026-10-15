@@ -12,6 +12,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { api, type AuthMeResponse } from "@/lib/api";
+import { HERMES_DOCS_URL, HERMES_HOMEPAGE_URL } from "@/lib/links";
 import { cn } from "@/lib/utils";
 
 interface AuthWidgetProps {
@@ -30,21 +31,22 @@ interface AccountMenuItem {
   icon: LucideIcon;
   external?: boolean;
   destructive?: boolean;
-  action?: "account";
+  href?: string;
+  action?: "account" | "signout";
 }
 
-// Only Account is interactive; the other menu rows remain presentational.
+// Rows without a verified route or destination remain presentational.
 const ACCOUNT_MENU_GROUPS: AccountMenuItem[][] = [
   [
     { label: "Account", icon: UserRound, action: "account" },
     { label: "Settings", icon: SlidersHorizontal },
   ],
   [
-    { label: "Homepage", icon: House, external: true },
+    { label: "Homepage", icon: House, external: true, href: HERMES_HOMEPAGE_URL },
     { label: "Get help", icon: CircleHelp, external: true },
-    { label: "Docs", icon: BookOpen, external: true },
+    { label: "Docs", icon: BookOpen, external: true, href: HERMES_DOCS_URL },
   ],
-  [{ label: "Sign out", icon: LogOut, destructive: true }],
+  [{ label: "Sign out", icon: LogOut, destructive: true, action: "signout" }],
 ] as const;
 
 /** Truncate the opaque user id when the auth provider supplies no display name. */
@@ -59,6 +61,8 @@ export function AuthWidget({ className }: AuthWidgetProps) {
   const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountViewOpen, setAccountViewOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
   const [avatarSrc] = useState(
     () => AVATAR_IMAGES[Math.floor(Math.random() * AVATAR_IMAGES.length)],
   );
@@ -137,6 +141,17 @@ export function AuthWidget({ className }: AuthWidgetProps) {
   }
 
   const label = me.display_name || me.email || truncateUserId(me.user_id);
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    setSignOutError(null);
+    try {
+      await api.logout();
+    } catch {
+      setSigningOut(false);
+      setSignOutError("Could not sign out. Please try again.");
+    }
+  };
 
   return (
     <>
@@ -149,6 +164,7 @@ export function AuthWidget({ className }: AuthWidgetProps) {
             const nextOpen = !menuOpen;
             setMenuOpen(nextOpen);
             if (!nextOpen) setAccountViewOpen(false);
+            if (nextOpen) setSignOutError(null);
           }}
           aria-label={`Open account menu for ${label}`}
           aria-haspopup="dialog"
@@ -243,7 +259,11 @@ export function AuthWidget({ className }: AuthWidgetProps) {
                               className="h-[1.1rem] w-[1.1rem]"
                               aria-hidden="true"
                             />
-                            <span>{item.label}</span>
+                            <span>
+                              {item.action === "signout" && signingOut
+                                ? "Signing out…"
+                                : item.label}
+                            </span>
                             {item.external && (
                               <ArrowUpRight
                                 className="manus-account-menu-external h-4 w-4"
@@ -264,6 +284,35 @@ export function AuthWidget({ className }: AuthWidgetProps) {
                               >
                                 {rowContents}
                               </button>
+                            ) : item.action === "signout" ? (
+                              <button
+                                type="button"
+                                className={cn(
+                                  "manus-account-menu-item",
+                                  "manus-account-menu-item-action",
+                                  item.destructive && "is-destructive",
+                                )}
+                                onClick={() => void handleSignOut()}
+                                disabled={signingOut}
+                                aria-busy={signingOut}
+                                aria-label="Sign out of account"
+                                data-testid="sign-out-action"
+                              >
+                                {rowContents}
+                              </button>
+                            ) : item.href ? (
+                              <a
+                                className="manus-account-menu-item manus-account-menu-item-link"
+                                href={item.href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={() => {
+                                  setAccountViewOpen(false);
+                                  setMenuOpen(false);
+                                }}
+                              >
+                                {rowContents}
+                              </a>
                             ) : (
                               <div
                                 className={cn(
@@ -280,6 +329,11 @@ export function AuthWidget({ className }: AuthWidgetProps) {
                     </ul>
                   ))}
                 </nav>
+                {signOutError && (
+                  <p className="manus-account-menu-error" role="alert">
+                    {signOutError}
+                  </p>
+                )}
               </>
             )}
           </section>,

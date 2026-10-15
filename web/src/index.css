@@ -4669,3 +4669,15 @@ html[dir="rtl"] {
   font-size: .82rem;
   overflow-wrap: anywhere;
 }
+
+
+/* Verified external destinations and the explicit sign-out action. */
+.manus-account-menu-item-link { text-decoration: none; }
+.manus-account-menu-item-action.is-destructive { color: #d65c67; }
+.manus-account-menu-item-action:disabled { cursor: wait; opacity: .68; }
+.manus-account-menu-error {
+  margin: .45rem .45rem .1rem;
+  color: #b42332;
+  font-size: .72rem;
+  line-height: 1.4;
+}

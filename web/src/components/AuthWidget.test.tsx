@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HERMES_DOCS_URL, HERMES_HOMEPAGE_URL } from "@/lib/links";
 
 const apiMocks = vi.hoisted(() => ({
   getAuthMe: vi.fn(),
@@ -56,7 +57,7 @@ afterEach(async () => {
 });
 
 describe("AuthWidget account menu", () => {
-  it("opens from the name/avatar and keeps the displayed menu rows presentational", async () => {
+  it("opens from the name/avatar and activates only verified menu destinations", async () => {
     await renderWidget();
 
     const trigger = container.querySelector(
@@ -83,15 +84,39 @@ describe("AuthWidget account menu", () => {
     expect(menu.textContent).toContain("Get help");
     expect(menu.textContent).toContain("Docs");
     expect(menu.textContent).toContain("Sign out");
-    expect(menu.querySelectorAll("button")).toHaveLength(1);
-    expect(menu.querySelectorAll("a")).toHaveLength(0);
-    expect(menu.querySelector("button")?.textContent).toContain("Account");
-
-    const signOutRow = Array.from(menu.querySelectorAll("li")).find((row) =>
-      row.textContent?.includes("Sign out"),
+    expect(menu.querySelectorAll("button")).toHaveLength(2);
+    expect(menu.querySelectorAll("a")).toHaveLength(2);
+    expect(menu.querySelector('[data-testid="account-action"]')?.textContent).toContain("Account");
+    const homepageLink = Array.from(menu.querySelectorAll("a")).find((link) =>
+      link.textContent?.includes("Homepage"),
     );
-    await act(async () => signOutRow?.click());
-    expect(apiMocks.logout).not.toHaveBeenCalled();
+    const docsLink = Array.from(menu.querySelectorAll("a")).find((link) =>
+      link.textContent?.includes("Docs"),
+    );
+    expect(homepageLink?.href).toBe(HERMES_HOMEPAGE_URL);
+    expect(docsLink?.href).toBe(HERMES_DOCS_URL);
+    expect(homepageLink?.target).toBe("_blank");
+    expect(docsLink?.rel).toContain("noopener");
+
+    const settingsRow = Array.from(menu.querySelectorAll("li")).find((row) =>
+      row.textContent?.includes("Settings"),
+    );
+    const helpRow = Array.from(menu.querySelectorAll("li")).find((row) =>
+      row.textContent?.includes("Get help"),
+    );
+    expect(settingsRow?.querySelector("a, button")).toBeNull();
+    expect(helpRow?.querySelector("a, button")).toBeNull();
+    await act(async () => settingsRow?.click());
+    expect(document.body.querySelector('[data-testid="account-menu"]')).toBe(menu);
+
+    const signOutAction = menu.querySelector(
+      '[data-testid="sign-out-action"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      signOutAction.click();
+      await Promise.resolve();
+    });
+    expect(apiMocks.logout).toHaveBeenCalledTimes(1);
     expect(document.body.querySelector('[data-testid="account-menu"]')).toBe(menu);
 
     await act(async () => {
