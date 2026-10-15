@@ -118,4 +118,43 @@ describe("SettingsDialog", () => {
     });
     expect(settingsMocks.onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("renders specific content for every settings section", async () => {
+    await renderSettings();
+    const dialog = document.body.querySelector(
+      '[data-testid="settings-dialog"]',
+    ) as HTMLElement;
+    const sections = [
+      ["usage", "No billing data is connected", null],
+      ["shortcuts", "Copy selected terminal text", null],
+      ["personalization", "Manage Profiles", "/profiles"],
+      ["connectors", "Open Plugins", "/plugins"],
+      ["skills", "Open Skills", "/skills"],
+      ["mail-manus", "No Manus mail service is connected", "/channels"],
+      ["computers", "Local Computer Use only", null],
+      ["email", "Configure Email in Channels", "/channels"],
+      ["phone", "No phone integration is configured here", null],
+      ["wallet", "No payment actions are available", null],
+      ["data-controls", "Manage Sessions", "/sessions"],
+      ["integrations", "Open Channels", "/channels"],
+      ["developers", "Keep credentials private", null],
+      ["help", "hermes logs", null],
+    ] as const;
+
+    for (const [sectionId, expectedContent, expectedHref] of sections) {
+      const tab = dialog.querySelector(
+        `[data-testid="settings-tab-${sectionId}"]`,
+      ) as HTMLButtonElement;
+      await act(async () => tab.click());
+      expect(dialog.textContent).toContain(expectedContent);
+      expect(dialog.textContent).not.toContain(
+        "This section is not connected in this Hermes dashboard yet.",
+      );
+      if (expectedHref) {
+        expect(dialog.querySelector(`a[href="${expectedHref}"]`)).not.toBeNull();
+      }
+    }
+
+    expect(dialog.querySelector('a[href="/analytics"]')).toBeNull();
+  });
 });
