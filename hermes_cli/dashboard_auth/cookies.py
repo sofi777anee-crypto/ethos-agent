@@ -1,12 +1,13 @@
 """Cookie helpers for dashboard auth.
 
-All HttpOnly, ``SameSite=Lax`` unless noted, Path = proxy prefix or /: ``hermes_session_at``
-(access token; Max-Age = token TTL), ``hermes_session_rt`` (rotating refresh token; written only
-when the provider returned one, always cleared on logout/expiry), ``hermes_session_provider``
-(non-secret routing hint so an RT is not handed to the wrong provider), ``hermes_session_pkce``
+All HttpOnly, ``SameSite=Lax`` unless noted, Path = proxy prefix or /: ``ethos_session_at``
+(access token; Max-Age = token TTL), ``ethos_session_rt`` (rotating refresh token; written only
+when the provider returned one, always cleared on logout/expiry), ``ethos_session_provider``
+(non-secret routing hint so an RT is not handed to the wrong provider), ``ethos_session_pkce``
 (PKCE state + CSRF nonce + provider hint, 10 min; ``SameSite=None; Secure`` over HTTPS because it
 is set on the /auth/login 302 and must survive the cross-site redirect chain — Chromium drops Lax
-cookies set on such a 302, crbug 40508226), ``hermes_sso_attempt`` (auto-SSO loop guard, 60 s).
+cookies set on such a 302, crbug 40508226), ``ethos_sso_attempt`` (auto-SSO loop guard, 60 s). Legacy Hermes cookie names are read and
+written during the migration window so an active login is not lost.
 ``Secure`` only when ``request.url.scheme`` is https. Cookie-prefix hardening per
 draft-west-cookie-prefixes: bare name over HTTP; ``__Host-`` on gated HTTPS with Path=/;
 ``__Secure-`` behind a proxy prefix (``__Host-`` forbids Path != /). Setters and readers BOTH
@@ -24,11 +25,21 @@ from urllib.parse import unquote
 from fastapi import Request
 from fastapi.responses import Response
 
-SESSION_AT_COOKIE = "hermes_session_at"
-SESSION_RT_COOKIE = "hermes_session_rt"
-SESSION_PROVIDER_COOKIE = "hermes_session_provider"
-PKCE_COOKIE = "hermes_session_pkce"
-SSO_ATTEMPT_COOKIE = "hermes_sso_attempt"
+SESSION_AT_COOKIE = "ethos_session_at"
+SESSION_RT_COOKIE = "ethos_session_rt"
+SESSION_PROVIDER_COOKIE = "ethos_session_provider"
+PKCE_COOKIE = "ethos_session_pkce"
+SSO_ATTEMPT_COOKIE = "ethos_sso_attempt"
+
+# Temporary wire compatibility: new responses write both names, while readers accept either.
+# Remove this map only after all deployed web clients have migrated.
+_LEGACY_COOKIE_NAMES = {
+    SESSION_AT_COOKIE: "hermes_session_at",
+    SESSION_RT_COOKIE: "hermes_session_rt",
+    SESSION_PROVIDER_COOKIE: "hermes_session_provider",
+    PKCE_COOKIE: "hermes_session_pkce",
+    SSO_ATTEMPT_COOKIE: "hermes_sso_attempt",
+}
 
 # Name variants a reader may have to try; most strict first.
 _NAME_VARIANTS = ("__Host-", "__Secure-", "")
@@ -74,9 +85,13 @@ def _pkce_attrs(*, use_https: bool, prefix: str) -> dict:
 
 def _set(response: Response, bare: str, value: str, *, max_age: int,
          use_https: bool, prefix: str, attrs: dict | None = None) -> None:
-    response.set_cookie(
-        _resolved_name(bare, use_https=use_https, prefix=prefix), value, max_age=max_age,
-        **(attrs if attrs is not None else _common_attrs(use_https=use_https, prefix=prefix)))
+    cookie_attrs = attrs if attrs is not None else _common_attrs(use_https=use_https, prefix=prefix)
+    names = (bare, _LEGACY_COOKIE_NAMES.get(bare))
+    for name in names:
+        if name:
+            response.set_cookie(
+                _resolved_name(name, use_https=use_https, prefix=prefix), value, max_age=max_age,
+                **cookie_attrs)
 
 
 def set_session_provider_cookie(
@@ -123,7 +138,10 @@ def _clear_cookie_variants(
 def clear_session_cookies(response: Response, *, prefix: str = "") -> None:
     """Delete the AT, RT and provider cookies (every name variant, active path)."""
     bare_attrs = _common_attrs(use_https=False, prefix=prefix)
-    for name in (SESSION_AT_COOKIE, SESSION_RT_COOKIE, SESSION_PROVIDER_COOKIE):
+    names = (SESSION_AT_COOKIE, SESSION_RT_COOKIE, SESSION_PROVIDER_COOKIE)
+    for name in (*names, *(_LEGACY_COOKIE_NAMES.get(n) for n in names)):
+        if not name:
+            continue
         _clear_cookie_variants(
             response, name, prefix=prefix, https_samesite="lax", bare_attrs=bare_attrs)
 
@@ -152,8 +170,10 @@ def clear_pkce_cookie(response: Response, *, use_https: bool, prefix: str = "") 
 
 
 def _read_with_fallback(request: Request, bare_name: str) -> Optional[str]:
-    """Try every prefix variant (the reading request may not match the setting request's shape)."""
-    return next((v for v in (request.cookies.get(f"{p}{bare_name}") for p in _NAME_VARIANTS)
+    """Try Ethos and legacy Hermes names across every cookie-prefix variant."""
+    names = (bare_name, _LEGACY_COOKIE_NAMES.get(bare_name))
+    return next((v for name in names if name
+                 for v in (request.cookies.get(f"{p}{name}") for p in _NAME_VARIANTS)
                  if v is not None), None)
 
 

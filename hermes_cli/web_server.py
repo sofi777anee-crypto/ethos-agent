@@ -289,14 +289,17 @@ from hermes_cli.memory_oauth import router as _memory_oauth_router  # noqa: E402
 app.include_router(_memory_oauth_router)
 
 # Session token for sensitive endpoints. The desktop shell mints it via
-# HERMES_DASHBOARD_SESSION_TOKEN; otherwise fresh per server start. It dies with
+# ETHOS_DASHBOARD_SESSION_TOKEN (with the old Hermes variable as a fallback); otherwise fresh per server start. It dies with
 # the process and is injected into the SPA HTML so only the web UI can use it.
 def _resolve_session_token() -> str:
-    return os.environ.get("HERMES_DASHBOARD_SESSION_TOKEN") or secrets.token_urlsafe(32)
+    return (os.environ.get("ETHOS_DASHBOARD_SESSION_TOKEN")
+            or os.environ.get("HERMES_DASHBOARD_SESSION_TOKEN")
+            or secrets.token_urlsafe(32))
 
 
 _SESSION_TOKEN = _resolve_session_token()
-_SESSION_HEADER_NAME = "X-Hermes-Session-Token"
+_SESSION_HEADER_NAME = "X-Ethos-Session-Token"
+_LEGACY_SESSION_HEADER_NAME = "X-Hermes-Session-Token"
 _SSH_OWNER_NONCE: Optional[str] = None
 _SSH_RUNTIME_PURELIB: Optional[Tuple[str, int, int]] = None
 _SSH_RUNTIME_MARKER: Optional[str] = None
@@ -397,7 +400,8 @@ def _has_valid_session_token(request: Request) -> bool:
     ``Authorization`` (Caddy ``basic_auth``); the legacy Bearer path stays for
     older dashboard bundles.
     """
-    session_header = request.headers.get(_SESSION_HEADER_NAME, "")
+    session_header = (request.headers.get(_SESSION_HEADER_NAME, "")
+                       or request.headers.get(_LEGACY_SESSION_HEADER_NAME, ""))
     if session_header and hmac.compare_digest(session_header.encode(), _SESSION_TOKEN.encode()):
         return True
     auth = request.headers.get("authorization", "")
@@ -571,7 +575,9 @@ def _desktop_loopback_auth_exempt(
     return (
         host in _LOOPBACK_HOST_VALUES
         and os.environ.get("HERMES_DESKTOP") == "1"
-        and bool(os.environ.get("HERMES_DASHBOARD_SESSION_TOKEN") or ssh_session_token or ssh_owner_nonce)
+        and bool(os.environ.get("ETHOS_DASHBOARD_SESSION_TOKEN")
+             or os.environ.get("HERMES_DASHBOARD_SESSION_TOKEN")
+             or ssh_session_token or ssh_owner_nonce)
     )
 
 

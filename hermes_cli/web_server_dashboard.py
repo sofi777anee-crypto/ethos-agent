@@ -122,7 +122,9 @@ def mount_spa(application: FastAPI):
                 return HTMLResponse(
                     "<!doctype html><html><head><script>"
                     f"window.__ETHOS_SESSION_TOKEN__={json.dumps(_server()._SESSION_TOKEN)};"
+                    f"window.__HERMES_SESSION_TOKEN__={json.dumps(_server()._SESSION_TOKEN)};"
                     "window.__ETHOS_AUTH_REQUIRED__=false;"
+                    "window.__HERMES_AUTH_REQUIRED__=false;"
                     f"</script></head><body>{_HEADLESS_MSG}</body></html>",
                     headers=_NO_STORE,
                 )
@@ -152,12 +154,17 @@ def mount_spa(application: FastAPI):
             return JSONResponse({"error": "Frontend not built. Run: cd web && npm run build"}, status_code=404)
         chat_js = "true" if _DASHBOARD_EMBEDDED_CHAT_ENABLED else "false"
         gated = bool(getattr(app.state, "auth_required", False))
-        token_js = "" if gated else f'window.__ETHOS_SESSION_TOKEN__="{_server()._SESSION_TOKEN}";'
+        token_js = (
+            "" if gated else
+            f'window.__ETHOS_SESSION_TOKEN__="{_server()._SESSION_TOKEN}";'
+            f'window.__HERMES_SESSION_TOKEN__="{_server()._SESSION_TOKEN}";'
+        )
         bootstrap_script = (
             f"<script>{token_js}"
             f"window.__ETHOS_DASHBOARD_EMBEDDED_CHAT__={chat_js};"
             f'window.__ETHOS_BASE_PATH__="{prefix}";'
             f"window.__ETHOS_AUTH_REQUIRED__={'true' if gated else 'false'};"
+            f"window.__HERMES_AUTH_REQUIRED__={'true' if gated else 'false'};"
             f"</script>"
         )
         if prefix:
