@@ -358,6 +358,12 @@ def test_detects_trailing_next_i():
     assert trailing_continue_intent("Step one complete. Next: I run the tests")
 
 
+def test_detects_trailing_arabic_execution_intent():
+    assert trailing_continue_intent("انتهيت من الخطوة الأولى. سأراجع السجلات الآن.")
+    assert trailing_continue_intent("سأرد بكلمة واحدة ثم أتحقق من أنني التزمت بالطلب.")
+    assert trailing_continue_intent("انتهيت من الخطوة الأولى. سأتحقّق من السجلات.")
+
+
 def test_ignores_intent_followed_by_more_content():
     # Intent phrase mid-message with substantive content after it — the model
     # already continued; nothing dangling.
@@ -387,3 +393,4 @@ def test_ignores_conversational_future_offers():
     assert not trailing_continue_intent(
         "If you want, I will happily review the PR once CI is green. Just say so!"
     )
+    assert not trailing_continue_intent("سأكون سعيدًا بمساعدتك متى أردت.")

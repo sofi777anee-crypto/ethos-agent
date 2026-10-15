@@ -71,6 +71,11 @@ def test_missing_attr_defaults_to_auto():
     assert intent_ack_continuation_mode(bare_codex) == "codex_only"
 
 
+def test_auto_enables_ack_continuation_for_tool_guided_models():
+    assert intent_ack_continuation_mode(_agent("auto", "chat_completions", "gpt-5-mini")) == "all"
+    assert intent_ack_continuation_mode(_agent("auto", "chat_completions", "claude-sonnet-4")) == "off"
+
+
 # ── detector: workspace requirement ─────────────────────────────────────────
 
 
@@ -108,9 +113,25 @@ def test_all_path_drops_workspace_requirement():
     )
 
 
+def test_auto_gpt_path_catches_arabic_intent_ack_without_workspace_reference():
+    """A chat-completions model that promises an Arabic action must continue, not end on its preamble."""
+    user = "أجب بكلمة واحدة فقط: يعمل"
+    acknowledgement = 'سأرد بكلمة واحدة فقط: "يعمل"، ثم أتحقق فورًا من أن الرد مطابق لما طلبت.'
+    a = _agent("auto", "chat_completions", "gpt-5-mini")
+    mode = intent_ack_continuation_mode(a)
+    assert mode == "all"
+    assert looks_like_codex_intermediate_ack(
+        a, user, acknowledgement, [{"role": "user", "content": user}],
+        require_workspace=(mode == "codex_only"),
+    )
+    diacritic_ack = "سأتحقّق من سجلات الخادم الآن."
+    assert looks_like_codex_intermediate_ack(
+        a, user, diacritic_ack, [{"role": "user", "content": user}],
+        require_workspace=False,
+    )
+
+
 # ── detector: guardrails that hold regardless of workspace ───────────────────
-
-
 
 
 

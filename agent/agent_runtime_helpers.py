@@ -2821,10 +2821,16 @@ def sanitize_api_messages(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]
     return _realign_tool_result_names(messages)
 
 
-_ACK_FUTURE_RE = re.compile(r"\b(i['’]ll|i will|let me|i can do that|i can help with that)\b")
+_ACK_FUTURE_RE = re.compile(
+    r"\b(i['’]ll|i will|let me|i can do that|i can help with that)\b"
+    r"|(?:سأ|سوف\s+أ)"
+)
+_ARABIC_DIACRITICS_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
 _ACK_ACTION_MARKERS = (
     "look into", "look at", "inspect", "scan", "check", "analyz", "review", "explore", "read", "open",
     "run", "test", "fix", "debug", "search", "find", "walkthrough", "report back", "summarize",
+    "رد", "تحقق", "فحص", "مراجعة", "تشغيل", "اختبار", "تحليل", "فتح", "قراءة", "بحث", "إرسال",
+    "تنفيذ", "إصلاح", "تحديث",
 )
 _ACK_WORKSPACE_MARKERS = (
     "directory", "current directory", "current dir", "cwd", "repo", "repository", "codebase",
@@ -2842,6 +2848,7 @@ def looks_like_codex_intermediate_ack(
     if any(isinstance(msg, dict) and msg.get("role") == "tool" for msg in messages):
         return False
     assistant_text = agent._strip_think_blocks(assistant_content or "").strip().lower()
+    assistant_text = _ARABIC_DIACRITICS_RE.sub("", assistant_text)
     if not assistant_text or len(assistant_text) > 1200:
         return False
     if not _ACK_FUTURE_RE.search(assistant_text):
@@ -2870,6 +2877,11 @@ _TRAILING_CONTINUE_INTENT_RE = re.compile(
     r"|\bnow i(?:['\u2019]ll| will)\b|\bnext[,:] i\b)"
     r"[^.!?\n]{0,100}[.:\u2026]?\s*$", re.IGNORECASE,
 )
+_ARABIC_TRAILING_CONTINUE_INTENT_RE = re.compile(
+    r"(?:^|[\s،؛.])(?:الآن\s+)?(?:سأ|سوف\s+أ)(?:قوم\s+ب)?"
+    r"(?:رد|تحقق|فحص|راجع|شغّل|شغل|اختبر|حلل|بحث|قرأ|فتح|رسل|نفذ|صلح|حدث)"
+    r"[^.!?\n]{0,100}[.:\u2026]?\s*$"
+)
 
 # Content longer than this is a substantive reply, not a dangling ack.
 _TRAILING_CONTINUE_INTENT_MAX_CHARS = 400
@@ -2877,10 +2889,14 @@ _TRAILING_CONTINUE_INTENT_MAX_CHARS = 400
 
 def trailing_continue_intent(text: str) -> bool:
     """Whether ``text`` is a short reply ENDING on an announced next action (stall-guard re-prompt trigger)."""
-    t = (text or "").strip()
+    t = _ARABIC_DIACRITICS_RE.sub("", (text or "").strip())
     if not t or len(t) > _TRAILING_CONTINUE_INTENT_MAX_CHARS:
         return False
-    return bool(_TRAILING_CONTINUE_INTENT_RE.search(t[-160:]))
+    tail = t[-160:]
+    return bool(
+        _TRAILING_CONTINUE_INTENT_RE.search(tail)
+        or _ARABIC_TRAILING_CONTINUE_INTENT_RE.search(tail)
+    )
 
 
 _INTENT_ACK_ON = {"true", "always", "yes", "on"}
@@ -2889,8 +2905,9 @@ _INTENT_ACK_OFF = {"false", "never", "no", "off"}
 
 def intent_ack_continuation_mode(agent) -> str:
     """Intent-ack continuation mode: ``"off"``, ``"codex_only"`` (workspace acks on codex_responses)
-    or ``"all"``. Mirrors ``agent.tool_use_enforcement``: ``"auto"`` -> codex_only; true-ish -> all;
-    false-ish -> off; ``list`` -> all when a substring matches the active model name, else off."""
+    or ``"all"``. ``"auto"`` preserves codex's workspace-gated path and also enables the broader
+    detector for models that receive automatic tool-use guidance; true-ish -> all; false-ish -> off;
+    ``list`` -> all when a substring matches the active model name, else off."""
     mode = getattr(agent, "_intent_ack_continuation", "auto")
     if mode is True or (isinstance(mode, str) and mode.lower() in _INTENT_ACK_ON):
         return "all"
@@ -2899,8 +2916,14 @@ def intent_ack_continuation_mode(agent) -> str:
     if isinstance(mode, list):
         model_lower = (agent.model or "").lower()
         return "all" if any(p.lower() in model_lower for p in mode if isinstance(p, str)) else "off"
-    # "auto" or any unrecognised value: historical codex-only behavior.
-    return "codex_only" if agent.api_mode == "codex_responses" else "off"
+    # Keep Codex's stricter workspace-gated behavior. For other API modes, align the automatic
+    # continuation with the model families that already receive tool-use enforcement guidance;
+    # this catches GPT/OpenAI-compatible chat-completions runs without changing unrelated models.
+    if agent.api_mode == "codex_responses":
+        return "codex_only"
+    from agent.prompt_builder import TOOL_USE_ENFORCEMENT_MODELS
+    model_lower = (agent.model or "").lower()
+    return "all" if any(marker in model_lower for marker in TOOL_USE_ENFORCEMENT_MODELS) else "off"
 
 
 def copy_reasoning_content_for_api(agent, source_msg: dict, api_msg: dict) -> None:

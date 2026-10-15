@@ -129,8 +129,8 @@ DEFAULT_CONFIG = {
         "execution_guidance": "auto",
         # When the model narrates an action ("I'll go check the logs...") but emits no tool call,
         # inject a "continue now, execute the tools" nudge and loop (max 2 nudges/turn). Corrective
-        # sibling of tool_use_enforcement. "auto" = codex_responses api_mode only; true = all
-        # api_modes (fixes Gemini/Claude "stops after stating intent"); false = never; or a list of
+        # sibling of tool_use_enforcement. "auto" = codex_responses (workspace-gated) plus models
+        # that receive automatic tool-use guidance; true = all api_modes; false = never; or a list of
         # model-name substrings.
         "intent_ack_continuation": "auto",
         # Anti-stall guards: (1) identical-call loop breaker appends a notice when the same tool is
