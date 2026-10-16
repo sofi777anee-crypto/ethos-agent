@@ -596,10 +596,9 @@ export default function App() {
               "manus-sidebar fixed top-0 left-0 z-50 flex h-dvh max-h-dvh w-64 min-h-0 flex-col font-sans",
               "border-r border-current/20",
               "bg-background-base",
-              "transition-[transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
-              mobileOpen ? "translate-x-0" : "-translate-x-full",
-              "lg:sticky lg:top-0 lg:translate-x-0 lg:shrink-0 lg:overflow-hidden",
-              "lg:transition-[width] lg:duration-300 lg:ease-[cubic-bezier(0.23,1,0.32,1)]",
+              "transition-[width,transform,box-shadow] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] will-change-[width,transform]",
+              mobileOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full",
+              "lg:sticky lg:top-0 lg:translate-x-0 lg:shrink-0 lg:overflow-hidden lg:shadow-none",
               collapsed && "lg:w-14",
             )}
             style={{
@@ -617,8 +616,7 @@ export default function App() {
             >
               <div
                 className={cn(
-                  "flex items-center gap-2",
-                  collapsed && "lg:opacity-0 lg:pointer-events-none lg:transition-opacity lg:duration-300",
+                  "flex min-w-0 items-center gap-2 transition-[gap,transform,opacity] duration-300 ease-out",
                 )}
               >
                 <PluginSlot name="header-left" />
@@ -629,7 +627,7 @@ export default function App() {
                   aria-hidden="true"
                   className="h-[19px] w-6 shrink-0 object-contain"
                 />
-                <div className="manus-brand-copy">
+                <div className={cn("manus-brand-copy min-w-0 transition-[opacity,transform] duration-200 ease-out", collapsed && "lg:pointer-events-none lg:translate-x-[-6px] lg:opacity-0")}>
                   <Typography className="manus-brand text-[1.05rem] font-semibold leading-none tracking-[-0.03em]">
                     Ethos
                   </Typography>
@@ -666,7 +664,7 @@ export default function App() {
                 aria-label={
                   collapsed ? t.common.expand : t.common.collapse
                 }
-                className={cn("hidden lg:flex text-text-secondary hover:text-midground transition-all duration-300", collapsed && "lg:absolute lg:left-1/2 lg:-translate-x-1/2")}
+                className={cn("hidden lg:flex text-text-secondary hover:text-midground transition-[color,background,transform] duration-200", collapsed && "lg:absolute lg:left-1/2 lg:-translate-x-1/2")}
               >
                 {collapsed ? (
                   <PanelLeftOpen className="h-4 w-4" />

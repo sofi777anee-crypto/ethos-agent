@@ -143,7 +143,7 @@ export default function FilesPage() {
       setGroups((current) => current.map((group) => group.session.id === session.id ? { ...group, artifacts } : group));
       setLoadedSessions((current) => new Set(current).add(session.id));
     } catch (reason) {
-      showToast(`تعذر تحميل مخرجات المحادثة: ${reason}`, "error");
+      showToast(`تعذر تحميل مخرجات الChat: ${reason}`, "error");
     } finally { setLoadingSession(null); }
   };
 

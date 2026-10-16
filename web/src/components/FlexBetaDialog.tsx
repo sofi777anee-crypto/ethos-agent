@@ -151,7 +151,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
         setPendingConfirm({
           provider: targetProvider,
           model: targetModel,
-          message: response.confirm_message || response.warning || "هذا النموذج قد تكون تكلفته مرتفعة. هل تريد المتابعة؟",
+          message: response.confirm_message || response.warning || "هذا النموذج قد تكون تكلفته Highة. هل تريد المتابعة؟",
         });
         return;
       }
@@ -239,7 +239,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
                 {provider?.authenticated && !showKeyField && (
                   <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-300/60 bg-emerald-50 px-3 py-2.5 dark:border-emerald-300/20 dark:bg-emerald-300/[0.05]">
                     <span className="flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-100"><Check className="h-4 w-4" /> المزوّد جاهز للاستخدام</span>
-                    <button type="button" className="text-xs text-text-secondary underline underline-offset-2 hover:text-midground" onClick={() => setShowKeyField(true)}>تحديث المفتاح</button>
+                    <button type="button" className="text-xs text-text-secondary underline underline-offset-2 hover:text-midground" onClick={() => setShowKeyField(true)}>Refresh المفتاح</button>
                   </div>
                 )}
 
@@ -280,7 +280,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
 
       <ConfirmDialog
         open={Boolean(pendingConfirm)}
-        title="تأكيد اختيار نموذج مرتفع التكلفة"
+        title="تأكيد اختيار نموذج High التكلفة"
         description={pendingConfirm?.message}
         confirmLabel="متابعة"
         cancelLabel="إلغاء"

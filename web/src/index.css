@@ -4175,3 +4175,58 @@ html[dir="rtl"] {
 @keyframes ethos-execution-spin { to { transform: rotate(360deg); } }
 @keyframes ethos-execution-breathe { 0%, 100% { transform: scale(.82); opacity: .82; } 50% { transform: scale(1.1); opacity: 1; } }
 @media (max-width: 640px) { .ethos-execution-preview { padding-top: .8rem; } .ethos-execution-tool-card { left: .7rem; width: 9rem; } .ethos-execution-working { min-height: 3.35rem; } }
+
+/* Sidebar rail refinement: the compact state stays visually intentional while
+   preserving the same rhythm, hit targets, and motion as the full sidebar. */
+@media (min-width: 1024px) {
+  .manus-sidebar {
+    min-width: 16.75rem;
+    overflow: hidden;
+    transition: width .32s cubic-bezier(.23,1,.32,1), box-shadow .32s ease;
+  }
+  .manus-sidebar[class*="lg:w-14"] {
+    width: 4rem !important;
+    min-width: 4rem !important;
+    max-width: 4rem !important;
+    box-shadow: 4px 0 18px rgb(15 23 42 / 6%);
+  }
+  .manus-sidebar[class*="lg:w-14"] > div:first-child {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .manus-sidebar[class*="lg:w-14"] > div:first-child > div:first-child {
+    position: absolute;
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+  }
+  .manus-sidebar[class*="lg:w-14"] .manus-sidebar-nav {
+    padding-inline: .5rem;
+  }
+  .manus-sidebar[class*="lg:w-14"] .manus-sidebar-link {
+    width: 3rem;
+    min-height: 2.8rem;
+    justify-content: center;
+    margin-inline: auto;
+    padding-inline: 0;
+    border-radius: .8rem;
+    transition: background-color .2s ease, color .2s ease, transform .2s ease;
+  }
+  .manus-sidebar[class*="lg:w-14"] .manus-sidebar-link:hover {
+    transform: translateX(0) scale(1.04);
+  }
+  .manus-sidebar[class*="lg:w-14"] .manus-sidebar-link[aria-current="page"] {
+    box-shadow: 0 4px 12px rgb(14 165 233 / 14%);
+  }
+  .manus-sidebar[class*="lg:w-14"] .manus-sidebar-auth,
+  .manus-sidebar[class*="lg:w-14"] .manus-sidebar-section,
+  .manus-sidebar[class*="lg:w-14"] .manus-sidebar-kicker {
+    display: none !important;
+  }
+  .manus-sidebar[class*="lg:w-14"] > div:last-child {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .manus-sidebar,
+  .manus-sidebar * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}

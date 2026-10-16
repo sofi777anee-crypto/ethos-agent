@@ -19,30 +19,30 @@ export function isTechnicalProviderError(value: string): boolean {
     || /\bhttp\s*[45]\d{2}\b.{0,100}\b(?:gemini|google|anthropic|openai|provider)\b/i.test(value);
 }
 
-export function friendlyError(value: unknown, fallback = "حدثت مشكلة أثناء تنفيذ الطلب."): UserFacingError {
+export function friendlyError(value: unknown, fallback = "Something went wrong while processing the request."): UserFacingError {
   const technical = errorText(value);
   const normalized = technical.toLowerCase();
   let message = fallback;
   if (/\b404\b/.test(normalized) && (isTechnicalProviderError(technical) || /model[_ ]not[_ ]found/.test(normalized))) {
-    message = "لم يتمكن المزوّد من العثور على النموذج أو المورد المحدد. تأكد من تفعيل Flex لهذه المحادثة، واختر نموذجاً متاحاً من قائمة المزوّد. هذا الخطأ وحده لا يثبت أن مفتاح API غير صالح.";
+    message = "The provider could not find the requested model or resource. Enable Flex for this conversation and choose an available model. This error alone does not prove that the API key is invalid.";
   } else if (/\b(?:401|403)\b/.test(normalized) && (isTechnicalProviderError(technical) || /unauthorized|invalid[_ ]api[_ ]key/.test(normalized))) {
-    message = "لم يقبل المزوّد بيانات الاعتماد أو صلاحياتها. راجع إعداد مفتاح API في Flex ثم أعد المحاولة.";
+    message = "The provider rejected the credentials or permissions. Check the Flex API key and try again.";
   } else if (normalized.includes("youtube") || normalized.includes("transcript") || normalized.includes("subtitles")) {
-    message = "تعذر الوصول إلى نص الفيديو من المصدر الحالي. يمكنك تجربة مصدر آخر أو لصق النص يدويًا.";
+    message = "Could not access the video transcript from the current source. Try another source or paste the text manually.";
   } else if (normalized.includes("exa") || normalized.includes("search") || normalized.includes("api_key")) {
-    message = "تعذر تنفيذ البحث الخارجي لأن خدمة البحث غير متاحة في بيئة التشغيل الحالية.";
+    message = "Could not run external search because the search service is unavailable in the current environment.";
   } else if (normalized.includes("timeout") || normalized.includes("timed out")) {
-    message = "استغرق الطلب وقتًا أطول من المتوقع. تم إيقاف المحاولة ويمكنك إعادة الطلب لاحقًا.";
+    message = "The request took longer than expected. The attempt was stopped; you can try again later.";
   } else if (normalized.includes("permission") || normalized.includes("denied") || normalized.includes("forbidden")) {
-    message = "لا يملك الوكيل الإذن الكافي لتنفيذ هذه الخطوة. راجع الصلاحيات ثم أعد المحاولة.";
+    message = "The agent does not have enough permission to perform this step. Check permissions and try again.";
   } else if (normalized.includes("connect") || normalized.includes("websocket") || normalized.includes("gateway")) {
-    message = "تعذر الاتصال بـ Ethos حاليًا. تحقق من تشغيل الخدمة ثم أعد المحاولة.";
+    message = "Could not connect to Ethos. Check that the service is running and try again.";
   } else if (normalized.includes("attach") || normalized.includes("file")) {
-    message = "تعذر قراءة الملف أو إرفاقه. تحقق من نوع الملف وحجمه ثم أعد المحاولة.";
+    message = "Could not read file أو إرفاقه. تحقق من نوع الملف وحجمه ثم أعد المحاولة.";
   } else if (normalized.includes("copy")) {
-    message = "تعذر نسخ النص إلى الحافظة. يمكنك تحديد النص ونسخه يدويًا.";
+    message = "Could not copy the text to the clipboard. Select and copy it manually.";
   } else if (normalized.includes("interrupt") || normalized.includes("stop")) {
-    message = "تعذر إيقاف المهمة الآن. ستتوقف تلقائيًا عند انتهاء الخطوة الحالية.";
+    message = "Could not stop the task now. It will stop when the current step finishes.";
   }
   return { message, technical: technical && technical !== message ? technical : undefined };
 }

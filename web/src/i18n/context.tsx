@@ -52,7 +52,7 @@ export const LOCALE_META: Record<Locale, { name: string }> = {
 };
 
 const SUPPORTED_LOCALES = Object.keys(LOCALE_LOADERS) as Locale[];
-const STORAGE_KEY = "ethos-locale";
+const STORAGE_KEY = "ethos-locale-v2";
 
 function isLocale(value: string): value is Locale {
   return (SUPPORTED_LOCALES as string[]).includes(value);

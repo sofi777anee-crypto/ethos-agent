@@ -36,7 +36,7 @@ export function AgenticApiDiscoveryPanel() {
       <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_12rem]">
         <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary" /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث عن بحث، scraping، MCP…" aria-label="البحث في دليل تكاملات الوكيل" className="pl-9" /></div>
         <Select value={category} onValueChange={(value) => setCategory(value as AgenticApiCategory | "all")} aria-label="تصفية فئة التكاملات">
-          <SelectOption value="all">كل الفئات</SelectOption>
+          <SelectOption value="all">All categories</SelectOption>
           {Object.entries(AGENTIC_API_CATEGORY_LABELS).map(([value, label]) => <SelectOption key={value} value={value}>{label}</SelectOption>)}
         </Select>
       </div>
@@ -44,13 +44,13 @@ export function AgenticApiDiscoveryPanel() {
         {filtered.map((entry) => <Card key={entry.id} className="border-border/80">
           <CardContent className="space-y-3 p-4">
             <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-medium text-sm">{entry.name}</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">{entry.description}</p></div><Badge tone={RISK_TONE[entry.risk]}>{AGENTIC_API_RISK_LABELS[entry.risk]} المخاطر</Badge></div>
-            <div className="flex flex-wrap gap-1.5"><Badge tone="outline">{AGENTIC_API_CATEGORY_LABELS[entry.category]}</Badge><Badge tone="outline">{entry.access.toUpperCase()}</Badge><Badge tone="outline">{entry.auth === "api_key" ? "API key" : entry.auth === "oauth" ? "OAuth" : "بدون مفتاح"}</Badge><Badge tone="outline">{entry.readOnly ? "قراءة فقط" : "قد ينشئ آثارًا"}</Badge></div>
+            <div className="flex flex-wrap gap-1.5"><Badge tone="outline">{AGENTIC_API_CATEGORY_LABELS[entry.category]}</Badge><Badge tone="outline">{entry.access.toUpperCase()}</Badge><Badge tone="outline">{entry.auth === "api_key" ? "API key" : entry.auth === "oauth" ? "OAuth" : "No key"}</Badge><Badge tone="outline">{entry.readOnly ? "Read-only" : "May create side effects"}</Badge></div>
             <p className="text-xs text-text-secondary">{entry.rationale}</p>
-            <a href={entry.providerUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-primary underline underline-offset-2">فتح المصدر والتفاصيل <ExternalLink className="h-3.5 w-3.5" /></a>
+            <a href={entry.providerUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-primary underline underline-offset-2">Open source and details <ExternalLink className="h-3.5 w-3.5" /></a>
           </CardContent>
         </Card>)}
       </div>
-      {filtered.length === 0 && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">لا توجد تكاملات مطابقة.</CardContent></Card>}
+      {filtered.length === 0 && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No matching integrations.</CardContent></Card>}
       <p className="text-[11px] text-muted-foreground">آخر مراجعة للروابط والبيانات: {AGENTIC_API_CATALOG_LAST_REVIEWED}. هذه القائمة لا تمثل اعتمادًا أمنيًا أو ضمان توفر من المزود.</p>
     </section>
   );

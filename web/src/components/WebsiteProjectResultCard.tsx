@@ -47,13 +47,13 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
   useEffect(() => {
     if (!selectedFile) return;
     let cancelled = false;
-    void websiteProjectsApi.readFile(project.id, selectedFile).then((result) => { if (!cancelled) setFileContent(result.content); }).catch(() => { if (!cancelled) setFileContent("تعذر قراءة الملف"); });
+    void websiteProjectsApi.readFile(project.id, selectedFile).then((result) => { if (!cancelled) setFileContent(result.content); }).catch(() => { if (!cancelled) setFileContent("Could not read file"); });
     return () => { cancelled = true; };
   }, [project.id, selectedFile]);
   useEffect(() => {
     if (!selectedFile || !compareVersion) { setCompareContent(""); return; }
     let cancelled = false;
-    void websiteProjectsApi.readFile(project.id, selectedFile, compareVersion).then((result) => { if (!cancelled) setCompareContent(result.content); }).catch(() => { if (!cancelled) setCompareContent("تعذر قراءة الإصدار"); });
+    void websiteProjectsApi.readFile(project.id, selectedFile, compareVersion).then((result) => { if (!cancelled) setCompareContent(result.content); }).catch(() => { if (!cancelled) setCompareContent("Could not read version"); });
     return () => { cancelled = true; };
   }, [project.id, selectedFile, compareVersion]);
   useEffect(() => {
@@ -74,7 +74,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
     if (!version || verificationLoading) return;
     setVerificationLoading(true);
     try { setVerificationReport(await websiteProjectsApi.getVerificationReport(project.id, version)); }
-    catch { setVerificationReport({ status: "failed", error: "تعذر تحميل تقرير التحقق." }); }
+    catch { setVerificationReport({ status: "failed", error: "تعذر تحميل Verification report." }); }
     finally { setVerificationLoading(false); }
   }
   async function saveSelectedFile() {
@@ -82,7 +82,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
     setSavingFile(true);
     setFileError(null);
     try { await websiteProjectsApi.writeFile(project.id, selectedFile, fileContent); onRefresh(); }
-    catch { setFileError("تعذر حفظ الملف. تحقق من الاتصال ثم حاول مرة أخرى."); }
+    catch { setFileError("Could not save the file. Check the connection and try again."); }
     finally { setSavingFile(false); }
   }
   async function copyShareLink() {
@@ -95,7 +95,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
   }
 
   return (
-    <section className="website-result-card" aria-label={`نتيجة إنشاء الموقع: ${project.name}`}>
+    <section className="website-result-card" aria-label={`Website generation result: ${project.name}`}>
       <header className="website-result-header">
         <div className="website-result-brand">
           <div className="website-result-icon" aria-hidden="true"><Globe className="h-5 w-5" /></div>
@@ -116,29 +116,29 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
       </div>
       {(project.last_good_version || project.queue_stats) ? <div className="mx-4 mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>آخر إصدار سليم: {project.last_good_version || "—"}</span>{project.queue_stats?.running ? <span className="rounded-full bg-blue-50 px-2 py-0.5 text-blue-700">Workers running: {project.queue_stats.running}</span> : null}{project.queue_stats?.queued ? <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700">Queued: {project.queue_stats.queued}</span> : null}{project.verification_comparison?.issues?.length ? <span className="text-red-600">{project.verification_comparison.issues.length} quality issue(s)</span> : null}</div> : null}
       {progress ? <div className="website-result-progress" role="status" aria-live="polite"><Loader2 className="h-4 w-4 animate-spin" /><span>{progress}</span></div> : null}
-      {project.generation_fallback ? <div className="website-result-fallback" role="status"><strong>معاينة احتياطية</strong><span>تعذر الوصول إلى مولّد المواقع؛ هذه المعاينة مرتبطة بطلبك وليست نتيجة التوليد الكامل.</span><small>أعد المحاولة بعد عودة خدمة التوليد أو اطلب تعديلاً محدداً.</small></div> : null}
-      {project.status === "Failed" && project.last_error ? <div className="website-result-error" role="alert"><strong>تعذر إكمال العملية</strong><span>{project.last_error}</span><small>راجع إعدادات النشر ثم اضغط Retry لإعادة المحاولة.</small></div> : null}
+      {project.generation_fallback ? <div className="website-result-fallback" role="status"><strong>Fallback preview</strong><span>تعذر الوصول إلى مولّد المواقع؛ هذه Preview مرتبطة بطلبك وليست نتيجة التوليد الكامل.</span><small>Retry when the generation service returns or request a specific change.</small></div> : null}
+      {project.status === "Failed" && project.last_error ? <div className="website-result-error" role="alert"><strong>Could not complete the operation</strong><span>{project.last_error}</span><small>Review publishing settings, then click Retry.</small></div> : null}
       {project.status === "Preview ready" || project.status === "Published" ? <div className="website-result-preview-wrap">
-        {previewUrl ? <iframe title={`معاينة ${project.name}`} src={previewUrl} className="website-result-preview" sandbox="allow-scripts allow-forms allow-popups" /> : <div className="website-result-preview-pending" role="status">جارٍ تأمين رابط المعاينة…</div>}
-      </div> : <div className="website-result-preview-wrap website-result-preview-pending" role="status">ستظهر المعاينة بعد اكتمال البناء.</div>}
+        {previewUrl ? <iframe title={`معاينة ${project.name}`} src={previewUrl} className="website-result-preview" sandbox="allow-scripts allow-forms allow-popups" /> : <div className="website-result-preview-pending" role="status">جارٍ تأمين رابط Preview…</div>}
+      </div> : <div className="website-result-preview-wrap website-result-preview-pending" role="status">ستظهر Preview بعد اكتمال البناء.</div>}
       {events.length ? <details className="mx-4 my-3 rounded-xl border border-border/60 bg-card/70" open={project.job_status === "running" || project.job_status === "cancelling"}>
-        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium"><Clock3 className="h-4 w-4 text-blue-600" />سجل تنفيذ المهمة<span className="ms-auto text-xs text-muted-foreground">{events.length} أحداث</span></summary>
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium"><Clock3 className="h-4 w-4 text-blue-600" />Task execution log<span className="ms-auto text-xs text-muted-foreground">{events.length} events</span></summary>
         <ol className="grid gap-2 border-t border-border/60 px-3 py-3">
           {events.slice(-12).map((event) => <li key={event.id} className="flex gap-2 text-xs"><span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-blue-500" /><span className="min-w-0 flex-1"><strong className="block font-medium">{event.message}</strong><span className="text-muted-foreground">{event.phase || event.event_type} · {new Date(event.created_at * 1000).toLocaleTimeString()}</span></span></li>)}
         </ol>
       </details> : null}
       {verificationReport ? <details className="mx-4 my-3 rounded-xl border border-border/60 bg-card/70" open>
-        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium"><Eye className="h-4 w-4 text-blue-600" />تقرير التحقق<span className={cn("ms-auto text-xs", verificationReport.status === "passed" ? "text-emerald-600" : "text-red-600")}>{verificationReport.status === "passed" ? "نجح" : "فشل"}</span></summary>
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium"><Eye className="h-4 w-4 text-blue-600" />Verification report<span className={cn("ms-auto text-xs", verificationReport.status === "passed" ? "text-emerald-600" : "text-red-600")}>{verificationReport.status === "passed" ? "Passed" : "Failed"}</span></summary>
         <div className="grid gap-3 border-t border-border/60 px-3 py-3 text-xs">
           {verificationReport.error ? <p className="text-red-600">{verificationReport.error}</p> : null}
           {verificationReport.performance ? <p className="text-muted-foreground">{verificationReport.performance.ttfb_ms !== undefined ? `زمن الاستجابة ${verificationReport.performance.ttfb_ms}ms` : ""}{verificationReport.performance.body_bytes !== undefined ? ` · حجم الصفحة ${Math.round(verificationReport.performance.body_bytes / 1024)}KB` : ""}{verificationReport.performance.total_asset_bytes !== undefined ? ` · الأصول ${Math.round(verificationReport.performance.total_asset_bytes / 1024)}KB` : ""}{verificationReport.performance.request_count_estimate !== undefined ? ` · الطلبات ${verificationReport.performance.request_count_estimate}` : ""}</p> : null}
           {verificationReport.performance?.recommendations?.length ? <ul className="list-disc ps-5 text-amber-600">{verificationReport.performance.recommendations.map((recommendation) => <li key={recommendation}>{recommendation}</li>)}</ul> : null}
-          {verificationReport.published ? <p className={verificationReport.published.status === "passed" ? "text-emerald-600" : "text-red-600"}>النسخة المنشورة: {verificationReport.published.status === "passed" ? "نجحت" : "فشلت"}{verificationReport.published.performance?.ttfb_ms !== undefined ? ` · ${verificationReport.published.performance.ttfb_ms}ms` : ""}</p> : null}
-          <div className="grid gap-3 sm:grid-cols-2">{Object.entries(verificationReport.viewports || {}).map(([name, result]) => <figure key={name} className="overflow-hidden rounded-lg border border-border/60"><img src={websiteProjectsApi.verificationUrl(project.id, version, `${name}.png`, previewTicket)} alt={`نتيجة فحص ${name}`} className="w-full" /><figcaption className="px-2 py-1">{name === "mobile" ? "هاتف" : "سطح المكتب"} · {result.status}{result.quality?.warnings.length ? <span className="block text-amber-600">{result.quality.warnings.join(" · ")}</span> : null}</figcaption></figure>)}</div>
+          {verificationReport.published ? <p className={verificationReport.published.status === "passed" ? "text-emerald-600" : "text-red-600"}>Published version: {verificationReport.published.status === "passed" ? "Passedت" : "Failedت"}{verificationReport.published.performance?.ttfb_ms !== undefined ? ` · ${verificationReport.published.performance.ttfb_ms}ms` : ""}</p> : null}
+          <div className="grid gap-3 sm:grid-cols-2">{Object.entries(verificationReport.viewports || {}).map(([name, result]) => <figure key={name} className="overflow-hidden rounded-lg border border-border/60"><img src={websiteProjectsApi.verificationUrl(project.id, version, `${name}.png`, previewTicket)} alt={`نتيجة فحص ${name}`} className="w-full" /><figcaption className="px-2 py-1">{name === "mobile" ? "Mobile" : "Desktop"} · {result.status}{result.quality?.warnings.length ? <span className="block text-amber-600">{result.quality.warnings.join(" · ")}</span> : null}</figcaption></figure>)}</div>
         </div>
       </details> : null}
       <footer className="website-result-footer">
-        {project.files?.length ? <details className="website-files-panel"><summary><FileCode2 className="h-4 w-4" />Files and versions</summary><div className="website-files-list">{project.files.slice(0, 80).map((file) => <button type="button" key={file} onClick={() => { setSelectedFile(file); setFileError(null); }}>{file}</button>)}</div>{selectedFile ? <div className="website-editor"><textarea value={fileContent} onChange={(event) => setFileContent(event.target.value)} spellCheck={false} aria-label={`تحرير ${selectedFile}`} /><button type="button" onClick={() => void saveSelectedFile()} disabled={savingFile || busy !== null}>{savingFile ? "Saving…" : "Save file"}</button>{fileError ? <span className="website-file-error" role="alert">{fileError}</span> : null}</div> : null}{selectedFile && project.versions.length > 1 ? <div className="website-compare"><label>Compare with <select value={compareVersion} onChange={(event) => setCompareVersion(event.target.value)}><option value="">Choose version</option>{project.versions.filter((item) => item !== project.active_version).map((item) => <option key={item} value={item}>{item}</option>)}</select></label>{compareVersion ? <div className="website-diff-grid"><div><strong>Current</strong><pre className="website-file-viewer">{fileContent}</pre></div><div><strong>{compareVersion}</strong><pre className="website-file-viewer">{compareContent}</pre></div></div> : null}</div> : null}<div className="website-version-list">{project.versions.map((item) => <button type="button" key={item} onClick={() => onRollback(item)} disabled={busy !== null || item === project.active_version}><Undo2 className="h-3.5 w-3.5" />{item === project.active_version ? `Active ${item}` : `Rollback ${item}`}</button>)}</div></details> : null}
+        {project.files?.length ? <details className="website-files-panel"><summary><FileCode2 className="h-4 w-4" />Files and versions</summary><div className="website-files-list">{project.files.slice(0, 80).map((file) => <button type="button" key={file} onClick={() => { setSelectedFile(file); setFileError(null); }}>{file}</button>)}</div>{selectedFile ? <div className="website-editor"><textarea value={fileContent} onChange={(event) => setFileContent(event.target.value)} spellCheck={false} aria-label={`Edit ${selectedFile}`} /><button type="button" onClick={() => void saveSelectedFile()} disabled={savingFile || busy !== null}>{savingFile ? "Saving…" : "Save file"}</button>{fileError ? <span className="website-file-error" role="alert">{fileError}</span> : null}</div> : null}{selectedFile && project.versions.length > 1 ? <div className="website-compare"><label>Compare with <select value={compareVersion} onChange={(event) => setCompareVersion(event.target.value)}><option value="">Choose version</option>{project.versions.filter((item) => item !== project.active_version).map((item) => <option key={item} value={item}>{item}</option>)}</select></label>{compareVersion ? <div className="website-diff-grid"><div><strong>Current</strong><pre className="website-file-viewer">{fileContent}</pre></div><div><strong>{compareVersion}</strong><pre className="website-file-viewer">{compareContent}</pre></div></div> : null}</div> : null}<div className="website-version-list">{project.versions.map((item) => <button type="button" key={item} onClick={() => onRollback(item)} disabled={busy !== null || item === project.active_version}><Undo2 className="h-3.5 w-3.5" />{item === project.active_version ? `Active ${item}` : `Rollback ${item}`}</button>)}</div></details> : null}
         <div className="website-result-actions">
           {project.status === "Preview ready" || project.status === "Published" ? <a href={previewUrl} target="_blank" rel="noreferrer" className="website-result-action website-result-action-primary"><Eye className="h-4 w-4" />Open preview</a> : null}
           {project.status === "Preview ready" || project.status === "Published" ? <button type="button" className="website-result-action website-result-action-share" onClick={() => void copyShareLink()} disabled={!shareUrl}>{shareCopied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}{shareCopied ? "Copied temporary link" : "Copy temporary link"}</button> : null}

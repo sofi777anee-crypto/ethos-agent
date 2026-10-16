@@ -37,7 +37,7 @@ describe("Ethos chat UI contract", () => {
   it("keeps website creation in chat instead of the sidebar", () => {
     expect(app).not.toContain('{ path: "/website-builder", label: "إنشاء موقع"');
     expect(app).not.toContain('"/website-builder": WebsiteBuilderPage');
-    expect(page).toContain('aria-label="إنشاء موقع"');
+    expect(page).toContain('aria-label="Create website"');
     expect(page).toContain("classifyTaskIntent");
     expect(page).toContain("intent.route === \"website\"");
     expect(page).toContain("!createNewProject && websiteProject");
@@ -96,7 +96,7 @@ describe("Ethos chat UI contract", () => {
     expect(page).toContain('on<EventPayload>("approval.request"')
     expect(page).toContain('gateway.request("approval.respond"')
     expect(page).toContain('className="ethos-approval-prompt"')
-    expect(page).toContain("موافقة مرة واحدة")
+    expect(page).toContain("Approve once")
     expect(styles).toContain(".ethos-approval-prompt")
     expect(styles).toContain("position: sticky")
     expect(styles).toContain("max-height: min(48vh, 27rem)")
@@ -141,25 +141,25 @@ describe("Ethos chat UI contract", () => {
     expect(page).toContain('discardCheckpointOnCompletionRef.current = true');
     expect(page).toContain('status: "paused"');
     expect(page).toContain('activeGateway.request("session.interrupt", { session_id: sessionId })');
-    expect(page).toContain('aria-label="إيقاف المهمة مؤقتًا"');
-    expect(page).toContain('aria-label="إلغاء المهمة نهائيًا"');
+    expect(page).toContain('aria-label="Pause task"');
+    expect(page).toContain('aria-label="Cancel task permanently"');
   });
 
   it("offers an accessible reconnect action when the gateway fails", () => {
     expect(page).toContain('className="ethos-error" role="alert"');
     expect(page).toContain('connection === "error"');
     expect(page).toContain("reconnectGateway");
-    expect(page).toContain('aria-label="إعادة الاتصال بـ Ethos"');
+    expect(page).toContain('aria-label="Reconnect to Ethos"');
     expect(page).toContain("lastConnectedAt");
     expect(page).toContain("reconnectAttempts");
   });
 
   it("exposes a measurable execution timeline with failed-step recovery", () => {
     expect(page).toContain("ethos-timeline-overview");
-    expect(page).toContain("completed}/{tools.length} مكتملة");
+    expect(page).toContain("completed}/{tools.length} completed");
     expect(page).toContain("formatDuration(tool.durationMs, tool.startedAt)");
     expect(page).toContain("onRetryFailed");
-    expect(page).toContain("إعادة محاولة المهمة من هذه الخطوة");
+    expect(page).toContain("Retry task from this step");
     expect(styles).toContain(".ethos-timeline-retry");
   });
 
@@ -183,7 +183,7 @@ describe("Ethos chat UI contract", () => {
     expect(page).toContain('if (current.status === "Paused") return current;');
     expect(page).toContain('if (generated.status === "Paused")');
     expect(page).toContain('if (built.status === "Paused")');
-    expect(page).toContain("اضغط Resume للمتابعة");
+    expect(page).toContain("Click Resume to continue");
   });
 
   it("waits for a synchronous preview build from the result card", () => {
@@ -192,7 +192,7 @@ describe("Ethos chat UI contract", () => {
   });
 
   it("advances a completed Draft generation into the build stage", () => {
-    expect(page).toContain('current.status === "Draft" && progress.includes("ينشئ الملفات")');
+    expect(page).toContain('current.status === "Draft" && progress.includes("Creating files")');
   });
 
   it("supports accessible multi-file attachments with visible upload progress", () => {
@@ -207,10 +207,10 @@ describe("Ethos chat UI contract", () => {
   });
 
   it("keeps the composer keyboard and screen-reader friendly", () => {
-    expect(page).toContain('aria-label="رسالة الوكيل"');
+    expect(page).toContain('aria-label="Agent message"');
     expect(page).toContain('aria-describedby="ethos-composer-help"');
     expect(page).toContain('id="ethos-composer-help"');
-    expect(page).toContain("Enter للإرسال، و Shift+Enter لسطر جديد");
+    expect(page).toContain("Enter to send, Shift+Enter for a new line");
     expect(styles).toContain(".ethos-composer textarea:focus-visible");
     expect(styles).toContain("@media (prefers-reduced-motion: reduce)");
   });

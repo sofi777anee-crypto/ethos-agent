@@ -26,7 +26,7 @@ export const AGENTIC_API_CATALOG: AgenticApiCatalogEntry[] = [
     id: "academic-research-mcp",
     name: "Academic Research MCP",
     category: "research",
-    description: "بحث أكاديمي عبر arXiv وOpenAlex وCrossref وأدوات مصادر علمية.",
+    description: "Academic research عبر arXiv وOpenAlex وCrossref وأدوات مصادر علمية.",
     providerUrl: "https://apify.com/nexgendata/academic-research-mcp-server",
     access: "mcp",
     auth: "api_key",
@@ -38,7 +38,7 @@ export const AGENTIC_API_CATALOG: AgenticApiCatalogEntry[] = [
     id: "github-repository-intelligence",
     name: "GitHub Repository Intelligence",
     category: "research",
-    description: "استخراج بيانات المستودعات وREADME والتوثيق عبر GitHub API.",
+    description: "Data extraction المستودعات وREADME والتوثيق عبر GitHub API.",
     providerUrl: "https://apify.com/benthepythondev/github-repository-intelligence",
     access: "apify",
     auth: "api_key",
@@ -50,7 +50,7 @@ export const AGENTIC_API_CATALOG: AgenticApiCatalogEntry[] = [
     id: "agentic-crawler",
     name: "Agentic Crawler",
     category: "scraping",
-    description: "زحف ذكي للمواقع واستخراج بيانات منظمة من وصف طبيعي.",
+    description: "زحف ذكي للمواقع وData extraction منظمة من وصف طبيعي.",
     providerUrl: "https://apify.com/hpix/agentic-crawler",
     access: "apify",
     auth: "api_key",
@@ -92,7 +92,7 @@ export const AGENTIC_API_CATALOG: AgenticApiCatalogEntry[] = [
     auth: "api_key",
     risk: "medium",
     readOnly: true,
-    rationale: "مفيد لمراقبة السوق، لكنه يحتاج مراجعة شروط الاستخدام والبيانات الشخصية.",
+    rationale: "مفيد لMonitoring السوق، لكنه يحتاج مراجعة شروط الاستخدام والبيانات الشخصية.",
   },
   {
     id: "ai-image-generator-mcp",
@@ -116,7 +116,7 @@ export const AGENTIC_API_CATALOG: AgenticApiCatalogEntry[] = [
     auth: "api_key",
     risk: "medium",
     readOnly: true,
-    rationale: "قد يضيف ميزة مراقبة SEO وظهور العلامة بعد تدقيق التكلفة والخصوصية.",
+    rationale: "قد يضيف ميزة Monitoring SEO وظهور العلامة بعد تدقيق التكلفة والخصوصية.",
   },
   {
     id: "remotive-jobs-intelligence",
@@ -128,7 +128,7 @@ export const AGENTIC_API_CATALOG: AgenticApiCatalogEntry[] = [
     auth: "api_key",
     risk: "low",
     readOnly: true,
-    rationale: "مثال منخفض المخاطر لتدفق بحث منظم يمكن اختباره داخل الوكيل.",
+    rationale: "مثال Low المخاطر لتدفق بحث منظم يمكن اختباره داخل الوكيل.",
   },
   {
     id: "google-news-scraper",
@@ -146,14 +146,14 @@ export const AGENTIC_API_CATALOG: AgenticApiCatalogEntry[] = [
 
 export const AGENTIC_API_CATEGORY_LABELS: Record<AgenticApiCategory, string> = {
   research: "بحث وتحليل",
-  scraping: "استخراج بيانات",
+  scraping: "Data extraction",
   mcp: "MCP",
   media: "وسائط",
-  monitoring: "مراقبة",
+  monitoring: "Monitoring",
 };
 
 export const AGENTIC_API_RISK_LABELS: Record<AgenticApiRisk, string> = {
-  low: "منخفض",
-  medium: "متوسط",
-  high: "مرتفع",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
 };
