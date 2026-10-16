@@ -4230,3 +4230,26 @@ html[dir="rtl"] {
   .manus-sidebar,
   .manus-sidebar * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/* The collapsed rail uses the brand mark as its reopen affordance instead of
+   exposing a generic panel icon. The mark remains a clear, compact target. */
+.ethos-collapsed-logo {
+  display: block;
+  border-radius: .7rem;
+  mix-blend-mode: multiply;
+}
+@media (min-width: 1024px) {
+  .manus-sidebar[class*="lg:w-14"] .manus-sidebar-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 1px solid #dbe4ee;
+    border-radius: .8rem;
+    background: #fff;
+    box-shadow: 0 3px 10px rgb(15 23 42 / 8%);
+  }
+  .manus-sidebar[class*="lg:w-14"] .manus-sidebar-icon:hover {
+    background: #f8fafc;
+    border-color: #94a3b8;
+    transform: scale(1.04);
+  }
+}

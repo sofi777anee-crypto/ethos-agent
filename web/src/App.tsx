@@ -41,7 +41,6 @@ import {
   Package,
   Plus,
   PanelLeftClose,
-  PanelLeftOpen,
   Puzzle,
   Radio,
   RotateCw,
@@ -625,7 +624,7 @@ export default function App() {
                   src="/ethos-logo.png"
                   alt=""
                   aria-hidden="true"
-                  className="h-[19px] w-6 shrink-0 object-contain"
+                  className={cn("h-[19px] w-6 shrink-0 object-contain transition-opacity duration-200", collapsed && "lg:opacity-0")}
                 />
                 <div className={cn("manus-brand-copy min-w-0 transition-[opacity,transform] duration-200 ease-out", collapsed && "lg:pointer-events-none lg:translate-x-[-6px] lg:opacity-0")}>
                   <Typography className="manus-brand text-[1.05rem] font-semibold leading-none tracking-[-0.03em]">
@@ -667,7 +666,11 @@ export default function App() {
                 className={cn("hidden lg:flex text-text-secondary hover:text-midground transition-[color,background,transform] duration-200", collapsed && "lg:absolute lg:left-1/2 lg:-translate-x-1/2")}
               >
                 {collapsed ? (
-                  <PanelLeftOpen className="h-4 w-4" />
+                  <img
+                    src="/ethos-logo.png"
+                    alt="Ethos"
+                    className="ethos-collapsed-logo h-7 w-7 object-contain"
+                  />
                 ) : (
                   <PanelLeftClose className="h-4 w-4" />
                 )}
