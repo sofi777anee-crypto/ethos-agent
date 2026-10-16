@@ -518,7 +518,7 @@ export function stageGetWindowsInto(
       install()
       bindingDirs = scanBindingDirs()
     }
-    if (bindingDirs.length === 0 && arch !== 'arm64') {
+    if (bindingDirs.length === 0 && arch !== 'arm64' && process.platform === 'win32') {
       const reason = installAttempted
         ? `native installer completed without producing a win32-${arch} binding under lib/binding`
         : `has no win32-${arch} prebuilt binding under lib/binding`
@@ -593,7 +593,9 @@ export function stageGetWindows(
     // so disable only window enumeration instead of failing the Desktop build.
     // Other Windows architectures and macOS have supported native payloads and
     // remain fail-closed so a broken package cannot ship silently.
-    const canDegrade = platform === 'linux' || (platform === 'win32' && arch === 'arm64')
+    const canDegrade =
+      platform === 'linux' ||
+      (platform === 'win32' && (arch === 'arm64' || process.platform !== 'win32'))
     if (canDegrade) {
       console.warn(
         `[stage-native-deps] get-windows not installed (optional dep skipped for ${platform}-${arch}); ` +

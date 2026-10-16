@@ -97,7 +97,7 @@ function PluginHubPanel() {
       await discoverRuntimePlugins()
       await loadAgentPlugins(requestGateway)
       await loadHub(true)
-      notify({ kind: 'success', title: `Plugins refreshed (${result.count})` })
+      notify({ kind: 'success', title: `Plugins refreshed (${result.count})`, message: 'The plugin inventory is up to date.' })
     } catch (error) {
       notifyError(error, 'Plugin rescan failed')
     } finally {
@@ -126,7 +126,7 @@ function PluginHubPanel() {
       }
       await savePluginProviders({ context_engine: contextEngine })
       await loadHub()
-      notify({ kind: 'success', title: 'Plugin providers saved' })
+      notify({ kind: 'success', title: 'Plugin providers saved', message: 'Provider settings were applied.' })
     } catch (error) {
       notifyError(error, 'Unable to save plugin providers')
     } finally {

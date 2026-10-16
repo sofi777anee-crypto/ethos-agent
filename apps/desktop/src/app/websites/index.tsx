@@ -66,7 +66,7 @@ export function WebsitesView() {
       const result = await action()
       setSelected(result)
       setProjects(current => current.map(project => project.id === result.id ? result : project))
-      notify({ kind: 'success', title: success })
+      notify({ kind: 'success', title: success, message: 'The website project was updated.' })
     } catch (error) {
       notifyError(error, 'Website operation failed')
     } finally {
@@ -83,7 +83,7 @@ export function WebsitesView() {
       setName('')
       setSelected(project)
       setProjects(current => [project, ...current])
-      notify({ kind: 'success', title: 'Website project created' })
+      notify({ kind: 'success', title: 'Website project created', message: 'Generation is starting.' })
       if (project.status === 'Draft') await act(() => generateWebsite(project.id, project.prompt, true), 'Website generation started')
     } catch (error) {
       notifyError(error, 'Unable to create website project')

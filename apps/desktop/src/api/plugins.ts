@@ -211,13 +211,17 @@ export interface MemorySetupResponse {
   }>
 }
 
-export function getPluginsHub(profile?: ProfileScope): Promise<PluginsHubResponse> {
-  return ethosApi<PluginsHubResponse>({ ...profileScoped(profile), path: '/api/dashboard/plugins/hub' })
+function profileName(scope?: ProfileScope): string | null {
+  return typeof scope === 'string' ? scope : scope?.profile ?? null
 }
 
-export function rescanDashboardPlugins(profile?: ProfileScope): Promise<{ count: number; ok: boolean }> {
+export function getPluginsHub(): Promise<PluginsHubResponse> {
+  return ethosApi<PluginsHubResponse>({ ...profileScoped(), path: '/api/dashboard/plugins/hub' })
+}
+
+export function rescanDashboardPlugins(): Promise<{ count: number; ok: boolean }> {
   return ethosApi<{ count: number; ok: boolean }>({
-    ...profileScoped(profile),
+    ...profileScoped(),
     path: '/api/dashboard/plugins/rescan'
   })
 }
@@ -227,7 +231,7 @@ export function savePluginProviders(
   profile?: ProfileScope
 ): Promise<{ ok: boolean }> {
   return ethosApi<{ ok: boolean }>({
-    ...profileScoped(profile),
+    ...profileScoped(profileName(profile)),
     path: '/api/dashboard/plugin-providers',
     method: 'PUT',
     body
@@ -236,7 +240,7 @@ export function savePluginProviders(
 
 export function getDashboardMemoryProviderConfig(provider: string, profile?: ProfileScope): Promise<DashboardMemoryConfig> {
   return ethosApi<DashboardMemoryConfig>({
-    ...profileScoped(profile),
+    ...profileScoped(profileName(profile)),
     path: `/api/memory/providers/${encodeURIComponent(provider)}/config`
   })
 }
@@ -247,7 +251,7 @@ export function updateDashboardMemoryProviderConfig(
   profile?: ProfileScope
 ): Promise<{ active: string; ok: boolean }> {
   return ethosApi<{ active: string; ok: boolean }>({
-    ...profileScoped(profile),
+    ...profileScoped(profileName(profile)),
     path: `/api/memory/providers/${encodeURIComponent(provider)}/config`,
     method: 'PUT',
     body: { values }
@@ -260,7 +264,7 @@ export function setupDashboardMemoryProvider(
   profile?: ProfileScope
 ): Promise<MemorySetupResponse> {
   return ethosApi<MemorySetupResponse>({
-    ...profileScoped(profile),
+    ...profileScoped(profileName(profile)),
     path: `/api/memory/providers/${encodeURIComponent(provider)}/setup`,
     method: 'POST',
     body: { values }
@@ -269,7 +273,7 @@ export function setupDashboardMemoryProvider(
 
 export function setDashboardMemoryProvider(provider: string, profile?: ProfileScope): Promise<{ active: string; ok: boolean }> {
   return ethosApi<{ active: string; ok: boolean }>({
-    ...profileScoped(profile),
+    ...profileScoped(profileName(profile)),
     path: '/api/memory/provider',
     method: 'PUT',
     body: { provider }
