@@ -1683,8 +1683,10 @@ export default function BubbleChatPage() {
       const stepText = `${name}${context ? ` — ${context}` : description ? ` — ${description}` : ""}`.replace(/\s+/g, " ").trim();
       saveProgress(`تشغيل الأداة: ${stepText}`);
       updateAssistant((message) => ({ ...message, progress: [...(message.progress ?? []), { text: `تشغيل الأداة: ${stepText}`, at: Date.now() }].slice(-40) }));
-      if (assistantContentRef.current.trim()) publishToolStart(tool);
-      else pendingToolStartsRef.current.push(tool);
+      // The tool event is the authoritative execution signal. Show the compact
+      // preview immediately, even when the gateway has not emitted a planning
+      // message yet.
+      publishToolStart(tool);
     });
     const offToolComplete = on<EventPayload>("tool.complete", (event) => {
       const result = textOf(event.payload?.summary || event.payload?.result_text || event.payload?.result);
