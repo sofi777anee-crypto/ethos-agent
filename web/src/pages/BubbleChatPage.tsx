@@ -757,19 +757,18 @@ function DetailPanel({ messages, mode, cwd, statusText, onClose }: { messages: M
 
 function PreviewPeek({ preview, onOpen }: { preview: PreviewState; onOpen: () => void }) {
   const thumbnail = preview.liveFrame || preview.screenshotUrl;
-  const Icon = preview.kind === "browser" ? Monitor : preview.kind === "file" ? FileText : Terminal;
-  const status = preview.live ? "جارٍ التنفيذ" : "اكتملت المعاينة";
-  const detail = preview.browserMetadata?.title || preview.filePath || preview.lines.at(-1) || "اضغط لفتح تفاصيل التنفيذ";
-  return <div className="ethos-preview-peek-wrap" dir="rtl">
-    <button type="button" className="ethos-preview-peek" onClick={onOpen} aria-label={`فتح معاينة التنفيذ: ${preview.title}`} title="فتح معاينة التنفيذ">
-      <span className={cn("ethos-preview-peek-thumb", preview.kind === "browser" && "is-browser", preview.live && "is-live")} aria-hidden="true">
-        {thumbnail ? <img src={thumbnail} alt="" /> : preview.kind === "file" && preview.lines.length > 0 ? <span className="ethos-preview-peek-lines">{preview.lines.slice(-3).join("\n")}</span> : <Icon className="h-4 w-4" />}
-      </span>
-      <span className="ethos-preview-peek-copy">
-        <span className="ethos-preview-peek-title"><strong>{preview.title || "تنفيذ الوكيل"}</strong><span className={cn("ethos-preview-peek-status", preview.live && "is-live")}>{status}</span></span>
-        <span className="ethos-preview-peek-snippet" dir="ltr">{detail}</span>
-      </span>
-      <ChevronDown className="ethos-preview-peek-open h-4 w-4" aria-hidden="true" />
+  const detail = preview.browserMetadata?.title || preview.filePath || preview.lines.at(-1) || "جارٍ تنفيذ الخطوة";
+  const toolLabel = preview.kind === "browser" ? "Browser" : preview.kind === "file" ? "File" : "MCP";
+  return <div className="ethos-execution-preview" dir="ltr">
+    <div className="ethos-execution-tool-card" aria-label={`تفاصيل أداة ${preview.title}`}>
+      <div className="ethos-execution-tool-top"><span className="ethos-execution-tool-badge">{toolLabel}</span><span className="ethos-execution-tool-name">{preview.title}</span></div>
+      <code className="ethos-execution-tool-args">{detail}</code>
+      <div className="ethos-execution-tool-result"><span>Result</span><strong>{preview.live ? "Running" : "Completed"}</strong></div>
+    </div>
+    <button type="button" className="ethos-execution-working" onClick={onOpen} aria-label={`فتح معاينة التنفيذ: ${preview.title}`} title="فتح معاينة التنفيذ">
+      <span className={cn("ethos-execution-orb", preview.live && "is-live")} aria-hidden="true">{thumbnail ? <img src={thumbnail} alt="" /> : null}</span>
+      <span className="ethos-execution-working-copy"><strong>{preview.live ? "Working" : "Completed"}</strong><span>{preview.live ? "Ethos is executing this task" : "اضغط لفتح تفاصيل التنفيذ"}</span></span>
+      <ChevronDown className="ethos-execution-open h-5 w-5" aria-hidden="true" />
     </button>
   </div>;
 }
