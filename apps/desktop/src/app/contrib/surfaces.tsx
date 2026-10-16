@@ -37,6 +37,12 @@ import type { SidebarActions, WiringActions } from './types'
 const ArtifactsView = lazy(async () => ({ default: (await import('../artifacts')).ArtifactsView }))
 const MessagingView = lazy(async () => ({ default: (await import('../messaging')).MessagingView }))
 const SkillsView = lazy(async () => ({ default: (await import('../skills')).SkillsView }))
+const TasksView = lazy(async () => ({ default: (await import('../tasks')).TasksView }))
+const LibraryView = lazy(async () => ({ default: (await import('../library')).LibraryView }))
+const PluginsView = lazy(async () => ({ default: (await import('../plugins')).PluginsView }))
+const DocsView = lazy(async () => ({ default: (await import('../docs')).DocsView }))
+const WebsitesView = lazy(async () => ({ default: (await import('../websites')).WebsitesView }))
+const AppsView = lazy(async () => ({ default: (await import('../apps')).AppsView }))
 
 export function LegacySessionRedirect() {
   const { sessionId } = useParams()
@@ -169,7 +175,14 @@ export const ChatRoutesSurface = memo(function ChatRoutesSurface({
       <Route element={chatView} path=":sessionId" />
       <Route element={page(<SkillsView setStatusbarItemGroup={setStatusbarItemGroup} />)} path="skills" />
       <Route element={page(<MessagingView setStatusbarItemGroup={setStatusbarItemGroup} />)} path="messaging" />
+      <Route element={page(<MessagingView setStatusbarItemGroup={setStatusbarItemGroup} />)} path="channels" />
       <Route element={page(<ArtifactsView setStatusbarItemGroup={setStatusbarItemGroup} />)} path="artifacts" />
+      <Route element={page(<TasksView />)} path="tasks" />
+      <Route element={page(<LibraryView />)} path="files" />
+      <Route element={page(<PluginsView />)} path="plugins" />
+      <Route element={page(<DocsView />)} path="docs" />
+      <Route element={page(<WebsitesView />)} path="websites" />
+      <Route element={page(<AppsView />)} path="apps" />
       <Route element={null} path="agents" />
       <Route element={null} path="command-center" />
       <Route element={null} path="cron" />

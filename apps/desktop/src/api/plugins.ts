@@ -2,7 +2,7 @@ import type { EthosConnection } from '@/global'
 import { reconnectBackoffDelayMs } from '@/lib/reconnect-backoff'
 import { RECONNECT_ATTEMPT_TIMEOUT_MS, withTimeout } from '@/lib/with-timeout'
 
-import { getApiRequestConnection, getApiRequestProfile, ethosApi, profileScoped } from './client'
+import { getApiRequestConnection, getApiRequestProfile, ethosApi, profileScoped, type ProfileScope } from './client'
 
 /** Resolve the ACTIVE backend's connection descriptor, (connectionId,
  *  profile)-scoped — mirroring how store/profile resolves $connection: a
@@ -143,4 +143,135 @@ export function pluginSocket(pluginId: string, path: string, onMessage: (data: u
     disposed = true
     socket?.close()
   }
+}
+
+export interface DashboardPluginRow {
+  auth_command: string
+  auth_required: boolean
+  can_remove: boolean
+  can_update_git: boolean
+  dashboard_manifest: unknown | null
+  description: string
+  has_dashboard_manifest: boolean
+  name: string
+  path: string
+  runtime_status: 'disabled' | 'enabled' | 'inactive'
+  source: string
+  user_hidden: boolean
+  version: string
+}
+
+export interface PluginsHubResponse {
+  orphan_dashboard_plugins: unknown[]
+  plugins: DashboardPluginRow[]
+  providers: {
+    context_engine: string
+    context_options: Array<{ description: string; name: string }>
+    memory_options: Array<{ description?: string; name: string; status?: string }>
+    memory_provider: string
+  }
+}
+
+export interface DashboardMemoryConfig {
+  fields: Array<{
+    description: string
+    key: string
+    kind: 'boolean' | 'integer' | 'number' | 'secret' | 'select' | 'text'
+    label: string
+    maximum?: number | null
+    minimum?: number | null
+    options: Array<{ description?: string; label: string; value: string }>
+    placeholder: string
+    required: boolean
+    url: string
+    value: boolean | number | string
+    when?: Record<string, boolean | number | string> | null
+  }>
+  label: string
+  name: string
+  setup?: {
+    dependencies_installed: boolean
+    external_dependencies: Array<{ check: string; install: string; name: string }>
+    pip_dependencies: string[]
+    required_env: string[]
+  }
+}
+
+export interface MemorySetupResponse {
+  ok: boolean
+  provider: string
+  results: Array<{
+    command: string
+    kind: string
+    name: string
+    returncode: number | null
+    status: string
+    stderr: string
+    stdout: string
+  }>
+}
+
+export function getPluginsHub(profile?: ProfileScope): Promise<PluginsHubResponse> {
+  return ethosApi<PluginsHubResponse>({ ...profileScoped(profile), path: '/api/dashboard/plugins/hub' })
+}
+
+export function rescanDashboardPlugins(profile?: ProfileScope): Promise<{ count: number; ok: boolean }> {
+  return ethosApi<{ count: number; ok: boolean }>({
+    ...profileScoped(profile),
+    path: '/api/dashboard/plugins/rescan'
+  })
+}
+
+export function savePluginProviders(
+  body: { context_engine?: string; memory_provider?: string },
+  profile?: ProfileScope
+): Promise<{ ok: boolean }> {
+  return ethosApi<{ ok: boolean }>({
+    ...profileScoped(profile),
+    path: '/api/dashboard/plugin-providers',
+    method: 'PUT',
+    body
+  })
+}
+
+export function getDashboardMemoryProviderConfig(provider: string, profile?: ProfileScope): Promise<DashboardMemoryConfig> {
+  return ethosApi<DashboardMemoryConfig>({
+    ...profileScoped(profile),
+    path: `/api/memory/providers/${encodeURIComponent(provider)}/config`
+  })
+}
+
+export function updateDashboardMemoryProviderConfig(
+  provider: string,
+  values: Record<string, unknown>,
+  profile?: ProfileScope
+): Promise<{ active: string; ok: boolean }> {
+  return ethosApi<{ active: string; ok: boolean }>({
+    ...profileScoped(profile),
+    path: `/api/memory/providers/${encodeURIComponent(provider)}/config`,
+    method: 'PUT',
+    body: { values }
+  })
+}
+
+export function setupDashboardMemoryProvider(
+  provider: string,
+  values: Record<string, unknown> = {},
+  profile?: ProfileScope
+): Promise<MemorySetupResponse> {
+  return ethosApi<MemorySetupResponse>({
+    ...profileScoped(profile),
+    path: `/api/memory/providers/${encodeURIComponent(provider)}/setup`,
+    method: 'POST',
+    body: { values }
+  })
+}
+
+export function setDashboardMemoryProvider(provider: string, profile?: ProfileScope): Promise<{ active: string; ok: boolean }> {
+  return ethosApi<{ active: string; ok: boolean }>({
+    ...profileScoped(profile),
+    path: '/api/memory/provider',
+    method: 'PUT',
+    body: { provider }
+  })
 }

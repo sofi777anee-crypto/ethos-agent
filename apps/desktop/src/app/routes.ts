@@ -13,12 +13,19 @@ export const COMMAND_CENTER_ROUTE = '/command-center'
 export const SESSION_IMPORT_ROUTE = '/session-import'
 export const SKILLS_ROUTE = '/skills'
 export const MESSAGING_ROUTE = '/messaging'
+export const CHANNELS_ROUTE = '/channels'
 export const WEBHOOKS_ROUTE = '/webhooks'
 export const ARTIFACTS_ROUTE = '/artifacts'
 export const CRON_ROUTE = '/cron'
 export const PROFILES_ROUTE = '/profiles'
 export const AGENTS_ROUTE = '/agents'
 export const STARMAP_ROUTE = '/starmap'
+export const TASKS_ROUTE = '/tasks'
+export const LIBRARY_ROUTE = '/files'
+export const PLUGINS_ROUTE = '/plugins'
+export const DOCS_ROUTE = '/docs'
+export const WEBSITES_ROUTE = '/websites'
+export const APPS_ROUTE = '/apps'
 
 export type AppView =
   | 'session-import'
@@ -26,7 +33,11 @@ export type AppView =
   | 'artifacts'
   | 'chat'
   | 'command-center'
+  | 'channels'
   | 'cron'
+  | 'docs'
+  | 'websites'
+  | 'apps'
   // A contributed (plugin) full page at its own route — NOT chat. Without this
   // distinction contributed paths fell through appViewForPath's 'chat' default,
   // so the sidebar kept a session highlighted and the titlebar kept the
@@ -37,6 +48,9 @@ export type AppView =
   | 'settings'
   | 'skills'
   | 'starmap'
+  | 'tasks'
+  | 'library'
+  | 'plugins'
   | 'webhooks'
 
 export type AppRouteId =
@@ -44,13 +58,20 @@ export type AppRouteId =
   | 'agents'
   | 'artifacts'
   | 'command-center'
+  | 'channels'
   | 'cron'
+  | 'docs'
+  | 'websites'
+  | 'apps'
   | 'messaging'
   | 'new'
   | 'profiles'
   | 'settings'
   | 'skills'
   | 'starmap'
+  | 'tasks'
+  | 'library'
+  | 'plugins'
   | 'webhooks'
 
 export interface AppRoute {
@@ -66,12 +87,19 @@ export const APP_ROUTES = [
   { id: 'command-center', path: COMMAND_CENTER_ROUTE, view: 'command-center' },
   { id: 'skills', path: SKILLS_ROUTE, view: 'skills' },
   { id: 'messaging', path: MESSAGING_ROUTE, view: 'messaging' },
+  { id: 'channels', path: CHANNELS_ROUTE, view: 'messaging' },
   { id: 'webhooks', path: WEBHOOKS_ROUTE, view: 'webhooks' },
   { id: 'artifacts', path: ARTIFACTS_ROUTE, view: 'artifacts' },
   { id: 'cron', path: CRON_ROUTE, view: 'cron' },
+  { id: 'docs', path: DOCS_ROUTE, view: 'docs' },
+  { id: 'websites', path: WEBSITES_ROUTE, view: 'websites' },
+  { id: 'apps', path: APPS_ROUTE, view: 'apps' },
   { id: 'profiles', path: PROFILES_ROUTE, view: 'profiles' },
   { id: 'agents', path: AGENTS_ROUTE, view: 'agents' },
-  { id: 'starmap', path: STARMAP_ROUTE, view: 'starmap' }
+  { id: 'starmap', path: STARMAP_ROUTE, view: 'starmap' },
+  { id: 'tasks', path: TASKS_ROUTE, view: 'tasks' },
+  { id: 'library', path: LIBRARY_ROUTE, view: 'library' },
+  { id: 'plugins', path: PLUGINS_ROUTE, view: 'plugins' }
 ] as const satisfies readonly AppRoute[]
 
 const APP_VIEW_BY_PATH = new Map<string, AppView>(APP_ROUTES.map(route => [route.path, route.view]))

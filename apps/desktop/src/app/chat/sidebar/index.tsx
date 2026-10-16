@@ -137,12 +137,18 @@ import { $sidebarSessionRankIds } from '@/store/sidebar-sort'
 import {
   type AppView,
   ARTIFACTS_ROUTE,
+  CHANNELS_ROUTE,
+  DOCS_ROUTE,
+  WEBSITES_ROUTE,
+  APPS_ROUTE,
   CRON_ROUTE,
-  MESSAGING_ROUTE,
+  LIBRARY_ROUTE,
+  PLUGINS_ROUTE,
   SESSION_IMPORT_ROUTE,
   SIDEBAR_NAV_AREA,
   type SidebarNavContribution,
-  SKILLS_ROUTE
+  SKILLS_ROUTE,
+  TASKS_ROUTE
 } from '../../routes'
 import type { SidebarNavItem } from '../../types'
 import { type NewSessionSplitHandler, startNewSessionDrag } from '../new-session-drag'
@@ -207,10 +213,10 @@ const SIDEBAR_NAV: SidebarNavItem[] = [
     keybindActionId: 'nav.skills'
   },
   {
-    id: 'messaging',
+    id: 'channels',
     label: '',
     icon: props => <Codicon name="comment" {...props} />,
-    route: MESSAGING_ROUTE,
+    route: CHANNELS_ROUTE,
     keybindActionId: 'nav.messaging'
   },
   {
@@ -219,6 +225,42 @@ const SIDEBAR_NAV: SidebarNavItem[] = [
     icon: props => <Codicon name="files" {...props} />,
     route: ARTIFACTS_ROUTE,
     keybindActionId: 'nav.artifacts'
+  },
+  {
+    id: 'tasks',
+    label: '',
+    icon: props => <Codicon name="checklist" {...props} />,
+    route: TASKS_ROUTE
+  },
+  {
+    id: 'library',
+    label: '',
+    icon: props => <Codicon name="files" {...props} />,
+    route: LIBRARY_ROUTE
+  },
+  {
+    id: 'docs',
+    label: '',
+    icon: props => <Codicon name="book" {...props} />,
+    route: DOCS_ROUTE
+  },
+  {
+    id: 'websites',
+    label: '',
+    icon: props => <Codicon name="globe" {...props} />,
+    route: WEBSITES_ROUTE
+  },
+  {
+    id: 'apps',
+    label: '',
+    icon: props => <Codicon name="device-mobile" {...props} />,
+    route: APPS_ROUTE
+  },
+  {
+    id: 'plugins',
+    label: '',
+    icon: props => <Codicon name="extensions" {...props} />,
+    route: PLUGINS_ROUTE
   },
   {
     id: 'cron',
@@ -1502,7 +1544,14 @@ export function ChatSidebar({
                 const active =
                   (item.id === 'skills' && currentView === 'skills') ||
                   (item.id === 'messaging' && currentView === 'messaging') ||
+                  (item.id === 'channels' && currentView === 'messaging') ||
                   (item.id === 'artifacts' && currentView === 'artifacts') ||
+                  (item.id === 'tasks' && currentView === 'tasks') ||
+                  (item.id === 'library' && currentView === 'library') ||
+                  (item.id === 'docs' && currentView === 'docs') ||
+                  (item.id === 'websites' && currentView === 'websites') ||
+                  (item.id === 'apps' && currentView === 'apps') ||
+                  (item.id === 'plugins' && currentView === 'plugins') ||
                   (item.id === 'cron' && currentView === 'cron') ||
                   (item.id === 'session-import' && currentView === 'session-import') ||
                   // Contributed rows light up at their own route.

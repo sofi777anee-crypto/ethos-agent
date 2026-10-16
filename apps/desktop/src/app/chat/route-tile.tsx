@@ -13,19 +13,32 @@ import { ContribBoundary, ContribRender } from '@/contrib/react/boundary'
 import { useContributions } from '@/contrib/react/use-contributions'
 import { $routeTiles, closeRouteTile, type RouteTile } from '@/store/route-tiles'
 
-import { ARTIFACTS_ROUTE, contributedRoutes, MESSAGING_ROUTE, ROUTES_AREA, SKILLS_ROUTE } from '../routes'
+import { ARTIFACTS_ROUTE, CHANNELS_ROUTE, contributedRoutes, DOCS_ROUTE, LIBRARY_ROUTE, MESSAGING_ROUTE, PLUGINS_ROUTE, ROUTES_AREA, SKILLS_ROUTE, TASKS_ROUTE, WEBSITES_ROUTE, APPS_ROUTE } from '../routes'
 
 import { paneMirror } from './pane-mirror'
 
 const SkillsView = lazy(async () => ({ default: (await import('../skills')).SkillsView }))
 const MessagingView = lazy(async () => ({ default: (await import('../messaging')).MessagingView }))
 const ArtifactsView = lazy(async () => ({ default: (await import('../artifacts')).ArtifactsView }))
+const TasksView = lazy(async () => ({ default: (await import('../tasks')).TasksView }))
+const LibraryView = lazy(async () => ({ default: (await import('../library')).LibraryView }))
+const PluginsView = lazy(async () => ({ default: (await import('../plugins')).PluginsView }))
+const DocsView = lazy(async () => ({ default: (await import('../docs')).DocsView }))
+const WebsitesView = lazy(async () => ({ default: (await import('../websites')).WebsitesView }))
+const AppsView = lazy(async () => ({ default: (await import('../apps')).AppsView }))
 
 // Built-in page views + their pane titles, keyed by route.
 const BUILTIN_PAGES: Record<string, { render: () => ReactNode; title: string }> = {
   [ARTIFACTS_ROUTE]: { render: () => <ArtifactsView />, title: 'Artifacts' },
   [MESSAGING_ROUTE]: { render: () => <MessagingView />, title: 'Messaging' },
-  [SKILLS_ROUTE]: { render: () => <SkillsView />, title: 'Capabilities' }
+  [CHANNELS_ROUTE]: { render: () => <MessagingView />, title: 'Channels' },
+  [SKILLS_ROUTE]: { render: () => <SkillsView />, title: 'Capabilities' },
+  [TASKS_ROUTE]: { render: () => <TasksView />, title: 'Tasks' },
+  [LIBRARY_ROUTE]: { render: () => <LibraryView />, title: 'Library' },
+  [PLUGINS_ROUTE]: { render: () => <PluginsView />, title: 'Plugins' },
+  [DOCS_ROUTE]: { render: () => <DocsView />, title: 'Documentation' },
+  [WEBSITES_ROUTE]: { render: () => <WebsitesView />, title: 'Website Builder' },
+  [APPS_ROUTE]: { render: () => <AppsView />, title: 'App Builder' }
 }
 
 /** Humanize a route path into a tab title: `/my-atlas` → `My Atlas`. */

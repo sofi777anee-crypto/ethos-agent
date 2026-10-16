@@ -13,7 +13,7 @@ import { AlertTriangle, Save } from '@/lib/icons'
 import { resolveProfileColor } from '@/lib/profile-color'
 import { normalize } from '@/lib/text'
 import { notify, notifyError } from '@/store/notifications'
-import { $profileColors, profileLabel, refreshProfiles } from '@/store/profile'
+import { $activeProfile, $profileColors, profileLabel, refreshProfiles, switchProfile } from '@/store/profile'
 
 import { useRefreshHotkey } from '../hooks/use-refresh-hotkey'
 import {
@@ -226,6 +226,20 @@ function ProfileRow({
 function ProfileDetail({ profile }: { profile: ProfileInfo }) {
   const { t } = useI18n()
   const p = t.profiles
+  const activeProfile = useStore($activeProfile)
+  const [switching, setSwitching] = useState(false)
+
+  async function activate() {
+    setSwitching(true)
+    try {
+      await switchProfile(profile.name)
+      notify({ kind: 'success', title: 'Profile activated', message: profileLabel(profile) })
+    } catch (error) {
+      notifyError(error, 'Failed to activate profile')
+    } finally {
+      setSwitching(false)
+    }
+  }
 
   return (
     <PanelDetail>
@@ -234,6 +248,7 @@ function ProfileDetail({ profile }: { profile: ProfileInfo }) {
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-[0.95rem] font-semibold tracking-tight text-foreground">{profileLabel(profile)}</h3>
             {profile.is_default && <PanelPill tone="good">{p.defaultBadge}</PanelPill>}
+            {activeProfile === profile.name && <PanelPill tone="good">Active</PanelPill>}
             {profile.has_env && <PanelPill tone="muted">.env</PanelPill>}
           </div>
           <p
@@ -243,6 +258,8 @@ function ProfileDetail({ profile }: { profile: ProfileInfo }) {
             {displayPath(profile.path)}
           </p>
         </div>
+
+        {activeProfile !== profile.name && <Button disabled={switching} onClick={() => void activate()} size="sm">{switching ? 'Activating…' : 'Activate profile'}</Button>}
 
         <PanelMeta
           rows={[

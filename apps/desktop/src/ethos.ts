@@ -17,6 +17,7 @@ export {
 } from './api/client'
 export type { ProfileScope } from './api/client'
 export * from './api/config'
+export * from './api/apk-projects'
 export * from './api/cron'
 export * from './api/local-models'
 export * from './api/mcp'
@@ -27,7 +28,9 @@ export * from './api/profiles'
 export * from './api/sessions'
 export * from './api/skills'
 export * from './api/system'
+export * from './api/tasks'
 export * from './api/toolsets'
+export * from './api/website-projects'
 
 export type {
   ActionResponse,
