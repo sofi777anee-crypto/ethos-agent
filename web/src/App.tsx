@@ -77,31 +77,19 @@ import { ProfileScopeBanner } from "@/components/ProfileScopeBanner";
 import { MemoryPressureBanner } from "@/components/MemoryPressureBanner";
 import { useSystemActions } from "@/contexts/useSystemActions";
 import type { SystemAction } from "@/contexts/system-actions-context";
-// Route pages are lazy-loaded so the initial dashboard shell does not pay for
-// every admin surface (and heavy deps like xterm) up front.
-const DocsPage = lazy(() => import("@/pages/DocsPage"));
-const FilesPage = lazy(() => import("@/pages/FilesPage"));
-const SessionsPage = lazy(() => import("@/pages/SessionsPage"));
-const CronPage = lazy(() => import("@/pages/CronPage"));
-const TasksPage = lazy(() => import("@/pages/TasksPage"));
-const ProfilesPage = lazy(() => import("@/pages/ProfilesPage"));
-const ProfileBuilderPage = lazy(() => import("@/pages/ProfileBuilderPage"));
-const SkillsPage = lazy(() => import("@/pages/SkillsPage"));
-const PluginsPage = lazy(() => import("@/pages/PluginsPage"));
-const ChannelsPage = lazy(() => import("@/pages/ChannelsPage"));
 const ChatPage = lazy(() => import("@/pages/ChatPage"));
-const BubbleChatPage = lazy(() => import("@/pages/BubbleChatPage"));
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { useI18n } from "@/i18n";
 import type { Translations } from "@/i18n/types";
-import { PluginPage, PluginSlot, usePlugins } from "@/plugins";
+import { PluginSlot, usePlugins } from "@/plugins";
 import type { PluginManifest } from "@/plugins";
 import { useTheme } from "@/themes";
 import { isDashboardEmbeddedChatEnabled } from "@/lib/dashboard-flags";
 import { latchChatActivation } from "@/lib/chat-activation";
 import { api } from "@/lib/api";
 import type { SessionInfo, StatusResponse, UpdateCheckResponse } from "@/lib/api";
+import { BUILTIN_ROUTES_CORE, buildRoutes, ChatRouteSink } from "@/app-routes";
 
 function RouteFallback({ label = "Loading…" }: { label?: string }) {
   return (
@@ -118,69 +106,11 @@ function RouteFallback({ label = "Loading…" }: { label?: string }) {
   );
 }
 
-function RootRedirect() {
-  return <Navigate to="/chat-bubbles" replace />;
-}
-
 function UnknownRouteFallback({ pluginsLoading }: { pluginsLoading: boolean }) {
   if (pluginsLoading) {
     // Render nothing during the plugin-load window — a spinner here would just flash.
     return null;
   }
-  return <Navigate to="/chat-bubbles" replace />;
-}
-
-/**
- * Built-in routes except /chat.  Chat is rendered persistently (outside
- * <Routes>) when embedded — see the persistent chat host block rendered
- * inline near the bottom of this file — so the PTY child, WebSocket,
- * and xterm instance survive when the user visits another tab and comes
- * back.  A `display:none` toggle hides the terminal without unmounting.
- * The host itself is still deferred until the first /chat visit so the
- * xterm chunk is not downloaded on unrelated pages.  Routing still owns
- * the URL so /chat deep-links, browser back/forward, and nav highlight
- * keep working.
- */
-const BUILTIN_ROUTES_CORE: Record<string, ComponentType> = {
-  "/": RootRedirect,
-  "/sessions": SessionsPage,
-  "/files": FilesPage,
-  "/cron": CronPage,
-  "/tasks": TasksPage,
-  "/skills": SkillsPage,
-  "/plugins": PluginsPage,
-  "/channels": ChannelsPage,
-  "/profiles": ProfilesPage,
-  "/profiles/new": ProfileBuilderPage,
-  "/docs": DocsPage,
-  "/chat-bubbles": BubbleChatPage,
-};
-
-// The shipped dashboard is a product surface, not an admin console. Keep the
-// internal routes out of the SPA route table entirely so a guessed URL cannot
-// load an administrative page or a plugin override can resurrect one.
-const BLOCKED_PRODUCT_PATHS = new Set([
-  "/analytics",
-  "/config",
-  "/env",
-  "/logs",
-  "/mcp",
-  "/models",
-  "/pairing",
-  "/system",
-  "/webhooks",
-]);
-
-function isProductPath(path: string): boolean {
-  const normalized = `/${path.replace(/^\/+/, "").replace(/\/+$/, "")}`;
-  return !BLOCKED_PRODUCT_PATHS.has(normalized);
-}
-
-// Route placeholder for /chat.  The persistent ChatPage host (rendered
-// outside <Routes> when embedded chat is on) paints on top; this empty
-// element just claims the path so the `*` catch-all redirect doesn't
-// fire when the user navigates to /chat.
-function ChatRouteSink() {
   return <Navigate to="/chat-bubbles" replace />;
 }
 
@@ -277,59 +207,6 @@ function partitionSidebarNav(
     else pluginItems.push(item);
   }
   return { coreItems, pluginItems };
-}
-
-function buildRoutes(
-  builtinRoutes: Record<string, ComponentType>,
-  manifests: PluginManifest[],
-): Array<{
-  key: string;
-  path: string;
-  element: ReactNode;
-}> {
-  const byOverride = new Map<string, PluginManifest>();
-  const addons: PluginManifest[] = [];
-
-  for (const m of manifests) {
-    if (m.tab.override) {
-      byOverride.set(m.tab.override, m);
-    } else {
-      addons.push(m);
-    }
-  }
-
-  const routes: Array<{
-    key: string;
-    path: string;
-    element: ReactNode;
-  }> = [];
-
-  for (const [path, Component] of Object.entries(builtinRoutes)) {
-    const om = byOverride.get(path);
-    if (om) {
-      routes.push({
-        key: `override:${om.name}`,
-        path,
-        element: <PluginPage name={om.name} />,
-      });
-    } else {
-      routes.push({ key: `builtin:${path}`, path, element: <Component /> });
-    }
-  }
-
-  for (const m of addons) {
-    if (m.tab.hidden) continue;
-    if (m.tab.path === "/plugins") continue;
-    if (!isProductPath(m.tab.path)) continue;
-    if (builtinRoutes[m.tab.path]) continue;
-    routes.push({
-      key: `plugin:${m.name}`,
-      path: m.tab.path,
-      element: <PluginPage name={m.name} />,
-    });
-  }
-
-  return routes;
 }
 
 const SIDEBAR_COLLAPSED_KEY = "ethos-sidebar-collapsed";
