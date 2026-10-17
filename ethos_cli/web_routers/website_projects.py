@@ -599,6 +599,22 @@ def _record_project_event(project: Path, event_type: str, message: str, *, phase
         website_job_queue.record_event(str(job_id), event_type, message, phase=phase, details=details)
 
 
+def _record_job_timeline(job_ref: dict[str, str | None], timeline: dict[str, Any]) -> None:
+    job_id = job_ref.get("id")
+    if not job_id:
+        return
+    status = str(timeline.get("status") or "running")
+    name = str(timeline.get("name") or "Project step")
+    message = str(timeline.get("description") or name)
+    website_job_queue.record_event(
+        job_id,
+        "timeline_step",
+        message,
+        phase=status,
+        details={"timeline": timeline},
+    )
+
+
 def _repair_preview_with_opencode(project: Path, failure: str, cancel_event: threading.Event | None) -> None:
     if cancel_event is not None and cancel_event.is_set():
         raise RuntimeError("Website job cancelled")
@@ -659,7 +675,17 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
         raise HTTPException(404, "Website project not found")
     meta.update(status="Generating", phase="analyzing", progress=5, updated_at=time.time(), last_error=None)
     _write_meta(project, meta)
+    job_ref: dict[str, str | None] = {"id": None}
+
+    def record_worker_event(activity: dict[str, Any]) -> None:
+        event = dict(activity)
+        event["id"] = f"website:{job_ref.get('id') or project_id}:{event.get('id', 'tool')}"
+        _record_job_timeline(job_ref, event)
+
     def work(cancel_event: threading.Event | None = None) -> None:
+        generation_started = int(time.time() * 1000)
+        generation_id = f"website:{project_id}:{job_ref.get('id') or 'generation'}"
+        _record_job_timeline(job_ref, {"id": generation_id, "name": "Website generation", "description": "بدأ Ethos Code توليد ملفات الموقع.", "status": "running", "started_at_ms": generation_started})
         try:
             meta.update(phase="generating", progress=25, updated_at=time.time())
             _write_meta(project, meta)
@@ -668,12 +694,13 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
             try:
                 is_first_generation = not (meta.get("versions") or []) and str(meta.get("prompt") or "") == instruction
                 if cancel_event is None:
-                    engine, generated = run_task(project, instruction, _generate_site_files, existing={} if is_first_generation else None)
+                    engine, generated = run_task(project, instruction, _generate_site_files, existing={} if is_first_generation else None, on_event=record_worker_event)
                 else:
-                    engine, generated = run_task(project, instruction, _generate_site_files, existing={} if is_first_generation else None, cancel_event=cancel_event)
+                    engine, generated = run_task(project, instruction, _generate_site_files, existing={} if is_first_generation else None, cancel_event=cancel_event, on_event=record_worker_event)
             except Exception as exc:
                 detail = str(exc)
                 if "Codex Responses stream" not in detail:
+                    _record_job_timeline(job_ref, {"id": generation_id, "name": "Website generation", "description": "فشل توليد ملفات الموقع.", "status": "failed", "started_at_ms": generation_started, "duration_ms": max(0, int(time.time() * 1000) - generation_started)})
                     raise
                 existing = _current_source(project)
                 generated = {
@@ -682,6 +709,7 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
                     "files": _validate_generated_files(_fallback_edit_files(instruction, existing)),
                 }
                 engine = "local-fallback"
+            _record_job_timeline(job_ref, {"id": generation_id, "name": "Website generation", "description": "اكتمل توليد ملفات الموقع.", "status": "complete", "started_at_ms": generation_started, "duration_ms": max(0, int(time.time() * 1000) - generation_started)})
             for relative, content in generated["files"].items():
                 _safe_file(project, relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 _safe_file(project, relative).write_text(content, encoding="utf-8")
@@ -696,6 +724,10 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
         except RuntimeError as exc:
             meta.update(status="Failed", phase="failed", progress=0, last_error=str(exc), updated_at=time.time())
             raise
+        except Exception as exc:
+            _record_job_timeline(job_ref, {"id": generation_id, "name": "Website generation", "description": "تعذر إكمال توليد ملفات الموقع.", "status": "failed", "started_at_ms": generation_started, "duration_ms": max(0, int(time.time() * 1000) - generation_started)})
+            meta.update(status="Failed", phase="failed", progress=0, last_error=str(exc)[:4000], updated_at=time.time())
+            raise
         finally:
             meta["job_id"] = None
             _write_meta(project, meta)
@@ -703,7 +735,7 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
         meta["job_kind"] = "generate"
         meta["job_instruction"] = instruction
         _write_meta(project, meta)
-        job = website_job_queue.enqueue(project_id, owner_id, "generate", work)
+        job = website_job_queue.enqueue(project_id, owner_id, "generate", work, on_created=lambda created: job_ref.update(id=created.id))
         latest = _read_meta(project)
         latest["job_id"] = job.id if job.status in {"queued", "running", "paused"} else None
         _write_meta(project, latest)
@@ -751,6 +783,17 @@ async def get_project_job_events(request: Request, project_id: str, job_id: str)
     except ValueError:
         limit = 200
     return {"job_id": job_id, "events": website_job_queue.list_events(job_id, limit=limit)}
+
+
+@router.get("/api/website-projects/{project_id}/events")
+async def get_project_events(request: Request, project_id: str) -> dict[str, Any]:
+    project = _project_dir(project_id)
+    _require_owned(project, request)
+    try:
+        limit = int(request.query_params.get("limit", "500"))
+    except ValueError:
+        limit = 500
+    return {"project_id": project_id, "events": website_job_queue.list_events_for_project(project_id, _owner_id(request), limit=limit)}
 
 
 @router.post("/api/website-projects/{project_id}/jobs/{job_id}/pause")
@@ -923,13 +966,27 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
     baseline_version = str(meta.get("last_good_version") or "").strip() or None
     meta.update(status="Building", phase="building", progress=75, updated_at=time.time(), last_error=None)
     _write_meta(project, meta)
+    job_ref: dict[str, str | None] = {"id": None}
     def work(_cancel_event: threading.Event | None = None) -> None:
+        build_started = int(time.time() * 1000)
+        build_id = f"website:{project_id}:{job_ref.get('id') or build_started}:build"
+        verify_started: int | None = None
+        verify_id = f"{build_id}:browser-verification"
+        _record_job_timeline(job_ref, {"id": build_id, "name": "Build website", "description": "بدأ بناء نسخة الموقع.", "status": "running", "started_at_ms": build_started})
         try:
             _record_project_event(project, "building", "Building website preview", phase="building")
             _reject_source_symlinks(source)
             package = source / "package.json"
             if package.exists():
-                subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
+                npm_started = int(time.time() * 1000)
+                npm_id = f"{build_id}:npm-build"
+                _record_job_timeline(job_ref, {"id": npm_id, "name": "npm build", "description": "بدأ تشغيل أمر بناء المشروع.", "status": "running", "started_at_ms": npm_started})
+                try:
+                    subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
+                except Exception:
+                    _record_job_timeline(job_ref, {"id": npm_id, "name": "npm build", "description": "فشل أمر بناء المشروع.", "status": "failed", "started_at_ms": npm_started, "duration_ms": max(0, int(time.time() * 1000) - npm_started)})
+                    raise
+                _record_job_timeline(job_ref, {"id": npm_id, "name": "npm build", "description": "اكتمل أمر بناء المشروع.", "status": "complete", "started_at_ms": npm_started, "duration_ms": max(0, int(time.time() * 1000) - npm_started)})
             output = source / "dist" if (source / "dist").is_dir() else source
             _verify_preview_output(output)
             version = f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
@@ -937,6 +994,8 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
             browser_report = None
             browser_context = {"task_id": str(_read_meta(project).get("job_id") or project.name), "project_path": str(project)}
             verification_contract = (body or {}).get("verification_contract") if isinstance((body or {}).get("verification_contract"), dict) else None
+            verify_started = int(time.time() * 1000)
+            _record_job_timeline(job_ref, {"id": verify_id, "name": "Browser verification", "description": "بدأ فحص المعاينة في المتصفح.", "status": "running", "started_at_ms": verify_started})
             for repair_attempt in range(_MAX_BROWSER_REPAIR_ATTEMPTS + 1):
                 try:
                     browser_result = execute_tool(
@@ -958,6 +1017,7 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
                     _verify_preview_output(output)
                     _record_project_event(project, "browser_repair_applied", "Automatic preview repair completed; retrying verification", phase="repairing", details={"attempt": repair_attempt + 1})
             assert browser_report is not None
+            _record_job_timeline(job_ref, {"id": verify_id, "name": "Browser verification", "description": "اجتاز الموقع فحص المعاينة.", "status": "complete", "started_at_ms": verify_started, "duration_ms": max(0, int(time.time() * 1000) - verify_started)})
             _record_project_event(project, "browser_verified", "Browser smoke verification completed", phase="browser_verified", details=browser_report)
             source_manifest = _infer_project_manifest({path: content for path, content in _current_source(project).items() if not path.startswith("dist/")})
             source_manifest["output_directory"] = "dist" if output == source / "dist" else "."
@@ -979,15 +1039,32 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
             meta["last_good_verification"] = browser_report
             meta["active_version"] = version
             meta.update(status="Preview ready", phase="preview_ready", progress=100, updated_at=time.time(), last_error=None)
+            _record_job_timeline(job_ref, {"id": f"{build_id}:preview-ready", "name": "Preview ready", "description": "حُفظ إصدار المعاينة وأصبح جاهزًا للمراجعة.", "status": "complete", "started_at_ms": int(time.time() * 1000)})
+            _record_job_timeline(job_ref, {"id": build_id, "name": "Build website", "description": "اكتمل بناء الموقع والتحقق منه.", "status": "complete", "started_at_ms": build_started, "duration_ms": max(0, int(time.time() * 1000) - build_started)})
             _record_project_event(project, "preview_ready", "Website preview is ready", phase="preview_ready", details={"version": version})
         except subprocess.TimeoutExpired:
+            _record_job_timeline(job_ref, {"id": build_id, "name": "Build website", "description": "انتهت مهلة بناء الموقع.", "status": "failed", "started_at_ms": build_started, "duration_ms": max(0, int(time.time() * 1000) - build_started)})
+            if verify_started is not None:
+                _record_job_timeline(job_ref, {"id": verify_id, "name": "Browser verification", "description": "لم يكتمل فحص المعاينة.", "status": "failed", "started_at_ms": verify_started, "duration_ms": max(0, int(time.time() * 1000) - verify_started)})
             meta.update(status="Failed", phase="timed_out", progress=0, last_error="انتهت مهلة البناء. يمكنك إعادة المحاولة.", updated_at=time.time())
         except subprocess.CalledProcessError as exc:
+            _record_job_timeline(job_ref, {"id": build_id, "name": "Build website", "description": "فشل بناء الموقع.", "status": "failed", "started_at_ms": build_started, "duration_ms": max(0, int(time.time() * 1000) - build_started)})
+            if verify_started is not None:
+                _record_job_timeline(job_ref, {"id": verify_id, "name": "Browser verification", "description": "فشل فحص المعاينة.", "status": "failed", "started_at_ms": verify_started, "duration_ms": max(0, int(time.time() * 1000) - verify_started)})
             meta.update(status="Failed", phase="failed", progress=0, last_error=(exc.stderr or exc.stdout or "فشل البناء")[-4000:], updated_at=time.time())
         except OSError as exc:
+            _record_job_timeline(job_ref, {"id": build_id, "name": "Build website", "description": "تعذر تشغيل أدوات بناء الموقع.", "status": "failed", "started_at_ms": build_started, "duration_ms": max(0, int(time.time() * 1000) - build_started)})
             meta.update(status="Failed", phase="failed", progress=0, last_error=str(exc)[-4000:], updated_at=time.time())
         except RuntimeError as exc:
+            _record_job_timeline(job_ref, {"id": build_id, "name": "Build website", "description": "فشل التحقق من الموقع.", "status": "failed", "started_at_ms": build_started, "duration_ms": max(0, int(time.time() * 1000) - build_started)})
+            if verify_started is not None:
+                _record_job_timeline(job_ref, {"id": verify_id, "name": "Browser verification", "description": "فشل فحص المعاينة.", "status": "failed", "started_at_ms": verify_started, "duration_ms": max(0, int(time.time() * 1000) - verify_started)})
             meta.update(status="Failed", phase="browser_verification_failed", progress=0, last_error=str(exc)[-4000:], updated_at=time.time())
+        except Exception as exc:
+            _record_job_timeline(job_ref, {"id": build_id, "name": "Build website", "description": "تعذر إكمال بناء الموقع.", "status": "failed", "started_at_ms": build_started, "duration_ms": max(0, int(time.time() * 1000) - build_started)})
+            if verify_started is not None:
+                _record_job_timeline(job_ref, {"id": verify_id, "name": "Browser verification", "description": "تعذر إكمال فحص المعاينة.", "status": "failed", "started_at_ms": verify_started, "duration_ms": max(0, int(time.time() * 1000) - verify_started)})
+            meta.update(status="Failed", phase="failed", progress=0, last_error=str(exc)[-4000:], updated_at=time.time())
         finally:
             meta["job_id"] = None
             _write_meta(project, meta)
@@ -995,7 +1072,7 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
         meta["job_kind"] = "build"
         meta["job_instruction"] = ""
         _write_meta(project, meta)
-        job = website_job_queue.enqueue(project_id, _owner_id(request), "build", work)
+        job = website_job_queue.enqueue(project_id, _owner_id(request), "build", work, on_created=lambda created: job_ref.update(id=created.id))
         latest = _read_meta(project)
         latest["job_id"] = job.id if job.status in {"queued", "running", "paused"} else None
         _write_meta(project, latest)
@@ -1052,20 +1129,49 @@ async def deploy_project(request: Request, project_id: str, body: dict[str, Any]
         raise HTTPException(409, "Build the project before publishing it")
     meta.update(status="Deploying", updated_at=time.time())
     _write_meta(project, meta)
+    job_ref: dict[str, str | None] = {"id": None}
     def work(_cancel_event: threading.Event | None = None) -> None:
+        publish_started = int(time.time() * 1000)
+        publish_id = f"website:{project_id}:{job_ref.get('id') or publish_started}:publish"
+        verify_started: int | None = None
+        upload_started: int | None = None
+        upload_completed = False
+        upload_id = f"{publish_id}:upload"
+        verify_id = f"{publish_id}:published-verification"
+        _record_job_timeline(job_ref, {"id": publish_id, "name": "Publish website", "description": "بدأ نشر إصدار الموقع.", "status": "running", "started_at_ms": publish_started})
         try:
             _record_project_event(project, "deploying", "Publishing website", phase="deploying")
+            upload_started = int(time.time() * 1000)
+            _record_job_timeline(job_ref, {"id": upload_id, "name": "Deployment upload", "description": "جارٍ رفع ملفات الموقع.", "status": "running", "started_at_ms": upload_started})
             result = StaticDeploymentProvider().deploy(project, project_id)
+            _record_job_timeline(job_ref, {"id": upload_id, "name": "Deployment upload", "description": "اكتمل رفع ملفات الموقع إلى مزود النشر.", "status": "complete", "started_at_ms": upload_started, "duration_ms": max(0, int(time.time() * 1000) - upload_started)})
+            upload_completed = True
             active_version = _selected_version(meta)
             verification_dir = project / "versions" / active_version / "deployment-verification" if active_version else project / "deployment-verification"
+            verify_started = int(time.time() * 1000)
+            _record_job_timeline(job_ref, {"id": verify_id, "name": "Published-site verification", "description": "بدأ التحقق من رابط الموقع المنشور.", "status": "running", "started_at_ms": verify_started})
             published_report = verify_published(result.url, timeout=_BUILD_TIMEOUT, artifact_dir=verification_dir)
+            _record_job_timeline(job_ref, {"id": verify_id, "name": "Published-site verification", "description": "اجتاز الموقع المنشور التحقق.", "status": "complete", "started_at_ms": verify_started, "duration_ms": max(0, int(time.time() * 1000) - verify_started)})
             _record_project_event(project, "published_verified", "Published website verification completed", phase="published_verified", details=published_report)
             meta["last_good_deployment"] = {"version": active_version, "url": result.url, "deployment_id": result.deployment_id, "verification": published_report, "updated_at": time.time()}
             meta.update(status="Published", published_url=result.url, deployment_id=result.deployment_id, updated_at=time.time(), last_error=None)
+            _record_job_timeline(job_ref, {"id": publish_id, "name": "Publish website", "description": "اكتمل النشر والتحقق من الموقع.", "status": "complete", "started_at_ms": publish_started, "duration_ms": max(0, int(time.time() * 1000) - publish_started)})
             _record_project_event(project, "published", "Website published successfully", phase="published", details={"url": result.url})
         except RuntimeError as exc:
+            _record_job_timeline(job_ref, {"id": publish_id, "name": "Publish website", "description": "تعذر إكمال نشر الموقع.", "status": "failed", "started_at_ms": publish_started, "duration_ms": max(0, int(time.time() * 1000) - publish_started)})
+            if upload_started is not None and not upload_completed:
+                _record_job_timeline(job_ref, {"id": upload_id, "name": "Deployment upload", "description": "تعذر رفع ملفات الموقع.", "status": "failed", "started_at_ms": upload_started, "duration_ms": max(0, int(time.time() * 1000) - upload_started)})
+            if verify_started is not None:
+                _record_job_timeline(job_ref, {"id": verify_id, "name": "Published-site verification", "description": "تعذر التحقق من الموقع المنشور.", "status": "failed", "started_at_ms": verify_started, "duration_ms": max(0, int(time.time() * 1000) - verify_started)})
             meta.update(status="Failed", last_error=str(exc), updated_at=time.time())
             raise RuntimeError("Publishing is not configured on this server") from exc
+        except Exception:
+            _record_job_timeline(job_ref, {"id": publish_id, "name": "Publish website", "description": "فشل نشر الموقع.", "status": "failed", "started_at_ms": publish_started, "duration_ms": max(0, int(time.time() * 1000) - publish_started)})
+            if upload_started is not None and not upload_completed:
+                _record_job_timeline(job_ref, {"id": upload_id, "name": "Deployment upload", "description": "فشل رفع ملفات الموقع.", "status": "failed", "started_at_ms": upload_started, "duration_ms": max(0, int(time.time() * 1000) - upload_started)})
+            if verify_started is not None:
+                _record_job_timeline(job_ref, {"id": verify_id, "name": "Published-site verification", "description": "فشل التحقق من الموقع المنشور.", "status": "failed", "started_at_ms": verify_started, "duration_ms": max(0, int(time.time() * 1000) - verify_started)})
+            raise
         finally:
             meta["job_id"] = None
             _write_meta(project, meta)
@@ -1073,7 +1179,7 @@ async def deploy_project(request: Request, project_id: str, body: dict[str, Any]
         meta["job_kind"] = "deploy"
         meta["job_instruction"] = ""
         _write_meta(project, meta)
-        job = website_job_queue.enqueue(project_id, _owner_id(request), "deploy", work)
+        job = website_job_queue.enqueue(project_id, _owner_id(request), "deploy", work, on_created=lambda created: job_ref.update(id=created.id))
         latest = _read_meta(project)
         latest["job_id"] = job.id if job.status in {"queued", "running", "paused"} else None
         _write_meta(project, latest)

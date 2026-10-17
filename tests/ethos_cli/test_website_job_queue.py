@@ -31,6 +31,22 @@ def test_stats_reports_configured_worker_count(tmp_path, monkeypatch):
     assert result.get("queued", 0) == 0
 
 
+def test_list_events_for_project_aggregates_jobs_and_scopes_owner(tmp_path, monkeypatch):
+    monkeypatch.setattr(website_job_queue, "_db_path", lambda: tmp_path / "jobs.sqlite3")
+    website_job_queue._initialized.clear()
+    with website_job_queue._connect() as conn:
+        conn.execute("INSERT INTO website_jobs (id, project_id, owner_id, kind, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)", ("job-a", "project-a", "owner-a", "generate", "succeeded", 1, 2))
+        conn.execute("INSERT INTO website_jobs (id, project_id, owner_id, kind, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)", ("job-b", "project-a", "owner-a", "build", "running", 3, 4))
+        conn.execute("INSERT INTO website_jobs (id, project_id, owner_id, kind, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)", ("job-other", "project-a", "owner-b", "deploy", "succeeded", 5, 6))
+    website_job_queue.record_event("job-a", "timeline_step", "Generated", phase="complete", details={"timeline": {"id": "step-a"}})
+    website_job_queue.record_event("job-b", "timeline_step", "Built", phase="running", details={"timeline": {"id": "step-b"}})
+
+    events = website_job_queue.list_events_for_project("project-a", "owner-a")
+    assert [event["job_id"] for event in events] == ["job-a", "job-b"]
+    assert events[0]["details"] == {"timeline": {"id": "step-a"}}
+    assert website_job_queue.list_events_for_project("project-a", "owner-b") == []
+
+
 def test_worker_count_is_capped(monkeypatch):
     monkeypatch.setenv("ETHOS_WEBSITE_MAX_WORKERS", "99")
     assert max(1, min(int(website_job_queue.os.getenv("ETHOS_WEBSITE_MAX_WORKERS", "2")), 8)) == 8

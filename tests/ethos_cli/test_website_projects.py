@@ -218,7 +218,7 @@ def test_agent_generates_and_edits_project_files(client, monkeypatch):
         calls.append((prompt, existing))
         return {"name": "Coffee Atelier", "summary": "A warm coffee landing page", "files": {"index.html": "<main><h1>Coffee Atelier</h1></main>", "style.css": ":root{--accent:#b45309}"}}
 
-    def fake_run_task(project_path, prompt, _ethos_generator, *, existing=None):
+    def fake_run_task(project_path, prompt, _ethos_generator, *, existing=None, cancel_event=None, on_event=None):
         source = website_projects._current_source(project_path) if existing is None else existing
         return "opencode", fake_generate(prompt, source)
 

@@ -54,6 +54,7 @@ export const websiteProjectsApi = {
   get: (id: string) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}`),
   getJob: (id: string, jobId: string) => fetchJSON<WebsiteJob>(`/api/website-projects/${encodeURIComponent(id)}/jobs/${encodeURIComponent(jobId)}`),
   getJobEvents: (id: string, jobId: string) => fetchJSON<{ job_id: string; events: WebsiteJobEvent[] }>(`/api/website-projects/${encodeURIComponent(id)}/jobs/${encodeURIComponent(jobId)}/events`),
+  getProjectEvents: (id: string) => fetchJSON<{ project_id: string; events: WebsiteJobEvent[] }>(`/api/website-projects/${encodeURIComponent(id)}/events`),
   getVerificationReport: (id: string, version: string) => fetchJSON<WebsiteVerificationReport>(`/api/website-projects/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}/verification/report`),
   getPreviewTicket: (projectId: string) => fetchJSON<PreviewTicket>("/api/auth/website-preview-ticket", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project_id: projectId }) }),
   pauseJob: (id: string, jobId: string) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/jobs/${encodeURIComponent(jobId)}/pause`, { method: "POST" }),

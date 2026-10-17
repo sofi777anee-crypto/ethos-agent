@@ -3,9 +3,11 @@ import { ArrowLeft, Copy, ExternalLink, Globe2, LoaderCircle, RotateCcw, Send, S
 import { Link, useSearchParams } from "react-router";
 import { Button } from "@nous-research/ui/ui/components/button";
 import { cn } from "@/lib/utils";
-import { websiteProjectsApi, type RuntimeAgentQuestion, type WebsiteProject, type WebsiteStatus, useWebsitePreviewTicket } from "@/lib/website-projects";
+import { websiteProjectsApi, type RuntimeAgentQuestion, type WebsiteJobEvent, type WebsiteProject, type WebsiteStatus, useWebsitePreviewTicket } from "@/lib/website-projects";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { AgentQuestionCard } from "@/components/AgentQuestionCard";
+import { ToolActivityTimeline } from "@/components/ToolActivityTimeline";
+import { projectEventsToToolActivities } from "@/lib/project-timeline";
 
 const statusLabel: Record<WebsiteStatus, string> = {
   Draft: "Draft",
@@ -23,12 +25,14 @@ type PendingWebsiteAction = { kind: "create" | "edit"; prompt: string };
 export default function WebsiteBuilderPage() {
   const [params] = useSearchParams();
   const [project, setProject] = useState<WebsiteProject | null>(null);
+  const [projectEvents, setProjectEvents] = useState<WebsiteJobEvent[]>([]);
   const [prompt, setPrompt] = useState(params.get("prompt") || "");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [agentQuestion, setAgentQuestion] = useState<RuntimeAgentQuestion | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingWebsiteAction | null>(null);
+  const timeline = useMemo(() => projectEventsToToolActivities(projectEvents), [projectEvents]);
   const previewTicket = useWebsitePreviewTicket(project?.id, Boolean(project && ["Preview ready", "Published"].includes(project.status)));
   const previewUrl = useMemo(() => project && previewTicket ? websiteProjectsApi.previewUrl(project.id, "index.html", project.active_version, previewTicket) : "", [project, previewTicket]);
 
@@ -36,11 +40,26 @@ export default function WebsiteBuilderPage() {
     // Match the server-side OpenCode cap so the page does not give up early.
     for (let attempt = 0; attempt < 1800; attempt += 1) {
       const current = await websiteProjectsApi.get(id);
+      setProject(current);
       if (!["Generating", "Building", "Deploying"].includes(current.status)) return current;
       await new Promise(resolve => setTimeout(resolve, 500));
     }
     throw new Error("The background task timed out");
   }
+
+  useEffect(() => {
+    if (!project?.id) return;
+    let alive = true;
+    const refresh = async () => {
+      try {
+        const result = await websiteProjectsApi.getProjectEvents(project.id);
+        if (alive) setProjectEvents(result.events);
+      } catch { /* Keep the project workspace usable during event-service interruptions. */ }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 1500);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [project?.id]);
 
   async function prepareRuntime(action: PendingWebsiteAction): Promise<boolean> {
     const runtime = await websiteProjectsApi.runtimeStatus();
@@ -53,8 +72,11 @@ export default function WebsiteBuilderPage() {
   }
 
   async function executeCreate(text: string) {
+    setProjectEvents([]);
     const created = await websiteProjectsApi.create(text);
+    setProject(created);
     const generated = await websiteProjectsApi.generate(created.id, text, true);
+    setProject(generated);
     const ready = await waitForProject(generated.id);
     const building = await websiteProjectsApi.build(ready.id, true);
     setProject(await waitForProject(building.id));
@@ -64,6 +86,7 @@ export default function WebsiteBuilderPage() {
   async function executeEdit(text: string) {
     if (!project) return;
     const edited = await websiteProjectsApi.agentEdit(project.id, text, true);
+    setProject(edited);
     const ready = await waitForProject(edited.id);
     const building = await websiteProjectsApi.build(ready.id, true);
     setMessage("");
@@ -191,6 +214,7 @@ export default function WebsiteBuilderPage() {
     </header>
 
     {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{error}</div>}
+    {project && timeline.length > 0 && <section className="rounded-2xl border border-border/60 bg-card/80 p-4 shadow-sm"><ToolActivityTimeline tools={timeline.slice(-80)} /></section>}
     {agentQuestion && pendingAction ? <div className="grid flex-1 place-items-center px-2 py-8"><AgentQuestionCard question={agentQuestion} busy={busy} onSubmit={(choice, thoughts) => void answerAgentQuestion(choice, thoughts)} /></div> : !project ? <section className="grid flex-1 place-items-center rounded-2xl border border-dashed border-border/70 bg-muted/20 p-8">
       <div className="w-full max-w-xl text-center">
         <Sparkles className="mx-auto mb-4 h-10 w-10 text-blue-600" />

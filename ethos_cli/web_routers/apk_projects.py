@@ -176,6 +176,10 @@ def _event(project: Path, message: str, phase: str, **details: Any) -> None:
     path.write_text(json.dumps(events[-100:], ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _timeline_event(project: Path, timeline: dict[str, Any], message: str) -> None:
+    _event(project, message, "timeline", timeline=timeline)
+
+
 def _files(project: Path) -> list[str]:
     source = project / "source"
     return sorted(str(path.relative_to(source)).replace(os.sep, "/") for path in source.rglob("*") if path.is_file() and not any(part.startswith(".") for part in path.relative_to(source).parts) and path.stat().st_size <= 2_000_000)
@@ -303,6 +307,8 @@ def _write_starter(project: Path) -> None:
 def _worker(project_id: str, job_id: str) -> None:
     project = _project_dir(project_id)
     meta = _meta(project)
+    generation_started = int(time.time() * 1000)
+    generation_id = f"apk:{project_id}:generate:{generation_started}"
     try:
         if apk_job_queue.claim(job_id) is None:
             return
@@ -316,12 +322,21 @@ def _worker(project_id: str, job_id: str) -> None:
             "and make the first screen represent the user's request clearly. Run formatting or static checks when available.\n\n"
             f"User request:\n{meta['prompt']}"
         )
-        run_opencode(project, instruction)
+        _timeline_event(project, {"id": generation_id, "name": "Android app generation", "description": "بدأ OpenCode توليد ملفات تطبيق Android.", "status": "running", "started_at_ms": generation_started}, "بدأ توليد التطبيق بواسطة OpenCode")
+
+        def record_tool(activity: dict[str, Any]) -> None:
+            event = dict(activity)
+            event["id"] = f"apk:{project_id}:{generation_started}:{event.get('id', 'tool')}"
+            _timeline_event(project, event, f"OpenCode: {event.get('name', 'tool')}")
+
+        run_opencode(project, instruction, on_event=record_tool)
+        _timeline_event(project, {"id": generation_id, "name": "Android app generation", "description": "اكتمل توليد ملفات التطبيق.", "status": "complete", "started_at_ms": generation_started, "duration_ms": max(0, int(time.time() * 1000) - generation_started)}, "اكتمل توليد التطبيق بواسطة OpenCode")
         meta.update(status="Generated", phase="generated", progress=55, updated_at=time.time(), files=_files(project))
         _write_meta(project, meta)
         _event(project, "اكتمل توليد كود التطبيق بواسطة OpenCode", "generated", files=len(_files(project)))
         apk_job_queue.finish(job_id, success=True)
     except Exception as exc:
+        _timeline_event(project, {"id": generation_id, "name": "Android app generation", "description": "فشل توليد ملفات التطبيق.", "status": "failed", "started_at_ms": generation_started, "duration_ms": max(0, int(time.time() * 1000) - generation_started)}, "فشل توليد مشروع Android")
         meta.update(status="Failed", phase="failed", progress=0, last_error=str(exc)[:1000], updated_at=time.time())
         _write_meta(project, meta)
         _event(project, "فشل توليد مشروع Android", "failed", error=str(exc)[:500])
@@ -331,11 +346,14 @@ def _worker(project_id: str, job_id: str) -> None:
 def _build_worker(project_id: str, job_id: str) -> None:
     project = _project_dir(project_id)
     meta = _meta(project)
+    build_started = int(time.time() * 1000)
+    build_id = f"apk:{project_id}:debug-build:{build_started}"
     try:
         if apk_job_queue.claim(job_id) is None:
             return
         meta.update(status="Building", phase="building", progress=65, last_error=None, updated_at=time.time())
         _write_meta(project, meta)
+        _timeline_event(project, {"id": build_id, "name": "Build Debug APK", "description": "بدأ بناء APK باستخدام Gradle.", "status": "running", "started_at_ms": build_started}, "بدأ بناء Debug APK")
         _event(project, "بدأ بناء Debug APK", "building")
         source = project / "source"
         toolchain = _toolchain()
@@ -363,11 +381,14 @@ def _build_worker(project_id: str, job_id: str) -> None:
         target = artifact_dir / "app-debug.apk"
         shutil.copy2(apk_candidates[0], target)
         preview = _capture_emulator_preview(project, target)
+        _timeline_event(project, {"id": f"{build_id}:preview", "name": "Android preview", "description": "المعاينة جاهزة." if preview.get("status") == "ready" else "اكتمل البناء، لكن المعاينة غير متاحة في هذه البيئة.", "status": "complete", "started_at_ms": int(time.time() * 1000)}, "اكتملت خطوة معاينة التطبيق")
+        _timeline_event(project, {"id": build_id, "name": "Build Debug APK", "description": "اكتمل بناء Debug APK.", "status": "complete", "started_at_ms": build_started, "duration_ms": max(0, int(time.time() * 1000) - build_started)}, "اكتمل بناء Debug APK")
         meta.update(status="Ready", phase="ready", progress=100, updated_at=time.time(), artifact_name=target.name, preview=preview, build_output=(result.stdout or "")[-2000:])
         _write_meta(project, meta)
         _event(project, "اكتمل بناء Debug APK", "ready", artifact=target.name, preview=preview.get("status"))
         apk_job_queue.finish(job_id, success=True)
     except Exception as exc:
+        _timeline_event(project, {"id": build_id, "name": "Build Debug APK", "description": "فشل بناء Debug APK.", "status": "failed", "started_at_ms": build_started, "duration_ms": max(0, int(time.time() * 1000) - build_started)}, "فشل بناء APK")
         meta.update(status="Failed", phase="failed", progress=0, last_error=str(exc)[:1000], updated_at=time.time())
         _write_meta(project, meta)
         _event(project, "فشل بناء APK", "failed", error=str(exc)[:500])
@@ -377,6 +398,8 @@ def _build_worker(project_id: str, job_id: str) -> None:
 def _release_worker(project_id: str, owner_id: str, version_name: str | None, job_id: str) -> None:
     project = _project_dir(project_id)
     meta = _meta(project)
+    signing_started = int(time.time() * 1000)
+    signing_id = f"apk:{project_id}:release-signing:{signing_started}"
     try:
         if apk_job_queue.claim(job_id) is None:
             return
@@ -387,6 +410,7 @@ def _release_worker(project_id: str, owner_id: str, version_name: str | None, jo
             raise RuntimeError("Release signing is not configured for this tenant")
         meta.update(status="Signing", phase="signing", progress=70, last_error=None, updated_at=time.time())
         _write_meta(project, meta)
+        _timeline_event(project, {"id": signing_id, "name": "Build and sign Release APK", "description": "بدأ بناء نسخة Release والتحقق من توقيعها.", "status": "running", "started_at_ms": signing_started}, "بدأ بناء Release APK وتوقيعه")
         _event(project, "بدأ بناء Release APK وتوقيعه", "signing")
         source = project / "source"
         command = _gradle_command(source)
@@ -415,11 +439,13 @@ def _release_worker(project_id: str, owner_id: str, version_name: str | None, jo
         aligned.unlink(missing_ok=True)
         subprocess.run([apksigner, "verify", "--verbose", str(target)], capture_output=True, text=True, timeout=120, check=True)
         preview = _capture_emulator_preview(project, target)
+        _timeline_event(project, {"id": signing_id, "name": "Build and sign Release APK", "description": "اكتمل بناء Release APK والتحقق من توقيعه.", "status": "complete", "started_at_ms": signing_started, "duration_ms": max(0, int(time.time() * 1000) - signing_started)}, "اكتمل توقيع Release APK والتحقق منه")
         meta.update(status="Release ready", phase="release-ready", progress=100, updated_at=time.time(), release_artifact={"name": target.name, "version_name": version_name or "0.1.0", "sha256": _sha256(target), "bytes": target.stat().st_size}, release_preview=preview)
         _write_meta(project, meta)
         _event(project, "اكتمل توقيع Release APK والتحقق منه", "release-ready", preview=preview.get("status"))
         apk_job_queue.finish(job_id, success=True)
     except Exception as exc:
+        _timeline_event(project, {"id": signing_id, "name": "Build and sign Release APK", "description": "فشل بناء أو توقيع Release APK.", "status": "failed", "started_at_ms": signing_started, "duration_ms": max(0, int(time.time() * 1000) - signing_started)}, "فشل توقيع Release APK")
         meta.update(status="Failed", phase="failed", progress=0, last_error=str(exc)[:1000], updated_at=time.time())
         _write_meta(project, meta)
         _event(project, "فشل توقيع Release APK", "failed", error=str(exc)[:500])

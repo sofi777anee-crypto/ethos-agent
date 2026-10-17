@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import hashlib
 import os
+import queue
 import signal
 import socket
 import shutil
@@ -161,7 +162,61 @@ def _terminate_process(process: subprocess.Popen[str]) -> None:
             process.wait(timeout=5)
 
 
-def _run_cancellable_process(command: list[str], *, cwd: Path, env: dict[str, str], timeout: int, cancel_event: threading.Event | None) -> subprocess.CompletedProcess[str]:
+def _normalized_opencode_tool_event(line: str) -> dict[str, Any] | None:
+    """Normalize one OpenCode JSONL tool result without retaining tool payloads."""
+    try:
+        event = json.loads(line)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(event, dict) or event.get("type") != "tool_use":
+        return None
+    part = event.get("part")
+    if not isinstance(part, dict) or part.get("type") != "tool":
+        return None
+    state = part.get("state")
+    if not isinstance(state, dict) or state.get("status") not in {"completed", "error"}:
+        return None
+    name = str(part.get("tool") or "OpenCode tool").replace("\n", " ").replace("\r", " ")[:80]
+    part_id = str(part.get("callID") or part.get("id") or event.get("timestamp") or name)[:160]
+    timing = state.get("time") if isinstance(state.get("time"), dict) else {}
+    start = timing.get("start")
+    end = timing.get("end")
+    started_at_ms = int(start) if isinstance(start, (int, float)) and start > 0 else int(event.get("timestamp") or time.time() * 1000)
+    duration_ms = max(0, int(end - start)) if isinstance(start, (int, float)) and isinstance(end, (int, float)) else None
+    status = "failed" if state.get("status") == "error" else "complete"
+    return {
+        "id": f"opencode:{part_id}",
+        "name": name,
+        "description": f"خطوة OpenCode: {name}",
+        "status": status,
+        "started_at_ms": started_at_ms,
+        "duration_ms": duration_ms,
+    }
+
+
+def _emit_opencode_tool_events(output: str, callback: Callable[[dict[str, Any]], None] | None) -> None:
+    if callback is None:
+        return
+    for line in output.splitlines():
+        normalized = _normalized_opencode_tool_event(line)
+        if normalized is None:
+            continue
+        try:
+            callback(normalized)
+        except Exception:
+            # Observability must never turn a successful coding run into a failure.
+            continue
+
+
+def _run_cancellable_process(
+    command: list[str],
+    *,
+    cwd: Path,
+    env: dict[str, str],
+    timeout: int,
+    cancel_event: threading.Event | None,
+    event_callback: Callable[[dict[str, Any]], None] | None = None,
+) -> subprocess.CompletedProcess[str]:
     process = subprocess.Popen(
         command,
         cwd=cwd,
@@ -172,18 +227,59 @@ def _run_cancellable_process(command: list[str], *, cwd: Path, env: dict[str, st
         start_new_session=os.name == "posix",
     )
     deadline = time.monotonic() + timeout
-    while process.poll() is None:
-        if cancel_event is not None and cancel_event.is_set():
+    output_queue: queue.Queue[tuple[str, str | None]] = queue.Queue()
+    stdout_lines: list[str] = []
+    stderr_lines: list[str] = []
+
+    def read_stream(name: str, stream: Any) -> None:
+        try:
+            for line in iter(stream.readline, ""):
+                output_queue.put((name, line))
+        finally:
+            output_queue.put((name, None))
+
+    readers = [
+        threading.Thread(target=read_stream, args=("stdout", process.stdout), daemon=True),
+        threading.Thread(target=read_stream, args=("stderr", process.stderr), daemon=True),
+    ]
+    for reader in readers:
+        reader.start()
+
+    open_streams = len(readers)
+    termination_error: RuntimeError | subprocess.TimeoutExpired | None = None
+    while open_streams:
+        if termination_error is None and cancel_event is not None and cancel_event.is_set():
             _terminate_process(process)
-            raise RuntimeError("Website job cancelled")
-        if time.monotonic() >= deadline:
+            termination_error = RuntimeError("Website job cancelled")
+        elif termination_error is None and time.monotonic() >= deadline:
             _terminate_process(process)
-            raise subprocess.TimeoutExpired(command, timeout)
-        time.sleep(0.1)
-    stdout, stderr = process.communicate()
-    result = subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
-    if process.returncode:
-        raise subprocess.CalledProcessError(process.returncode, command, output=stdout, stderr=stderr)
+            termination_error = subprocess.TimeoutExpired(command, timeout)
+        try:
+            name, line = output_queue.get(timeout=0.1)
+        except queue.Empty:
+            continue
+        if line is None:
+            open_streams -= 1
+            continue
+        if name == "stdout":
+            stdout_lines.append(line)
+            normalized = _normalized_opencode_tool_event(line)
+            if normalized is not None and event_callback is not None:
+                try:
+                    event_callback(normalized)
+                except Exception:
+                    continue
+        else:
+            stderr_lines.append(line)
+    for reader in readers:
+        reader.join(timeout=1)
+    stdout, stderr = "".join(stdout_lines), "".join(stderr_lines)
+    if termination_error is not None:
+        raise termination_error
+    returncode = process.wait()
+    result = subprocess.CompletedProcess(command, returncode, stdout, stderr)
+    if returncode:
+        raise subprocess.CalledProcessError(returncode, command, output=stdout, stderr=stderr)
     return result
 
 
@@ -194,6 +290,7 @@ def run_opencode(
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
     timeout: int | None = None,
     cancel_event: threading.Event | None = None,
+    on_event: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Run OpenCode against only ``project/source`` and return normalized files.
 
@@ -227,7 +324,9 @@ def run_opencode(
             command.extend(["--env", f"{key}={value}"])
         command.extend([image, "opencode", "run", "--model", _opencode_model(), "--format", "json", "--auto", prompt])
         try:
-            result = _run_cancellable_process(command, cwd=source, env=_worker_env(project), timeout=timeout, cancel_event=cancel_event) if runner is subprocess.run else runner(command, cwd=source, env=_worker_env(project), capture_output=True, text=True, timeout=timeout, check=True)
+            result = _run_cancellable_process(command, cwd=source, env=_worker_env(project), timeout=timeout, cancel_event=cancel_event, event_callback=on_event) if runner is subprocess.run else runner(command, cwd=source, env=_worker_env(project), capture_output=True, text=True, timeout=timeout, check=True)
+            if runner is not subprocess.run:
+                _emit_opencode_tool_events(result.stdout or "", on_event)
         except FileNotFoundError:
             raise RuntimeError("OpenCode Docker sandbox is unavailable") from None
         except subprocess.TimeoutExpired:
@@ -253,7 +352,9 @@ def run_opencode(
     proxy_port = proxy[1] if proxy else None
     try:
         command = [resolved, "run", "--model", f"ethos-proxy/{_opencode_model().split('/', 1)[-1]}" if proxy_port else _opencode_model(), "--format", "json", "--auto", prompt]
-        result = _run_cancellable_process(command, cwd=source, env=_worker_env(project, proxy_port=proxy_port), timeout=timeout, cancel_event=cancel_event) if runner is subprocess.run else runner(command, cwd=source, env=_worker_env(project, proxy_port=proxy_port), capture_output=True, text=True, timeout=timeout, check=True)
+        result = _run_cancellable_process(command, cwd=source, env=_worker_env(project, proxy_port=proxy_port), timeout=timeout, cancel_event=cancel_event, event_callback=on_event) if runner is subprocess.run else runner(command, cwd=source, env=_worker_env(project, proxy_port=proxy_port), capture_output=True, text=True, timeout=timeout, check=True)
+        if runner is not subprocess.run:
+            _emit_opencode_tool_events(result.stdout or "", on_event)
     except subprocess.TimeoutExpired:
         raise RuntimeError("Complex website task timed out") from None
     except subprocess.CalledProcessError:
@@ -273,7 +374,7 @@ def run_opencode(
     return {"name": "Website project", "summary": "Website task completed", "files": files, "worker_output": (result.stdout or "")[-4000:], "worker_audit": _worker_audit(before_files, _file_fingerprints(source))}
 
 
-def run_task(project: Path, instruction: str, ethos_generator: Callable[[str, dict[str, str]], dict[str, Any]], *, existing: dict[str, str] | None = None, cancel_event: threading.Event | None = None) -> tuple[Engine, dict[str, Any]]:
+def run_task(project: Path, instruction: str, ethos_generator: Callable[[str, dict[str, str]], dict[str, Any]], *, existing: dict[str, str] | None = None, cancel_event: threading.Event | None = None, on_event: Callable[[dict[str, Any]], None] | None = None) -> tuple[Engine, dict[str, Any]]:
     engine = choose_engine(instruction)
     current = _current_source(project) if existing is None else existing
     if engine == "opencode":
@@ -282,7 +383,7 @@ def run_task(project: Path, instruction: str, ethos_generator: Callable[[str, di
         sandbox_mode = os.getenv("ETHOS_OPENCODE_SANDBOX", "process").strip().lower()
         if sandbox_mode != "docker" and not _opencode_binary():
             raise RuntimeError("Ethos Code مطلوب لمهام إنشاء المواقع لكنه غير متاح على هذا الخادم")
-        return engine, run_opencode(project, instruction, cancel_event=cancel_event)
+        return engine, run_opencode(project, instruction, cancel_event=cancel_event, on_event=on_event)
     return engine, ethos_generator(instruction, current)
 
 

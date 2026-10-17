@@ -1,8 +1,10 @@
 import { Check, Clock3, Eye, FileCode2, Globe, Loader2, RotateCw, Share2, Sparkles, Undo2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { websiteProjectsApi, type WebsiteJobEvent, type WebsiteProject, type WebsiteVerificationReport, useWebsitePreviewTicket } from "@/lib/website-projects";
+import { ToolActivityTimeline } from "@/components/ToolActivityTimeline";
+import { projectEventsToToolActivities } from "@/lib/project-timeline";
 
 export type WebsiteProjectAction = "refresh" | "publish" | "pause" | "resume" | "cancel" | "retry" | null;
 
@@ -32,6 +34,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
   const [verificationReport, setVerificationReport] = useState<WebsiteVerificationReport | null>(null);
   const [verificationLoading, setVerificationLoading] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
+  const timeline = useMemo(() => projectEventsToToolActivities(events), [events]);
   const previewTicket = useWebsitePreviewTicket(project.id, project.status === "Preview ready" || project.status === "Published");
   const previewUrl = previewTicket ? websiteProjectsApi.previewUrl(project.id, "index.html", project.active_version, previewTicket) : "";
   const shareUrl = previewUrl && typeof window !== "undefined"
@@ -51,25 +54,23 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
     return () => { cancelled = true; };
   }, [project.id, selectedFile]);
   useEffect(() => {
-    if (!selectedFile || !compareVersion) { setCompareContent(""); return; }
+    if (!selectedFile || !compareVersion) return;
     let cancelled = false;
     void websiteProjectsApi.readFile(project.id, selectedFile, compareVersion).then((result) => { if (!cancelled) setCompareContent(result.content); }).catch(() => { if (!cancelled) setCompareContent("Could not read version"); });
     return () => { cancelled = true; };
   }, [project.id, selectedFile, compareVersion]);
   useEffect(() => {
     let cancelled = false;
-    const jobId = project.job_id;
-    if (!jobId) { setEvents([]); return () => { cancelled = true; }; }
     const refreshEvents = async () => {
       try {
-        const result = await websiteProjectsApi.getJobEvents(project.id, jobId);
+        const result = await websiteProjectsApi.getProjectEvents(project.id);
         if (!cancelled) setEvents(result.events);
       } catch { /* Keep the card usable if the event endpoint is temporarily unavailable. */ }
     };
     void refreshEvents();
     const timer = window.setInterval(() => void refreshEvents(), 2000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [project.id, project.job_id]);
+  }, [project.id]);
   async function loadVerificationReport() {
     if (!version || verificationLoading) return;
     setVerificationLoading(true);
@@ -121,6 +122,7 @@ export function WebsiteProjectResultCard({ project, busy, onRefresh, onBuild, on
       {project.status === "Preview ready" || project.status === "Published" ? <div className="website-result-preview-wrap">
         {previewUrl ? <iframe title={`معاينة ${project.name}`} src={previewUrl} className="website-result-preview" sandbox="allow-scripts allow-forms allow-popups" /> : <div className="website-result-preview-pending" role="status">جارٍ تأمين رابط Preview…</div>}
       </div> : <div className="website-result-preview-wrap website-result-preview-pending" role="status">ستظهر Preview بعد اكتمال البناء.</div>}
+      {timeline.length ? <div className="mx-4 my-3"><ToolActivityTimeline tools={timeline.slice(-80)} /></div> : null}
       {events.length ? <details className="mx-4 my-3 rounded-xl border border-border/60 bg-card/70" open={project.job_status === "running" || project.job_status === "cancelling"}>
         <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium"><Clock3 className="h-4 w-4 text-blue-600" />Task execution log<span className="ms-auto text-xs text-muted-foreground">{events.length} events</span></summary>
         <ol className="grid gap-2 border-t border-border/60 px-3 py-3">

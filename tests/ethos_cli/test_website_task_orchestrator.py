@@ -1,6 +1,8 @@
 from pathlib import Path
 import json
 import subprocess
+import sys
+import threading
 
 import pytest
 
@@ -78,6 +80,70 @@ def test_opencode_returns_worker_audit(tmp_path, monkeypatch):
     monkeypatch.setattr(orchestrator.shutil, "which", lambda _binary: "/usr/bin/opencode")
     result = orchestrator.run_opencode(tmp_path, "edit site", runner=fake_runner)
     assert result["worker_audit"]["counts"] == {"added": 1, "removed": 0, "modified": 1}
+
+
+def test_opencode_normalizes_json_tool_events_without_storing_payloads(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    source.mkdir()
+    payload = {
+        "type": "tool_use",
+        "timestamp": 5_000,
+        "part": {
+            "id": "part-1",
+            "callID": "call-1",
+            "type": "tool",
+            "tool": "write",
+            "state": {"status": "completed", "time": {"start": 3_000, "end": 5_000}, "input": {"content": "private source"}, "output": "private result"},
+        },
+    }
+    events = []
+
+    def fake_runner(command, **kwargs):
+        (source / "index.html").write_text("<main>ok</main>")
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(payload) + "\n", stderr="")
+
+    monkeypatch.setattr(orchestrator.shutil, "which", lambda _binary: "/usr/bin/opencode")
+    orchestrator.run_opencode(tmp_path, "create a React app", runner=fake_runner, on_event=events.append)
+
+    assert events == [{
+        "id": "opencode:call-1",
+        "name": "write",
+        "description": "خطوة OpenCode: write",
+        "status": "complete",
+        "started_at_ms": 3_000,
+        "duration_ms": 2_000,
+    }]
+    assert "private source" not in json.dumps(events)
+    assert "private result" not in json.dumps(events)
+
+
+def test_cancellable_process_streams_json_tool_events(tmp_path):
+    payload = {
+        "type": "tool_use",
+        "timestamp": 5_000,
+        "part": {"id": "part-1", "callID": "call-1", "type": "tool", "tool": "read", "state": {"status": "completed", "time": {"start": 3_000, "end": 5_000}}},
+    }
+    command = [sys.executable, "-c", f"import json,time; print(json.dumps({payload!r}), flush=True); time.sleep(0.6)"]
+    observed = threading.Event()
+    completed = threading.Event()
+    events = []
+
+    def receive(event):
+        events.append(event)
+        observed.set()
+
+    def run():
+        orchestrator._run_cancellable_process(command, cwd=tmp_path, env={}, timeout=3, cancel_event=None, event_callback=receive)
+        completed.set()
+
+    worker = threading.Thread(target=run)
+    worker.start()
+    assert observed.wait(0.4)
+    assert worker.is_alive()
+    assert not completed.is_set()
+    worker.join(timeout=3)
+    assert not worker.is_alive()
+    assert events[0]["name"] == "read"
 
 
 def test_opencode_desktop_tool_permissions_are_enabled(tmp_path, monkeypatch):

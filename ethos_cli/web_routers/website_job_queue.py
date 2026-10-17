@@ -215,6 +215,27 @@ def list_events(job_id: str, *, limit: int = 200) -> list[dict[str, Any]]:
     return events
 
 
+def list_events_for_project(project_id: str, owner_id: str, *, limit: int = 500) -> list[dict[str, Any]]:
+    safe_limit = max(1, min(int(limit), 1000))
+    with _connect() as conn:
+        rows = conn.execute(
+            """SELECT e.id, e.job_id, e.event_type, e.phase, e.message, e.details, e.created_at
+               FROM website_job_events AS e
+               JOIN website_jobs AS j ON j.id = e.job_id
+               WHERE j.project_id = ? AND j.owner_id = ?
+               ORDER BY e.created_at DESC, e.id DESC LIMIT ?""",
+            (project_id, owner_id, safe_limit),
+        ).fetchall()
+    events = []
+    for row in reversed(rows):
+        try:
+            details = json.loads(row["details"]) if row["details"] else None
+        except (TypeError, ValueError):
+            details = None
+        events.append({"id": row["id"], "job_id": row["job_id"], "event_type": row["event_type"], "phase": row["phase"], "message": row["message"], "details": details, "created_at": row["created_at"]})
+    return events
+
+
 def _worker() -> None:
     while True:
         job, callback = _pending.get()
@@ -302,7 +323,7 @@ def _task_graph_for_kind(kind: str) -> list[dict[str, Any]]:
     return graph
 
 
-def enqueue(project_id: str, owner_id: str, kind: str, callback: Callable[[threading.Event], None]) -> Job:
+def enqueue(project_id: str, owner_id: str, kind: str, callback: Callable[[threading.Event], None], *, on_created: Callable[[Job], None] | None = None) -> Job:
     _ensure_worker()
     cleanup_terminal()
     now = time.time()
@@ -328,6 +349,11 @@ def enqueue(project_id: str, owner_id: str, kind: str, callback: Callable[[threa
     except Exception:
         pass
     record_event(job.id, "queued", "Website job queued", phase="queued", details={"kind": kind})
+    if on_created is not None:
+        try:
+            on_created(job)
+        except Exception:
+            pass
     _pending.put((job, callback))
     return job
 
@@ -431,4 +457,4 @@ def claim_interrupted(job_id: str) -> bool | None:
     return claimed
 
 
-__all__ = ["Job", "cancel", "claim_interrupted", "enqueue", "get", "list_events", "list_for_project", "pause", "record_event", "resume", "wait"]
+__all__ = ["Job", "cancel", "claim_interrupted", "enqueue", "get", "list_events", "list_events_for_project", "list_for_project", "pause", "record_event", "resume", "wait"]
