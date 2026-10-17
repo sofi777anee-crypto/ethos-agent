@@ -6,6 +6,7 @@ export type WebsiteProjectManifest = { project_type: "static" | "source" | "node
 export type WebsiteProject = { id: string; name: string; prompt: string; status: WebsiteStatus; created_at: number; updated_at: number; published_url?: string | null; versions: string[]; active_version?: string | null; last_good_version?: string | null; verification_comparison?: { status: string; base_version?: string | null; issues?: string[]; metrics?: Record<string, { before: number; after: number; change_percent: number }> } | null; last_good_deployment?: { version?: string | null; url?: string; deployment_id?: string } | null; queue_stats?: Record<string, number>; last_error?: string | null; agent_summary?: string | null; generation_fallback?: boolean; job_id?: string | null; job_status?: "queued" | "running" | "paused" | "cancelling" | "cancelled" | "succeeded" | "failed" | null; routing_engine?: string | null; project_manifest?: WebsiteProjectManifest | null; files?: string[] };
 export type WebsiteJob = { id: string; project_id: string; owner_id: string; kind: string; status: "queued" | "running" | "paused" | "cancelling" | "cancelled" | "succeeded" | "failed"; error?: string | null; created_at: number; updated_at: number };
 export type WebsiteJobEvent = { id: number; job_id: string; event_type: string; phase?: string | null; message: string; details?: Record<string, unknown> | null; created_at: number };
+export type EthosCodeRuntimeStatus = { display_name: "Ethos Code"; ready: boolean; installable: boolean; installing?: boolean; requires_confirmation?: boolean; confirmation_message?: string; message?: string; error?: string };
 export type WebsiteVerificationReport = { status: "passed" | "failed" | "skipped"; url?: string; error?: string; failed_viewport?: string; report?: string; layout?: Record<string, { status: string; scroll_width?: number; client_width?: number; outside_count?: number; errors?: string[] }>; performance?: { http_status?: number; ttfb_ms?: number; body_bytes?: number; request_count_estimate?: number; total_asset_bytes?: number; javascript_bytes?: number; css_bytes?: number; image_bytes?: number; file_count?: number; recommendations?: string[] }; published?: WebsiteVerificationReport; viewports?: Record<string, { status: string; viewport: { width: number; height: number }; screenshot: string; dom_bytes: number; quality?: { errors: string[]; warnings: string[]; h1_count: number } }> };
 
 type PreviewTicket = { ticket: string; ttl_seconds: number };
@@ -42,6 +43,18 @@ export function useWebsitePreviewTicket(projectId: string | null | undefined, en
 }
 
 export const websiteProjectsApi = {
+  runtimeStatus: () => fetchJSON<EthosCodeRuntimeStatus>("/api/ethos-code/runtime"),
+  installRuntime: (approved: boolean) => fetchJSON<EthosCodeRuntimeStatus>("/api/ethos-code/runtime/install", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ approved }) }),
+  ensureRuntime: async () => {
+    const current = await websiteProjectsApi.runtimeStatus();
+    if (current.ready) return current;
+    if (!current.installable) throw new Error(current.message || "Ethos Code غير متاح في هذه البيئة.");
+    const approved = window.confirm(current.confirmation_message || "يحتاج إنشاء المواقع إلى Ethos Code. هل تسمح بتثبيته داخل مساحة Ethos؟");
+    if (!approved) throw new Error("يلزم السماح بتجهيز Ethos Code لإنشاء الموقع.");
+    const installed = await websiteProjectsApi.installRuntime(true);
+    if (!installed.ready) throw new Error(installed.error || installed.message || "تعذر تجهيز Ethos Code.");
+    return installed;
+  },
   list: () => fetchJSON<{ projects: WebsiteProject[] }>("/api/website-projects"),
   create: (prompt: string, name?: string) => fetchJSON<WebsiteProject>("/api/website-projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, name }) }),
   generate: (id: string, prompt: string, background = false) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/generate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, background }) }),

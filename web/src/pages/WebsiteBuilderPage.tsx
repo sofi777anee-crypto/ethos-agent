@@ -38,7 +38,7 @@ export default function WebsiteBuilderPage() {
   async function create(text: string) {
     if (!text.trim() || busy) return;
     setBusy(true); setError("");
-    try { const created = await websiteProjectsApi.create(text); const generated = await websiteProjectsApi.generate(created.id, text, true); const ready = await waitForProject(generated.id); const building = await websiteProjectsApi.build(ready.id, true); setProject(await waitForProject(building.id)); setPrompt(""); }
+    try { await websiteProjectsApi.ensureRuntime(); const created = await websiteProjectsApi.create(text); const generated = await websiteProjectsApi.generate(created.id, text, true); const ready = await waitForProject(generated.id); const building = await websiteProjectsApi.build(ready.id, true); setProject(await waitForProject(building.id)); setPrompt(""); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "Could not create website"); }
     finally { setBusy(false); }
   }
@@ -64,6 +64,7 @@ export default function WebsiteBuilderPage() {
     if (!project || !message.trim() || busy) return;
     setBusy(true); setError("");
     try {
+      await websiteProjectsApi.ensureRuntime();
       const edited = await websiteProjectsApi.agentEdit(project.id, message, true);
       const ready = await waitForProject(edited.id); const building = await websiteProjectsApi.build(ready.id, true);
       setMessage(""); setProject(await waitForProject(building.id));

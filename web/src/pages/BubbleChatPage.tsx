@@ -1536,6 +1536,7 @@ export default function BubbleChatPage() {
       { id: assistantId, role: "assistant", content: "سأبني الموقع داخل هذه المحادثة، ثم أجهز Preview لك.", time: nowLabel(), status: "streaming" },
     ]);
     try {
+      await websiteProjectsApi.ensureRuntime();
       // A fresh creation request must never mutate the previous card's project.
       // Only non-creation instructions (explicit follow-up edits) reuse it.
       const draftProject = !createNewProject && websiteProject

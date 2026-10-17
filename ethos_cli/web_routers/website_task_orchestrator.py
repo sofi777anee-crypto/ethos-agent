@@ -94,19 +94,8 @@ def _start_compat_proxy() -> tuple[subprocess.Popen[bytes], int] | None:
 
 
 def _opencode_binary() -> str | None:
-    configured = os.getenv("OPENCODE_BIN", "").strip()
-    candidates = [configured] if configured else ["opencode", str(Path.home() / ".opencode" / "bin" / "opencode")]
-    # Web servers are often launched by a supervisor that does not source the
-    # operator's shell profile. Discover npm-installed OpenCode binaries from
-    # NVM installations as well, so website tasks do not fail merely because
-    # the service inherited a minimal PATH.
-    nvm_root = Path.home() / ".nvm" / "versions" / "node"
-    if not configured and nvm_root.is_dir():
-        candidates.extend(str(path / "bin" / "opencode") for path in sorted(nvm_root.iterdir(), reverse=True) if path.is_dir())
-    for candidate in candidates:
-        if candidate and (Path(candidate).is_file() or shutil.which(candidate)):
-            return str(Path(candidate).expanduser()) if Path(candidate).is_file() else shutil.which(candidate)
-    return None
+    from ethos_cli.web_routers.ethos_code_runtime import resolve_binary
+    return resolve_binary()
 
 
 def _prune_worker_artifacts(source: Path) -> None:
@@ -251,7 +240,7 @@ def run_opencode(
         after_files = _file_fingerprints(source)
         return {"name": "Website project", "summary": "Website task completed in sandbox", "files": {str(p.relative_to(source)).replace(os.sep, "/"): p.read_text(encoding="utf-8", errors="replace") for p in source.rglob("*") if p.is_file() and p.stat().st_size <= 1_000_000 and not any(part.startswith(".") or part in {"node_modules", "dist"} for part in p.relative_to(source).parts)}, "worker_output": (result.stdout or "")[-4000:], "worker_audit": _worker_audit(before_files, after_files)}
     if not resolved:
-        raise RuntimeError("Complex website tasks are not available on this server")
+        raise RuntimeError("Ethos Code غير متاح على هذا الخادم")
     source = (project / "source").resolve()
     source.mkdir(mode=0o700, parents=True, exist_ok=True)
     before_files = _file_fingerprints(source)
@@ -292,7 +281,7 @@ def run_task(project: Path, instruction: str, ethos_generator: Callable[[str, di
         # OpenCode when the worker is unavailable.
         sandbox_mode = os.getenv("ETHOS_OPENCODE_SANDBOX", "process").strip().lower()
         if sandbox_mode != "docker" and not _opencode_binary():
-            raise RuntimeError("OpenCode is required for website coding tasks but is not available on this server")
+            raise RuntimeError("Ethos Code مطلوب لمهام إنشاء المواقع لكنه غير متاح على هذا الخادم")
         return engine, run_opencode(project, instruction, cancel_event=cancel_event)
     return engine, ethos_generator(instruction, current)
 
