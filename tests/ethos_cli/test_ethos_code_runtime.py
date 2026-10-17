@@ -56,6 +56,7 @@ def test_runtime_question_is_generated_for_the_actual_android_task(runtime_clien
     prompt = request_capture["messages"]
     assert "أنشئ تطبيقًا لإدارة المصاريف" in prompt[1]["content"]
     assert "create an Android app" in prompt[1]["content"]
+    assert request_capture["max_completion_tokens"] == 1500
     assert response.json()["choices"][0]["value"] == "approve"
 
 

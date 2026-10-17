@@ -130,7 +130,7 @@ def _generate_agent_question(body: RuntimeQuestionBody) -> RuntimeAgentQuestion:
                     ),
                 },
             ],
-            max_completion_tokens=500,
+            max_completion_tokens=1500,
             response_format={
                 "type": "json_schema",
                 "json_schema": {
