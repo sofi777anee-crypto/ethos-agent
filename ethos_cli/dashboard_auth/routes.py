@@ -6,11 +6,14 @@ allowlists the public ones.
   GET  /login                  server-rendered login page
   GET  /auth/login?provider=N  302 to IDP, sets PKCE cookie
   GET  /auth/native/authorize  RFC 8252 native-app (desktop) login start
+  GET  /auth/mobile/authorize  Android custom-scheme login start
   GET  /auth/callback          completes login, sets session cookies
   POST /auth/password-login    username/password login (JSON)
   POST /auth/logout            clears cookies, best-effort revoke
   POST /auth/native/token      loopback code -> bearer tokens
   POST /auth/native/refresh    desktop-held refresh token rotation
+  POST /auth/mobile/token      Android code -> bearer tokens
+  POST /auth/mobile/refresh    Android-held refresh token rotation
   GET  /api/auth/providers     list registered providers (login bootstrap)
   GET  /api/auth/me            current Session as JSON (auth-required)
   POST /api/auth/ws-ticket     single-use WS upgrade ticket (auth-required)
@@ -50,6 +53,7 @@ router = APIRouter()
 
 _NO_STORE = {"Cache-Control": "no-store, no-cache, must-revalidate"}
 _NATIVE_EXPIRED_DETAIL = "Native login expired or unknown; restart sign-in."
+_MOBILE_REDIRECT_URI = "ethos://oauth/callback"
 
 
 def _http(status_code: int, detail: str) -> HTTPException:
@@ -236,6 +240,56 @@ def _validate_loopback_redirect_uri(raw: str) -> str:
     if (parsed.hostname or "").lower() not in ("127.0.0.1", "::1"):
         raise _http(400, "native redirect_uri host must be a loopback IP literal (127.0.0.1 / ::1)")
     return raw
+
+
+def _validate_mobile_redirect_uri(raw: str) -> str:
+    """Accept only the app-owned Android callback URI.
+
+    Custom schemes are not globally unique on Android, so accepting an arbitrary
+    URI would turn the broker into an open redirect for live authorization codes.
+    The first mobile client is deliberately pinned to one exact URI; a future
+    HTTPS App Link can be added as a separately allowlisted value.
+    """
+    if raw != _MOBILE_REDIRECT_URI:
+        raise _http(400, f"mobile redirect_uri must be {_MOBILE_REDIRECT_URI}")
+    return raw
+
+
+@router.get("/auth/mobile/authorize", name="auth_mobile_authorize")
+async def auth_mobile_authorize(
+    request: Request, provider: str = "", code_challenge: str = "",
+    code_challenge_method: str = "", redirect_uri: str = _MOBILE_REDIRECT_URI,
+    state: str = ""):
+    """Begin Android browser login using the broker's existing PKCE store.
+
+    Android has no desktop loopback listener, so this route pins the callback to
+    the app-owned custom scheme while retaining the same one-time broker code.
+    """
+    if code_challenge_method.upper() != "S256":
+        raise _http(400, "code_challenge_method must be S256")
+    if not code_challenge:
+        raise _http(400, "code_challenge required")
+    _validate_mobile_redirect_uri(redirect_uri)
+    p = _select_native_provider(provider)
+    if p is None:
+        raise _http(404, f"Unknown provider: {provider!r}")
+    if not getattr(p, "supports_session", True):
+        raise _http(400, f"Provider does not support mobile login: {p.name!r}")
+    try:
+        broker_state = native_flow.register_pending(
+            code_challenge=code_challenge, redirect_uri=redirect_uri, client_state=state,
+            client_ip=_client_ip(request))
+    except native_flow.NativeFlowError as e:
+        raise _http(503, str(e))
+    if getattr(p, "supports_password", False):
+        _audit(request, AuditEvent.NATIVE_AUTHORIZE_START, provider=p.name)
+        resp = RedirectResponse(url=f"{_prefix(request)}/login", status_code=302)
+        _set_pkce(resp, request, {"provider": p.name, "broker": broker_state})
+        return resp
+    resp = _start_upstream_login(
+        request, p, audit_failure=False, extra_pkce={"broker": broker_state})
+    _audit(request, AuditEvent.NATIVE_AUTHORIZE_START, provider=p.name)
+    return resp
 
 
 def _select_native_provider(provider: str):
@@ -583,6 +637,23 @@ async def auth_native_token(request: Request, body: _NativeTokenBody):
     return _bearer_payload(session)
 
 
+@router.post("/auth/mobile/token", name="auth_mobile_token")
+async def auth_mobile_token(request: Request, body: _NativeTokenBody):
+    """Exchange the Android custom-scheme callback code for bearer tokens.
+
+    The broker code store is shared with the native flow so PKCE binding,
+    expiry, single-use consumption, and replay resistance remain identical.
+    """
+    try:
+        session = native_flow.redeem_code(code=body.code, code_verifier=body.code_verifier)
+    except native_flow.CodeInvalid:
+        _audit(request, AuditEvent.NATIVE_TOKEN_FAILURE, reason="invalid_mobile_code_or_pkce")
+        raise _http(400, "Invalid or expired authorization code.")
+    _audit(request, AuditEvent.NATIVE_TOKEN_SUCCESS, provider=session.provider,
+           user_id=session.user_id)
+    return _bearer_payload(session)
+
+
 class _NativeRefreshBody(BaseModel):
     refresh_token: str
     provider: str = ""
@@ -606,6 +677,27 @@ async def auth_native_refresh(request: Request, body: _NativeRefreshBody):
                user_id=session.user_id)
         return _bearer_payload(session)
     _audit(request, AuditEvent.REFRESH_FAILURE, reason="all_providers_rejected_rt")
+    return JSONResponse(
+        {"error": "session_expired",
+         "detail": "Refresh token expired or invalid; start a new sign-in."}, status_code=401)
+
+
+@router.post("/auth/mobile/refresh", name="auth_mobile_refresh")
+async def auth_mobile_refresh(request: Request, body: _NativeRefreshBody):
+    """Rotate an Android-held refresh token using the same provider contract."""
+    if not body.refresh_token:
+        raise _http(400, "refresh_token required")
+    try:
+        session = scan_session_providers(
+            body.provider, lambda p: p.refresh_session(refresh_token=body.refresh_token),
+            phase="mobile refresh", log=_log, swallow=(RefreshExpiredError,))
+    except ProviderError as e:
+        raise _http(503, f"Auth provider {str(e)!r} unreachable")
+    if session is not None:
+        _audit(request, AuditEvent.REFRESH_SUCCESS, provider=session.provider,
+               user_id=session.user_id)
+        return _bearer_payload(session)
+    _audit(request, AuditEvent.REFRESH_FAILURE, reason="all_providers_rejected_mobile_rt")
     return JSONResponse(
         {"error": "session_expired",
          "detail": "Refresh token expired or invalid; start a new sign-in."}, status_code=401)

@@ -46,7 +46,8 @@ async def _call_in_user_home(request: Request, call_next):
 # the trailing slash matches ``/assets/foo.css`` but not ``/assetsleak``.
 _GATE_PUBLIC_PREFIXES: tuple[str, ...] = (
     "/auth/login", "/auth/callback", "/auth/native/authorize", "/auth/native/token",
-    "/auth/native/refresh", "/auth/password-login", "/auth/register", "/auth/logout", "/login", "/register",
+    "/auth/native/refresh", "/auth/mobile/authorize", "/auth/mobile/token",
+    "/auth/mobile/refresh", "/auth/password-login", "/auth/register", "/auth/logout", "/login", "/register",
     "/api/auth/providers", "/api/mcp/oauth/callback/",
     "/assets/", "/favicon.ico", "/ds-assets/", "/fonts/", "/fonts-terminal/")
 

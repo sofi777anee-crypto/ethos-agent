@@ -207,6 +207,66 @@ def test_native_authorize_rejects_non_loopback_redirect(gated_client):
     assert "loopback" in r.json()["detail"].lower()
 
 
+def test_mobile_authorize_rejects_unregistered_redirect(gated_client):
+    """Android must not be able to turn the broker into an arbitrary open redirect."""
+    _verifier, challenge = _make_pkce()
+    r = gated_client.get(
+        "/auth/mobile/authorize",
+        params={
+            "provider": "stub",
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "redirect_uri": "ethos://attacker/callback",
+            "state": "s",
+        },
+    )
+    assert r.status_code == 400
+    assert "ethos://oauth/callback" in r.json()["detail"]
+
+
+def test_mobile_authorize_round_trip_and_token_exchange(gated_client):
+    """The Android callback returns a one-time code bound to the app's PKCE verifier."""
+    verifier, challenge = _make_pkce()
+    r = gated_client.get(
+        "/auth/mobile/authorize",
+        params={
+            "provider": "stub",
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "redirect_uri": "ethos://oauth/callback",
+            "state": "android-state",
+        },
+    )
+    assert r.status_code == 302, r.text
+    upstream = urlparse(r.headers["location"])
+    callback = gated_client.get(
+        "/auth/callback",
+        params={"code": parse_qs(upstream.query)["code"][0], "state": parse_qs(upstream.query)["state"][0]},
+        cookies=r.cookies,
+    )
+    assert callback.status_code == 302, callback.text
+    redirected = urlparse(callback.headers["location"])
+    assert redirected.scheme == "ethos"
+    assert redirected.netloc == "oauth"
+    assert parse_qs(redirected.query)["state"] == ["android-state"]
+    code = parse_qs(redirected.query)["code"][0]
+
+    token = gated_client.post(
+        "/auth/mobile/token",
+        json={"code": code, "code_verifier": verifier},
+    )
+    assert token.status_code == 200, token.text
+    assert token.json()["token_type"] == "Bearer"
+    assert token.json()["access_token"]
+    assert token.json()["user_id"] == "stub-user-1"
+
+    replay = gated_client.post(
+        "/auth/mobile/token",
+        json={"code": code, "code_verifier": verifier},
+    )
+    assert replay.status_code == 400
+
+
 # ---------------------------------------------------------------------------
 # Empty-provider auto-select (the desktop omits ``provider``; the gateway
 # picks when there is exactly one brokerable candidate) — regression #78906
