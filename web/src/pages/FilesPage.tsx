@@ -47,14 +47,14 @@ function categoryFor(name: string, url = ""): Category {
   return "Others";
 }
 
-function iconFor(category: Category) {
-  if (category === "Websites") return Code2;
-  if (category === "Slides") return Presentation;
-  if (category === "Documents") return FileText;
-  if (category === "Spreadsheets") return Table2;
-  if (category === "Images") return ImageIcon;
-  if (category === "Audio & Video") return Video;
-  return File;
+function ArtifactIcon({ category, className }: { category: Category; className: string }) {
+  if (category === "Websites") return <Code2 className={className} />;
+  if (category === "Slides") return <Presentation className={className} />;
+  if (category === "Documents") return <FileText className={className} />;
+  if (category === "Spreadsheets") return <Table2 className={className} />;
+  if (category === "Images") return <ImageIcon className={className} />;
+  if (category === "Audio & Video") return <Video className={className} />;
+  return <File className={className} />;
 }
 
 function displayName(value: string): string {
@@ -87,15 +87,14 @@ function sessionTitle(session: SessionInfo): string {
 }
 
 function ArtifactCard({ artifact, onDownload }: { artifact: Artifact; onDownload: (artifact: Artifact) => void }) {
-  const Icon = iconFor(artifact.category);
   return (
     <article className="library-artifact-card group rounded-xl border border-border/70 bg-card shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
       <div className="flex items-center justify-between border-b border-border/60 px-3 py-2">
-        <div className="flex min-w-0 items-center gap-2"><span className="rounded-md bg-muted p-1.5"><Icon className="h-4 w-4 text-text-secondary" /></span><span className="truncate text-xs text-text-secondary">{artifact.kind}</span></div>
+        <div className="flex min-w-0 items-center gap-2"><span className="rounded-md bg-muted p-1.5"><ArtifactIcon category={artifact.category} className="h-4 w-4 text-text-secondary" /></span><span className="truncate text-xs text-text-secondary">{artifact.kind}</span></div>
         <button type="button" className="rounded p-1 text-text-tertiary hover:bg-muted hover:text-foreground" aria-label={`More actions for ${artifact.name}`}><MoreHorizontal className="h-4 w-4" /></button>
       </div>
       <div className="library-artifact-preview flex h-36 items-center justify-center overflow-hidden bg-background/70 p-4">
-        {artifact.category === "Images" && artifact.path ? <img src={`/api/files/stream?path=${encodeURIComponent(artifact.path)}`} alt={artifact.name} className="max-h-full max-w-full rounded object-contain" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : artifact.category === "Websites" ? <div className="flex flex-col items-center gap-2 text-text-tertiary"><GlobeIcon /><span className="max-w-[14rem] truncate text-xs">{artifact.url || artifact.name}</span></div> : <Icon className="h-12 w-12 text-text-tertiary/60" />}
+        {artifact.category === "Images" && artifact.path ? <img src={`/api/files/stream?path=${encodeURIComponent(artifact.path)}`} alt={artifact.name} className="max-h-full max-w-full rounded object-contain" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : artifact.category === "Websites" ? <div className="flex flex-col items-center gap-2 text-text-tertiary"><GlobeIcon /><span className="max-w-[14rem] truncate text-xs">{artifact.url || artifact.name}</span></div> : <ArtifactIcon category={artifact.category} className="h-12 w-12 text-text-tertiary/60" />}
       </div>
       <div className="space-y-2 p-3"><h3 className="truncate text-sm font-medium" title={artifact.path || artifact.url || artifact.name}>{artifact.name}</h3><div className="flex items-center justify-between gap-2 text-[0.72rem] text-text-secondary"><span>{DATE_FORMAT.format(artifact.createdAt * 1000)}</span><button type="button" onClick={() => onDownload(artifact)} className="rounded p-1.5 hover:bg-muted hover:text-foreground" aria-label={`Download ${artifact.name}`}><Download className="h-4 w-4" /></button></div></div>
     </article>
