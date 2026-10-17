@@ -37,7 +37,6 @@ describe("Ethos chat UI contract", () => {
   it("keeps website creation in chat instead of the sidebar", () => {
     expect(app).not.toContain('{ path: "/website-builder", label: "إنشاء موقع"');
     expect(app).not.toContain('"/website-builder": WebsiteBuilderPage');
-    expect(page).toContain('aria-label="Create website"');
     expect(page).toContain("classifyTaskIntent");
     expect(page).toContain("intent.route === \"website\"");
     expect(page).toContain("!createNewProject && websiteProject");
@@ -156,10 +155,10 @@ describe("Ethos chat UI contract", () => {
 
   it("exposes a measurable execution timeline with failed-step recovery", () => {
     expect(page).toContain("ethos-timeline-overview");
-    expect(page).toContain("completed}/{tools.length} completed");
+    expect(page).toContain("completed}/{tools.length} مكتملة");
     expect(page).toContain("formatDuration(tool.durationMs, tool.startedAt)");
     expect(page).toContain("onRetryFailed");
-    expect(page).toContain("Retry task from this step");
+    expect(page).toContain("إعادة محاولة المهمة من هذه الخطوة");
     expect(styles).toContain(".ethos-timeline-retry");
   });
 

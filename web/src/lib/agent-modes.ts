@@ -62,10 +62,10 @@ export function videoExecutionIsRestricted(mode: AgentMode, flexActive: boolean)
 
 export function videoExecutionBlocker(mode: AgentMode, flexActive: boolean): string {
   if (flexActive) {
-    return "Video generation is unavailable while using Flex (Beta), even with Max or Standard. No generation started and no file was created. Disable Flex in settings to return to the default model, or ask for a plan or script.";
+    return "لا يتوفر إنشاء الفيديو أثناء استخدام Flex (Beta)، حتى لو اخترت Max أو Standard. لم يبدأ الإنشاء ولم يُنشأ أي ملف. عطّل Flex من الإعدادات للعودة إلى النموذج الافتراضي، أو اطلب خطة أو نصاً.";
   }
   if (mode === "lite") {
-    return "Video generation is not supported in Lite mode. No generation started and no file was created. Switch to Standard or Max at the top of the chat, or ask for a plan or script.";
+    return "لا يدعم وضع Lite إنشاء الفيديو. لم يبدأ الإنشاء ولم يُنشأ أي ملف. يمكنك التبديل إلى Standard أو Max أعلى المحادثة، أو طلب خطة أو نص.";
   }
   return "Video generation is unavailable in this mode. No generation started and no file was created.";
 }

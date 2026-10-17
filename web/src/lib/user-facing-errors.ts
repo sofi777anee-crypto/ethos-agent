@@ -24,7 +24,7 @@ export function friendlyError(value: unknown, fallback = "Something went wrong w
   const normalized = technical.toLowerCase();
   let message = fallback;
   if (/\b404\b/.test(normalized) && (isTechnicalProviderError(technical) || /model[_ ]not[_ ]found/.test(normalized))) {
-    message = "The provider could not find the requested model or resource. Enable Flex for this conversation and choose an available model. This error alone does not prove that the API key is invalid.";
+    message = "تعذر على المزود العثور على النموذج أو المورد المطلوب. تأكد من تفعيل Flex لهذه المحادثة واختر نموذجاً متاحاً. هذا الخطأ وحده لا يثبت أن مفتاح API غير صالح.";
   } else if (/\b(?:401|403)\b/.test(normalized) && (isTechnicalProviderError(technical) || /unauthorized|invalid[_ ]api[_ ]key/.test(normalized))) {
     message = "The provider rejected the credentials or permissions. Check the Flex API key and try again.";
   } else if (normalized.includes("youtube") || normalized.includes("transcript") || normalized.includes("subtitles")) {

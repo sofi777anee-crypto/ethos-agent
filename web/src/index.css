@@ -1899,7 +1899,7 @@ html[dir="rtl"] {
 }
 
 @media (min-width: 1024px) {
-  .manus-sidebar.lg\\:w-14 {
+  .manus-sidebar[class~="lg:w-14"] {
     width: 48px;
   }
 }
