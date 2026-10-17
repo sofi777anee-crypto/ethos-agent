@@ -3,7 +3,6 @@ import type { Terminal as XtermTerminal } from "@xterm/xterm";
 import {
   ArrowUp,
   Bot,
-  Check,
   Clock3,
   ChevronDown,
   Copy,
@@ -21,7 +20,6 @@ import {
   MousePointer2,
   Monitor,
   RefreshCw,
-  RotateCw,
   Share2,
   Paperclip,
   PanelRight,
@@ -30,7 +28,6 @@ import {
   Sparkles,
   Terminal,
   Minimize2,
-  User,
   X,
 } from "lucide-react";
 import { Button } from "@nous-research/ui/ui/components/button";
@@ -54,8 +51,9 @@ import { useTheme } from "@/themes";
 import { ProfileContext } from "@/contexts/profile-context";
 import { agentLifecycleReducer, initialAgentLifecycle, isAgentTaskActive, type AgentConnectionState, type AgentTaskStatus } from "@/lib/agent-lifecycle";
 import { disconnectGitHub, getGitHubConnectionStatus, getGitHubRepositories, startGitHubOAuth, type GitHubRepository } from "@/lib/github-connections";
-import { arabicToolDescription, downloadablePaths, fileKind, formatFileSize, isPreviewablePath, recoveryHint, toolResultFailed, toolResultSummary, type ToolActivity } from "@/lib/bubble-chat-utils";
-import { ToolActivityTimeline } from "@/components/ToolActivityTimeline";
+import { fileKind, formatFileSize, isPreviewablePath, recoveryHint, toolResultFailed, toolResultSummary, type ToolActivity } from "@/lib/bubble-chat-utils";
+import type { ChatMessage, PreviewState as SharedPreviewState } from "@/lib/bubble-chat-types";
+import { BubbleMessage } from "@/components/BubbleMessage";
 import { AgentDetailPanel } from "@/components/AgentDetailPanel";
 import { ExecutionPreviewPeek } from "@/components/ExecutionPreviewPeek";
 
@@ -69,16 +67,7 @@ type PendingToolStart = {
   filePath?: string;
 };
 
-type Message = {
-  id: string;
-  role: "user" | "assistant" | "system";
-  content: string;
-  time: string;
-  tools?: ToolActivity[];
-  plan?: string;
-  status?: "streaming" | "complete" | "error";
-  progress?: Array<{ text: string; at: number }>;
-};
+type Message = ChatMessage;
 
 type SessionCreateResponse = {
   session_id?: string;
@@ -169,19 +158,7 @@ type ChatSetup = {
   telegramUserId?: string;
 };
 
-type PreviewState = {
-  kind: "status" | "terminal" | "browser" | "file";
-  title: string;
-  lines: string[];
-  live: boolean;
-  url?: string;
-  screenshotUrl?: string;
-  liveFrame?: string;
-  streamState?: "live" | "unavailable" | "stopped";
-  browserMetadata?: { url?: string; title?: string; event?: string; timestamp?: number };
-  browserAction?: string;
-  filePath?: string;
-};
+type PreviewState = SharedPreviewState;
 
 type BrowserTab = { id: string; title: string; url: string };
 
@@ -509,59 +486,6 @@ function SessionRail({ currentId, onSelect, onNew }: { currentId: string | null;
   </aside>;
 }
 
-function Bubble({ message, onCopy, onRetry, statusText }: { message: Message; onCopy: (content: string) => void; onRetry: () => void; statusText?: string }) {
-  const isUser = message.role === "user";
-  const isSystem = message.role === "system";
-  const displayContent = !isUser && !isSystem && isTechnicalProviderError(message.content)
-    ? friendlyError(message.content).message
-    : message.content;
-  const outputPaths = !isUser && !isSystem ? downloadablePaths(displayContent) : [];
-  const [timelineOpen, setTimelineOpen] = useState(message.status === "streaming");
-  const hasFailedTool = (message.tools ?? []).some((tool) => tool.status === "failed");
-  const runningTool = [...(message.tools ?? [])].reverse().find((tool) => tool.status === "running");
-  const liveStep = runningTool ? arabicToolDescription(runningTool) : statusText?.trim() || "يحلل الطلب ويجهز الخطوة التالية…";
-  const toolSummary = useMemo(() => {
-    const tools = message.tools ?? [];
-    const reads = tools.filter((tool) => /read|file|cat|grep|rg/i.test(`${tool.name} ${tool.preview}`)).length;
-    const commands = tools.filter((tool) => /terminal|exec|shell|command|browser/i.test(`${tool.name} ${tool.preview}`)).length;
-    const parts: string[] = [];
-    if (reads) parts.push(`قراءة ${reads} ${reads === 1 ? "ملف" : "ملفات"}`);
-    if (commands) parts.push(`تنفيذ ${commands === 1 ? "أمر" : "أوامر"}`);
-    return parts.join(" · ");
-  }, [message.tools]);
-  return (
-    <article className={cn("ethos-message-row flex gap-3", isUser && "is-user flex-row-reverse", isSystem && "is-system")}>
-      <div className={cn("ethos-message-avatar mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border", isUser ? "is-user border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system border-emerald-300/20 bg-emerald-300/10 text-emerald-200" : "is-agent border-slate-300/20 bg-slate-300/10 text-slate-300")}>
-        {isUser ? <User className="h-4 w-4" /> : isSystem ? <Check className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
-      </div>
-      <div className={cn("ethos-message-column max-w-[min(760px,86%)]", isUser && "items-end")}>
-          <div className={cn("ethos-message-card rounded-2xl border px-4 py-3 shadow-sm", isUser ? "is-user rounded-tr-md border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system rounded-tl-md border-emerald-300/20 bg-emerald-300/[0.06] text-midground" : "is-agent rounded-tl-md border-border bg-card text-midground")}>
-          <div className="mb-2 flex items-center gap-2 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-text-tertiary"><span>{isUser ? "You" : isSystem ? "Workspace update" : "Ethos"}</span>{!isUser && !isSystem && message.status === "streaming" && <><span className="ethos-live-pill">Working</span><span className="ethos-live-indicator" role="status" aria-label="Ethos is thinking"><span className="ethos-thinking-orb" aria-hidden="true" /></span></>}</div>
-          {!isUser && !isSystem && message.plan && <div className="ethos-plan-message mb-3" dir="ltr"><p className="ethos-plan-label">خطة العمل</p><div className="text-[0.95rem] leading-7 text-midground"><AssistantContent content={message.plan} /></div></div>}
-          {!isUser && !isSystem && message.status === "complete" && (message.progress?.length ?? 0) > 0 && <details className="ethos-progress-history mb-3" dir="ltr"><summary>سجل مراحل التنفيذ ({message.progress?.length})</summary><ol>{message.progress?.map((step, index) => <li key={`${step.at}-${index}`}><span>{step.text}</span><time dateTime={new Date(step.at).toISOString()}>{new Date(step.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time></li>)}</ol></details>}
-          {message.status === "complete" && message.tools && message.tools.length > 0 && <div className="ethos-tool-activity mb-4 border-b border-border pb-3">
-            <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "Agent activity"}</span><span className="ms-auto">{message.tools.length} خطوات</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
-            {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} onRetryFailed={onRetry} /></div>}
-          </div>}
-          {displayContent ? <div dir="auto" className={cn(message.status !== "complete" && message.tools && message.tools.length > 0 && "mt-4 border-t border-border pt-4")}>
-            {isUser ? <p dir="auto" className="whitespace-pre-wrap text-[0.95rem] leading-7">{displayContent}</p> : <AssistantContent content={displayContent} />}
-            {outputPaths.length > 0 && <div className="mt-3 grid gap-2 border-t border-border pt-3">
-              {outputPaths.map((filePath) => <FileOutputCard key={filePath} filePath={filePath} />)}
-            </div>}
-            {!isUser && !isSystem && message.status === "streaming" && <div className="ethos-working-status" role="status" aria-live="polite"><span dir="ltr">{liveStep}</span><span className="ethos-working-dots" aria-hidden="true"><i /><i /><i /></span></div>}
-          </div> : message.status === "streaming" ? <div className="ethos-working-status ethos-working-status-empty" role="status" aria-live="polite"><span dir="ltr">{liveStep}</span><span className="ethos-working-dots" aria-hidden="true"><i /><i /><i /></span></div> : null}
-          {message.status !== "complete" && message.tools && message.tools.length > 0 && <div className="ethos-tool-activity mt-4 border-t border-border pt-3">
-            <button type="button" className="flex w-full items-center gap-2 text-[0.68rem] text-text-tertiary hover:text-midground" onClick={() => setTimelineOpen((value) => !value)}><span>{toolSummary || "Agent activity"}</span><span className="ms-auto">{message.tools.length} خطوات</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", timelineOpen && "rotate-180")} /></button>
-            {timelineOpen && <div className="mt-2"><ToolActivityTimeline tools={message.tools} onRetryFailed={onRetry} /></div>}
-          </div>}
-          {!isUser && !isSystem && message.status === "complete" && (message.tools?.length ?? 0) > 0 && <div className="ethos-task-complete"><span><Check className="h-3.5 w-3.5" /> اكتملت المهمة</span><button type="button" onClick={() => onCopy(displayContent)} aria-label="نسخ الرد"><Copy className="h-3.5 w-3.5" /></button><button type="button" onClick={onRetry} aria-label="إعادة المحاولة"><RotateCw className="h-3.5 w-3.5" /></button></div>}
-        </div>
-        <div className={cn("mt-1 flex items-center gap-2 text-[0.68rem] text-text-tertiary", isUser && "justify-end")}><span>{message.time}</span>{!isUser && <><button type="button" onClick={() => onCopy(displayContent)} className="rounded p-1 hover:text-midground" aria-label="Copy response" title="Copy response"><Copy className="h-3 w-3" /></button>{(message.status === "error" || hasFailedTool) && <button type="button" onClick={onRetry} className="inline-flex items-center gap-1 rounded px-2 py-1 text-red-200 hover:bg-red-300/10" title="Retry task">إعادة المحاولة</button>}</>}</div>
-      </div>
-    </article>
-  );
-}
-
 function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: PreviewState; width: number; onWidthChange: (width: number) => void; onClose: () => void }) {
   const { themeName } = useTheme();
   const isLightTheme = themeName === "ethos-blue";
@@ -776,7 +700,7 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
           <span className="truncate">Ethos AI</span>
           <span className="ms-auto text-[10px] text-gray-400">×</span>
         </div>
-        {(browserTabs.length > 0 ? browserTabs : (browserUrl ? [{ id: browserUrl, title: browserTabLabel, url: browserUrl }] : [])).map((tab) => {
+        {(browserTabs.length > 0 ? browserTabs : (browserUrl ? [{ id: browserUrl, title: browserTabLabel, url: browserUrl }] : [])).map((tab: BrowserTab) => {
           const active = Boolean(browserUrl && tab.url === browserUrl);
           return <a key={tab.id || tab.url} href={tab.url} target="_blank" rel="noreferrer" className={cn("flex min-w-[132px] max-w-[220px] items-center gap-2 rounded-t-lg border border-b-0 border-gray-200 px-3 py-2 text-xs shadow-sm", active ? "bg-white font-semibold text-gray-900" : "bg-gray-50 font-medium text-gray-600")} role="tab" aria-selected={active}>
             <span className={cn("h-2 w-2 shrink-0 rounded-full", active ? "bg-sky-500" : "bg-slate-300")} aria-hidden="true" />
@@ -787,7 +711,7 @@ function PreviewPanel({ preview, width, onWidthChange, onClose }: { preview: Pre
         <button type="button" className="mb-1 rounded-md px-2 py-1 text-base leading-none text-gray-500 hover:bg-gray-200 hover:text-gray-900" aria-label="New browser tab" title="New browser tab">+</button>
       </div>}
       <div ref={previewScrollRef} className={cn("min-h-0 flex-1 overflow-hidden bg-white p-3", preview.kind === "browser" && "manus-computer-stage")}>
-        {preview.kind === "terminal" ? <div className="ethos-terminal-workbench"><div className="ethos-terminal-meta"><div className="ethos-terminal-file"><span className="ethos-terminal-live-dot" /><div><strong>Terminal output</strong><span>{activeFile || "Session output"}</span></div></div></div><div ref={terminalHostRef} className="ethos-terminal-host h-full min-h-0 rounded-lg border border-gray-200 bg-white p-2" /></div> : preview.kind === "browser" && (activeBrowserFrame || (browserScreenshotUrl && browserImageSrc)) ? <div className="manus-browser-window flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-gray-50 p-1"><div className="manus-browser-chrome"><span className="manus-browser-dot" /><span className="manus-browser-dot" /><span className="manus-browser-dot" /><span className="manus-browser-address">{browserUrl || preview.browserMetadata?.url || "about:blank"}</span><span className="manus-browser-plus">＋</span></div><img src={activeBrowserFrame || undefined} alt="Live browser preview" className="min-h-0 flex-1 rounded-md border border-gray-200 bg-white object-contain" /><div className="flex shrink-0 items-center justify-between gap-2 px-2 pt-2 text-xs text-gray-500"><span>{operatorStreamState === "live" ? "Operator live stream" : preview.streamState === "live" ? "Live browser stream" : `Browser screenshot · ${preview.live ? "Live" : "Completed"}`}</span>{(browserUrl || preview.browserMetadata?.url) && <a href={browserUrl || preview.browserMetadata?.url} target="_blank" rel="noreferrer" className="font-medium text-gray-700 underline underline-offset-2">Open page</a>}</div></div> : preview.kind === "browser" && browserUrl && browserCanEmbed && !browserFrameFailed ? <iframe title="Live browser preview" src={browserUrl} onError={() => setBrowserFrameFailed(true)} className="h-full min-h-0 w-full rounded-lg border border-gray-200 bg-white" sandbox="allow-scripts" /> : preview.kind === "browser" && browserUrl ? <div className="flex h-full min-h-0 flex-col items-center justify-center rounded-lg border border-gray-200 bg-gray-50 p-6 text-center"><Monitor className="mb-3 h-8 w-8 text-gray-400" /><p className="text-sm font-semibold text-gray-800">الموقع لا يسمح بالعرض داخل لوحة مضمّنة</p><p className="mt-2 max-w-sm text-xs leading-5 text-gray-500">التصفح والتحليل Passedا، لكن سياسة الموقع تمنع تضمينه داخل لوحة أخرى.</p><a href={browserUrl} target="_blank" rel="noreferrer" className="mt-4 rounded-lg bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700">فتح الموقع في تبويب جديد</a><pre className="mt-5 max-h-40 w-full overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 text-start font-mono text-[0.7rem] leading-5 text-gray-700">{preview.lines.join("\n")}</pre></div> : <pre className="ethos-file-code h-full min-h-0 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 font-mono text-[0.72rem] leading-5 text-gray-700"><code>{(filePreviewLines.length ? filePreviewLines : ["Waiting for live output…"]).map((line, lineIndex) => <span className="ethos-file-code-line" key={`${lineIndex}-${line}`}>{fileLineTokens(line).map((part, tokenIndex) => <span className={part.className} key={`${lineIndex}-${tokenIndex}`}>{part.token}</span>)}{"\n"}</span>)}</code></pre>}
+        {preview.kind === "terminal" ? <div className="ethos-terminal-workbench"><div className="ethos-terminal-meta"><div className="ethos-terminal-file"><span className="ethos-terminal-live-dot" /><div><strong>Terminal output</strong><span>{activeFile || "Session output"}</span></div></div></div><div ref={terminalHostRef} className="ethos-terminal-host h-full min-h-0 rounded-lg border border-gray-200 bg-white p-2" /></div> : preview.kind === "browser" && (activeBrowserFrame || (browserScreenshotUrl && browserImageSrc)) ? <div className="manus-browser-window flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-gray-50 p-1"><div className="manus-browser-chrome"><span className="manus-browser-dot" /><span className="manus-browser-dot" /><span className="manus-browser-dot" /><span className="manus-browser-address">{browserUrl || preview.browserMetadata?.url || "about:blank"}</span><span className="manus-browser-plus">＋</span></div><img src={activeBrowserFrame || undefined} alt="Live browser preview" className="min-h-0 flex-1 rounded-md border border-gray-200 bg-white object-contain" /><div className="flex shrink-0 items-center justify-between gap-2 px-2 pt-2 text-xs text-gray-500"><span>{operatorStreamState === "live" ? "Operator live stream" : preview.streamState === "live" ? "Live browser stream" : `Browser screenshot · ${preview.live ? "Live" : "Completed"}`}</span>{(browserUrl || preview.browserMetadata?.url) && <a href={browserUrl || preview.browserMetadata?.url} target="_blank" rel="noreferrer" className="font-medium text-gray-700 underline underline-offset-2">Open page</a>}</div></div> : preview.kind === "browser" && browserUrl && browserCanEmbed && !browserFrameFailed ? <iframe title="Live browser preview" src={browserUrl} onError={() => setBrowserFrameFailed(true)} className="h-full min-h-0 w-full rounded-lg border border-gray-200 bg-white" sandbox="allow-scripts" /> : preview.kind === "browser" && browserUrl ? <div className="flex h-full min-h-0 flex-col items-center justify-center rounded-lg border border-gray-200 bg-gray-50 p-6 text-center"><Monitor className="mb-3 h-8 w-8 text-gray-400" /><p className="text-sm font-semibold text-gray-800">الموقع لا يسمح بالعرض داخل لوحة مضمّنة</p><p className="mt-2 max-w-sm text-xs leading-5 text-gray-500">التصفح والتحليل Passedا، لكن سياسة الموقع تمنع تضمينه داخل لوحة أخرى.</p><a href={browserUrl} target="_blank" rel="noreferrer" className="mt-4 rounded-lg bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700">فتح الموقع في تبويب جديد</a><pre className="mt-5 max-h-40 w-full overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 text-start font-mono text-[0.7rem] leading-5 text-gray-700">{preview.lines.join("\n")}</pre></div> : <pre className="ethos-file-code h-full min-h-0 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-3 font-mono text-[0.72rem] leading-5 text-gray-700"><code>{(filePreviewLines.length ? filePreviewLines : ["Waiting for live output…"]).map((line: string, lineIndex: number) => <span className="ethos-file-code-line" key={`${lineIndex}-${line}`}>{fileLineTokens(line).map((part, tokenIndex) => <span className={part.className} key={`${lineIndex}-${tokenIndex}`}>{part.token}</span>)}{"\n"}</span>)}</code></pre>}
       </div>
       {preview.kind === "browser" ? <div className="manus-computer-controls"><div className="manus-control-buttons"><button type="button" aria-label="Previous step">|◀</button><button type="button" aria-label="Next step">▶|</button><span className="manus-progress"><span /></span><span className="manus-live-dot" /> <span>Live</span></div><button type="button" onClick={jumpToLive} className="manus-agent-status">Agent todo completed</button></div> : <div className="flex items-center justify-between border-t border-gray-200 bg-white px-3 py-2 text-[0.68rem] text-gray-500"><span>{preview.live ? "Updating live" : "Latest output"}</span><button type="button" onClick={jumpToLive} className="rounded px-2 py-1 hover:bg-gray-100 hover:text-gray-900">Jump to live</button></div>}
     </aside>
@@ -1189,7 +1113,7 @@ export default function BubbleChatPage() {
     .slice(0, 3), [suggestionSeed]);
   const visibleMessages = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    const filtered = !query ? messages : messages.filter((message) => message.content.toLowerCase().includes(query) || (message.tools ?? []).some((tool) => `${tool.name} ${tool.preview ?? ""} ${tool.result ?? ""}`.toLowerCase().includes(query)));
+    const filtered = !query ? messages : messages.filter((message) => message.content.toLowerCase().includes(query) || (message.tools ?? []).some((tool: ToolActivity) => `${tool.name} ${tool.preview ?? ""} ${tool.result ?? ""}`.toLowerCase().includes(query)));
     // The gateway can emit a normal completion and a second completion carrying
     // the tool timeline. Render one assistant message, not a duplicate “answer
     // inside activity” card; preserve the timeline by merging it into the first.
@@ -1228,8 +1152,8 @@ export default function BubbleChatPage() {
         merged.push({ ...message, tools: message.tools ? [...message.tools] : message.tools });
         continue;
       }
-      const seenTools = new Set((previous.tools ?? []).map((tool) => tool.id));
-      previous.tools = [...(previous.tools ?? []), ...(message.tools ?? []).filter((tool) => !seenTools.has(tool.id))];
+      const seenTools = new Set((previous.tools ?? []).map((tool: ToolActivity) => tool.id));
+      previous.tools = [...(previous.tools ?? []), ...(message.tools ?? []).filter((tool: ToolActivity) => !seenTools.has(tool.id))];
       previous.plan = previous.plan || message.plan;
       previous.progress = [...(previous.progress ?? []), ...(message.progress ?? [])].slice(-40);
       previous.status = previous.status === "error" ? previous.status : message.status;
@@ -1396,7 +1320,7 @@ export default function BubbleChatPage() {
       } else if (sessionIdRef.current) {
         persistCheckpoint(sessionIdRef.current, null);
       }
-      setPreview((current) => current ? { ...current, live: false, lines: [...current.lines, "Response completed."] } : current);
+      setPreview((current: PreviewState | null) => current ? { ...current, live: false, lines: [...current.lines, "Response completed."] } : current);
     });
       const offStatus = on<EventPayload>("status.update", (event) => {
         const text = textOf(event.payload?.text);
@@ -1410,13 +1334,13 @@ export default function BubbleChatPage() {
             if (previous.at(-1)?.text === text) return message;
             return { ...message, progress: [...previous, { text, at: Date.now() }].slice(-40) };
           });
-          setPreview((current) => current ? { ...current, lines: [...current.lines, text].slice(-PREVIEW_LINE_LIMIT), live: true } : current);
+          setPreview((current: PreviewState | null) => current ? { ...current, lines: [...current.lines, text].slice(-PREVIEW_LINE_LIMIT), live: true } : current);
         }
       });
     const offReasoning = on<EventPayload>("reasoning.available", () => {
       const text = "Working";
       setStatusText(text);
-      setPreview((current) => current ? { ...current, lines: [...current.lines, text].slice(-PREVIEW_LINE_LIMIT) } : current);
+      setPreview((current: PreviewState | null) => current ? { ...current, lines: [...current.lines, text].slice(-PREVIEW_LINE_LIMIT) } : current);
     });
     const offInterim = on<EventPayload>("message.interim", (event) => {
       const text = textOf(event.payload?.text).replace(/\s+/g, " ").trim();
@@ -1503,7 +1427,7 @@ export default function BubbleChatPage() {
       saveProgress(`نتيجة الأداة: ${completionText}`);
       updateAssistant((message) => ({ ...message, progress: [...(message.progress ?? []), { text: `نتيجة الأداة: ${completionText}`, at: Date.now() }].slice(-40) }));
       pendingToolResultsRef.current.set(toolId, { result, failed, diff: textOf(event.payload?.inline_diff) || undefined });
-      setPreview((current) => current ? { ...current, kind: resultUrl || screenshotUrl ? "browser" : resultPath ? "file" : current.kind, url: resultUrl || current.url, screenshotUrl: screenshotUrl || current.screenshotUrl, filePath: resultPath || current.filePath, lines: [...current.lines, result || (failed ? "Tool failed." : "Tool completed.")].slice(-PREVIEW_LINE_LIMIT), live: false } : current);
+      setPreview((current: PreviewState | null) => current ? { ...current, kind: resultUrl || screenshotUrl ? "browser" : resultPath ? "file" : current.kind, url: resultUrl || current.url, screenshotUrl: screenshotUrl || current.screenshotUrl, filePath: resultPath || current.filePath, lines: [...current.lines, result || (failed ? "Tool failed." : "Tool completed.")].slice(-PREVIEW_LINE_LIMIT), live: false } : current);
       if (sessionIdRef.current) {
         const current = readCheckpoint(sessionIdRef.current);
         const completedStep = textOf(event.payload?.name) || current?.lastStep;
@@ -1513,14 +1437,14 @@ export default function BubbleChatPage() {
           persistCheckpoint(sessionIdRef.current, { ...current, updatedAt: Date.now(), lastStep: completedStep, status: "running", videoStage: videoWorkflowRef.current ? completedStep : current.videoStage, videoArtifacts: artifacts, videoQaStatus: videoWorkflowRef.current && (completedName.toLowerCase().includes("qa") || completedName.toLowerCase().includes("verify")) ? (failed ? "blocked" : "passed") : current.videoQaStatus });
         }
       }
-      updateAssistant((message) => ({ ...message, tools: (message.tools ?? []).map((tool) => {
+      updateAssistant((message) => ({ ...message, tools: (message.tools ?? []).map((tool: ToolActivity) => {
         if (tool.id !== toolId) return tool;
         return { ...tool, status: failed ? "failed" : "complete", result, durationMs: Date.now() - tool.startedAt, diff: textOf(event.payload?.inline_diff) || undefined };
       }) }));
     });
     const offBrowserStreamStatus = on<EventPayload>("browser.stream.status", (event) => {
       const state = textOf(event.payload?.state) as PreviewState["streamState"];
-      setPreview((current) => current ? {
+      setPreview((current: PreviewState | null) => current ? {
         ...current,
         kind: "browser",
         live: state === "live",
@@ -1534,7 +1458,7 @@ export default function BubbleChatPage() {
       if (state === "live") setPreviewOpen(true);
     });
     const offBrowserStreamMetadata = on<EventPayload>("browser.stream.metadata", (event) => {
-      setPreview((current) => current ? {
+      setPreview((current: PreviewState | null) => current ? {
         ...current,
         kind: "browser",
         browserMetadata: {
@@ -1550,7 +1474,7 @@ export default function BubbleChatPage() {
       const data = textOf(event.payload?.data);
       if (!data) return;
       const mime = textOf(event.payload?.mime) || "image/jpeg";
-      setPreview((current) => current ? {
+      setPreview((current: PreviewState | null) => current ? {
         ...current,
         kind: "browser",
         live: true,
@@ -1572,7 +1496,7 @@ export default function BubbleChatPage() {
         hover: "Agent is moving the pointer",
         drag: "Agent is dragging",
       };
-      setPreview((current) => current ? { ...current, kind: "browser", live: true, browserAction: labels[action] || `Agent is using ${action}` } : current);
+      setPreview((current: PreviewState | null) => current ? { ...current, kind: "browser", live: true, browserAction: labels[action] || `Agent is using ${action}` } : current);
       setPreviewOpen(true);
     });
     const offBackground = on<EventPayload>("background.complete", (event) => setMessages((current) => [...current, { id: `background-${Date.now()}`, role: "system", content: textOf(event.payload?.text || event.payload?.summary) || "Background task completed", time: nowLabel(), status: "complete" }]));
@@ -2591,7 +2515,7 @@ export default function BubbleChatPage() {
     void copyText(transcript);
     setActionsOpen(false);
   };
-  const turnRunning = isAgentTaskActive(taskStatus) || messages.some((message) => message.status === "streaming" || (message.tools ?? []).some((tool) => tool.status === "running"));
+  const turnRunning = isAgentTaskActive(taskStatus) || messages.some((message) => message.status === "streaming" || (message.tools ?? []).some((tool: ToolActivity) => tool.status === "running"));
   useEffect(() => {
     if (!sessionId || resumeParam || draftParam) return;
     const sessionDraftKey = `ethos.bubbles.draft.${sessionId}`;
@@ -2683,7 +2607,7 @@ export default function BubbleChatPage() {
             const element = event.currentTarget;
             stickToBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 96;
           }}>
-          {messages.length === 0 ? <div className="ethos-empty-state"><div className="ethos-plan-pill"><span>Free plan</span><button type="button" onClick={() => setDraft("Help me understand the available plans")}>Upgrade</button></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p>{suggestionsVisible && <><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)} aria-label="Refresh suggestions" title="Refresh suggestions"><RefreshCw className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSuggestionsVisible(false)} aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions">{visibleSuggestions.map((suggestion) => <button type="button" key={suggestion.title} onClick={() => setDraft(suggestion.draft)}><MessageCircle /><strong>{suggestion.title}</strong><span>↗</span></button>)}</div></>}<div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><span>▣</span>Create slides</button><button type="button" onClick={() => setDraft("Build a website ")}><span>▤</span>Build website</button><button type="button" onClick={() => setDraft("Design ")}><span>⌁</span>Design</button><button type="button" onClick={() => setDraft("Create a browser game about ")}><span>⌾</span>Create games</button><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)}>More</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message) => <Bubble key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} statusText={statusText} />)}{websiteProject && <WebsiteProjectResultCard project={websiteProject} busy={websiteBusy} progress={websiteProgress} onRefresh={() => void refreshWebsiteProject()} onBuild={() => void buildWebsiteProject()} onPublish={() => void publishWebsiteProject()} onEdit={requestWebsiteEdit} onRetry={() => void retryWebsiteProject()} onPause={() => void pauseWebsiteProject()} onCancel={() => void cancelWebsiteProject()} onResume={() => void resumeWebsiteProject()} onRollback={(version) => void rollbackWebsiteProject(version)} />}{apkProject && <ApkProjectResultCard project={apkProject} onRefresh={() => void refreshApkProject()} onBuild={() => void buildApkProject()} onRelease={() => void releaseApkProject()} onRetry={() => void retryApkProject()} />}{agentProject && <AgentProjectResultCard project={agentProject} />}<div ref={bottomRef} /></div>}
+          {messages.length === 0 ? <div className="ethos-empty-state"><div className="ethos-plan-pill"><span>Free plan</span><button type="button" onClick={() => setDraft("Help me understand the available plans")}>Upgrade</button></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p>{suggestionsVisible && <><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)} aria-label="Refresh suggestions" title="Refresh suggestions"><RefreshCw className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSuggestionsVisible(false)} aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions">{visibleSuggestions.map((suggestion) => <button type="button" key={suggestion.title} onClick={() => setDraft(suggestion.draft)}><MessageCircle /><strong>{suggestion.title}</strong><span>↗</span></button>)}</div></>}<div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><span>▣</span>Create slides</button><button type="button" onClick={() => setDraft("Build a website ")}><span>▤</span>Build website</button><button type="button" onClick={() => setDraft("Design ")}><span>⌁</span>Design</button><button type="button" onClick={() => setDraft("Create a browser game about ")}><span>⌾</span>Create games</button><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)}>More</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message) => <BubbleMessage key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} statusText={statusText} renderAssistantContent={(content) => <AssistantContent content={content} />} renderFileOutput={(filePath) => <FileOutputCard filePath={filePath} />} />)}{websiteProject && <WebsiteProjectResultCard project={websiteProject} busy={websiteBusy} progress={websiteProgress} onRefresh={() => void refreshWebsiteProject()} onBuild={() => void buildWebsiteProject()} onPublish={() => void publishWebsiteProject()} onEdit={requestWebsiteEdit} onRetry={() => void retryWebsiteProject()} onPause={() => void pauseWebsiteProject()} onCancel={() => void cancelWebsiteProject()} onResume={() => void resumeWebsiteProject()} onRollback={(version) => void rollbackWebsiteProject(version)} />}{apkProject && <ApkProjectResultCard project={apkProject} onRefresh={() => void refreshApkProject()} onBuild={() => void buildApkProject()} onRelease={() => void releaseApkProject()} onRetry={() => void retryApkProject()} />}{agentProject && <AgentProjectResultCard project={agentProject} />}<div ref={bottomRef} /></div>}
           </div>
           {taskStatus !== "idle" && <div className={cn("ethos-task-state", `is-${taskStatus}`)} role="status" aria-live="polite" dir="ltr"><span className="ethos-task-state-dot" aria-hidden="true" /><strong>{taskStatusLabel(taskStatus)}</strong>{statusText && ["running", "stopping", "paused"].includes(taskStatus) && <span>{statusText}</span>}{(taskStatus === "timeout" || taskStatus === "stopped" || taskStatus === "failed") && <button type="button" onClick={retryLastRequest}>إعادة المحاولة</button>}</div>}
           {approval && <div className="ethos-approval-prompt" role="dialog" aria-live="assertive" aria-label="طلب موافقة" dir="ltr"><div className="ethos-approval-header"><div><strong>يحتاج Ethos إلى موافقتك</strong><span className={cn("ethos-approval-risk", approval.risk || "unknown")}>{approvalRiskLabel(approval.risk)}</span></div><span className="ethos-approval-lock">لا يُنفّذ قبل قرارك</span></div><div className="ethos-approval-details"><p className="whitespace-pre-wrap">{approval.description}</p>{approval.tool && <div><b>الأداة:</b> {approval.tool}</div>}{approval.scope && <div><b>النطاق:</b> {approval.scope}</div>}{approval.command && <pre>{approval.command}</pre>}{approval.resources && approval.resources.length > 0 && <div><b>الموارد:</b><ul>{approval.resources.map((resource) => <li key={resource}>{resource}</li>)}</ul></div>}</div>{approvalError && <div className="ethos-approval-error" role="alert">{approvalError}</div>}<div className="ethos-blocking-choices" aria-label="خيارات الموافقة">{approval.choices.map((choice) => <button type="button" key={choice} className={cn(choice === "deny" && "is-deny", approvalBusy === choice && "is-busy")} disabled={Boolean(approvalBusy)} onClick={() => void respondToApproval(choice)}><span>{approvalBusy === choice ? "جارٍ التسجيل…" : approvalChoiceLabel(choice)}</span><small>{approvalChoiceHint(choice)}</small></button>)}</div></div>}

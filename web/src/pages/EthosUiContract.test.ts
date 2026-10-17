@@ -8,6 +8,7 @@ const app = readFileSync(resolve(import.meta.dirname, "../App.tsx"), "utf8");
 const agentModes = readFileSync(resolve(import.meta.dirname, "../lib/agent-modes.ts"), "utf8");
 const flexDialog = readFileSync(resolve(import.meta.dirname, "../components/FlexBetaDialog.tsx"), "utf8");
 const timeline = readFileSync(resolve(import.meta.dirname, "../components/ToolActivityTimeline.tsx"), "utf8");
+const bubble = readFileSync(resolve(import.meta.dirname, "../components/BubbleMessage.tsx"), "utf8");
 
 describe("Ethos chat UI contract", () => {
   it("keeps user messages as clean right-aligned bubbles", () => {
@@ -17,8 +18,8 @@ describe("Ethos chat UI contract", () => {
   });
 
   it("keeps the working status inline at the start of an empty agent reply", () => {
-    expect(page).toContain('className="ethos-working-status ethos-working-status-empty"');
-    expect(page).toContain('message.status === "streaming" ? <div className="ethos-working-status ethos-working-status-empty"');
+    expect(bubble).toContain('className="ethos-working-status ethos-working-status-empty"');
+    expect(bubble).toContain('message.status === "streaming" ? <div className="ethos-working-status ethos-working-status-empty"');
     expect(styles).toContain(".ethos-working-status");
     expect(styles).toContain(".ethos-working-dots");
     expect(page).not.toContain("ethos-thinking-indicator");
@@ -26,8 +27,8 @@ describe("Ethos chat UI contract", () => {
   });
 
   it("surfaces the current gateway step in the live status", () => {
-    expect(page).toContain("const liveStep = runningTool ? arabicToolDescription(runningTool) : statusText?.trim()");
-    expect(page).toContain("statusText={statusText}");
+    expect(bubble).toContain("const liveStep = runningTool ? arabicToolDescription(runningTool) : statusText?.trim()");
+    expect(bubble).toContain("statusText?: string");
   });
 
   it("does not reintroduce desktop branding into the web composer", () => {
@@ -76,7 +77,7 @@ describe("Ethos chat UI contract", () => {
     expect(flexDialog).toContain("حُفظ المفتاح، لكنه لن يُستخدم في هذه المحادثة");
     expect(flexDialog).toContain("سيظهر Flex بجوار وضع الوكيل بعد التفعيل");
     expect(page).toContain("isTechnicalProviderError(message.content)");
-    expect(page).toContain("friendlyError(message.content).message");
+    expect(bubble).toContain("friendlyError(message.content).message");
   });
 
   it("restricts video generation only in Lite or while Flex is active", () => {
