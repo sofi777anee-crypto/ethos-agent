@@ -52,6 +52,38 @@ def test_worker_count_is_capped(monkeypatch):
     assert max(1, min(int(website_job_queue.os.getenv("ETHOS_WEBSITE_MAX_WORKERS", "2")), 8)) == 8
 
 
+def test_non_local_jobs_run_in_owner_home_scope(monkeypatch):
+    from contextlib import contextmanager
+    from contextvars import ContextVar
+
+    current_owner: ContextVar[str] = ContextVar("website_job_owner", default="outside")
+
+    @contextmanager
+    def fake_user_home_scope(owner_id):
+        token = current_owner.set(owner_id)
+        try:
+            yield
+        finally:
+            current_owner.reset(token)
+
+    monkeypatch.setattr(website_job_queue, "user_home_scope", fake_user_home_scope)
+
+    assert website_job_queue._run_in_owner_home("owner-a", current_owner.get) == "owner-a"
+    assert current_owner.get() == "outside"
+    assert website_job_queue._run_in_owner_home("local", current_owner.get) == "outside"
+
+
+def test_owner_home_scope_restores_process_ethos_home(tmp_path, monkeypatch):
+    from ethos_constants import get_ethos_home
+
+    monkeypatch.setenv("ETHOS_HOME", str(tmp_path))
+
+    scoped_home = website_job_queue._run_in_owner_home("owner-a", get_ethos_home)
+
+    assert scoped_home == tmp_path / "users" / "owner-a"
+    assert get_ethos_home() == tmp_path
+
+
 def test_visual_quality_checks_detect_missing_responsive_metadata():
     from ethos_cli.web_routers import website_browser_verifier
 

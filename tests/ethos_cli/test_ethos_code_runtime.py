@@ -74,3 +74,46 @@ def test_runtime_question_does_not_use_a_static_fallback_when_model_is_unavailab
 
     assert response.status_code == 503
     assert "confirmation_message" not in response.json().get("detail", "")
+
+
+def test_install_response_clears_installing_after_success(runtime_client, monkeypatch):
+    class FakeLock:
+        held = False
+
+        def acquire(self, blocking=False):
+            self.held = True
+            return True
+
+        def release(self):
+            self.held = False
+
+        def locked(self):
+            return self.held
+
+    lock = FakeLock()
+    monkeypatch.setattr(ethos_code_runtime, "_INSTALL_LOCK", lock)
+    monkeypatch.setattr(ethos_code_runtime, "_install", lambda: {"ready": True, "installable": True, "installing": True})
+
+    response = runtime_client.post("/api/ethos-code/runtime/install", json={"approved": True})
+
+    assert response.status_code == 200
+    assert response.json()["ready"] is True
+    assert response.json()["installing"] is False
+    assert lock.held is False
+
+
+def test_install_returns_installing_when_another_request_owns_the_lock(runtime_client, monkeypatch):
+    class BusyLock:
+        def acquire(self, blocking=False):
+            return False
+
+        def locked(self):
+            return True
+
+    monkeypatch.setattr(ethos_code_runtime, "_INSTALL_LOCK", BusyLock())
+
+    response = runtime_client.post("/api/ethos-code/runtime/install", json={"approved": True})
+
+    assert response.status_code == 200
+    assert response.json()["ready"] is False
+    assert response.json()["installing"] is True

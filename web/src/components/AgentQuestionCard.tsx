@@ -12,6 +12,9 @@ type AgentQuestionCardProps = {
 export function AgentQuestionCard({ question, busy = false, onSubmit }: AgentQuestionCardProps) {
   const [choice, setChoice] = useState<"approve" | "decline" | "">("");
   const [thoughts, setThoughts] = useState("");
+  const installingMessage = /[\u0600-\u06ff]/.test(`${question.title} ${question.question}`)
+    ? "جارٍ تجهيز Ethos Code لهذه المهمة…"
+    : "Preparing Ethos Code for this task…";
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -20,7 +23,7 @@ export function AgentQuestionCard({ question, busy = false, onSubmit }: AgentQue
   }
 
   return (
-    <AgentInteractionCard title={question.title} footer="The agent will continue after your reply">
+    <AgentInteractionCard title={question.title} footer={busy ? installingMessage : "The agent will continue after your reply"}>
       <form onSubmit={submit} className="space-y-3">
         <p className="text-sm leading-6 text-slate-700" dir="auto">{question.question}</p>
         <fieldset className="space-y-1.5" aria-label={question.title}>

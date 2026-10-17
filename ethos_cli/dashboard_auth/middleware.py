@@ -11,9 +11,6 @@ from __future__ import annotations
 
 import logging
 import re
-import shutil
-from contextlib import contextmanager
-from pathlib import Path
 from typing import Awaitable, Callable
 from urllib.parse import quote
 
@@ -33,32 +30,9 @@ from ethos_cli.dashboard_auth.request_utils import (
     access_token_max_age as _expires_in_seconds, client_ip as _client_ip,
     extract_bearer as _extract_bearer, is_safe_next_path, scan_session_providers,
     unreachable_response)
+from ethos_cli.dashboard_auth.user_home import user_home_scope as _user_home_scope
 
 _log = logging.getLogger(__name__)
-
-
-@contextmanager
-def _user_home_scope(user_id: str):
-    """Run an authenticated request inside the user's private Ethos Home."""
-    from ethos_constants import get_process_ethos_home, reset_ethos_home_override, set_ethos_home_override
-    from ethos_cli.config import ensure_ethos_home
-    safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", user_id or "")[:80]
-    if not safe_id or safe_id != (user_id or ""):
-        raise ValueError("invalid authenticated user id")
-    home = get_process_ethos_home() / "users" / safe_id
-    token = set_ethos_home_override(str(home))
-    try:
-        ensure_ethos_home()
-        # Copy only operator configuration/credentials on first use so the agent can call the
-        # configured model. Never copy state.db, sessions, profiles, skills, memory, or logs.
-        process_home = get_process_ethos_home()
-        for filename in ("config.yaml", ".env"):
-            source, target = process_home / filename, home / filename
-            if source.is_file() and not target.exists():
-                shutil.copy2(source, target)
-        yield
-    finally:
-        reset_ethos_home_override(token)
 
 
 async def _call_in_user_home(request: Request, call_next):

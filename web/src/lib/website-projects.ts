@@ -46,7 +46,20 @@ export function useWebsitePreviewTicket(projectId: string | null | undefined, en
 export const websiteProjectsApi = {
   runtimeStatus: () => fetchJSON<EthosCodeRuntimeStatus>("/api/ethos-code/runtime"),
   runtimeQuestion: (goal: string, action: "create" | "edit" | "android_app") => fetchJSON<RuntimeAgentQuestion>("/api/ethos-code/runtime/question", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ goal, action }) }),
-  installRuntime: (approved: boolean) => fetchJSON<EthosCodeRuntimeStatus>("/api/ethos-code/runtime/install", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ approved }) }),
+  installRuntime: async (approved: boolean): Promise<EthosCodeRuntimeStatus> => {
+    let status = await fetchJSON<EthosCodeRuntimeStatus>("/api/ethos-code/runtime/install", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ approved }) });
+    if (!approved || status.ready || !status.installing) return status;
+
+    const deadline = Date.now() + 16 * 60_000;
+    while (!status.ready && status.installing && Date.now() < deadline) {
+      await new Promise((resolve) => window.setTimeout(resolve, 1000));
+      status = await fetchJSON<EthosCodeRuntimeStatus>("/api/ethos-code/runtime");
+    }
+    if (!status.ready && status.installing) {
+      return { ...status, error: status.error || "Ethos Code is still installing. Please retry shortly." };
+    }
+    return status;
+  },
   list: () => fetchJSON<{ projects: WebsiteProject[] }>("/api/website-projects"),
   create: (prompt: string, name?: string) => fetchJSON<WebsiteProject>("/api/website-projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, name }) }),
   generate: (id: string, prompt: string, background = false) => fetchJSON<WebsiteProject>(`/api/website-projects/${encodeURIComponent(id)}/generate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, background }) }),

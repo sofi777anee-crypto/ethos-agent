@@ -13,11 +13,13 @@ import sqlite3
 import threading
 import time
 import uuid
+from contextvars import copy_context
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
 from ethos_cli.web_routers import task_runtime
+from ethos_cli.dashboard_auth.user_home import user_home_scope
 
 _LEASE_SECONDS = 60.0
 _HEARTBEAT_SECONDS = 5.0
@@ -236,44 +238,62 @@ def list_events_for_project(project_id: str, owner_id: str, *, limit: int = 500)
     return events
 
 
+def _run_in_owner_home(owner_id: str, callback: Callable[[], Any]) -> Any:
+    if owner_id == "local":
+        return callback()
+    with user_home_scope(owner_id):
+        return callback()
+
+
+def _process_job(job: Job, callback: Callable[[threading.Event], None]) -> None:
+    heartbeat_stop = threading.Event()
+    heartbeat_thread: threading.Thread | None = None
+    project_lock = None
+    try:
+        latest = _read(job.id) or job
+        if latest.cancel_requested:
+            _update(job.id, status="cancelled", lease_until=None)
+            record_event(job.id, "cancelled", "Website job cancelled before execution", phase="cancelled")
+            return
+        now = time.time()
+        with _lock:
+            project_lock = _project_locks.setdefault(job.project_id, threading.Lock())
+        project_lock.acquire()
+        latest = _read(job.id) or job
+        if latest.cancel_requested:
+            _update(job.id, status="cancelled", lease_until=None)
+            record_event(job.id, "cancelled", "Website job cancelled before execution", phase="cancelled")
+            return
+        _update(job.id, status="running", heartbeat_at=now, lease_until=now + _LEASE_SECONDS)
+        record_event(job.id, "started", "Website worker started", phase="running")
+        heartbeat_context = copy_context()
+        heartbeat_thread = threading.Thread(
+            target=heartbeat_context.run,
+            args=(_heartbeat_loop, job, heartbeat_stop),
+            daemon=True,
+        )
+        heartbeat_thread.start()
+        callback(job.cancel_event)
+        final_status = "cancelled" if job.cancel_requested or job.cancel_event.is_set() else "succeeded"
+        _update(job.id, status=final_status, heartbeat_at=time.time(), lease_until=None)
+        record_event(job.id, final_status, "Website job cancelled" if final_status == "cancelled" else "Website job completed", phase=final_status)
+    except Exception as exc:
+        _update(job.id, status="failed", error=str(exc)[-4000:], lease_until=None)
+        record_event(job.id, "failed", str(exc)[-2000:], phase="failed")
+    finally:
+        heartbeat_stop.set()
+        if heartbeat_thread is not None:
+            heartbeat_thread.join(timeout=1)
+        if project_lock is not None and project_lock.locked():
+            project_lock.release()
+
+
 def _worker() -> None:
     while True:
         job, callback = _pending.get()
-        heartbeat_stop = threading.Event()
-        heartbeat_thread: threading.Thread | None = None
-        project_lock = None
         try:
-            latest = _read(job.id) or job
-            if latest.cancel_requested:
-                _update(job.id, status="cancelled", lease_until=None)
-                record_event(job.id, "cancelled", "Website job cancelled before execution", phase="cancelled")
-                continue
-            now = time.time()
-            with _lock:
-                project_lock = _project_locks.setdefault(job.project_id, threading.Lock())
-            project_lock.acquire()
-            latest = _read(job.id) or job
-            if latest.cancel_requested:
-                _update(job.id, status="cancelled", lease_until=None)
-                record_event(job.id, "cancelled", "Website job cancelled before execution", phase="cancelled")
-                continue
-            _update(job.id, status="running", heartbeat_at=now, lease_until=now + _LEASE_SECONDS)
-            record_event(job.id, "started", "Website worker started", phase="running")
-            heartbeat_thread = threading.Thread(target=_heartbeat_loop, args=(job, heartbeat_stop), daemon=True)
-            heartbeat_thread.start()
-            callback(job.cancel_event)
-            final_status = "cancelled" if job.cancel_requested or job.cancel_event.is_set() else "succeeded"
-            _update(job.id, status=final_status, heartbeat_at=time.time(), lease_until=None)
-            record_event(job.id, final_status, "Website job cancelled" if final_status == "cancelled" else "Website job completed", phase=final_status)
-        except Exception as exc:
-            _update(job.id, status="failed", error=str(exc)[-4000:], lease_until=None)
-            record_event(job.id, "failed", str(exc)[-2000:], phase="failed")
+            _run_in_owner_home(job.owner_id, lambda: _process_job(job, callback))
         finally:
-            heartbeat_stop.set()
-            if heartbeat_thread is not None:
-                heartbeat_thread.join(timeout=1)
-            if project_lock is not None and project_lock.locked():
-                project_lock.release()
             _pending.task_done()
 
 

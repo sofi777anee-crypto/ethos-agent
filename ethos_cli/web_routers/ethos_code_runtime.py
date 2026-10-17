@@ -222,6 +222,7 @@ def install_runtime(body: RuntimeInstallBody) -> dict[str, Any]:
     if not _INSTALL_LOCK.acquire(blocking=False):
         return {**status(), "installing": True}
     try:
-        return _install()
+        result = _install()
     finally:
         _INSTALL_LOCK.release()
+    return {**result, "installing": False}
