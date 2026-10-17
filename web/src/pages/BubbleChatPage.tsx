@@ -1673,7 +1673,7 @@ export default function BubbleChatPage() {
     setError(null);
     setMessages((current) => [...current,
       { id: userId, role: "user", content: instruction, time: nowLabel(), status: "complete" },
-      { id: assistantId, role: "assistant", content: "سأحوّل طلبك إلى تطبيق Android، وسيقوم OpenCode بإنشاء المشروع قبل البناء وPreview.", time: nowLabel(), status: "streaming" },
+      { id: assistantId, role: "assistant", content: "سأحوّل طلبك إلى تطبيق Android، وسيقوم Ethos Code بإنشاء المشروع قبل البناء وPreview.", time: nowLabel(), status: "streaming" },
     ]);
     try {
       const created = await apkProjectsApi.create(instruction);
@@ -1681,7 +1681,7 @@ export default function BubbleChatPage() {
       const generated = await apkProjectsApi.generate(created.id);
       setApkProject(generated);
       setMessages((current) => current.map((message) => message.id === assistantId
-        ? { ...message, content: "اكتمل إنشاء مشروع Android بواسطة OpenCode. أبدأ الآن بناء Debug APK…", status: "streaming" }
+        ? { ...message, content: "اكتمل إنشاء مشروع Android بواسطة Ethos Code. أبدأ الآن بناء Debug APK…", status: "streaming" }
         : message));
       let current = generated;
       for (let attempt = 0; attempt < 1800 && ["Generating"].includes(current.status); attempt += 1) {

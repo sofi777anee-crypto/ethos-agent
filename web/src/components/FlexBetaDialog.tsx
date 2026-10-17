@@ -3,6 +3,7 @@ import { Check, KeyRound, Loader2, RotateCcw, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@nous-research/ui/ui/components/button";
 import type { GatewayClient } from "@/lib/gatewayClient";
+import { displayProviderName, hideInternalProviderName } from "@/lib/provider-display";
 
 type FlexProvider = {
   name: string;
@@ -85,7 +86,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
         );
       })
       .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : "تعذر تحميل مزودي Flex.");
+        if (active) setError(hideInternalProviderName(reason instanceof Error ? reason.message : "تعذر تحميل مزودي Flex."));
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -127,7 +128,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
       }
     } catch (reason: unknown) {
       const message = reason instanceof Error ? reason.message : "تعذر حفظ المفتاح.";
-      setError(secret ? message.split(secret).join("[مخفي]") : message);
+      setError(hideInternalProviderName(secret ? message.split(secret).join("[مخفي]") : message));
     } finally {
       setBusy(false);
     }
@@ -159,7 +160,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
       onApplied({ model: currentModel, provider: currentProvider });
       onClose();
     } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : "تعذر تفعيل Flex في هذه المحادثة.");
+      setError(hideInternalProviderName(reason instanceof Error ? reason.message : "تعذر تفعيل Flex في هذه المحادثة."));
     } finally {
       setBusy(false);
     }
@@ -210,7 +211,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
                 <label className="block space-y-2">
                   <span className="text-xs font-medium text-midground">1. مزوّد الخدمة</span>
                   <select className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm text-midground" value={providerSlug} onChange={(event) => selectProvider(event.target.value)}>
-                    {apiKeyProviders.map((item) => <option value={item.slug} key={item.slug}>{item.name}</option>)}
+                    {apiKeyProviders.map((item) => <option value={item.slug} key={item.slug}>{displayProviderName(item.name, item.slug)}</option>)}
                   </select>
                 </label>
 

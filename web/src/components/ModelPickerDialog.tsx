@@ -13,6 +13,7 @@ import { cn, themedBody } from "@/lib/utils";
 import { fuzzyRank } from "@/lib/fuzzy";
 import { queryMatchesProviderOnly } from "@/lib/model-picker-filter";
 import { modelSearchText } from "@/lib/model-search-text";
+import { displayProviderName, hideInternalProviderName } from "@/lib/provider-display";
 
 /**
  * Two-stage model picker modal.
@@ -424,7 +425,7 @@ export function ModelPickerDialog(props: Props) {
           </h2>
           <p className="text-xs text-muted-foreground mt-1 font-mono">
             current: {currentModel || "(unknown)"}
-            {currentProviderSlug && ` · ${currentProviderSlug}`}
+            {currentProviderSlug && ` · ${displayProviderName(currentProviderSlug, currentProviderSlug)}`}
           </p>
         </header>
 
@@ -622,11 +623,11 @@ function ProviderColumn({
           >
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="font-medium truncate">{p.name}</span>
+                <span className="font-medium truncate">{displayProviderName(p.name, p.slug)}</span>
                 {p.is_current && <CurrentTag />}
               </div>
               <div className="text-xs text-text-secondary font-mono truncate">
-                {p.slug} · {p.total_models ?? p.models?.length ?? 0} models
+                {displayProviderName(p.slug, p.slug)} · {p.total_models ?? p.models?.length ?? 0} models
               </div>
             </div>
           </ListItem>
@@ -673,7 +674,7 @@ function ModelColumn({
     <div className="overflow-y-auto">
       {provider.warning && (
         <div className="p-3 text-xs text-destructive border-b border-border">
-          {provider.warning}
+          {hideInternalProviderName(provider.warning)}
         </div>
       )}
 

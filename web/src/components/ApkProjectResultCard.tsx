@@ -1,6 +1,7 @@
 import { Download, Eye, FileCode2, Loader2, RefreshCw, Smartphone } from "lucide-react";
 import { useEffect, useState } from "react";
 import { apkProjectsApi, type ApkCapabilities, type ApkProject, type ApkProjectEvent } from "@/lib/apk-projects";
+import { hideInternalProviderName } from "@/lib/provider-display";
 
 type Props = { project: ApkProject; onRefresh: () => void; onBuild: () => void; onRelease: () => void; onRetry: () => void };
 
@@ -25,8 +26,8 @@ export function ApkProjectResultCard({ project, onRefresh, onBuild, onRelease, o
         {ready ? <a className="website-publish-button" href={apkProjectsApi.downloadUrl(project.id)}>Download APK</a> : null}
       </header>
       <div className="website-result-toolbar"><span className="website-result-status"><span className="website-status-dot" />{project.phase}</span><span className="website-result-version">{project.progress}%</span><span className="text-xs text-muted-foreground">Debug build</span></div>
-      {active ? <div className="website-result-progress" role="status" aria-live="polite"><Loader2 className="h-4 w-4 animate-spin" /><span>{project.status === "Generating" ? "OpenCode ينشئ مشروع Android…" : project.status === "Signing" ? "يُبنى Release APK ويُتحقق من التوقيع…" : "يُبنى APK ويُفحص…"}</span></div> : null}
-      {project.status === "Failed" ? <div className="website-result-error" role="alert"><strong>Could not complete app build</strong><span>{project.last_error || "Review the task log and try again."}</span></div> : null}
+      {active ? <div className="website-result-progress" role="status" aria-live="polite"><Loader2 className="h-4 w-4 animate-spin" /><span>{project.status === "Generating" ? "Ethos Code ينشئ مشروع Android…" : project.status === "Signing" ? "يُبنى Release APK ويُتحقق من التوقيع…" : "يُبنى APK ويُفحص…"}</span></div> : null}
+      {project.status === "Failed" ? <div className="website-result-error" role="alert"><strong>Could not complete app build</strong><span>{hideInternalProviderName(project.last_error || "Review the task log and try again.")}</span></div> : null}
       {project.preview?.status === "ready" ? <div className="website-result-preview-wrap"><img className="website-result-preview object-contain bg-slate-100" src={apkProjectsApi.previewUrl(project.id)} alt={`App preview: ${project.name}`} /></div> : <div className="website-result-preview-wrap website-result-preview-pending" role="status">{project.preview?.status === "unavailable" ? "تم البناء، لكن محاكي Android غير متاح لالتقاط Preview في هذه البيئة." : "The device preview will appear when an Android emulator is available."}</div>}
       {events.length ? <details className="mx-4 my-3 rounded-xl border border-border/60 bg-card/70" open={active}><summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium">App build log<span className="ms-auto text-xs text-muted-foreground">{events.length} events</span></summary><ol className="grid gap-2 border-t border-border/60 px-3 py-3">{events.map((event) => <li key={event.id} className="flex gap-2 text-xs"><span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-blue-500" /><span><strong className="block">{event.message}</strong><span className="text-muted-foreground">{new Date(event.created_at * 1000).toLocaleTimeString()}</span></span></li>)}</ol></details> : null}
       <footer className="website-result-footer">
