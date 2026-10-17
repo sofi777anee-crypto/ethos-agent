@@ -97,11 +97,13 @@ describe("Ethos chat UI contract", () => {
   it("renders explicit approval controls instead of hiding approval requests", () => {
     expect(page).toContain('on<EventPayload>("approval.request"')
     expect(page).toContain('gateway.request("approval.respond"')
-    expect(page).toContain('className="ethos-approval-prompt"')
+    expect(page).toContain("AgentInteractionCard")
+    expect(page).toContain('className="ethos-approval-card"')
+    expect(page).toContain("ethos-approval-choice-grid")
     expect(page).toContain("Approve once")
-    expect(styles).toContain(".ethos-approval-prompt")
-    expect(styles).toContain("position: sticky")
-    expect(styles).toContain("max-height: min(48vh, 27rem)")
+    expect(styles).toContain(".ethos-approval-card")
+    expect(styles).toContain("position:sticky")
+    expect(styles).toContain("max-height:min(48vh,27rem)")
   });
 
   it("keeps approval visible while the gateway confirms the decision", () => {
