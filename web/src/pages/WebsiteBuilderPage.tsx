@@ -46,8 +46,7 @@ export default function WebsiteBuilderPage() {
     const runtime = await websiteProjectsApi.runtimeStatus();
     if (runtime.ready) return true;
     if (!runtime.installable) throw new Error(runtime.message || "Ethos Code is unavailable in this environment.");
-    const language = document.documentElement.lang || navigator.language || "en";
-    const question = await websiteProjectsApi.runtimeQuestion(action.prompt, action.kind, language);
+    const question = await websiteProjectsApi.runtimeQuestion(action.prompt, action.kind);
     setPendingAction(action);
     setAgentQuestion(question);
     return false;

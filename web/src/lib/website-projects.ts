@@ -45,7 +45,7 @@ export function useWebsitePreviewTicket(projectId: string | null | undefined, en
 
 export const websiteProjectsApi = {
   runtimeStatus: () => fetchJSON<EthosCodeRuntimeStatus>("/api/ethos-code/runtime"),
-  runtimeQuestion: (goal: string, action: "create" | "edit" | "android_app", language: string) => fetchJSON<RuntimeAgentQuestion>("/api/ethos-code/runtime/question", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ goal, action, language }) }),
+  runtimeQuestion: (goal: string, action: "create" | "edit" | "android_app") => fetchJSON<RuntimeAgentQuestion>("/api/ethos-code/runtime/question", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ goal, action }) }),
   installRuntime: (approved: boolean) => fetchJSON<EthosCodeRuntimeStatus>("/api/ethos-code/runtime/install", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ approved }) }),
   list: () => fetchJSON<{ projects: WebsiteProject[] }>("/api/website-projects"),
   create: (prompt: string, name?: string) => fetchJSON<WebsiteProject>("/api/website-projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, name }) }),

@@ -25,7 +25,6 @@ class RuntimeInstallBody(BaseModel):
 class RuntimeQuestionBody(BaseModel):
     goal: str = Field(min_length=1, max_length=4_000)
     action: Literal["create", "edit", "android_app"]
-    language: str = Field(default="en", min_length=2, max_length=35)
 
 
 class RuntimeQuestionChoice(BaseModel):
@@ -110,7 +109,10 @@ def _generate_agent_question(body: RuntimeQuestionBody) -> RuntimeAgentQuestion:
                         "creating or editing a website, or creating an Android app. Be accurate: "
                         "the package is opencode-ai; it is installed only into the user's Ethos runtime "
                         "directory and does not require administrator privileges. Generate fresh, natural "
-                        "UI copy for this specific task in the requested language. The title and question "
+                        "UI copy in the same language the user used to describe this task. Infer the "
+                        "language from the actual user task, not the browser, dashboard, or application "
+                        "interface locale. If the task includes quoted site copy in another language, use "
+                        "the language of the user's instruction. The title and question "
                         "must sound like a real agent asking the user, and must reflect the task brief; "
                         "do not use generic stored copy. Return exactly two choices: value=approve must "
                         "clearly mean allow the installation, and value=decline must clearly mean do not "
@@ -124,7 +126,6 @@ def _generate_agent_question(body: RuntimeQuestionBody) -> RuntimeAgentQuestion:
                 {
                     "role": "user",
                     "content": (
-                        f"Language/locale: {body.language}\n"
                         f"User action: {'create a new website' if body.action == 'create' else 'edit an existing website' if body.action == 'edit' else 'create an Android app'}\n"
                         f"Actual user task: {body.goal.strip()}"
                     ),

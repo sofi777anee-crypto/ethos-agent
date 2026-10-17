@@ -48,7 +48,7 @@ def test_runtime_question_is_generated_for_the_actual_android_task(runtime_clien
     response = runtime_client.post("/api/ethos-code/runtime/question", json={
         "goal": "أنشئ تطبيقًا لإدارة المصاريف",
         "action": "android_app",
-        "language": "ar",
+        "language": "en",
     })
 
     assert response.status_code == 200
@@ -56,6 +56,9 @@ def test_runtime_question_is_generated_for_the_actual_android_task(runtime_clien
     prompt = request_capture["messages"]
     assert "أنشئ تطبيقًا لإدارة المصاريف" in prompt[1]["content"]
     assert "create an Android app" in prompt[1]["content"]
+    assert "same language the user used" in prompt[0]["content"]
+    assert "not the browser, dashboard, or application interface locale" in prompt[0]["content"]
+    assert "Language/locale: en" not in prompt[1]["content"]
     assert request_capture["max_completion_tokens"] == 1500
     assert response.json()["choices"][0]["value"] == "approve"
 

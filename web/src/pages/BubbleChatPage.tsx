@@ -1538,7 +1538,7 @@ export default function BubbleChatPage() {
     if (runtime.ready) return false;
     if (!runtime.installable) throw new Error(runtime.message || "Ethos Code is unavailable in this environment.");
     const action = target === "android_app" ? "android_app" : createNewWebsite ? "create" : "edit";
-    const question = await websiteProjectsApi.runtimeQuestion(instruction, action, document.documentElement.lang || navigator.language || "en");
+    const question = await websiteProjectsApi.runtimeQuestion(instruction, action);
     setRuntimeQuestion({ target, assistantId, instruction, createNewWebsite, question });
     setMessages((current) => current.map((message) => message.id === assistantId
       ? { ...message, content: question.title, status: "complete" }
