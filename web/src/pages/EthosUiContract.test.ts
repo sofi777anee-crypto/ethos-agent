@@ -7,6 +7,7 @@ const styles = readFileSync(resolve(import.meta.dirname, "../index.css"), "utf8"
 const app = readFileSync(resolve(import.meta.dirname, "../App.tsx"), "utf8");
 const agentModes = readFileSync(resolve(import.meta.dirname, "../lib/agent-modes.ts"), "utf8");
 const flexDialog = readFileSync(resolve(import.meta.dirname, "../components/FlexBetaDialog.tsx"), "utf8");
+const timeline = readFileSync(resolve(import.meta.dirname, "../components/ToolActivityTimeline.tsx"), "utf8");
 
 describe("Ethos chat UI contract", () => {
   it("keeps user messages as clean right-aligned bubbles", () => {
@@ -154,11 +155,11 @@ describe("Ethos chat UI contract", () => {
   });
 
   it("exposes a measurable execution timeline with failed-step recovery", () => {
-    expect(page).toContain("ethos-timeline-overview");
-    expect(page).toContain("completed}/{tools.length} مكتملة");
-    expect(page).toContain("formatDuration(tool.durationMs, tool.startedAt)");
-    expect(page).toContain("onRetryFailed");
-    expect(page).toContain("إعادة محاولة المهمة من هذه الخطوة");
+    expect(timeline).toContain("ethos-timeline-overview");
+    expect(timeline).toContain("completed}/{tools.length} مكتملة");
+    expect(timeline).toContain("formatDuration(tool.durationMs, tool.startedAt)");
+    expect(timeline).toContain("onRetryFailed");
+    expect(timeline).toContain("إعادة محاولة المهمة من هذه الخطوة");
     expect(styles).toContain(".ethos-timeline-retry");
   });
 

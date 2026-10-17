@@ -55,7 +55,8 @@ import { useTheme } from "@/themes";
 import { ProfileContext } from "@/contexts/profile-context";
 import { agentLifecycleReducer, initialAgentLifecycle, isAgentTaskActive, type AgentConnectionState, type AgentTaskStatus } from "@/lib/agent-lifecycle";
 import { disconnectGitHub, getGitHubConnectionStatus, getGitHubRepositories, startGitHubOAuth, type GitHubRepository } from "@/lib/github-connections";
-import { arabicToolDescription, downloadablePaths, fileKind, formatDuration, formatFileSize, isPreviewablePath, recoveryHint, toolGlyph, toolTechnicalToken, toolResultFailed, toolResultSummary, type ToolActivity } from "@/lib/bubble-chat-utils";
+import { arabicToolDescription, downloadablePaths, fileKind, formatFileSize, isPreviewablePath, recoveryHint, toolResultFailed, toolResultSummary, type ToolActivity } from "@/lib/bubble-chat-utils";
+import { ToolActivityTimeline } from "@/components/ToolActivityTimeline";
 
 type PendingToolStart = {
   id: string;
@@ -505,41 +506,6 @@ function SessionRail({ currentId, onSelect, onNew }: { currentId: string | null;
     <div className="ethos-rail-header flex items-center justify-between border-b border-white/10 p-3"><span className={cn("text-xs font-medium text-midground", !open && "sr-only")}>Conversations</span><Button ghost size="icon" className="h-7 w-7" onClick={() => setOpen((value) => !value)} aria-label="Toggle conversations"><PanelRight className="h-3.5 w-3.5" /></Button></div>
     {open && <div className="space-y-2 p-2"><Button size="sm" className="ethos-new-chat-button w-full justify-start" onClick={onNew}><Sparkles className="me-2 h-3.5 w-3.5" /> New conversation</Button><div className="ethos-session-list max-h-[calc(100vh-190px)] space-y-1 overflow-y-auto">{sessions.map((session) => <button key={session.id} onClick={() => onSelect(session.id)} className={cn("ethos-session-item w-full rounded-lg px-3 py-2 text-start transition-colors", currentId === session.id && "is-current")}><p className="truncate text-xs text-midground">{session.title || session.preview || "Untitled conversation"}</p><p className="mt-1 text-[0.62rem] text-text-tertiary">{session.message_count} messages</p></button>)}{sessions.length === 0 && <p className="px-2 py-4 text-center text-[0.68rem] text-text-tertiary">No previous conversations</p>}</div></div>}
   </aside>;
-}
-
-function ToolActivityTimeline({ tools, onRetryFailed }: { tools: ToolActivity[]; onRetryFailed?: (tool: ToolActivity) => void }) {
-  const completed = tools.filter((tool) => tool.status === "complete").length;
-  const failed = tools.filter((tool) => tool.status === "failed").length;
-  const active = tools.filter((tool) => tool.status === "running").length;
-  return <div className="ethos-execution-timeline-wrap" dir="ltr" aria-label="خطوات Agent execution">
-    <div className="ethos-timeline-overview"><strong>خط زمني للتنفيذ</strong><span>{completed}/{tools.length} مكتملة</span>{active > 0 && <span className="is-live">{active} قيد التنفيذ</span>}{failed > 0 && <span className="is-failed">{failed} فاشلة</span>}</div>
-    <div className="ethos-execution-timeline">
-    {tools.map((tool, index) => {
-      const done = tool.status === "complete";
-      const failed = tool.status === "failed";
-      const technical = toolTechnicalToken(tool);
-      const statusLabel = failed ? "Failedت الخطوة" : done ? "اكتملت" : "قيد التنفيذ";
-      const StateIcon = failed ? X : done ? Check : Loader2;
-      return <div key={tool.id} className={cn("ethos-timeline-step", done && "is-done", failed && "is-failed", !done && !failed && "is-active")}>
-        <div className="ethos-timeline-rail" aria-hidden="true"><span className="ethos-timeline-node"><StateIcon className={cn("h-3.5 w-3.5", !done && !failed && "animate-spin")} /></span>{index < tools.length - 1 && <span className="ethos-timeline-connector" />}</div>
-        <details className="ethos-timeline-card" open={!done && !failed}>
-          <summary className="ethos-timeline-summary list-none [&::-webkit-details-marker]:hidden">
-            <span className="ethos-timeline-index">{String(index + 1).padStart(2, "0")}</span>
-            <span className="ethos-timeline-copy"><strong dir="ltr">{arabicToolDescription(tool)}</strong><em dir="ltr" className="ethos-timeline-english">{tool.name}</em>{technical && <code dir="ltr" className="ethos-timeline-technical">{technical}</code>}<small>{statusLabel} / {done ? "Completed" : failed ? "Failed" : "Running"} · {formatDuration(tool.durationMs, tool.startedAt)}</small></span>
-            <span className="ethos-timeline-kind">{toolGlyph(tool)}</span>
-            <ChevronDown className="ethos-timeline-chevron h-4 w-4" />
-          </summary>
-          <div className="ethos-timeline-details">
-            <p dir="ltr">{arabicToolDescription(tool)}</p>
-            {(done || failed) && tool.result && <><p className="mt-2 font-medium text-slate-700" dir="ltr">النتيجة المختصرة: {toolResultSummary(tool.result)}</p><details className="mt-2"><summary className="cursor-pointer text-xs text-blue-700">عرض البيانات الخام</summary><pre>{tool.result}</pre></details></>}
-            {done && tool.diff && <details className="ethos-timeline-diff"><summary>عرض تغييرات الملفات</summary><pre>{tool.diff}</pre></details>}
-            {failed && onRetryFailed && <button type="button" className="ethos-timeline-retry" onClick={() => onRetryFailed(tool)} aria-label={`إعادة محاولة ${tool.name}`}>إعادة محاولة المهمة من هذه الخطوة</button>}
-          </div>
-        </details>
-      </div>;
-    })}
-    </div>
-  </div>;
 }
 
 function Bubble({ message, onCopy, onRetry, statusText }: { message: Message; onCopy: (content: string) => void; onRetry: () => void; statusText?: string }) {
