@@ -9,6 +9,7 @@ const agentModes = readFileSync(resolve(import.meta.dirname, "../lib/agent-modes
 const flexDialog = readFileSync(resolve(import.meta.dirname, "../components/FlexBetaDialog.tsx"), "utf8");
 const timeline = readFileSync(resolve(import.meta.dirname, "../components/ToolActivityTimeline.tsx"), "utf8");
 const bubble = readFileSync(resolve(import.meta.dirname, "../components/BubbleMessage.tsx"), "utf8");
+const previewPanel = readFileSync(resolve(import.meta.dirname, "../components/PreviewPanel.tsx"), "utf8");
 
 describe("Ethos chat UI contract", () => {
   it("keeps user messages as clean right-aligned bubbles", () => {
@@ -216,6 +217,15 @@ describe("Ethos chat UI contract", () => {
     expect(styles).toContain("@media (prefers-reduced-motion: reduce)");
   });
 
+  it("keeps PreviewPanel execution surfaces isolated and wired", () => {
+    expect(previewPanel).toContain("export function PreviewPanel");
+    expect(previewPanel).toContain("new WebSocket(url)");
+    expect(previewPanel).toContain("/api/browser-operator/status");
+    expect(previewPanel).toContain("/api/browser-operator/stream");
+    expect(previewPanel).toContain("new Terminal");
+    expect(previewPanel).toContain("onWidthChange");
+    expect(previewPanel).toContain("onClose");
+  });
   it("preserves essential composer actions on narrow screens", () => {
     expect(styles).toContain("@media (max-width: 640px)");
     expect(styles).toContain(".ethos-composer-tools > button:nth-child(4), .ethos-composer-tools > button:nth-child(5)");
