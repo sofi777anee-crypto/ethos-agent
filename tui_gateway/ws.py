@@ -81,13 +81,14 @@ class WSTransport:
     deadlock, so it detects that and fires-and-forgets. Loop-thread callers needing completion use ``write_async``."""
 
     def __init__(self, ws: Any, loop: asyncio.AbstractEventLoop, *, peer: str = "unknown",
-                 auth_identity: dict | None = None) -> None:
+                 auth_identity: dict | None = None, wire_mode: str | None = None) -> None:
         self._ws = ws
         self._loop = loop
         self._peer = peer
         #: Server-verified identity from the WS-upgrade credential, stamped by ``web_server._ws_auth_reason``; None
         #: for legacy-token/stdio. RPC params can never populate it: sole identity authority for browser controllers.
         self.auth_identity = auth_identity
+        self.wire_mode = wire_mode
         self._closed = False
         # Token-coalescing buffer. The lock guards the buffer + "armed" flag against worker threads
         # calling write(); the timer handle is only ever touched on the loop thread.
@@ -101,6 +102,7 @@ class WSTransport:
     def write(self, obj: dict) -> bool:
         if self._closed:
             return False
+        obj = _adapt_outbound_frame(obj, self.wire_mode)
         line = json.dumps(obj, ensure_ascii=False)
         try:
             on_loop = asyncio.get_running_loop() is self._loop
@@ -167,6 +169,7 @@ class WSTransport:
         ahead of it in the SAME batch so nothing slips between."""
         if self._closed:
             return False
+        obj = _adapt_outbound_frame(obj, self.wire_mode)
         with self._token_lock:
             batch, self._pending_tokens = self._pending_tokens, []
             batch.append(json.dumps(obj, ensure_ascii=False))
@@ -236,7 +239,39 @@ class _SendFailed(Exception):
     """Raised by handle_ws._reply when a reply could not be written: ends the read loop."""
 
 
-async def handle_ws(ws: Any, *, auth_identity: dict | None = None, subprotocol: str | None = None) -> None:
+_MANUS_EVENT_TYPES = {
+    "message.start": "assistantTyping",
+    "message.delta": "chatDelta",
+    "message.complete": "sessionNewMessage",
+    "session.info": "sessionInfoUpdate",
+    "error": "statusUpdate",
+}
+
+
+def _adapt_outbound_frame(obj: dict, wire_mode: str | None) -> dict:
+    """Translate selected server events for the additive mobile wire mode."""
+    if wire_mode != "ethos-manus-v1" or not isinstance(obj, dict):
+        return obj
+    if obj.get("method") != "event" or not isinstance(obj.get("params"), dict):
+        return obj
+    params = obj["params"]
+    event_type = str(params.get("type") or "event")
+    mapped_type = _MANUS_EVENT_TYPES.get(event_type)
+    if mapped_type is None:
+        return obj
+    payload = params.get("payload")
+    payload = dict(payload) if isinstance(payload, dict) else {"value": payload}
+    if "session_id" in payload and "sessionId" not in payload:
+        payload["sessionId"] = payload["session_id"]
+    return {
+        "jsonrpc": "2.0",
+        "method": "event",
+        "params": {"type": mapped_type, "sourceType": event_type, "payload": payload},
+    }
+
+
+async def handle_ws(ws: Any, *, auth_identity: dict | None = None,
+                    subprotocol: str | None = None, wire_mode: str | None = None) -> None:
     """Run one WebSocket session. Wire-compatible with ``tui_gateway.entry``. *auth_identity* is the server-minted
     ``{user_id, provider}`` recorded at WS-upgrade auth, stored as ``WSTransport.auth_identity`` (the only identity
     authority for browser-controller registration); callers that omit it (harnesses, embedded TUI child) get None."""
@@ -263,7 +298,9 @@ async def handle_ws(ws: Any, *, auth_identity: dict | None = None, subprotocol: 
         _note_dashboard_client_activity(force=True)
         _disable_nagle(ws)
         _log.info("ws accepted peer=%s", peer)
-        transport = WSTransport(ws, asyncio.get_running_loop(), peer=peer, auth_identity=auth_identity)
+        transport = WSTransport(
+            ws, asyncio.get_running_loop(), peer=peer, auth_identity=auth_identity,
+            wire_mode=wire_mode)
         # resolve_skin() is sync I/O + CPU; pooled so the read loop can drain the frontend's initial RPC burst.
         skin_payload = await asyncio.to_thread(server.resolve_skin)
         # change_events: this backend broadcasts pet/cron/sessions.changed, so clients can demote legacy

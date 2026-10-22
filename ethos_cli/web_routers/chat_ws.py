@@ -544,6 +544,7 @@ async def pty_ws(ws: WebSocket) -> None:
 
 
 @router.websocket("/api/ws")
+@router.websocket("/api/chat/events")
 async def gateway_ws(ws: WebSocket) -> None:
     if not await _close_unless_sidecar_allowed(ws):
         return
@@ -560,6 +561,11 @@ async def gateway_ws(ws: WebSocket) -> None:
             ws,
             auth_identity=getattr(ws, "_ethos_auth_identity", None),
             subprotocol=getattr(ws, "_ethos_ws_subprotocol", None),
+            wire_mode=(
+                "ethos-manus-v1"
+                if str((getattr(ws, "scope", {}) or {}).get("path", "")) == "/api/chat/events"
+                else None
+            ),
         )
 
 

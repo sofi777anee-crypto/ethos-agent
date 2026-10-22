@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from tui_gateway.ws import WSTransport, _sanitize_ws_text
+from tui_gateway.ws import WSTransport, _adapt_outbound_frame, _sanitize_ws_text
 
 
 LONE_SURROGATE = "\ud83d"
@@ -61,3 +61,24 @@ def test_unicode_encode_error_does_not_close_socket() -> None:
         assert ws.sent == ["ok-a", "ok-b"]
 
     asyncio.run(_run())
+
+
+def test_manus_wire_mode_maps_streaming_chat_event() -> None:
+    frame = {
+        "jsonrpc": "2.0",
+        "method": "event",
+        "params": {"type": "message.delta", "payload": {"session_id": "s1", "text": "hi"}},
+    }
+    mapped = _adapt_outbound_frame(frame, "ethos-manus-v1")
+    assert mapped["params"]["type"] == "chatDelta"
+    assert mapped["params"]["sourceType"] == "message.delta"
+    assert mapped["params"]["payload"]["sessionId"] == "s1"
+    assert mapped["params"]["payload"]["text"] == "hi"
+
+
+def test_manus_wire_mode_does_not_change_rpc_responses_or_default_events() -> None:
+    response = {"jsonrpc": "2.0", "result": {"ok": True}, "id": 7}
+    event = {"jsonrpc": "2.0", "method": "event", "params": {"type": "gateway.ready"}}
+    assert _adapt_outbound_frame(response, "ethos-manus-v1") is response
+    assert _adapt_outbound_frame(event, "ethos-manus-v1") is event
+    assert _adapt_outbound_frame(event, None) is event

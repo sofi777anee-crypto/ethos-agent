@@ -53,6 +53,7 @@ Ethos currently exposes:
 - Compatibility alias: `POST /api/terminals/ticket`
 - Compatibility alias: `WebSocket /api/terminals/ws?ticket=<single-use-ticket>`
 - Compatibility alias: `GET|POST /api/chat/getSessionV2`
+- Compatibility event channel: `WebSocket /api/chat/events`
 
 The WebSocket ticket is single-use and short-lived. The PTY channel carries terminal bytes and resize/control frames; the web client opens it after minting `/api/auth/ws-ticket`.
 
@@ -85,7 +86,8 @@ The adapter will be implemented in this order:
 4. Translate the original terminal ticket request into an Ethos single-use WS ticket.
 5. Keep `/api/terminals/ws` as a route alias to the existing PTY bridge while capturing the actual original event framing; do not guess protobuf payloads from strings.
 6. Map `getSessionV2` to the canonical Ethos session store, with optional session messages and strict profile/database scoping.
-7. Add contract tests for every mapped request and for token/ticket replay rejection.
+7. Add an opt-in `ethos-manus-v1` event envelope: `message.delta` → `chatDelta`, `message.complete` → `sessionNewMessage`, `message.start` → `assistantTyping`, and `error` → `statusUpdate`. RPC responses and the existing `/api/ws` wire remain unchanged.
+8. Add contract tests for every mapped request and for token/ticket replay rejection.
 
 ## Current decision
 
