@@ -1,6 +1,8 @@
 package com.ethos.mobile
 
+import android.content.Intent
 import android.os.Bundle
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -55,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,9 +72,34 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 class MainActivity : ComponentActivity() {
+    private lateinit var authController: AuthController
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { EthosApp() }
+        authController = AuthController(applicationContext)
+        setContent {
+            val authState by authController.state.collectAsState()
+            EthosApp(
+                authState = authState,
+                onLogin = { server ->
+                    authController.beginLogin(server) { url ->
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    }
+                },
+                onLogout = authController::signOut,
+            )
+        }
+        intent?.data?.let(authController::handleCallback)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.data?.let(authController::handleCallback)
+    }
+
+    override fun onDestroy() {
+        authController.close()
+        super.onDestroy()
     }
 }
 
@@ -97,12 +125,36 @@ private val EthosColors = darkColorScheme(
 )
 
 @Composable
-fun EthosApp() {
+fun EthosApp(
+    authState: AuthState,
+    onLogin: (String) -> Unit,
+    onLogout: () -> Unit,
+) {
     MaterialTheme(colorScheme = EthosColors) {
-        var authenticated by remember { mutableStateOf(false) }
         Surface(Modifier.fillMaxSize(), color = Ink) {
-            if (authenticated) AppShell(onLogout = { authenticated = false })
-            else LoginScreen(onContinue = { authenticated = true })
+            when (authState) {
+                is AuthState.SignedIn -> AppShell(onLogout = onLogout)
+                is AuthState.Exchanging, AuthState.Starting -> LoginScreen(
+                    serverUrl = "",
+                    authState = authState,
+                    onContinue = onLogin,
+                )
+                is AuthState.WaitingForBrowser -> LoginScreen(
+                    serverUrl = authState.serverUrl,
+                    authState = authState,
+                    onContinue = onLogin,
+                )
+                is AuthState.Error -> LoginScreen(
+                    serverUrl = "",
+                    authState = authState,
+                    onContinue = onLogin,
+                )
+                AuthState.SignedOut -> LoginScreen(
+                    serverUrl = "",
+                    authState = authState,
+                    onContinue = onLogin,
+                )
+            }
         }
     }
 }
@@ -119,7 +171,20 @@ private val demoSessions = listOf(
 )
 
 @Composable
-private fun LoginScreen(onContinue: () -> Unit) {
+private fun LoginScreen(
+    serverUrl: String,
+    authState: AuthState,
+    onContinue: (String) -> Unit,
+) {
+    var server by remember(serverUrl) { mutableStateOf(serverUrl) }
+    val busy = authState is AuthState.Starting || authState is AuthState.Exchanging
+    val message = when (authState) {
+        is AuthState.Error -> authState.message
+        is AuthState.WaitingForBrowser -> "أكمل تسجيل الدخول في المتصفح ثم عد إلى التطبيق"
+        is AuthState.Exchanging -> "جار التحقق من الحساب وتأمين الجلسة…"
+        is AuthState.Starting -> "جار تجهيز تسجيل الدخول الآمن…"
+        else -> "تسجيل دخول آمن عبر متصفح النظام مع حماية PKCE"
+    }
     Box(Modifier.fillMaxSize().background(Ink), contentAlignment = Alignment.Center) {
         Column(
             modifier = Modifier.width(420.dp).padding(28.dp),
@@ -133,15 +198,26 @@ private fun LoginScreen(onContinue: () -> Unit) {
             Text("مرحباً بك في Ethos", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Text("وكيلك الذكي للعمل، التحليل، وبناء الأفكار.", color = Muted, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(36.dp))
+            Spacer(Modifier.height(28.dp))
+            OutlinedTextField(
+                value = server,
+                onValueChange = { server = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                enabled = !busy,
+                label = { Text("عنوان خادم Ethos") },
+                placeholder = { Text("https://your-ethos-server.example") },
+            )
+            Spacer(Modifier.height(14.dp))
             Button(
-                onClick = onContinue,
+                onClick = { onContinue(server) },
                 modifier = Modifier.fillMaxWidth().height(54.dp),
                 shape = RoundedCornerShape(16.dp),
+                enabled = !busy && server.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = AccentStrong),
-            ) { Text("تسجيل الدخول إلى Ethos", fontWeight = FontWeight.SemiBold) }
-            Spacer(Modifier.height(14.dp))
-            Text("سيتم استخدام تسجيل دخول آمن عبر المتصفح", color = Muted, fontSize = 12.sp)
+            ) { Text(if (busy) "جار المعالجة…" else "تسجيل الدخول إلى Ethos", fontWeight = FontWeight.SemiBold) }
+            Spacer(Modifier.height(12.dp))
+            Text(message, color = if (authState is AuthState.Error) Color(0xFFFF8B98) else Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
         }
     }
 }

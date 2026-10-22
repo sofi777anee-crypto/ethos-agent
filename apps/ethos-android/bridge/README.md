@@ -9,8 +9,10 @@
   - `/auth/mobile/token`
   - `/auth/mobile/refresh`
 - `AndroidTokenStore`: تخزين الرموز باستخدام Android Keystore عبر `EncryptedSharedPreferences`.
+- `AndroidAuthStateStore`: تخزين verifier/state المؤقتين مشفرين حتى اكتمال OAuth callback.
 - `EthosSessionClient`: قراءة جلسة Manus-shaped عبر `/api/chat/getSessionV2`.
 - `EthosChatSocket`: اتصال Bearer WebSocket إلى `/api/chat/events`، وإنشاء جلسة عبر `session.create`، وإرسال `sendMessage`، واستقبال `assistantTyping` و`chatDelta` و`sessionNewMessage`.
+- `app/AuthController`: إدارة دورة OAuth الحقيقية، من PKCE وفتح المتصفح إلى callback وتبادل الرموز.
 - `app/MainActivity`: واجهة Compose متعددة الشاشات تشمل تسجيل الدخول، التنقل، الجلسات، المحادثة، الاستكشاف، والإعدادات.
 
 ## عقد الخادم المستخدم

@@ -23,6 +23,18 @@
 - زوايا موحدة بين 12dp و20dp.
 - تنقل متكيف: شريط جانبي للشاشات الواسعة وشريط سفلي للشاشات الصغيرة.
 
+## ربط الدخول المنفذ
+
+تم ربط شاشة الدخول بـ `AuthController` و`EthosAuthClient`:
+
+1. يكتب المستخدم عنوان خادم Ethos.
+2. ينشئ التطبيق PKCE verifier/challenge/state.
+3. تحفظ حالة OAuth المؤقتة مشفرة.
+4. يفتح التطبيق متصفح النظام على `/auth/mobile/authorize`.
+5. يستقبل `ethos://oauth/callback` ويتحقق من `state`.
+6. يستبدل code عبر `/auth/mobile/token`.
+7. يحفظ access/refresh tokens باستخدام Android Keystore و`EncryptedSharedPreferences`.
+
 ## ما يلي هذه المرحلة
 
 1. مراجعة الواجهة على جهاز Android بأحجام شاشة مختلفة.
