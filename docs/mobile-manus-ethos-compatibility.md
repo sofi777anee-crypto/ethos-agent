@@ -91,6 +91,10 @@ The adapter will be implemented in this order:
 9. Verify the web-level mobile flow: authenticated WebSocket → `sendMessage` → `prompt.submit` → `assistantTyping` → `chatDelta` → `sessionNewMessage`, plus invalid-token rejection.
 10. Add contract tests for every mapped request and for token/ticket replay rejection.
 
+## Live provider verification
+
+The real-provider smoke test passed on 2026-10-22 using an isolated `ETHOS_HOME`, the `openai-api` provider, and `gpt-5-mini`. A real mobile `sendMessage` created a session, reached `prompt.submit`, and returned the model response `LIVE_OK` through `sessionNewMessage`. See [`docs/live-mobile-chat-test-2026-10-22.md`](live-mobile-chat-test-2026-10-22.md) for the sanitized evidence.
+
 ## Current decision
 
 Do not decompile and rewrite the Flutter UI, and do not create a parallel UI project. The original APK remains the UI baseline. Work now moves to the compatibility adapter and protocol capture needed to make that baseline talk to Ethos.
