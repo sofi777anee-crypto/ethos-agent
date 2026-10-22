@@ -41,7 +41,10 @@ class AuthController(context: Context) {
 
     fun beginLogin(rawServerUrl: String, openBrowser: (String) -> Unit) {
         val serverUrl = normalizeServer(rawServerUrl)
-            ?: return _state.tryEmit(AuthState.Error("عنوان الخادم يجب أن يبدأ بـ https:// أو http://"))
+            ?: run {
+                _state.tryEmit(AuthState.Error("عنوان الخادم يجب أن يبدأ بـ https:// أو http://"))
+                return
+            }
         val pkce = PkceSession.create()
         authStateStore.savePending(serverUrl, pkce)
         appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
