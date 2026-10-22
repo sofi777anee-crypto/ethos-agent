@@ -270,6 +270,29 @@ def _adapt_outbound_frame(obj: dict, wire_mode: str | None) -> dict:
     }
 
 
+_MANUS_INBOUND_METHODS = frozenset({"sendMessage", "chat.send", "session.message.send"})
+
+
+def _adapt_inbound_request(req: dict, wire_mode: str | None) -> dict:
+    """Normalize mobile message aliases into the canonical ``prompt.submit`` RPC."""
+    if wire_mode != "ethos-manus-v1" or not isinstance(req, dict):
+        return req
+    method = req.get("method")
+    if method not in _MANUS_INBOUND_METHODS:
+        return req
+    raw_params = req.get("params")
+    params = dict(raw_params) if isinstance(raw_params, dict) else {}
+    if "session_id" not in params and params.get("sessionId") is not None:
+        params["session_id"] = params["sessionId"]
+    if "text" not in params:
+        for key in ("message", "content", "textContent"):
+            if params.get(key) is not None:
+                params["text"] = params[key]
+                break
+    params.setdefault("surface", "dashboard")
+    return {**req, "method": "prompt.submit", "params": params}
+
+
 async def handle_ws(ws: Any, *, auth_identity: dict | None = None,
                     subprotocol: str | None = None, wire_mode: str | None = None) -> None:
     """Run one WebSocket session. Wire-compatible with ``tui_gateway.entry``. *auth_identity* is the server-minted
@@ -357,6 +380,7 @@ async def handle_ws(ws: Any, *, auth_identity: dict | None = None,
                 await _reply(_error(-32700, "parse error", None), "send_failed_after_parse_error",
                              "ws parse-error reply send failed peer=%s", peer)
                 continue
+            req = _adapt_inbound_request(req, wire_mode)
             req_id = req.get("id") if isinstance(req, dict) else None
             req_method = req.get("method") if isinstance(req, dict) else None
             if req_method == "gateway.ping":

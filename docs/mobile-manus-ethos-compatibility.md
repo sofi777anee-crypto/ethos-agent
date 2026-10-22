@@ -87,7 +87,8 @@ The adapter will be implemented in this order:
 5. Keep `/api/terminals/ws` as a route alias to the existing PTY bridge while capturing the actual original event framing; do not guess protobuf payloads from strings.
 6. Map `getSessionV2` to the canonical Ethos session store, with optional session messages and strict profile/database scoping.
 7. Add an opt-in `ethos-manus-v1` event envelope: `message.delta` → `chatDelta`, `message.complete` → `sessionNewMessage`, `message.start` → `assistantTyping`, and `error` → `statusUpdate`. RPC responses and the existing `/api/ws` wire remain unchanged.
-8. Add contract tests for every mapped request and for token/ticket replay rejection.
+8. Normalize mobile inbound methods `sendMessage`, `chat.send`, and `session.message.send` into the canonical `prompt.submit` RPC, mapping `sessionId` → `session_id` and `message/content` → `text`.
+9. Add contract tests for every mapped request and for token/ticket replay rejection.
 
 ## Current decision
 

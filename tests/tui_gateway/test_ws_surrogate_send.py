@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import asyncio
 
-from tui_gateway.ws import WSTransport, _adapt_outbound_frame, _sanitize_ws_text
+from tui_gateway.ws import (
+    WSTransport,
+    _adapt_inbound_request,
+    _adapt_outbound_frame,
+    _sanitize_ws_text,
+)
 
 
 LONE_SURROGATE = "\ud83d"
@@ -82,3 +87,26 @@ def test_manus_wire_mode_does_not_change_rpc_responses_or_default_events() -> No
     assert _adapt_outbound_frame(response, "ethos-manus-v1") is response
     assert _adapt_outbound_frame(event, "ethos-manus-v1") is event
     assert _adapt_outbound_frame(event, None) is event
+
+
+def test_manus_wire_mode_routes_send_message_to_prompt_submit() -> None:
+    request = {
+        "jsonrpc": "2.0",
+        "id": "mobile-1",
+        "method": "sendMessage",
+        "params": {"sessionId": "s1", "message": "hello Ethos"},
+    }
+    mapped = _adapt_inbound_request(request, "ethos-manus-v1")
+    assert mapped["method"] == "prompt.submit"
+    assert mapped["params"] == {
+        "sessionId": "s1",
+        "message": "hello Ethos",
+        "session_id": "s1",
+        "text": "hello Ethos",
+        "surface": "dashboard",
+    }
+
+
+def test_default_wire_does_not_rewrite_mobile_aliases() -> None:
+    request = {"id": 1, "method": "sendMessage", "params": {"message": "hi"}}
+    assert _adapt_inbound_request(request, None) is request
