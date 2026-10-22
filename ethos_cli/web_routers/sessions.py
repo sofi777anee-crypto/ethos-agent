@@ -241,6 +241,80 @@ def get_sessions(
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
+@list_router.get("/api/chat/getSessionV2", name="compat_get_session_v2")
+@list_router.post("/api/chat/getSessionV2", name="compat_get_session_v2_post")
+async def get_session_v2_compat(
+    request: Request,
+    session_id: Optional[str] = Query(None),
+    limit: int = Query(20, ge=0, le=100),
+    offset: int = Query(0, ge=0),
+    include_messages: bool = Query(False),
+    profile: Optional[str] = None,
+):
+    """Return an additive Manus-shaped session bootstrap envelope.
+
+    The original Flutter client names this operation ``getSessionV2``.  The
+    canonical Ethos session APIs remain the source of truth; this route only
+    supplies stable aliases and never broadens the profile/database scope.
+    POST callers may provide ``sessionId`` or ``session_id`` in a small JSON
+    body, which keeps the adapter tolerant without accepting arbitrary query
+    filters from the mobile client.
+    """
+    body: dict = {}
+    if request.method == "POST":
+        try:
+            candidate = await request.json()
+            if isinstance(candidate, dict):
+                body = candidate
+        except Exception:
+            body = {}
+    requested_id = session_id or body.get("session_id") or body.get("sessionId")
+    requested_id = str(requested_id).strip() if requested_id else None
+    body_include_messages = body.get("include_messages", body.get("includeMessages", False))
+    include_messages = include_messages or bool(body_include_messages)
+
+    if not requested_id:
+        listing = await asyncio.to_thread(
+            get_sessions,
+            limit=limit,
+            offset=offset,
+            archived="exclude",
+            order="recent",
+            profile=profile,
+        )
+        return {
+            "sessions": listing["sessions"],
+            "total": listing["total"],
+            "limit": listing["limit"],
+            "offset": listing["offset"],
+            "session": None,
+            "messages": [],
+        }
+
+    def _read(db):
+        sid = _resolve_session_id(db, requested_id)
+        if not sid:
+            return None
+        sid = db.resolve_resume_session_id(sid)
+        row = db.get_session_rich_row(sid)
+        messages = db.get_messages(sid, limit=500, offset=0, latest=True) if include_messages else []
+        return row, messages
+
+    result = await asyncio.to_thread(_with_db, profile, _read, read_only=True)
+    if result is None or result[0] is None:
+        raise HTTPException(status_code=404, detail=_NOT_FOUND)
+    row, messages = result
+    projected = _project_for_display(messages) if include_messages else []
+    return {
+        "session": row,
+        "sessions": [row],
+        "total": 1,
+        "limit": 1,
+        "offset": 0,
+        "messages": projected,
+    }
+
+
 def _is_compression_edge(child: dict, parent: dict) -> bool:
     parent_ended_at = parent.get("ended_at")
     started_at = child.get("started_at")

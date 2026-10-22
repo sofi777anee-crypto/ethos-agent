@@ -328,9 +328,34 @@ class TestWebServerEndpoints:
             assert data_version_after == data_version_before
             assert counts_after == counts_before == (1, 1)
         finally:
+            writer.close()
             if monitor is not None:
                 monitor.close()
-            writer.close()
+
+    def test_compat_get_session_v2_lists_and_reads_owned_session(self):
+        from ethos_constants import get_ethos_home
+        from ethos_state import SessionDB
+
+        db = SessionDB(db_path=get_ethos_home() / "state.db")
+        try:
+            db.create_session("mobile-v2", source="cli")
+            db.append_message("mobile-v2", role="user", content="hello from mobile")
+        finally:
+            db.close()
+
+        listing = self.client.get("/api/chat/getSessionV2")
+        assert listing.status_code == 200, listing.text
+        assert listing.json()["total"] == 1
+        assert listing.json()["session"] is None
+
+        detail = self.client.post(
+            "/api/chat/getSessionV2",
+            json={"sessionId": "mobile-v2", "includeMessages": True},
+        )
+        assert detail.status_code == 200, detail.text
+        body = detail.json()
+        assert body["session"]["id"] == "mobile-v2"
+        assert body["messages"][0]["role"] == "user"
 
     def test_get_sessions_transient_ioerr_is_503(self, monkeypatch):
         """Busy store, not a gone store: the desktop keeps the list it has."""
