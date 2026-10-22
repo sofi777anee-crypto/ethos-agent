@@ -57,8 +57,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -133,7 +135,7 @@ fun EthosApp(
     MaterialTheme(colorScheme = EthosColors) {
         Surface(Modifier.fillMaxSize(), color = Ink) {
             when (authState) {
-                is AuthState.SignedIn -> AppShell(onLogout = onLogout)
+                is AuthState.SignedIn -> AppShell(auth = authState, onLogout = onLogout)
                 is AuthState.Exchanging, AuthState.Starting -> LoginScreen(
                     serverUrl = "",
                     authState = authState,
@@ -160,15 +162,6 @@ fun EthosApp(
 }
 
 private enum class Tab(val label: String) { Chat("المحادثة"), Sessions("الجلسات"), Explore("استكشاف"), Settings("الإعدادات") }
-
-private data class SessionItem(val title: String, val preview: String, val time: String, val active: Boolean = false)
-
-private val demoSessions = listOf(
-    SessionItem("محادثة جديدة", "ابدأ محادثة مع وكيل Ethos", "الآن", true),
-    SessionItem("خطة إطلاق المشروع", "سأرتب لك الخطوات والأولويات…", "منذ 12 د"),
-    SessionItem("تحليل المستودع", "تم فحص بنية المشروع والاختبارات…", "أمس"),
-    SessionItem("أفكار المنتج", "هذه بعض المقترحات القابلة للتنفيذ…", "الأحد"),
-)
 
 @Composable
 private fun LoginScreen(
@@ -223,18 +216,29 @@ private fun LoginScreen(
 }
 
 @Composable
-private fun AppShell(onLogout: () -> Unit) {
+private fun AppShell(auth: AuthState.SignedIn, onLogout: () -> Unit) {
     var tab by remember { mutableStateOf(Tab.Chat) }
+    var selectedSessionId by remember { mutableStateOf<String?>(null) }
+    val sessionController = remember(auth.serverUrl, auth.tokens.accessToken) {
+        MobileSessionController(auth.serverUrl, auth.tokens)
+    }
+    val sessionState by sessionController.state.collectAsState()
+    LaunchedEffect(sessionController) { sessionController.load() }
+    DisposableEffect(sessionController) { onDispose { sessionController.close() } }
+    val sessions = (sessionState as? SessionState.Ready)?.sessions.orEmpty()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxWidth < 700.dp
         Row(Modifier.fillMaxSize()) {
-            if (!compact) SideRail(tab, onTab = { tab = it }, onLogout = onLogout)
+            if (!compact) SideRail(sessions, tab, onTab = { tab = it }, onSession = { id -> selectedSessionId = id; tab = Tab.Chat }, onLogout = onLogout)
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 TopBar(tab, compact, onMenu = {})
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (tab) {
-                        Tab.Chat -> ChatScreen()
-                        Tab.Sessions -> SessionsScreen(onOpen = { tab = Tab.Chat })
+                        Tab.Chat -> ChatScreen(auth.serverUrl, auth.tokens, selectedSessionId)
+                        Tab.Sessions -> SessionsScreen(
+                            state = sessionState,
+                            onOpen = { id -> selectedSessionId = id; tab = Tab.Chat },
+                        )
                         Tab.Explore -> ExploreScreen()
                         Tab.Settings -> SettingsScreen(onLogout)
                     }
@@ -246,7 +250,7 @@ private fun AppShell(onLogout: () -> Unit) {
 }
 
 @Composable
-private fun SideRail(tab: Tab, onTab: (Tab) -> Unit, onLogout: () -> Unit) {
+private fun SideRail(sessions: List<RemoteSession>, tab: Tab, onTab: (Tab) -> Unit, onSession: (String) -> Unit, onLogout: () -> Unit) {
     Column(
         Modifier.width(260.dp).fillMaxHeight().background(Surface).border(1.dp, Border),
     ) {
@@ -271,8 +275,8 @@ private fun SideRail(tab: Tab, onTab: (Tab) -> Unit, onLogout: () -> Unit) {
         RailItem("استكشاف", Icons.Outlined.Explore, tab == Tab.Explore) { onTab(Tab.Explore) }
         Spacer(Modifier.height(18.dp))
         Text("جلساتك الأخيرة", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
-        demoSessions.drop(1).forEach { session ->
-            Row(Modifier.fillMaxWidth().clickable { onTab(Tab.Chat) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        sessions.take(4).forEach { session ->
+            Row(Modifier.fillMaxWidth().clickable { onSession(session.id) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.ChatBubbleOutline, null, tint = Muted, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(10.dp))
                 Text(session.title, maxLines = 1, color = Color(0xFFD9DDE6), fontSize = 13.sp)
@@ -324,11 +328,15 @@ private fun BottomNav(tab: Tab, onTab: (Tab) -> Unit) {
 }
 
 @Composable
-private fun ChatScreen() {
+private fun ChatScreen(serverUrl: String, tokens: com.ethos.mobile.bridge.EthosTokens, sessionId: String?) {
     var draft by remember { mutableStateOf("") }
-    var messages by remember { mutableStateOf(listOf<Pair<Boolean, String>>()) }
+    val controller = remember(serverUrl, tokens.accessToken, sessionId) {
+        MobileChatController(serverUrl, tokens, sessionId)
+    }
+    val chatState by controller.state.collectAsState()
+    DisposableEffect(controller) { onDispose { controller.close() } }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        if (messages.isEmpty()) {
+        if (chatState.messages.isEmpty()) {
             Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Box(Modifier.size(62.dp).clip(RoundedCornerShape(19.dp)).background(Color(0x332F2A63)), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AutoAwesome, null, tint = Accent, modifier = Modifier.size(30.dp)) }
                 Spacer(Modifier.height(18.dp)); Text("كيف يمكنني مساعدتك؟", fontSize = 27.sp, fontWeight = FontWeight.Bold)
@@ -338,14 +346,16 @@ private fun ChatScreen() {
                     Suggestion("حلل هذا المشروع", Icons.Outlined.Code) { draft = "حلل هذا المشروع" }
                     Suggestion("ضع خطة عمل", Icons.Outlined.Tune) { draft = "ضع خطة عمل" }
                 }
+                if (chatState.error != null) { Spacer(Modifier.height(18.dp)); Text(chatState.error!!, color = Color(0xFFFF8B98), fontSize = 12.sp) }
             }
         } else {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                items(messages) { (mine, text) -> MessageBubble(mine, text) }
+                items(chatState.messages) { message -> MessageBubble(message.fromUser, message.text, message.streaming) }
             }
         }
-        Composer(draft = draft, onDraft = { draft = it }, onSend = {
-            if (draft.isNotBlank()) { messages = messages + (true to draft) + (false to "سأبدأ بتحليل طلبك الآن وأعود إليك بالنتيجة خطوة بخطوة."); draft = "" }
+        if (chatState.typing || chatState.status.isNotBlank()) Text(chatState.status.ifBlank { "الوكيل يفكر…" }, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
+        Composer(draft = draft, enabled = chatState.connected && chatState.sessionId != null, onDraft = { draft = it }, onSend = {
+            if (controller.send(draft)) draft = ""
         })
         Spacer(Modifier.height(12.dp))
     }
@@ -359,40 +369,48 @@ private fun Suggestion(label: String, icon: androidx.compose.ui.graphics.vector.
 }
 
 @Composable
-private fun MessageBubble(mine: Boolean, text: String) {
+private fun MessageBubble(mine: Boolean, text: String, streaming: Boolean = false) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Surface(shape = RoundedCornerShape(18.dp), color = if (mine) Color(0xFF303A67) else SurfaceRaised, border = if (!mine) androidx.compose.foundation.BorderStroke(1.dp, Border) else null) {
-            Text(text, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = Color(0xFFF0F2F7), fontSize = 15.sp)
+            Text(text + if (streaming) " ▌" else "", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = Color(0xFFF0F2F7), fontSize = 15.sp)
         }
     }
 }
 
 @Composable
-private fun Composer(draft: String, onDraft: (String) -> Unit, onSend: () -> Unit) {
+private fun Composer(draft: String, enabled: Boolean, onDraft: (String) -> Unit, onSend: () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(SurfaceRaised).border(1.dp, Border, RoundedCornerShape(20.dp)).padding(12.dp)) {
-        OutlinedTextField(value = draft, onValueChange = onDraft, modifier = Modifier.fillMaxWidth(), placeholder = { Text("اكتب رسالتك إلى Ethos…", color = Muted) }, minLines = 2, maxLines = 6, colors = androidx.compose.material3.TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
+        OutlinedTextField(value = draft, onValueChange = onDraft, enabled = enabled, modifier = Modifier.fillMaxWidth(), placeholder = { Text(if (enabled) "اكتب رسالتك إلى Ethos…" else "جار تجهيز الجلسة…", color = Muted) }, minLines = 2, maxLines = 6, colors = androidx.compose.material3.TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = {}) { Icon(Icons.Outlined.UploadFile, null, tint = Muted) }
             IconButton(onClick = {}) { Icon(Icons.Outlined.Tune, null, tint = Muted) }
             Text("Ethos Agent", color = Muted, fontSize = 12.sp); Spacer(Modifier.weight(1f))
-            IconButton(onClick = onSend, modifier = Modifier.size(40.dp).clip(CircleShape).background(if (draft.isBlank()) Border else AccentStrong)) { Icon(Icons.Outlined.ArrowUpward, null, tint = if (draft.isBlank()) Muted else Color.White) }
+            IconButton(onClick = onSend, enabled = enabled && draft.isNotBlank(), modifier = Modifier.size(40.dp).clip(CircleShape).background(if (!enabled || draft.isBlank()) Border else AccentStrong)) { Icon(Icons.Outlined.ArrowUpward, null, tint = if (!enabled || draft.isBlank()) Muted else Color.White) }
         }
     }
 }
 
 @Composable
-private fun SessionsScreen(onOpen: () -> Unit) {
+private fun SessionsScreen(state: SessionState, onOpen: (String?) -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("كل الجلسات", fontSize = 25.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.weight(1f)); Button(onClick = onOpen, shape = RoundedCornerShape(12.dp)) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(6.dp)); Text("جلسة جديدة") } }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("كل الجلسات", fontSize = 25.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.weight(1f)); Button(onClick = { onOpen(null) }, shape = RoundedCornerShape(12.dp)) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(6.dp)); Text("جلسة جديدة") } }
         Spacer(Modifier.height(8.dp)); Text("كل محادثاتك ونتائج عمل الوكيل في مكان واحد.", color = Muted)
         Spacer(Modifier.height(22.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) { items(demoSessions) { SessionCard(it, onOpen) } }
+        when (state) {
+            SessionState.Loading -> Text("جار تحميل الجلسات…", color = Muted)
+            is SessionState.Error -> Text(state.message, color = Color(0xFFFF8B98))
+            is SessionState.Ready -> if (state.sessions.isEmpty()) {
+                Text("لا توجد جلسات محفوظة بعد. ابدأ محادثة جديدة.", color = Muted)
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) { items(state.sessions) { SessionCard(it, onOpen) } }
+            }
+        }
     }
 }
 
 @Composable
-private fun SessionCard(session: SessionItem, onOpen: () -> Unit) {
-    Surface(onClick = onOpen, shape = RoundedCornerShape(17.dp), color = SurfaceRaised, border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
+private fun SessionCard(session: RemoteSession, onOpen: (String) -> Unit) {
+    Surface(onClick = { onOpen(session.id) }, shape = RoundedCornerShape(17.dp), color = SurfaceRaised, border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
         Row(Modifier.fillMaxWidth().padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (session.active) Color(0x333F3A80) else Color(0x332C7A6B)), contentAlignment = Alignment.Center) { Icon(if (session.active) Icons.Outlined.AutoAwesome else Icons.Outlined.ChatBubbleOutline, null, tint = if (session.active) Accent else Mint) }
             Spacer(Modifier.width(13.dp)); Column(Modifier.weight(1f)) { Text(session.title, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(4.dp)); Text(session.preview, color = Muted, maxLines = 1, fontSize = 13.sp) }

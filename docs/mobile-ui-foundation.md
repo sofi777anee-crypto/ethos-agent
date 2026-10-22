@@ -35,6 +35,14 @@
 6. يستبدل code عبر `/auth/mobile/token`.
 7. يحفظ access/refresh tokens باستخدام Android Keystore و`EncryptedSharedPreferences`.
 
+## ربط الجلسات والمحادثة المنفذ
+
+- `MobileSessionController` يستدعي `GET /api/chat/getSessionV2` باستخدام Bearer token المحفوظ.
+- شاشة الجلسات تعرض الصفوف القادمة من Ethos فقط، ولا تستخدم بيانات demo.
+- `MobileChatController` يفتح `/api/chat/events` بالرمز المحفوظ.
+- الجلسة الجديدة تستخدم `session.create`، والجلسة القديمة تستخدم `session.resume`.
+- الرسائل تمر عبر `sendMessage`، وتعرض أحداث `assistantTyping` و`chatDelta` و`sessionNewMessage`.
+
 ## ما يلي هذه المرحلة
 
 1. مراجعة الواجهة على جهاز Android بأحجام شاشة مختلفة.

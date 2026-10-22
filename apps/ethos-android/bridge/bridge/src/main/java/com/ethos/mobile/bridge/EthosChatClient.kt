@@ -74,6 +74,13 @@ class EthosChatSocket(
         return id
     }
 
+    fun resumeSession(sessionId: String): String {
+        require(sessionId.isNotBlank()) { "sessionId is required" }
+        val id = ids.getAndIncrement().toString()
+        send(id, "session.resume", JSONObject().put("session_id", sessionId).put("eager_build", true))
+        return id
+    }
+
     fun sendMessage(sessionId: String, message: String): String {
         require(sessionId.isNotBlank()) { "sessionId is required" }
         require(message.isNotBlank()) { "message is required" }

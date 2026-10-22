@@ -25,7 +25,7 @@ GET  /api/chat/getSessionV2
 WS   /api/chat/events
 ```
 
-يجب أن يستدعي التطبيق `createSession()` قبل أول `sendMessage()`، ثم يستخدم `sessionId` الذي يعيده Ethos. لا يتم قبول معرّفات جلسات عشوائية.
+يجب أن يستدعي التطبيق `createSession()` للمحادثة الجديدة أو `resumeSession(sessionId)` للجلسة المحفوظة قبل أول `sendMessage()`، ثم يستخدم `sessionId` الذي يعيده Ethos. لا يتم قبول معرّفات جلسات عشوائية.
 
 ## حدود المرحلة
 
