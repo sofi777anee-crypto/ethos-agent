@@ -189,6 +189,33 @@ def _walk_native_login(client, *, redirect_uri, challenge, state="cli-state"):
     return loop_qs["code"][0], loop_qs["state"][0]
 
 
+def _walk_mobile_login(client, *, challenge, state="android-state"):
+    r = client.get(
+        "/auth/mobile/authorize",
+        params={
+            "provider": "stub",
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "redirect_uri": "ethos://oauth/callback",
+            "state": state,
+        },
+    )
+    assert r.status_code == 302, r.text
+    upstream = urlparse(r.headers["location"])
+    upstream_qs = parse_qs(upstream.query)
+    callback = client.get(
+        "/auth/callback",
+        params={"code": upstream_qs["code"][0], "state": upstream_qs["state"][0]},
+        cookies=r.cookies,
+    )
+    assert callback.status_code == 302, callback.text
+    redirected = urlparse(callback.headers["location"])
+    assert redirected.scheme == "ethos" and redirected.netloc == "oauth"
+    callback_qs = parse_qs(redirected.query)
+    assert callback_qs["state"] == [state]
+    return callback_qs["code"][0], callback_qs["state"][0]
+
+
 
 
 def test_native_authorize_rejects_non_loopback_redirect(gated_client):
@@ -381,6 +408,23 @@ def test_bearer_authenticates_gated_route_without_cookie(gated_client):
     )
     assert r.status_code == 200, r.text
     assert r.json()["user_id"] == "stub-user-1"
+
+
+def test_compat_terminal_ticket_accepts_mobile_bearer(gated_client):
+    """The original mobile terminal-ticket path maps to Ethos's one-shot ticket store."""
+    verifier, challenge = _make_pkce()
+    code, _state = _walk_mobile_login(gated_client, challenge=challenge)
+    tokens = gated_client.post(
+        "/auth/mobile/token",
+        json={"code": code, "code_verifier": verifier},
+    ).json()
+    response = gated_client.post(
+        "/api/terminals/ticket",
+        headers={"Authorization": f"Bearer {tokens['access_token']}"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["ticket"]
+    assert response.json()["ttl_seconds"] > 0
 
 
 

@@ -554,6 +554,20 @@ async def api_auth_ws_ticket(request: Request):
     return {"ticket": ticket, "ttl_seconds": TTL_SECONDS}
 
 
+@router.post("/api/terminals/ticket", name="auth_compat_terminal_ticket")
+async def api_compat_terminal_ticket(request: Request):
+    """Compatibility alias for the original mobile UI's terminal-ticket call.
+
+    It deliberately delegates to the same single-use Ethos ticket store as the
+    browser endpoint. No long-lived access token is placed in the WebSocket URL.
+    """
+    from ethos_cli.dashboard_auth.ws_tickets import TTL_SECONDS, mint_ticket
+    user_id, provider = _ticket_identity(request)
+    ticket = mint_ticket(user_id=user_id, provider=provider)
+    _audit(request, AuditEvent.WS_TICKET_MINTED, provider=provider, user_id=user_id)
+    return {"ticket": ticket, "ttl_seconds": TTL_SECONDS}
+
+
 class _WebsitePreviewTicketBody(BaseModel):
     project_id: str
 

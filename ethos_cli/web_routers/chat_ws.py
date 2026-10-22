@@ -403,6 +403,7 @@ async def _pty_fail(ws: WebSocket, text: str) -> None:
 
 
 @router.websocket("/api/pty")
+@router.websocket("/api/terminals/ws")
 async def pty_ws(ws: WebSocket) -> None:
     from ethos_cli.web_server_chat import PTY_REGISTRY, PtyBridge, PtyUnavailableError, _PTY_BRIDGE_AVAILABLE, _RESIZE_RE
     gate = await _ws_gate(ws, "pty")
