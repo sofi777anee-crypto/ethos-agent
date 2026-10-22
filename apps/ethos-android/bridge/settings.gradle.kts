@@ -18,3 +18,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "ethos-mobile-bridge"
 include(":bridge")
+include(":app")
