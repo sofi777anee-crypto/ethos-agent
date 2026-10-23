@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 
 class MobileChatController(
     context: Context,
@@ -23,8 +25,10 @@ class MobileChatController(
     val state: StateFlow<ChatState> = _state.asStateFlow()
     private lateinit var socket: EthosChatSocket
     private val historyExecutor = Executors.newSingleThreadExecutor()
+    private val watchdog: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
     private val fileUploader = MobileFileUploader(context.applicationContext, serverUrl, tokens)
     private var recoveredMissingSession = false
+    private var storedSessionId: String? = initialSessionId
 
     init {
         if (!initialSessionId.isNullOrBlank()) loadHistory(serverUrl, tokens, initialSessionId)
@@ -33,11 +37,17 @@ class MobileChatController(
             update { it.copy(connected = true, loadingSession = true, error = null) }
             if (initialSessionId.isNullOrBlank()) socket.createSession()
             else socket.resumeSession(initialSessionId)
+            watchdog.schedule({
+                if (_state.value.sessionId == null) {
+                    update { it.copy(loadingSession = true, error = "لم يستجب الخادم؛ جار إنشاء جلسة جديدة…") }
+                    socket.createSession()
+                }
+            }, 12, TimeUnit.SECONDS)
         }
 
         override fun onSessionCreated(result: SessionCreateResult) {
+            storedSessionId = result.storedSessionId ?: storedSessionId
             update { it.copy(sessionId = result.sessionId, loadingSession = false, error = null) }
-            onSessionChanged(result.sessionId)
         }
 
         override fun onEvent(event: MobileEvent) {
@@ -104,7 +114,6 @@ class MobileChatController(
         if (clean.isEmpty()) return false
         socket.sendMessage(sessionId, clean)
         update { it.copy(messages = it.messages + ChatMessage(true, clean), attachments = emptyList(), typing = true, error = null, status = "جاري التنفيذ…") }
-        onSessionChanged(sessionId)
         return true
     }
 
@@ -127,6 +136,7 @@ class MobileChatController(
     fun close() {
         socket.close()
         historyExecutor.shutdownNow()
+        watchdog.shutdownNow()
         fileUploader.close()
     }
 
@@ -176,6 +186,10 @@ class MobileChatController(
             messages += ChatMessage(false, finalText)
             current.copy(messages = messages, typing = false, status = "")
         }
+        // A newly-created draft has no database row until its first prompt is persisted.
+        // Notify the host only after the assistant turn completes, so it can safely resume
+        // with the durable stored id without tearing down the live socket mid-create.
+        storedSessionId?.let(onSessionChanged)
     }
 
     private fun update(transform: (ChatState) -> ChatState) {
