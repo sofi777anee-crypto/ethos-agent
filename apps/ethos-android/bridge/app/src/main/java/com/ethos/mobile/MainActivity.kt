@@ -291,7 +291,7 @@ private fun SideRail(sessions: List<RemoteSession>, tab: Tab, onTab: (Tab) -> Un
             Row(Modifier.fillMaxWidth().clickable { onSession(session.id) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.ChatBubbleOutline, null, tint = Muted, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(10.dp))
-                Text(session.title, maxLines = 1, color = Color(0xFFD9DDE6), fontSize = 13.sp)
+                Text(session.title, maxLines = 1, color = Color(0xFF303746), fontSize = 13.sp)
             }
         }
         Spacer(Modifier.weight(1f))
@@ -308,7 +308,7 @@ private fun SideRail(sessions: List<RemoteSession>, tab: Tab, onTab: (Tab) -> Un
 private fun RailItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).clip(RoundedCornerShape(12.dp))
-            .background(if (selected) Color(0x332F3650) else Color.Transparent).clickable(onClick = onClick).padding(12.dp),
+            .background(if (selected) Color(0x1A7564E8) else Color.Transparent).clickable(onClick = onClick).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, tint = if (selected) Accent else Muted, modifier = Modifier.size(20.dp))
@@ -323,7 +323,7 @@ private fun TopBar(tab: Tab, compact: Boolean, onMenu: () -> Unit) {
         Text(tab.label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.weight(1f))
         IconButton(onClick = {}) { Icon(Icons.Outlined.Search, null, tint = Muted) }
-        Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF394051)), contentAlignment = Alignment.Center) { Text("م", fontWeight = FontWeight.Bold) }
+        Box(Modifier.size(34.dp).clip(CircleShape).background(SurfaceRaised), contentAlignment = Alignment.Center) { Text("م", fontWeight = FontWeight.Bold) }
     }
 }
 
@@ -338,7 +338,7 @@ private fun ChatScreen(serverUrl: String, tokens: com.ethos.mobile.bridge.EthosT
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         if (chatState.messages.isEmpty()) {
             Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Box(Modifier.size(62.dp).clip(RoundedCornerShape(19.dp)).background(Color(0x332F2A63)), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AutoAwesome, null, tint = Accent, modifier = Modifier.size(30.dp)) }
+                Box(Modifier.size(62.dp).clip(RoundedCornerShape(19.dp)).background(Color(0x147564E8)), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AutoAwesome, null, tint = Accent, modifier = Modifier.size(30.dp)) }
                 Spacer(Modifier.height(18.dp)); Text("كيف يمكنني مساعدتك؟", fontSize = 27.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp)); Text("اطلب مني التحليل، التخطيط، البحث، أو تنفيذ المهام.", color = Muted)
                 Spacer(Modifier.height(28.dp))
@@ -371,7 +371,7 @@ private fun Suggestion(label: String, icon: androidx.compose.ui.graphics.vector.
 @Composable
 private fun MessageBubble(mine: Boolean, text: String, streaming: Boolean = false) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
-        Surface(shape = RoundedCornerShape(18.dp), color = if (mine) Color(0xFF303A67) else SurfaceRaised, border = if (!mine) androidx.compose.foundation.BorderStroke(1.dp, Border) else null) {
+        Surface(shape = RoundedCornerShape(18.dp), color = if (mine) Color(0xFFE8E4FF) else SurfaceRaised, border = if (!mine) androidx.compose.foundation.BorderStroke(1.dp, Border) else null) {
             Text(text + if (streaming) " ▌" else "", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = Color(0xFF171A21), fontSize = 15.sp)
         }
     }
@@ -412,7 +412,7 @@ private fun SessionsScreen(state: SessionState, onOpen: (String?) -> Unit) {
 private fun SessionCard(session: RemoteSession, onOpen: (String) -> Unit) {
     Surface(onClick = { onOpen(session.id) }, shape = RoundedCornerShape(17.dp), color = SurfaceRaised, border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
         Row(Modifier.fillMaxWidth().padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (session.active) Color(0x333F3A80) else Color(0x332C7A6B)), contentAlignment = Alignment.Center) { Icon(if (session.active) Icons.Outlined.AutoAwesome else Icons.Outlined.ChatBubbleOutline, null, tint = if (session.active) Accent else Mint) }
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (session.active) Color(0x147564E8) else Color(0x14168A72)), contentAlignment = Alignment.Center) { Icon(if (session.active) Icons.Outlined.AutoAwesome else Icons.Outlined.ChatBubbleOutline, null, tint = if (session.active) Accent else Mint) }
             Spacer(Modifier.width(13.dp)); Column(Modifier.weight(1f)) { Text(session.title, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(4.dp)); Text(session.preview, color = Muted, maxLines = 1, fontSize = 13.sp) }
             Text(session.time, color = Muted, fontSize = 12.sp); Icon(Icons.Outlined.ChevronRight, null, tint = Muted)
         }
