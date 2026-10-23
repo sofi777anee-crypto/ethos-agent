@@ -249,9 +249,15 @@ private fun AppShell(
     val sessionController = remember(auth.serverUrl, auth.tokens.accessToken) {
         MobileSessionController(auth.serverUrl, auth.tokens)
     }
+    val exploreController = remember(auth.serverUrl, auth.tokens.accessToken) {
+        MobileExploreController(auth.serverUrl, auth.tokens)
+    }
     val sessionState by sessionController.state.collectAsState()
+    val exploreState by exploreController.state.collectAsState()
     LaunchedEffect(sessionController) { sessionController.load() }
+    LaunchedEffect(exploreController) { exploreController.load() }
     DisposableEffect(sessionController) { onDispose { sessionController.close() } }
+    DisposableEffect(exploreController) { onDispose { exploreController.close() } }
     val sessions = (sessionState as? SessionState.Ready)?.sessions.orEmpty()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxWidth < 700.dp
@@ -283,7 +289,7 @@ private fun AppShell(
                             onOpen = { id -> selectSession(id); tab = Tab.Chat },
                             onRefresh = { sessionController.load() },
                         )
-                        Tab.Explore -> ExploreScreen()
+                        Tab.Explore -> ExploreScreen(state = exploreState, onRefresh = { exploreController.load() })
                         Tab.Settings -> SettingsScreen(
                             auth = auth,
                             connectionStatus = when (sessionState) {
@@ -471,17 +477,64 @@ private fun SessionCard(session: RemoteSession, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun ExploreScreen() {
+private fun ExploreScreen(state: ExploreState, onRefresh: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(24.dp)) {
-        Text("استكشاف", fontSize = 26.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.height(8.dp)); Text("أدوات ومهارات تساعدك على إنجاز المزيد.", color = Muted); Spacer(Modifier.height(24.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { ExploreCard("تحليل الكود", "افهم أي مستودع بسرعة", Icons.Outlined.Code); ExploreCard("البحث", "اجمع المعلومات من المصادر", Icons.Outlined.Explore) }
-        Spacer(Modifier.height(12.dp)); Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { ExploreCard("الملفات", "أنشئ ونظم مخرجاتك", Icons.Outlined.FolderOpen); ExploreCard("التخصيص", "اضبط طريقة عمل الوكيل", Icons.Outlined.Tune) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("استكشاف", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp)); Text("بيانات وقدرات متاحة من خادم Ethos المتصل.", color = Muted)
+            }
+            TextButton(onClick = onRefresh) { Text("تحديث") }
+        }
+        Spacer(Modifier.height(20.dp))
+        when (state) {
+            ExploreState.Loading -> Text("جار تحميل قدرات Ethos…", color = Muted)
+            is ExploreState.Error -> {
+                Text("تعذر تحميل بيانات الاستكشاف", fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp)); Text(state.message, color = Color(0xFFC62828), fontSize = 13.sp)
+                Spacer(Modifier.height(12.dp)); Button(onClick = onRefresh) { Text("إعادة المحاولة") }
+            }
+            is ExploreState.Ready -> {
+                val data = state.data
+                ExploreSummaryCard(data)
+                Spacer(Modifier.height(14.dp))
+                ExploreDataSection("المهارات", "${data.skills.size} مهارات متاحة", data.skills, Icons.Outlined.Tune)
+                ExploreDataSection("الأدوات", "${data.tools.size} مجموعات أدوات", data.tools, Icons.Outlined.Code)
+                ExploreDataSection("المشاريع", "${data.projects.size} مشاريع مكتشفة", data.projects, Icons.Outlined.FolderOpen)
+            }
+        }
     }
 }
 
 @Composable
-private fun ExploreCard(title: String, description: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    Surface(Modifier.width(220.dp), shape = RoundedCornerShape(18.dp), color = SurfaceRaised, border = androidx.compose.foundation.BorderStroke(1.dp, Border)) { Column(Modifier.padding(18.dp)) { Icon(icon, null, tint = Accent, modifier = Modifier.size(24.dp)); Spacer(Modifier.height(18.dp)); Text(title, fontWeight = FontWeight.Bold); Spacer(Modifier.height(6.dp)); Text(description, color = Muted, fontSize = 13.sp) } }
+private fun ExploreSummaryCard(data: ExploreSnapshot) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Surface, border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
+        Column(Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Color(0x147564E8)), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AutoAwesome, null, tint = Accent) }
+                Spacer(Modifier.width(12.dp)); Column { Text("النموذج الحالي", color = Muted, fontSize = 12.sp); Text(data.modelName, fontWeight = FontWeight.Bold) }
+            }
+            Spacer(Modifier.height(14.dp)); Text("${data.modelCount} نماذج متاحة في كتالوج الخادم", color = Muted, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun ExploreDataSection(title: String, subtitle: String, items: List<ExploreItem>, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = SurfaceRaised, border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
+        Column(Modifier.padding(17.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Icon(icon, null, tint = Accent, modifier = Modifier.size(21.dp)); Spacer(Modifier.width(10.dp)); Column { Text(title, fontWeight = FontWeight.Bold); Text(subtitle, color = Muted, fontSize = 12.sp) } }
+            if (items.isEmpty()) Text("لا توجد عناصر متاحة حاليا.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 13.dp))
+            else items.take(4).forEach { item ->
+                Row(Modifier.fillMaxWidth().padding(top = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(Accent))
+                    Spacer(Modifier.width(10.dp)); Column { Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp); Text(item.description, color = Muted, fontSize = 12.sp, maxLines = 1) }
+                }
+            }
+            if (items.size > 4) Text("+ ${items.size - 4} عناصر أخرى", color = Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
+        }
+    }
+    Spacer(Modifier.height(10.dp))
 }
 
 @Composable

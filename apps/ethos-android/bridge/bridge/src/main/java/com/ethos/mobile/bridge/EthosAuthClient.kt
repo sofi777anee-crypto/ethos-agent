@@ -1,6 +1,7 @@
 package com.ethos.mobile.bridge
 
 import org.json.JSONObject
+import org.json.JSONArray
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -54,7 +55,13 @@ class JsonHttp {
 
     fun get(url: String, accessToken: String): JSONObject = request("GET", url, accessToken, null)
 
+    fun getArray(url: String, accessToken: String): JSONArray = JSONArray(requestText("GET", url, accessToken, null))
+
     private fun request(method: String, url: String, bearer: String?, body: JSONObject?): JSONObject {
+        return JSONObject(requestText(method, url, bearer, body))
+    }
+
+    private fun requestText(method: String, url: String, bearer: String?, body: JSONObject?): String {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 15_000
@@ -72,7 +79,7 @@ class JsonHttp {
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (status !in 200..299) throw IOException("Ethos HTTP $status: ${text.take(300)}")
-            return JSONObject(text)
+            return text
         } finally {
             connection.disconnect()
         }
