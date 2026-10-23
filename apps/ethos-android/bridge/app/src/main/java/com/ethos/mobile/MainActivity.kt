@@ -84,13 +84,16 @@ class MainActivity : ComponentActivity() {
         authController = AuthController(applicationContext)
         setContent {
             val authState by authController.state.collectAsState()
+            val refreshState by authController.refreshState.collectAsState()
             EthosApp(
                 authState = authState,
+                refreshState = refreshState,
                 onLogin = { server ->
                     authController.beginLogin(server) { url ->
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     }
                 },
+                onRefresh = authController::refresh,
                 onLogout = authController::signOut,
             )
         }
@@ -132,13 +135,20 @@ private val EthosColors = lightColorScheme(
 @Composable
 fun EthosApp(
     authState: AuthState,
+    refreshState: RefreshState,
     onLogin: (String) -> Unit,
+    onRefresh: () -> Unit,
     onLogout: () -> Unit,
 ) {
     MaterialTheme(colorScheme = EthosColors) {
         Surface(Modifier.fillMaxSize(), color = Ink) {
             when (authState) {
-                is AuthState.SignedIn -> AppShell(auth = authState, onLogout = onLogout)
+                is AuthState.SignedIn -> AppShell(
+                    auth = authState,
+                    refreshState = refreshState,
+                    onRefresh = onRefresh,
+                    onLogout = onLogout,
+                )
                 is AuthState.Exchanging, AuthState.Starting -> LoginScreen(
                     serverUrl = "",
                     authState = authState,
@@ -219,7 +229,12 @@ private fun LoginScreen(
 }
 
 @Composable
-private fun AppShell(auth: AuthState.SignedIn, onLogout: () -> Unit) {
+private fun AppShell(
+    auth: AuthState.SignedIn,
+    refreshState: RefreshState,
+    onRefresh: () -> Unit,
+    onLogout: () -> Unit,
+) {
     var tab by remember { mutableStateOf(Tab.Chat) }
     var menuExpanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -269,7 +284,17 @@ private fun AppShell(auth: AuthState.SignedIn, onLogout: () -> Unit) {
                             onRefresh = { sessionController.load() },
                         )
                         Tab.Explore -> ExploreScreen()
-                        Tab.Settings -> SettingsScreen(onLogout)
+                        Tab.Settings -> SettingsScreen(
+                            auth = auth,
+                            connectionStatus = when (sessionState) {
+                                SessionState.Loading -> "جار التحقق من الاتصال…"
+                                is SessionState.Ready -> "متصل بالخادم"
+                                is SessionState.Error -> "تعذر الاتصال بالخادم"
+                            },
+                            refreshState = refreshState,
+                            onRefresh = onRefresh,
+                            onLogout = onLogout,
+                        )
                     }
                 }
             }
@@ -460,17 +485,86 @@ private fun ExploreCard(title: String, description: String, icon: androidx.compo
 }
 
 @Composable
-private fun SettingsScreen(onLogout: () -> Unit) {
+private fun SettingsScreen(
+    auth: AuthState.SignedIn,
+    connectionStatus: String,
+    refreshState: RefreshState,
+    onRefresh: () -> Unit,
+    onLogout: () -> Unit,
+) {
     Column(Modifier.fillMaxSize().padding(24.dp)) {
-        Text("الإعدادات", fontSize = 26.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.height(8.dp)); Text("تحكم في تجربة Ethos وحسابك.", color = Muted); Spacer(Modifier.height(24.dp))
-        SettingRow("الحساب", "معلومات الحساب وتسجيل الخروج", Icons.Outlined.Person)
-        SettingRow("المظهر", "الوضع الداكن، اللغة، وحجم النص", Icons.Outlined.Tune)
-        SettingRow("الخادم", "عنوان خادم Ethos والاتصال", Icons.Outlined.Settings)
-        Spacer(Modifier.height(22.dp)); TextButton(onClick = onLogout) { Text("تسجيل الخروج", color = Color(0xFFFF8B98)) }
+        Text("الإعدادات", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text("تحكم في حسابك واتصال تطبيق Ethos.", color = Muted)
+        Spacer(Modifier.height(24.dp))
+
+        Surface(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = Surface,
+            border = androidx.compose.foundation.BorderStroke(1.dp, Border),
+        ) {
+            Column(Modifier.padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0x147564E8)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.Person, null, tint = Accent, modifier = Modifier.size(25.dp))
+                    }
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(auth.tokens.userId ?: "حساب Ethos", fontWeight = FontWeight.Bold)
+                        Text(auth.tokens.provider ?: "مزود المصادقة الأساسي", color = Muted, fontSize = 13.sp)
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                SettingsInfoRow("الخادم", auth.serverUrl, Icons.Outlined.Settings)
+                SettingsInfoRow("الحالة", connectionStatus, Icons.Outlined.AutoAwesome)
+                SettingsInfoRow("المظهر", "الوضع الفاتح", Icons.Outlined.Tune)
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Surface(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = SurfaceRaised,
+            border = androidx.compose.foundation.BorderStroke(1.dp, Border),
+        ) {
+            Column(Modifier.padding(18.dp)) {
+                Text("جلسة الدخول", fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    when (refreshState) {
+                        RefreshState.Idle -> "يمكنك تجديد رمز الدخول عند الحاجة."
+                        RefreshState.Working -> "جار تجديد رمز الدخول بأمان…"
+                        RefreshState.Success -> "تم تجديد رمز الدخول بنجاح."
+                        is RefreshState.Error -> refreshState.message
+                    },
+                    color = if (refreshState is RefreshState.Error) Color(0xFFC62828) else Muted,
+                    fontSize = 13.sp,
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = onRefresh,
+                    enabled = refreshState != RefreshState.Working,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentStrong),
+                ) { Text(if (refreshState == RefreshState.Working) "جار التجديد…" else "تجديد رمز الدخول") }
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        TextButton(onClick = onLogout) { Text("تسجيل الخروج وتغيير الخادم", color = Color(0xFFC62828)) }
     }
 }
 
 @Composable
-private fun SettingRow(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    Row(Modifier.fillMaxWidth().clickable {}.padding(vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) { Icon(icon, null, tint = Accent); Spacer(Modifier.width(15.dp)); Column(Modifier.weight(1f)) { Text(title, fontWeight = FontWeight.SemiBold); Text(subtitle, color = Muted, fontSize = 13.sp) }; Icon(Icons.Outlined.ChevronRight, null, tint = Muted) }
+private fun SettingsInfoRow(title: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = Accent, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(value, color = Muted, fontSize = 12.sp, maxLines = 2)
+        }
+    }
 }

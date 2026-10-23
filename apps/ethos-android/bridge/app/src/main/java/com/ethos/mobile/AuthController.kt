@@ -29,6 +29,8 @@ class AuthController(context: Context) {
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private val _state = MutableStateFlow<AuthState>(initialState())
     val state: StateFlow<AuthState> = _state.asStateFlow()
+    private val _refreshState = MutableStateFlow<RefreshState>(RefreshState.Idle)
+    val refreshState: StateFlow<RefreshState> = _refreshState.asStateFlow()
 
     private fun initialState(): AuthState {
         val tokens = tokenStore.load() ?: return AuthState.SignedOut
@@ -94,7 +96,28 @@ class AuthController(context: Context) {
     fun signOut() {
         authStateStore.clearPending()
         tokenStore.clear()
+        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(KEY_LAST_SESSION).apply()
+        _refreshState.tryEmit(RefreshState.Idle)
         _state.tryEmit(AuthState.SignedOut)
+    }
+
+    fun refresh() {
+        val signedIn = _state.value as? AuthState.SignedIn ?: return
+        _refreshState.tryEmit(RefreshState.Working)
+        executor.execute {
+            try {
+                val tokens = EthosAuthClient(signedIn.serverUrl).refresh(
+                    signedIn.tokens.refreshToken,
+                    signedIn.tokens.provider,
+                )
+                tokenStore.save(tokens)
+                _state.tryEmit(AuthState.SignedIn(signedIn.serverUrl, tokens))
+                _refreshState.tryEmit(RefreshState.Success)
+            } catch (error: Throwable) {
+                _refreshState.tryEmit(RefreshState.Error(error.message ?: "تعذر تجديد الجلسة"))
+            }
+        }
     }
 
     fun close() {
@@ -109,5 +132,13 @@ class AuthController(context: Context) {
     private companion object {
         const val PREFS = "ethos_mobile_app"
         const val KEY_SERVER = "server_url"
+        const val KEY_LAST_SESSION = "last_session_id"
     }
+}
+
+sealed interface RefreshState {
+    data object Idle : RefreshState
+    data object Working : RefreshState
+    data object Success : RefreshState
+    data class Error(val message: String) : RefreshState
 }
