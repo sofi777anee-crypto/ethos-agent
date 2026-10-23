@@ -258,6 +258,26 @@ def _ws_auth_reason(ws: "WebSocket") -> tuple[Optional[str], str]:
                     ip=(ws.client.host if ws.client else ""), path=ws.url.path)
             return "ticket_invalid", "ticket"
 
+    # Native mobile clients cannot attach a cookie or mint the browser-only one-shot
+    # WS ticket.  They already hold a provider-issued access token from
+    # /auth/mobile/token, so accept that token only on the explicit mobile bridge
+    # route and verify it through the same session-provider seam used by HTTP auth.
+    # This is deliberately not enabled for the browser/desktop WS routes.
+    if str(getattr(ws, "scope", {}).get("path", "")) == "/api/chat/events":
+        authorization = str(ws.headers.get("authorization", "") or "")
+        scheme, _, bearer = authorization.partition(" ")
+        if scheme.lower() == "bearer" and bearer.strip():
+            try:
+                from ethos_cli.dashboard_auth.registry import list_session_providers
+                for provider in list_session_providers():
+                    session = provider.verify_session(access_token=bearer.strip())
+                    if session is not None:
+                        _stamp_identity({"user_id": session.user_id, "provider": session.provider})
+                        return None, "bearer"
+            except Exception:
+                _log.warning("mobile bearer WebSocket verification failed", exc_info=True)
+            return "token_mismatch", "bearer"
+
     if auth_required:
         # Lazy import — keeps this function importable in test harnesses
         # that don't bring in the dashboard_auth layer.
