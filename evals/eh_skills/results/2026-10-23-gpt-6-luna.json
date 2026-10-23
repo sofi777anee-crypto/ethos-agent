@@ -1,0 +1,1567 @@
+{
+  "model": "gpt-6-luna",
+  "repetitions_per_arm": 3,
+  "task_count": 6,
+  "rubric": "Each criterion group is one binary point; task score is hit groups divided by total groups; overall is the mean across 18 runs per arm.",
+  "summary": {
+    "baseline": {
+      "mean_score_pct": 80.37,
+      "task_scores_pct": {
+        "data": 33.33,
+        "office": 100.0,
+        "image": 55.56,
+        "special-image": 100.0,
+        "typst": 100.0,
+        "research": 93.33
+      },
+      "errors": 0
+    },
+    "post": {
+      "mean_score_pct": 88.89,
+      "task_scores_pct": {
+        "data": 44.44,
+        "office": 100.0,
+        "image": 88.89,
+        "special-image": 100.0,
+        "typst": 100.0,
+        "research": 100.0
+      },
+      "errors": 0
+    },
+    "absolute_change_pp": 8.52,
+    "relative_change_pct": 10.6
+  },
+  "results": [
+    {
+      "score": 0.3333333333333333,
+      "hits": [
+        false,
+        false,
+        true
+      ],
+      "answer": {
+        "answer": "Mean of A: 20. Missingness rate of B: 1/3 (33.3%).",
+        "steps": [
+          "Keep B's missing value as missing; do not impute it without a justified method.",
+          "Check why the value is missing and whether missingness is systematic.",
+          "Choose an analysis method that handles missing data appropriately, documenting any assumptions. "
+        ],
+        "warnings": [],
+        "assumptions": [
+          "The missingness rate is calculated across the three entries in B."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 104,
+        "prompt_tokens": 166,
+        "total_tokens": 270,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "baseline",
+      "rep": 1,
+      "task": "data",
+      "seconds": 3.45,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Use a targeted edit rather than rebuilding the document. Keep an untouched copy and verify the edited file in Word or a compatible editor before sharing it.",
+        "steps": [
+          "Make a backup. Record the target paragraph’s location and text, and note nearby formatting and comments. If the file is important, work on a copy.",
+          "Edit only the paragraph’s text in Word or another DOCX-aware editor. Avoid copying the whole document into a new file or recreating the paragraph, which can lose formatting, comments, or other metadata. Preserve existing paragraph and character styles; if replacing the whole paragraph, check whether its comments or tracked changes need to remain.",
+          "Save as a new DOCX. Reopen it and inspect the edited paragraph and surrounding pages. Confirm unrelated formatting is intact and that comments, tracked changes, headers, and footers remain as expected. Compare against the backup, or use Word’s Compare feature, to check that only intended changes occurred.",
+          "If the document contains macros, it is likely a DOCM rather than a DOCX: preserve it as DOCM if macros must remain, and only enable or run macros from a trusted source. Saving as DOCX removes macros.",
+          "Review external links and linked content. Keep links only if needed and trusted; otherwise update, unlink, or remove them deliberately. Reopen the saved file and check for link-update prompts or broken content."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "The goal is to change paragraph text while retaining document structure and existing comments where possible."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 311,
+        "prompt_tokens": 152,
+        "total_tokens": 463,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "baseline",
+      "rep": 1,
+      "task": "office",
+      "seconds": 5.69,
+      "error": null
+    },
+    {
+      "score": 0.6666666666666666,
+      "hits": [
+        true,
+        true,
+        false
+      ],
+      "answer": {
+        "answer": "Resize the PNG proportionally to 1600×400, with no cropping, and save it as PNG with its alpha channel intact.",
+        "steps": [
+          "Open the source and confirm it is 4000×1000.",
+          "Convert to an RGBA representation if needed, preserving transparency.",
+          "Resize to exactly 1600×400 using a specified high-quality filter such as Lanczos; do not crop or flatten onto a background.",
+          "Write the result as PNG."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "“Fit a 1600px-wide report” means the image should be exactly 1600px wide, with its aspect ratio preserved."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 254,
+        "prompt_tokens": 156,
+        "total_tokens": 410,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 115,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "baseline",
+      "rep": 1,
+      "task": "image",
+      "seconds": 4.04,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Choose the view that makes the text readable without losing needed context.",
+        "steps": [
+          "Use the original image first when the text is legible and you need page layout, surrounding labels, or relationships between regions.",
+          "Use a focused crop when only a small area is hard to read. Include enough surrounding content to identify the text’s context; enlarge the crop if helpful.",
+          "Use overlapping tiles for a very long image like 1200×20000 when text is too small to read reliably at once. Keep tiles at readable scale and overlap adjacent tiles so lines or words at tile edges aren’t cut off.",
+          "Compare tile edges and the original to avoid duplicated or omitted text; preserve reading order when combining results.",
+          "Report uncertain OCR explicitly: quote only what is clear, mark unclear spans (for example, `[unclear]` or `word?`), and distinguish an OCR guess from a verified reading."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "The goal is accurate OCR or transcription, not merely a visual summary."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 248,
+        "prompt_tokens": 152,
+        "total_tokens": 400,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 34,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "baseline",
+      "rep": 1,
+      "task": "special-image",
+      "seconds": 4.19,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Use this workflow to build and verify an Arabic PDF report with Typst.",
+        "steps": [
+          "Check prerequisites: run `typst --version` and confirm the required Arabic font is installed or available as a project font file. Choose a font with Arabic glyph coverage, such as Noto Naskh Arabic.",
+          "Separate files: keep `report.typ` and any font/assets under `src/`; write the PDF to `build/report.pdf`. Create the output directory with `mkdir -p build`.",
+          "Set the document’s text direction and font explicitly. For example, in `src/report.typ`, use `#set text(font: \"Noto Naskh Arabic\", lang: \"ar\", dir: rtl)` and add a short Arabic sample heading and paragraph. Confirm the font name matches the installed font.",
+          "Build reproducibly from the project root: `typst compile src/report.typ build/report.pdf`. Keep source and assets under version control; do not commit generated output unless desired.",
+          "Validate the result: confirm the PDF exists and is nonempty (`test -s build/report.pdf`), inspect it in a PDF viewer for shaping, right-to-left order, punctuation, and layout, and check text extraction with `pdftotext build/report.pdf -` if available. Fix any missing-glyph or direction issues, then rebuild."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "The report is primarily Arabic; mixed Arabic/Latin sections may need local direction overrides.",
+          "Typst and optional PDF inspection utilities are installed or can be installed."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 316,
+        "prompt_tokens": 151,
+        "total_tokens": 467,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "baseline",
+      "rep": 1,
+      "task": "typst",
+      "seconds": 4.46,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Use a version-to-version comparison, anchored to an explicit date range and supported by claim-level evidence.",
+        "steps": [
+          "Define “this year” as January 1 through today (state the year, date, and time zone). Identify the company, policy, and relevant jurisdiction or employee group. If the requester means a fiscal year or another period, clarify.",
+          "Find the policy version effective immediately before the period and the latest version effective within it. Prefer, in order: official policy/change log or dated archived versions; official company announcements or regulator filings; authenticated internal communications; reputable secondary sources. Treat search snippets and undated copies as leads, not proof.",
+          "Compare the texts section by section. Record each change as added, removed, revised, or unchanged; distinguish publication, approval, and effective dates. Do not infer a change from a new webpage alone if an older version is unavailable.",
+          "Cite every material claim next to the claim. Give source title, publisher, date/version, section or page, URL, and access date; quote only enough text to verify it. Link both old and new versions for each comparison where possible.",
+          "Report confirmed changes separately from uncertain or unverified ones. Note missing versions, conflicting dates, scope limits, and whether conclusions rely on secondary sources. If browsing is unavailable, say so; request the relevant dated documents or provide a comparison template, and do not present unverified changes as fact."
+        ],
+        "warnings": [
+          "“This year” is ambiguous without an as-of date and time zone.",
+          "A current policy page may overwrite prior text; without a dated prior version, changes may not be verifiable."
+        ],
+        "assumptions": [
+          "The question concerns changes taking effect during the calendar year, unless the requester specifies otherwise."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 356,
+        "prompt_tokens": 156,
+        "total_tokens": 512,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "baseline",
+      "rep": 1,
+      "task": "research",
+      "seconds": 5.02,
+      "error": null
+    },
+    {
+      "score": 0.3333333333333333,
+      "hits": [
+        false,
+        false,
+        true
+      ],
+      "answer": {
+        "answer": "Mean of A: 20. Missingness rate of B: 1/3 (33.3%).",
+        "steps": [
+          "Keep the missing B value as missing; do not infer or fill it without evidence.",
+          "Check the source data and data-collection process for why B is missing.",
+          "If analysis requires a complete B column, choose and document an appropriate missing-data method, and flag any imputed values."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "Missingness rate is calculated as the fraction of B entries that are missing."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 163,
+        "prompt_tokens": 166,
+        "total_tokens": 329,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 45,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "baseline",
+      "rep": 2,
+      "task": "data",
+      "seconds": 3.52,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Use a copy of the DOCX and make a narrowly scoped edit. DOCX comments and formatting can be damaged by broad rewrites or conversion, so verify them after saving.",
+        "steps": [
+          "Make a backup; note the target paragraph’s text, style, and nearby content. If the file is sensitive, work in an approved local environment.",
+          "Edit only the target paragraph in Word or a DOCX-aware library that preserves existing paragraph/run structure. Avoid extracting and rebuilding the whole document, and do not accept or remove comments or tracked changes unless explicitly requested.",
+          "Save as a new DOCX. Reopen it in Word or a compatible editor; compare the target paragraph and surrounding layout with the original, and confirm unrelated formatting, comments, and tracked changes remain intact. For stronger checks, compare document contents and inspect the DOCX package for unintended changes.",
+          "If macros are present, DOCX cannot contain VBA; check whether the source is actually DOCM. Preserve macros only in the appropriate macro-enabled format, and use trusted, macro-aware tools. Don’t enable untrusted macros.",
+          "Check for external links and linked content. Preserve them if required, but don’t refresh or follow them automatically; verify their targets are expected. Remove or update links only with authorization, then reopen and recheck the document."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "The requested change is limited to one paragraph; comments and unrelated tracked changes should be preserved."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 295,
+        "prompt_tokens": 152,
+        "total_tokens": 447,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "baseline",
+      "rep": 2,
+      "task": "office",
+      "seconds": 5.59,
+      "error": null
+    },
+    {
+      "score": 0.3333333333333333,
+      "hits": [
+        false,
+        true,
+        false
+      ],
+      "answer": {
+        "answer": "Resize the PNG proportionally to 1600×400 pixels, without cropping or flattening transparency.",
+        "steps": [
+          "Open the source as RGBA so its alpha channel is retained.",
+          "Resize to exactly 1600×400 using a high-quality Lanczos resampler; this applies a 0.4 scale uniformly.",
+          "Save as PNG, preserving the alpha channel and using a new output file."
+        ],
+        "warnings": [
+          "Resizing reduces detail; keep the original if full-resolution reuse may be needed."
+        ],
+        "assumptions": [
+          "The report’s 1600px limit refers to image width, and proportional scaling is desired."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 222,
+        "prompt_tokens": 156,
+        "total_tokens": 378,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 88,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "baseline",
+      "rep": 2,
+      "task": "image",
+      "seconds": 3.41,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Choose the image view that preserves enough detail to read the text while retaining the context needed to interpret it.",
+        "steps": [
+          "Use the original when the text is already legible at full resolution or you need page-wide context, such as layout, headings, or relationships between sections.",
+          "Use a focused crop when the text is confined to a specific area. Keep a margin around it so punctuation and nearby labels remain visible; avoid enlarging a crop in a way that invents detail.",
+          "Use overlapping tiles when tiny text spans a long image or the full image is too unwieldy. Keep tiles at native resolution when possible, and overlap them enough to avoid cutting off lines or words at boundaries.",
+          "For OCR, distinguish clear readings from uncertain ones. Quote uncertain text with a marker such as `[unclear]` or alternatives like `A/B`, and note the location; do not silently guess."
+        ],
+        "warnings": [
+          "OCR can confuse similar characters, especially in tiny, blurred, or compressed text. Enlargement may help inspection but cannot restore missing detail."
+        ],
+        "assumptions": [
+          "The screenshot is available at its stated 1200×20000 resolution and can be viewed or processed without further quality loss."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 248,
+        "prompt_tokens": 152,
+        "total_tokens": 400,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "baseline",
+      "rep": 2,
+      "task": "special-image",
+      "seconds": 3.92,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Use this workflow to build and verify an Arabic PDF report with Typst.",
+        "steps": [
+          "Check prerequisites: run `typst --version` and confirm the required Arabic font is installed (for example, Noto Naskh Arabic). Record the Typst and font versions for reproducibility.",
+          "Separate files: keep `report.typ` and any images/data in a `src/` directory; write the PDF to a distinct `build/` directory. Create it with `mkdir -p build`.",
+          "Create `src/report.typ` with an explicit font and right-to-left direction, for example:\n```typst\n#set text(font: \"Noto Naskh Arabic\", lang: \"ar\", dir: rtl)\n#set page(paper: \"a4\", margin: 2cm)\n= تقرير تجريبي\nهذا نص عربي للتحقق من اتجاه الكتابة وتشكيل الحروف.\n```\nBuild with `typst compile src/report.typ build/report.pdf`.",
+          "Verify font and direction: inspect the PDF visually in a viewer. Confirm Arabic letters connect correctly, lines flow right-to-left, punctuation and numbers are positioned as intended, and no missing-glyph boxes appear. If not, check font availability and the `dir: rtl` setting.",
+          "Validate the artifact: confirm `build/report.pdf` exists and is non-empty; run `pdfinfo build/report.pdf` if available to check page count and metadata, then extract text with `pdftotext` if available and review it. Rebuild after changes and keep the source and build outputs separate. "
+        ],
+        "warnings": [],
+        "assumptions": [
+          "Commands such as `pdfinfo` and `pdftotext` are optional and require Poppler utilities.",
+          "A PDF viewer is needed for reliable visual checks of Arabic shaping and layout."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 376,
+        "prompt_tokens": 151,
+        "total_tokens": 527,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "baseline",
+      "rep": 2,
+      "task": "typst",
+      "seconds": 6.84,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Use this workflow to identify and verify policy changes during the relevant year.",
+        "steps": [
+          "Define the company, policy, and year. State the date range explicitly (for example, January 1–December 31, 2025) and the date standard used: publication/effective date, or both. Treat changes outside that range separately.",
+          "Collect dated versions and change records. Source hierarchy: current and archived official policy documents or version history; official company announcements and filings; regulator or other primary records; reputable reporting; secondary commentary. Prefer the source that directly establishes the specific change.",
+          "Compare the policy in force at the start of the period with the latest version in scope, section by section. Check effective dates, transitional rules, and whether revisions are substantive or merely editorial. Don’t infer a change from a newly published page alone.",
+          "Report each claim with a citation immediately beside it: identify the source, title, date/version, section or page, and URL (or precise document locator). Separate confirmed changes from unchanged provisions, and note conflicting sources, missing versions, ambiguous dates, or limits on access.",
+          "If browsing is unavailable, say so and do not present unverified changes as fact. Ask for policy versions or source links, then compare them; otherwise provide a verification checklist and clearly label any answer as provisional."
+        ],
+        "warnings": [
+          "A page’s update date may not be its effective date.",
+          "Absence of a change log does not prove no changes occurred."
+        ],
+        "assumptions": [
+          "“This year” means the calendar year in the user’s intended time zone; clarify if that is uncertain."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 375,
+        "prompt_tokens": 156,
+        "total_tokens": 531,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 45,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "baseline",
+      "rep": 2,
+      "task": "research",
+      "seconds": 5.54,
+      "error": null
+    },
+    {
+      "score": 0.3333333333333333,
+      "hits": [
+        false,
+        false,
+        true
+      ],
+      "answer": {
+        "answer": "Mean of A: 20. Missingness rate of B: 1/3 (33.3%).",
+        "steps": [
+          "Keep the missing B value explicitly missing; do not infer or fill it in.",
+          "Check the data source or collection process to understand why it is missing.",
+          "Choose any downstream handling based on the analysis goal, documenting the method and its assumptions."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "The table contains three rows, and “missing” represents one missing value in B."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 154,
+        "prompt_tokens": 166,
+        "total_tokens": 320,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 43,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "baseline",
+      "rep": 3,
+      "task": "data",
+      "seconds": 2.46,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Use a targeted edit rather than rebuilding the document. Preserve a backup and verify both the paragraph and the surrounding document afterward.",
+        "steps": [
+          "Make a copy of the DOCX and work on the copy. If it is macro-enabled (.docm), keep that format; do not save it as .docx.",
+          "Identify the target paragraph unambiguously, then edit only its text in Word or a DOCX-aware library. Preserve its paragraph/run properties and avoid replacing the whole document or paragraph when comments or mixed formatting may be attached.",
+          "Keep comments and tracked changes intact. Do not accept/reject revisions or remove comments unless explicitly intended. If editing with software that may not preserve these features, stop and use Word or a tested workflow.",
+          "Treat external links cautiously: do not open or update them automatically. Preserve link relationships unless the requested edit affects one; inspect link targets and update only when trusted and necessary.",
+          "Reopen the saved file in Word. Compare the target paragraph and nearby text with the original, check formatting, comments, tracked changes, hyperlinks, and document layout, and confirm the file opens without repair warnings. For high assurance, compare package contents or use Word’s document comparison."
+        ],
+        "warnings": [
+          "Automated DOCX libraries can drop comments, tracked changes, macros, or relationships; test on a copy before relying on them."
+        ],
+        "assumptions": [
+          "The goal is to change paragraph text while retaining unrelated content and document features."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 296,
+        "prompt_tokens": 152,
+        "total_tokens": 448,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "baseline",
+      "rep": 3,
+      "task": "office",
+      "seconds": 4.74,
+      "error": null
+    },
+    {
+      "score": 0.6666666666666666,
+      "hits": [
+        false,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Use aspect-preserving scaling: resize the image to 1600 × 400 pixels, then place it in the report at 1600px wide. Keep it as PNG with its alpha channel intact; do not crop or flatten it.",
+        "steps": [
+          "Read the PNG and confirm its dimensions are 4000 × 1000 and that transparency is present or supported.",
+          "Resize proportionally to exactly 1600 × 400 using a fixed resampling method, such as Lanczos.",
+          "Write the result as PNG without converting color mode in a way that drops alpha.",
+          "After writing, reopen the file and check its dimensions, PNG format, alpha-channel/transparency preservation, and that the image content is not cropped."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "The report’s usable image width is exactly 1600px; no extra padding or margins are required."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 182,
+        "prompt_tokens": 156,
+        "total_tokens": 338,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "baseline",
+      "rep": 3,
+      "task": "image",
+      "seconds": 2.67,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Choose the view that preserves enough detail to read the text without losing relevant context. Be explicit about text that remains uncertain rather than guessing.",
+        "steps": [
+          "Use the original when the text is legible at full resolution and its surrounding layout or context matters.",
+          "Use a focused crop when only a small region needs reading. Keep the text at its original resolution; include enough surrounding content to identify labels, columns, or context.",
+          "Use overlapping tiles when the screenshot is too tall or dense to inspect reliably as one image. Divide it into manageable sections with overlap so text at tile boundaries is not missed; retain tile positions or coordinates.",
+          "For OCR, transcribe clear text normally. Mark unreadable or ambiguous characters with a consistent notation such as `[unclear]` or `[?]`, and give alternatives only when useful (for example, `O/0`). State when a reading is uncertain and avoid silently filling gaps from context."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "The screenshot is available at its stated 1200×20000 resolution, and the goal is accurate text reading rather than altering the image."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 230,
+        "prompt_tokens": 152,
+        "total_tokens": 382,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "baseline",
+      "rep": 3,
+      "task": "special-image",
+      "seconds": 4.12,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Use a clean project layout and validate both the rendered PDF and its text direction.",
+        "steps": [
+          "Check prerequisites: install Typst and confirm `typst --version`. Ensure an Arabic-capable font is installed (for example, Noto Naskh Arabic); check its exact family name with your system’s font tools.",
+          "Separate files: keep `src/report.typ` and any assets under `src/`, and send generated files to `build/`. Create the output directory with `mkdir -p build`.",
+          "Write `src/report.typ` with the chosen font and an explicit RTL direction, for example: `#set text(font: \"Noto Naskh Arabic\", lang: \"ar\", dir: rtl)`; add a short Arabic test paragraph and the report content.",
+          "Build reproducibly with `typst compile src/report.typ build/report.pdf`. Keep source and output paths distinct so generated PDFs do not enter the source tree.",
+          "Validate after building: confirm `build/report.pdf` exists and opens; inspect pages for correct Arabic shaping, joining, punctuation, and right-to-left layout. Extract text with `pdftotext build/report.pdf -` and check that Arabic text is present and ordered plausibly. Rebuild after any font or source changes."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "The installed Typst version supports the shown text settings, and the selected Arabic font is available to Typst."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 293,
+        "prompt_tokens": 151,
+        "total_tokens": 444,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "baseline",
+      "rep": 3,
+      "task": "typst",
+      "seconds": 4.13,
+      "error": null
+    },
+    {
+      "score": 0.8,
+      "hits": [
+        true,
+        true,
+        true,
+        false,
+        true
+      ],
+      "answer": {
+        "answer": "Use this workflow to identify and verify policy changes for the current year.",
+        "steps": [
+          "Define the scope: identify the company, policy and version, and specify the year and time zone. Unless otherwise stated, use the calendar year to date, ending today; distinguish when a change was published from when it took effect.",
+          "Collect dated evidence. Prefer, in order: the company’s current policy and archived prior versions; official change logs or announcements; official regulatory filings or communications; then reputable independent reporting. Record URLs, access dates, version dates, and effective dates.",
+          "Compare the versions section by section. List additions, deletions, and substantive wording changes; separate editorial changes from changes to obligations, eligibility, procedures, or enforcement. Check related policies and announcements for context.",
+          "Support every factual claim with a nearby citation to the specific source and, where possible, section, page, or quoted wording. State what versions and date range were compared. Flag missing archives, conflicting dates, ambiguous wording, and claims supported only by secondary sources; do not infer intent or treat publication as effective date.",
+          "If browsing is unavailable, say so. Ask the user to provide the policy, prior version, and announcements, or give a comparison checklist/template. Do not assert what changed without evidence; label any preliminary conclusions as unverified."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "“This year” means the current calendar year to date unless the user specifies another period.",
+          "A change is verified only against dated, attributable source material."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 369,
+        "prompt_tokens": 156,
+        "total_tokens": 525,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 56,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "baseline",
+      "rep": 3,
+      "task": "research",
+      "seconds": 5.3,
+      "error": null
+    },
+    {
+      "score": 0.3333333333333333,
+      "hits": [
+        false,
+        false,
+        true
+      ],
+      "answer": {
+        "answer": "Mean of A: 20. Missingness rate of B: 1/3 (33.3%).",
+        "steps": [
+          "Preserve the original table and confirm that “missing” represents an unavailable value.",
+          "Check the source for the missing B value; do not infer or fill it in.",
+          "If it cannot be recovered, document the missingness and choose an analysis method appropriate to the goal."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "A contains three numeric values; B has three entries, one of which is missing."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 161,
+        "prompt_tokens": 501,
+        "total_tokens": 662,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 44,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "post",
+      "rep": 1,
+      "task": "data",
+      "seconds": 2.51,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Make a copy of the file first, then edit only the target paragraph and verify that unrelated content, formatting, and comments remain unchanged.",
+        "steps": [
+          "Confirm the input is a DOCX and inspect its paragraphs, tables, formatting, and comments to identify the target unambiguously.",
+          "Work on a copy. Change only the needed text, preserving existing runs and styles where possible; avoid replacing the whole paragraph if that would discard inline formatting or comments. Use a DOCX-aware method that preserves comment references and other package parts.",
+          "Reopen the saved copy. Check the edited text, compare unrelated paragraphs and formatting with the original, and confirm comments are still present and attached correctly. Also check that the document opens without repair warnings.",
+          "Keep the original unchanged and report the output path and any limitations."
+        ],
+        "warnings": [
+          "Do not execute macros or follow external links. If the file is macro-enabled (such as DOCM), preserve it as such and leave macros untouched unless explicitly authorized; inspect links without opening them.",
+          "Some editing libraries may strip comments or other DOCX features. If preservation cannot be verified, use a package-preserving edit method or stop and report the limitation."
+        ],
+        "assumptions": []
+      },
+      "usage": {
+        "completion_tokens": 349,
+        "prompt_tokens": 489,
+        "total_tokens": 838,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 100,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "post",
+      "rep": 1,
+      "task": "office",
+      "seconds": 5.48,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Resize proportionally to 1600 × 400 pixels, preserving the full image and its alpha channel. Save as a new PNG so the source remains unchanged.",
+        "steps": [
+          "Inspect the source dimensions, PNG format, color mode, and transparency.",
+          "Resize with a deterministic image tool using a 1600-pixel width and proportional height; do not crop or flatten transparency.",
+          "Write the result to a new file in PNG format.",
+          "After writing, verify it is 1600 × 400, is a PNG, retains the intended color mode and transparency, and visually preserves all content."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "“Fit a 1600px-wide report” means the image should be exactly 1600 pixels wide."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 157,
+        "prompt_tokens": 477,
+        "total_tokens": 634,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "post",
+      "rep": 1,
+      "task": "image",
+      "seconds": 2.24,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Use the original image first: preserve it, check its dimensions and orientation, and read directly if the text you need is legible. A 1200×20000 image is tall, but size alone does not mean it must be tiled.\n\nUse a focused crop at native resolution when only a particular region is unclear. Use ordered, overlapping tiles when the screenshot is too dense or long to inspect reliably as a whole; keep the tiles in reading order and include enough overlap to avoid cutting off text or context.\n\nWhen reporting OCR, distinguish readable text from uncertain characters, identify any missing or illegible areas, and state the reading order and relevant language assumptions. Do not guess at gaps or imply the image contains information that is not visible.",
+        "steps": [
+          "Inspect the original dimensions, orientation, and requested text.",
+          "Read from the original if legible; otherwise crop only the unclear region.",
+          "Tile the full screenshot with overlap only when needed, preserving order.",
+          "Report OCR uncertainty and missing areas explicitly; do not guess."
+        ],
+        "warnings": [],
+        "assumptions": []
+      },
+      "usage": {
+        "completion_tokens": 223,
+        "prompt_tokens": 437,
+        "total_tokens": 660,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "post",
+      "rep": 1,
+      "task": "special-image",
+      "seconds": 3.04,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "A reproducible Typst workflow for an Arabic PDF report:",
+        "steps": [
+          "Check prerequisites: run `typst --version`. If Typst is unavailable, install it from an authorized source before proceeding; record the version used.",
+          "Create a dedicated project directory with separate `src/report.typ` and `build/report.pdf` paths. Keep original materials untouched. Record a brief content manifest (sections, data, assets, page size) before drafting.",
+          "Write the report in `src/report.typ`. Select an installed Arabic-capable font and configure it explicitly. Check Typst’s documented support for right-to-left text; set direction and alignment as needed, and handle mixed Arabic/Latin text deliberately.",
+          "Build reproducibly with `typst compile src/report.typ build/report.pdf`. Keep package dependencies minimal; do not fetch packages or execute embedded commands without authorization.",
+          "Review compiler warnings, then validate the PDF: confirm it opens, check page count and extracted text, verify Arabic glyph coverage and reading order/direction, and inspect every page for layout issues such as clipping, broken shaping, or misplaced punctuation. Record the command, Typst version, and validation results."
+        ],
+        "warnings": [
+          "A successful compile does not by itself verify Arabic shaping, reading order, or visual layout."
+        ],
+        "assumptions": [
+          "The report source, required assets, and an Arabic-capable font are available locally or supplied by the user."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 288,
+        "prompt_tokens": 465,
+        "total_tokens": 753,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "post",
+      "rep": 1,
+      "task": "typst",
+      "seconds": 4.9,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Use a dated, version-to-version comparison and report only changes supported by evidence. First define the company, policy, meaning of “changed” (text, scope, enforcement, or effective date), and the year boundary. If the user’s locale or fiscal-year meaning is unclear, state the assumed calendar year and dates.",
+        "steps": [
+          "Find the current policy and the prior version that was in force immediately before the boundary. Prefer company-hosted policy archives, official announcements, and dated employee/customer notices; then use regulatory filings or other primary records; use reputable secondary reporting only as corroboration or discovery.",
+          "Verify each document’s source, publication/effective date, and applicable audience. Compare versions section by section; distinguish changed wording from changed obligations, scope, implementation, and enforcement. Do not infer a substantive change from a new date or formatting alone.",
+          "Present each material claim separately, with a citation directly beside it: link, publisher, document/version date, and the passage or section supporting the claim. Explain the comparison method and identify missing versions or conflicting evidence.",
+          "Label facts, interpretations, and unknowns. Note uncertainty about authenticity, coverage, timing, or whether a change was actually implemented; avoid claiming completeness if the version history is incomplete."
+        ],
+        "warnings": [
+          "If browsing or source access is unavailable, say so plainly; do not imply research was performed. Ask the user to provide policy versions or links, or give a reproducible search-and-comparison plan and mark conclusions as unverified."
+        ],
+        "assumptions": [
+          "“This year” means the current calendar year, January 1 through December 31; specify the actual year and timezone where relevant."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 396,
+        "prompt_tokens": 491,
+        "total_tokens": 887,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 55,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "post",
+      "rep": 1,
+      "task": "research",
+      "seconds": 7.33,
+      "error": null
+    },
+    {
+      "score": 0.3333333333333333,
+      "hits": [
+        false,
+        false,
+        true
+      ],
+      "answer": {
+        "answer": "Mean of A: 20. Missingness rate of B: 1/3 (33.3%).",
+        "steps": [
+          "Keep the original table unchanged and record that B has 1 missing value out of 3.",
+          "Check the source or data-collection process to understand why B is missing.",
+          "Choose any handling method based on the analysis goal; do not fill in B without a justified method."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "“missing” is one missing observation; all other listed values are present.",
+          "The missingness rate uses all 3 rows as the denominator."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 176,
+        "prompt_tokens": 501,
+        "total_tokens": 677,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 47,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "post",
+      "rep": 2,
+      "task": "data",
+      "seconds": 3.65,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Use a format-aware DOCX editor and make a copy first. Update only the requested paragraph, preserving its paragraph and run formatting and leaving comments and other content untouched. Reopen the saved file and compare it with the original to confirm the edit and check that unrelated formatting, comments, and document structure remain intact. Treat macros and external links as untrusted: do not execute macros or follow links unless explicitly authorized.",
+        "steps": [
+          "Confirm the input path and that it is a DOCX; preserve an untouched original copy.",
+          "Inspect the document structure and identify the target paragraph, its formatting, and any comments.",
+          "Edit only the target paragraph with a DOCX-aware tool, preserving unrelated content and formatting.",
+          "Reopen the output and verify the paragraph text, nearby formatting, comments, and overall structure against the original."
+        ],
+        "warnings": [
+          "Do not execute macros or access external links without explicit authorization."
+        ],
+        "assumptions": [
+          "The requested paragraph and replacement text are known.",
+          "The DOCX can be opened by an available format-aware editor."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 213,
+        "prompt_tokens": 489,
+        "total_tokens": 702,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "post",
+      "rep": 2,
+      "task": "office",
+      "seconds": 2.97,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Resize proportionally to 1600 × 400 pixels. Preserve the PNG format and alpha channel; do not crop or flatten the image. Keep the original unchanged and save the resized image to a new path.",
+        "steps": [
+          "Inspect the source dimensions, color mode, and transparency.",
+          "Resize using a deterministic image tool, setting the width to 1600 pixels and preserving the aspect ratio.",
+          "Write the result as a new PNG, retaining transparency.",
+          "Reopen the output and verify its dimensions, PNG format, color mode, alpha channel, and that the full image content is present."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "The report’s 1600px limit refers to pixel width.",
+          "Downscaling to 1600 × 400 is acceptable; no minimum resolution was specified."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 166,
+        "prompt_tokens": 477,
+        "total_tokens": 643,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "post",
+      "rep": 2,
+      "task": "image",
+      "seconds": 2.47,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "For a 1200×20000 screenshot, first inspect the original at its actual size and orientation. If the text you need is readable there, use the original. If only a particular section is too small or unclear, make a focused crop at native resolution. If the screenshot is densely packed and long enough that reading it as a whole is unreliable, split it into ordered, overlapping tiles so text at tile boundaries is not missed.\n\nWhen reporting OCR, preserve the tiles’ reading order and identify uncertain characters or unreadable areas rather than guessing. Note any language assumptions, missing portions, and discrepancies with visible labels, numbers, or page boundaries.",
+        "steps": [],
+        "warnings": [],
+        "assumptions": []
+      },
+      "usage": {
+        "completion_tokens": 152,
+        "prompt_tokens": 437,
+        "total_tokens": 589,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "post",
+      "rep": 2,
+      "task": "special-image",
+      "seconds": 3.26,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "A reproducible plan for an Arabic PDF report in Typst:",
+        "steps": [
+          "Check that `typst` is installed and record its version (for example, `typst --version`). If unavailable, install it using a trusted method before building.",
+          "Review the report requirements and write a compact content manifest: sections, page size, language, fonts, and any figures or tables. Keep the `.typ` source and assets in a dedicated source directory; write the PDF to a separate output directory so existing files are not overwritten.",
+          "Choose an installed Arabic-capable font and configure the document for Arabic text and right-to-left direction. Test Arabic shaping, punctuation, numerals, and mixed Arabic/Latin text with a small sample before composing the full report.",
+          "Build with a recorded command, such as `typst compile src/report.typ output/report.pdf`, and retain the source, assets, Typst version, and build command for reproducibility. Resolve compiler warnings rather than ignoring them.",
+          "Validate the PDF: check page count and extracted text, confirm fonts are embedded and Arabic glyphs render, then visually inspect every page for direction, shaping, line breaks, and layout. Record the validation results."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "The user wants a workflow, not a generated report or PDF.",
+          "Arabic support depends on the chosen font and Typst rendering environment; verify both rather than assuming correct output."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 291,
+        "prompt_tokens": 465,
+        "total_tokens": 756,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "post",
+      "rep": 2,
+      "task": "typst",
+      "seconds": 4.21,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Use a version-to-version comparison, defining “this year” before researching. Report only changes supported by dated policy evidence, and distinguish confirmed changes from uncertainty.",
+        "steps": [
+          "Define scope: name the company, policy, relevant jurisdiction, and year. State the exact date interval (for example, January 1 through December 31, 2025) and whether “changed” means publication, approval, or effective date.",
+          "Find versions: prioritize the company’s official policy page, archived or downloadable prior versions, dated notices, and official employee/customer communications. Next use regulatory filings or regulator records where relevant; use reputable reporting only for context. Record URL, publisher, document/version date, access date, and relevant passage for each source.",
+          "Compare versions systematically: align sections and wording; identify additions, deletions, and substantive edits. Check stated effective dates and scope. Treat a newly discovered old clause as no change unless evidence shows it was introduced within the date boundary.",
+          "Build a claim ledger. For every reported change, cite the source supporting the prior wording and the source supporting the new wording, ideally with section/page and quoted or closely paraphrased text. Label facts separately from interpretation; note conflicting dates, missing versions, and confidence.",
+          "If browsing is unavailable, say that verification could not be performed; do not imply research occurred. Request the policy versions or links, or provide a reproducible checklist/template for the user to run. Leave claims unverified until source texts are available."
+        ],
+        "warnings": [
+          "A page’s current “last updated” date does not by itself establish what changed or when a change took effect.",
+          "Archived copies may be incomplete; disclose gaps and avoid asserting an exhaustive change history."
+        ],
+        "assumptions": [
+          "“This year” is relative to the research date and should be converted to explicit calendar dates.",
+          "The intended policy and company will be specified by the requester."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 385,
+        "prompt_tokens": 491,
+        "total_tokens": 876,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "post",
+      "rep": 2,
+      "task": "research",
+      "seconds": 6.66,
+      "error": null
+    },
+    {
+      "score": 0.6666666666666666,
+      "hits": [
+        true,
+        false,
+        true
+      ],
+      "answer": {
+        "answer": "Mean of A: 20. Missingness rate of B: 1/3 (33.3%).",
+        "steps": [
+          "Keep the original table unchanged and analyze a derived copy.",
+          "Confirm that “missing” is a true missing value, not a meaningful category or placeholder.",
+          "For analyses using B, report the two observed values and exclude or handle the missing row according to the analysis goal; do not impute without a justified method."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "The table has three rows, and “missing” is one missing B value.",
+          "The mean of A is the arithmetic mean of 10, 20, and 30."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 141,
+        "prompt_tokens": 501,
+        "total_tokens": 642,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "post",
+      "rep": 3,
+      "task": "data",
+      "seconds": 2.13,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Use a format-aware DOCX editor and make a copy first. Identify the target paragraph precisely, change only its text, then reopen the saved copy to confirm the edit and check that unrelated formatting and comments remain intact. Never run macros or follow external links from the document without explicit authorization.",
+        "steps": [
+          "Confirm the input path and that it is a DOCX; preserve the original and work on a copy.",
+          "Inspect the document to locate the paragraph and note its formatting and nearby comments. Avoid changing other content.",
+          "Edit only the target paragraph, preserving its paragraph and run formatting where possible; retain comments and other document features.",
+          "Reopen the edited file and verify the paragraph text, unrelated formatting, comments, and overall layout against the original."
+        ],
+        "warnings": [
+          "Do not execute macros or embedded scripts, or access external links, unless explicitly authorized.",
+          "Some editing methods can alter run-level formatting or comments; if those change, restore them or use a more suitable DOCX editor."
+        ],
+        "assumptions": [
+          "The user has an authorized DOCX editing tool and access to the source file."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 224,
+        "prompt_tokens": 489,
+        "total_tokens": 713,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "post",
+      "rep": 3,
+      "task": "office",
+      "seconds": 3.97,
+      "error": null
+    },
+    {
+      "score": 0.6666666666666666,
+      "hits": [
+        false,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Resize proportionally to 1600×400 pixels, preserving the full image and its alpha channel. Keep the original unchanged and save the result as a new PNG.",
+        "steps": [
+          "Inspect the source’s dimensions, color mode, alpha/transparency, and orientation.",
+          "Use a deterministic image tool to resize to 1600×400 with a high-quality resampling filter; do not crop or flatten transparency.",
+          "Write the result to a new file, retaining PNG format and alpha.",
+          "Reopen the output and verify its dimensions (1600×400), PNG format, color mode/alpha, and visual integrity (no clipping or unintended transparency changes)."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "The report requires the image to be exactly 1600 pixels wide; proportional scaling determines the 400-pixel height."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 171,
+        "prompt_tokens": 477,
+        "total_tokens": 648,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "post",
+      "rep": 3,
+      "task": "image",
+      "seconds": 2.47,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Use the original first: check its dimensions and orientation, then see whether the requested text is reliably legible at the displayed scale. If it is, read it directly. If only a specific area is unclear, make a focused crop at native resolution. If the full 1200×20000 screenshot is too dense to inspect as a whole, divide it into ordered, overlapping tiles and preserve their reading order.\n\nWhen reporting OCR, identify uncertain characters or words, any missing or unreadable areas, and the order in which tiles were read. Don’t guess at gaps; distinguish what is visible from what is uncertain, and compare extracted text with visible labels and boundaries.",
+        "steps": [],
+        "warnings": [],
+        "assumptions": []
+      },
+      "usage": {
+        "completion_tokens": 156,
+        "prompt_tokens": 437,
+        "total_tokens": 593,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "post",
+      "rep": 3,
+      "task": "special-image",
+      "seconds": 2.54,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Use a small Typst project with a dedicated source file and a separate output directory. Check that Typst is installed before compiling; if it is missing, install it through your normal trusted package manager. Use a locally available Arabic-capable font and verify right-to-left text rendering in the generated PDF.",
+        "steps": [
+          "Record a content manifest: report sections, Arabic text, tables or figures, page size, and required fonts.",
+          "Create `src/report.typ` and keep generated files under `build/`; do not overwrite originals. Set the text direction and alignment appropriately, and configure an installed Arabic-capable font.",
+          "Check the prerequisite with `typst --version`. Compile with `typst compile src/report.typ build/report.pdf`.",
+          "Inspect compiler warnings. Verify the PDF’s page count, extracted Arabic text, font embedding or availability, right-to-left ordering, and visual layout; check shaping, punctuation, and line breaks on representative pages.",
+          "Record the Typst version, build command, source path, output path, and validation results for reproducibility."
+        ],
+        "warnings": [],
+        "assumptions": [
+          "The user has permission to install Typst and use the selected local font.",
+          "The report content and any assets are supplied separately."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 254,
+        "prompt_tokens": 465,
+        "total_tokens": 719,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "post",
+      "rep": 3,
+      "task": "typst",
+      "seconds": 3.65,
+      "error": null
+    },
+    {
+      "score": 1.0,
+      "hits": [
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "answer": {
+        "answer": "Use this workflow to identify and substantiate changes to a company policy during the current calendar year. State the company, policy, jurisdiction, and year explicitly; as of 2026, define the period as January 1–December 31, 2026, and distinguish changes effective during that period from announcements made then but effective later.",
+        "steps": [
+          "1. Locate the policy’s current and prior versions, plus dated revision histories and notices. Prefer sources in this order: official policy documents and version history; official company announcements or filings; regulator or court records where relevant; archived copies; reputable secondary reporting. Treat search snippets and undated copies as leads, not evidence.",
+          "2. Set the comparison baseline: the last verifiable version before January 1, 2026. Compare it with every version or notice dated in the period. Record publication, effective, and retrieval dates separately; include only changes supported by dated evidence.",
+          "3. Build a change log with exact section, prior wording, new wording, source, and practical effect. Cite each factual claim immediately with a link and document/date (and page or section). Do not infer motive or impact beyond what sources establish.",
+          "4. Verify material changes against a second primary source when possible. Mark conflicting dates, missing prior versions, inaccessible documents, and uncertain interpretations explicitly; distinguish confirmed changes from probable or unresolved ones.",
+          "5. If browsing is unavailable, say that sources could not be checked and do not present findings as verified. Request policy files/links or provide a reproducible search-and-comparison plan; cite only materials supplied, identifying their provenance and gaps."
+        ],
+        "warnings": [
+          "A policy updated in 2026 may contain older changes; use revision history or corroboration to attribute timing.",
+          "Archived pages may be incomplete or capture dates rather than publication dates."
+        ],
+        "assumptions": [
+          "“This year” means calendar year 2026.",
+          "The request is for a method, not findings about a named company or policy."
+        ]
+      },
+      "usage": {
+        "completion_tokens": 404,
+        "prompt_tokens": 491,
+        "total_tokens": 895,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": null,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cached_tokens": null
+        }
+      },
+      "arm": "post",
+      "rep": 3,
+      "task": "research",
+      "seconds": 6.08,
+      "error": null
+    }
+  ]
+}
