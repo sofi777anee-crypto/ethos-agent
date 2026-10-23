@@ -4443,3 +4443,6 @@ html[dir="rtl"] {
   .ethos-composer-context button { font-size: .98rem; }
   .ethos-composer-context svg { width: 1.4rem; height: 1.4rem; }
 }
+
+/* Keep task state internal without placing a blue status banner above the composer. */
+.ethos-task-state { display: none !important; }
