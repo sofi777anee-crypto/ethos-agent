@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -263,9 +265,9 @@ private fun AppShell(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxWidth < 700.dp
         Row(Modifier.fillMaxSize()) {
-            if (!compact) SideRail(sessions, tab, onTab = { tab = it }, onSession = { id -> selectSession(id); tab = Tab.Chat }, onLogout = onLogout)
+            if (!compact) SideRail(sessions, tab, onTab = { tab = it }, onNewChat = { selectSession(null); tab = Tab.Chat }, onSession = { id -> selectSession(id); tab = Tab.Chat }, onLogout = onLogout)
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                TopBar(tab, compact, onMenu = { menuExpanded = true })
+                TopBar(tab, compact, onMenu = { menuExpanded = true }, onSearch = { tab = Tab.Sessions })
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
@@ -273,7 +275,7 @@ private fun AppShell(
                     Tab.values().forEach { item ->
                         DropdownMenuItem(
                             text = { Text(item.label) },
-                            onClick = { tab = item; menuExpanded = false },
+                            onClick = { if (item == Tab.Chat) selectSession(null); tab = item; menuExpanded = false },
                         )
                     }
                 }
@@ -310,7 +312,7 @@ private fun AppShell(
 }
 
 @Composable
-private fun SideRail(sessions: List<RemoteSession>, tab: Tab, onTab: (Tab) -> Unit, onSession: (String) -> Unit, onLogout: () -> Unit) {
+private fun SideRail(sessions: List<RemoteSession>, tab: Tab, onTab: (Tab) -> Unit, onNewChat: () -> Unit, onSession: (String) -> Unit, onLogout: () -> Unit) {
     Column(
         Modifier.width(260.dp).fillMaxHeight().background(Surface).border(1.dp, Border),
     ) {
@@ -321,10 +323,10 @@ private fun SideRail(sessions: List<RemoteSession>, tab: Tab, onTab: (Tab) -> Un
             Spacer(Modifier.width(11.dp))
             Text("Ethos", fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = {}) { Icon(Icons.Outlined.MoreHoriz, null, tint = Muted) }
+            IconButton(onClick = { onTab(Tab.Settings) }) { Icon(Icons.Outlined.MoreHoriz, null, tint = Muted) }
         }
         Button(
-            onClick = { onTab(Tab.Chat) },
+            onClick = onNewChat,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(48.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = AccentStrong),
@@ -365,12 +367,12 @@ private fun RailItem(label: String, icon: androidx.compose.ui.graphics.vector.Im
 }
 
 @Composable
-private fun TopBar(tab: Tab, compact: Boolean, onMenu: () -> Unit) {
+private fun TopBar(tab: Tab, compact: Boolean, onMenu: () -> Unit, onSearch: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(68.dp).background(Surface).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         if (compact) { IconButton(onClick = onMenu) { Icon(Icons.Outlined.Menu, null) }; Spacer(Modifier.width(4.dp)) }
         Text(tab.label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.weight(1f))
-        IconButton(onClick = {}) { Icon(Icons.Outlined.Search, null, tint = Muted) }
+        IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, contentDescription = "بحث في الجلسات", tint = Muted) }
         Box(Modifier.size(34.dp).clip(CircleShape).background(SurfaceRaised), contentAlignment = Alignment.Center) { Text("م", fontWeight = FontWeight.Bold) }
     }
 }
@@ -391,7 +393,7 @@ private fun ChatScreen(
     val filePicker = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let(controller::attachFile) }
     val chatState by controller.state.collectAsState()
     DisposableEffect(controller) { onDispose { controller.close() } }
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().imePadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
         if (chatState.messages.isEmpty()) {
             Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Box(Modifier.size(62.dp).clip(RoundedCornerShape(19.dp)).background(Color(0x147564E8)), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AutoAwesome, null, tint = Accent, modifier = Modifier.size(30.dp)) }
@@ -484,7 +486,6 @@ private fun Composer(draft: String, enabled: Boolean, attachments: List<Uploaded
         if (attachments.isNotEmpty()) Text(attachments.joinToString("، ") { it.name }, color = Accent, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onPickFile, enabled = enabled && !uploading) { Icon(Icons.Outlined.UploadFile, null, tint = Muted) }
-            IconButton(onClick = {}) { Icon(Icons.Outlined.Tune, null, tint = Muted) }
             Text("Ethos Agent", color = Muted, fontSize = 12.sp); Spacer(Modifier.weight(1f))
             IconButton(onClick = onSend, enabled = enabled && draft.isNotBlank(), modifier = Modifier.size(40.dp).clip(CircleShape).background(if (!enabled || draft.isBlank()) Border else AccentStrong)) { Icon(Icons.Outlined.ArrowUpward, null, tint = if (!enabled || draft.isBlank()) Muted else Color.White) }
         }

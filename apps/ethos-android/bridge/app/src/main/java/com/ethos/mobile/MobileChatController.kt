@@ -24,12 +24,13 @@ class MobileChatController(
     private lateinit var socket: EthosChatSocket
     private val historyExecutor = Executors.newSingleThreadExecutor()
     private val fileUploader = MobileFileUploader(context.applicationContext, serverUrl, tokens)
+    private var recoveredMissingSession = false
 
     init {
         if (!initialSessionId.isNullOrBlank()) loadHistory(serverUrl, tokens, initialSessionId)
         socket = EthosChatSocket(serverUrl, tokens.accessToken, object : EthosChatListener {
         override fun onConnected() {
-            update { it.copy(connected = true, error = null) }
+            update { it.copy(connected = true, loadingSession = true, error = null) }
             if (initialSessionId.isNullOrBlank()) socket.createSession()
             else socket.resumeSession(initialSessionId)
         }
@@ -77,6 +78,12 @@ class MobileChatController(
         }
 
         override fun onRpcError(id: String?, code: Int, message: String) {
+            if (code == 4007 && !initialSessionId.isNullOrBlank() && !recoveredMissingSession) {
+                recoveredMissingSession = true
+                update { it.copy(sessionId = null, loadingSession = true, error = null, messages = emptyList()) }
+                socket.createSession()
+                return
+            }
             update { it.copy(typing = false, loadingSession = false, error = "[$code] $message") }
         }
 
