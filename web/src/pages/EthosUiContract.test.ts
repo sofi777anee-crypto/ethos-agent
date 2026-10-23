@@ -70,7 +70,7 @@ describe("Ethos chat UI contract", () => {
     expect(page).toContain("<AgentModePicker");
     expect(page).toContain("<FlexBetaDialog");
     expect(page).not.toContain("ModelPickerDialog");
-    expect(page).toContain("Ethos 1.0 Lite");
+    expect(page).not.toContain("Ethos 1.0 Lite");
     expect(page).not.toContain("setModel(textOf(event.payload?.model))");
     expect(flexDialog).toContain('type="password"');
     expect(flexDialog).toContain('"model.save_key"');
