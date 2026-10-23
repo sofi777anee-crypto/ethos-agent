@@ -242,6 +242,7 @@ export default function App() {
   const isDocsRoute = pathname === "/docs" || pathname === "/docs/";
   const normalizedPath = pathname.replace(/\/$/, "") || "/";
   const isChatRoute = normalizedPath === "/chat";
+  const isBubbleChatRoute = normalizedPath === "/chat-bubbles";
   const embeddedChat = isDashboardEmbeddedChatEnabled();
   // Defer mounting the persistent chat host (and its xterm chunk) until the
   // user has actually opened /chat at least once. Sticky after that so the
@@ -418,6 +419,7 @@ export default function App() {
           "flex items-center gap-2 px-4 py-2",
           "border-b border-current/20",
           "bg-background-base",
+          isBubbleChatRoute && "hidden",
         )}
         style={{
           background: "var(--component-header-background)",
@@ -464,7 +466,13 @@ export default function App() {
           fixed lg:hidden header is h-14/z-40; previously each banner carried
           its own mt-14 AND the content kept pt-14, so two visible banners
           stacked three offsets (NS-656 review P3). One spacer, applied once. */}
-      <div aria-hidden className="ethos-global-mobile-header-spacer h-14 shrink-0 lg:hidden" />
+      <div
+        aria-hidden
+        className={cn(
+          "ethos-global-mobile-header-spacer h-14 shrink-0 lg:hidden",
+          isBubbleChatRoute && "hidden",
+        )}
+      />
       <PluginSlot name="header-banner" />
       <ProfileScopeBanner />
       <MemoryPressureBanner status={sidebarStatus} />
