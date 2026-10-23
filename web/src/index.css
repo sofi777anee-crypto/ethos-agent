@@ -4108,6 +4108,99 @@ html[dir="rtl"] {
   .ethos-topbar-upgrade { padding-inline: .45rem; }
 }
 
+/* Final header layout pass: keep the three top zones independent and stable. */
+.ethos-chat-header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  overflow: visible;
+}
+.ethos-chat-leading {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: .35rem;
+}
+.ethos-chat-menu-trigger {
+  display: inline-flex;
+  width: 2rem;
+  min-width: 2rem;
+  height: 2rem;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: .5rem;
+  color: #64748b;
+  background: transparent;
+}
+.ethos-chat-menu-trigger:hover { color: #1f2937; background: #f1f5f9; }
+.ethos-chat-header .ethos-model-chip {
+  min-width: 0;
+  max-width: min(14rem, 100%);
+  flex: 0 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ethos-chat-header .ethos-model-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ethos-topbar-actions {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: .35rem;
+  margin-inline-start: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.ethos-topbar-plan {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: .4rem;
+  white-space: nowrap;
+}
+.ethos-topbar-plan > span { color: #94a3b8; font-size: .68rem; }
+.ethos-topbar-plan > button,
+.ethos-topbar-upgrade {
+  display: inline-flex;
+  min-height: 1.82rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #dbe7ef;
+  border-radius: .55rem;
+  padding: .28rem .55rem;
+  color: #286b93;
+  background: #f3f8fc;
+  font-size: .67rem;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+}
+.ethos-topbar-plan > button:hover,
+.ethos-topbar-upgrade:hover { border-color: #b8d5e7; background: #eaf3f9; }
+.ethos-topbar-actions > .relative { display: inline-flex; align-items: center; }
+.ethos-topbar-actions > .relative::before { display: none; }
+
+.manus-sidebar > div:first-child { min-width: 0; }
+.manus-sidebar > div:first-child > div:first-child { min-width: 0; flex: 1 1 auto; }
+.manus-sidebar > div:first-child > div:last-child { flex: 0 0 auto; }
+
+@media (max-width: 640px) {
+  .ethos-chat-header { gap: .35rem; padding-inline: .65rem; }
+  .ethos-chat-leading { gap: .15rem; }
+  .ethos-chat-menu-trigger { width: 1.8rem; min-width: 1.8rem; height: 1.8rem; min-height: 1.8rem; }
+  .ethos-chat-header .ethos-model-chip { max-width: 8.5rem; }
+  .ethos-topbar-actions { gap: .2rem; }
+  .ethos-topbar-plan { gap: .2rem; }
+  .ethos-topbar-plan > span { display: none; }
+  .ethos-topbar-plan > button { min-height: 1.68rem; padding-inline: .42rem; font-size: .61rem; }
+}
+
 /* Execution preview overlay: compact working surface inspired by the supplied reference. */
 .ethos-execution-preview { position: relative; width: min(100%, 58rem); margin: .2rem auto 1rem; padding: 1.65rem .1rem 0; }
 .ethos-execution-working { position: relative; display: flex; width: 100%; min-height: 6.35rem; align-items: center; gap: .9rem; border: 1px solid #e5e7eb; border-radius: 1.45rem; padding: 1.1rem 1.35rem; color: #111827; background: #ffffff; box-shadow: 0 2px 10px rgb(15 23 42 / 5%); text-align: start; transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease; }
@@ -4291,4 +4384,62 @@ html[dir="rtl"] {
   .ethos-composer-toolbar { gap: .35rem !important; }
   .ethos-composer-tools > div > button, .ethos-composer-tools > button, .ethos-composer-actions-trigger, .ethos-voice-action { width: 2.3rem !important; min-width: 2.3rem !important; height: 2.3rem !important; min-height: 2.3rem !important; }
   .ethos-send { width: 2.4rem !important; min-width: 2.4rem !important; height: 2.4rem !important; }
+}
+
+/* Mobile reference layout: quiet app bar, spacious prompt, and rounded composer. */
+@media (max-width: 640px) {
+  .ethos-chat-header {
+    min-height: 4.25rem !important;
+    padding: .55rem .8rem !important;
+    border-bottom: 1px solid #e8e8e8;
+    background: #fff;
+    box-shadow: none;
+  }
+  .ethos-chat-leading { gap: .3rem; }
+  .ethos-chat-menu-trigger { width: 2.25rem; min-width: 2.25rem; height: 2.25rem; min-height: 2.25rem; color: #444; }
+  .ethos-chat-header .ethos-model-chip {
+    max-width: 10.5rem;
+    min-height: 2.25rem;
+    padding-inline: .25rem .4rem;
+    color: #202020;
+    font-size: .98rem;
+    font-weight: 500;
+  }
+  .ethos-chat-header .ethos-model-chip svg { width: 1rem; height: 1rem; color: #686868; }
+  .ethos-topbar-actions { gap: .5rem; min-height: 2.3rem; }
+  .ethos-topbar-plan {
+    min-height: 2.3rem;
+    gap: 0;
+    border: 1px solid #e2e2e2;
+    border-radius: .75rem;
+    padding: 0 .15rem 0 .7rem;
+    background: #fff;
+  }
+  .ethos-topbar-plan > span { display: block; max-width: 3rem; overflow: hidden; color: #707070; font-size: .78rem; text-overflow: ellipsis; }
+  .ethos-topbar-plan > button { min-height: 2.1rem; margin-inline-start: .55rem; border: 0; border-inline-start: 1px solid #e4e4e4; border-radius: 0; padding: 0 .7rem; color: #2581b8; background: transparent; font-size: .9rem; font-weight: 400; }
+  .ethos-topbar-plan > button:hover { border-inline-start-color: #e4e4e4; background: #f7fbfd; }
+  .ethos-topbar-actions > .relative { width: 2.3rem; height: 2.3rem; }
+  .ethos-topbar-sparkle { width: 2.3rem; min-width: 2.3rem; height: 2.3rem; border: 1px solid #e2e2e2; border-radius: .75rem; color: #222; background: #fff; }
+  .ethos-topbar-sparkle:hover { border-color: #cfcfcf; background: #fafafa; }
+
+  .ethos-empty-state { padding-top: clamp(7rem, 18vh, 12rem) !important; }
+  .ethos-empty-state::before,
+  .ethos-empty-state > h1 + p { display: none !important; }
+  .ethos-canvas:has(.ethos-empty-state) h1 { margin: 7.5rem auto 0 !important; font-size: clamp(2.35rem, 9vw, 3.2rem) !important; font-weight: 400; letter-spacing: -.055em; line-height: 1.1; }
+  .ethos-home-actions { gap: .6rem; margin-top: 1.1rem; }
+  .ethos-home-actions button { min-height: 3rem; border-radius: 999px; padding-inline: .9rem; font-size: .86rem; }
+
+  .ethos-composer-wrap { width: calc(100% - 1.6rem) !important; padding: .5rem 0 1rem !important; background: #fff !important; }
+  .ethos-composer { min-height: 11rem !important; padding: 1rem 1rem .65rem !important; border-color: #dedede !important; border-radius: 1.55rem !important; box-shadow: 0 8px 22px rgb(0 0 0 / 4%) !important; }
+  .ethos-composer textarea { min-height: 5.15rem !important; height: 5.15rem !important; padding: .25rem .1rem .55rem !important; font-size: 1.05rem !important; line-height: 1.55 !important; }
+  .ethos-composer-toolbar { min-height: 2.65rem !important; padding-top: .5rem !important; }
+  .ethos-composer-tools { gap: .45rem; }
+  .ethos-composer-tools > div > button, .ethos-composer-tools > button, .ethos-composer-actions-trigger, .ethos-voice-action { width: 2.55rem !important; min-width: 2.55rem !important; height: 2.55rem !important; min-height: 2.55rem !important; border-color: #ededed !important; background: #fff !important; }
+  .ethos-composer-actions-trigger { font-size: 1.55rem !important; }
+  .ethos-voice-action { margin-inline-start: auto !important; }
+  .ethos-send { width: 2.65rem !important; min-width: 2.65rem !important; height: 2.65rem !important; min-height: 2.65rem !important; color: #999 !important; background: #eeeeee !important; }
+  .ethos-send:not(:disabled) { color: #fff !important; background: #222 !important; }
+  .ethos-composer-context { min-height: 3.4rem; gap: 1.25rem; padding: .55rem .9rem 0; }
+  .ethos-composer-context button { font-size: .98rem; }
+  .ethos-composer-context svg { width: 1.4rem; height: 1.4rem; }
 }
