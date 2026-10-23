@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,6 +47,8 @@ import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Divider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,7 +56,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -105,23 +106,23 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val Ink = Color(0xFF0B0D12)
-private val Surface = Color(0xFF12151C)
-private val SurfaceRaised = Color(0xFF191D26)
-private val Border = Color(0xFF282E3A)
-private val Muted = Color(0xFF8E97A8)
-private val Accent = Color(0xFF9D8CFF)
-private val AccentStrong = Color(0xFF7866F4)
-private val Mint = Color(0xFF72E2C1)
+private val Ink = Color(0xFFF7F8FC)
+private val Surface = Color(0xFFFFFFFF)
+private val SurfaceRaised = Color(0xFFF1F3F8)
+private val Border = Color(0xFFDCE1EA)
+private val Muted = Color(0xFF687386)
+private val Accent = Color(0xFF7564E8)
+private val AccentStrong = Color(0xFF5D4BD6)
+private val Mint = Color(0xFF168A72)
 
-private val EthosColors = darkColorScheme(
+private val EthosColors = lightColorScheme(
     background = Ink,
     surface = Surface,
     surfaceVariant = SurfaceRaised,
     primary = Accent,
     secondary = Mint,
-    onBackground = Color(0xFFF4F6FA),
-    onSurface = Color(0xFFF4F6FA),
+    onBackground = Color(0xFF171A21),
+    onSurface = Color(0xFF171A21),
     onSurfaceVariant = Muted,
     outline = Border,
 )
@@ -218,6 +219,7 @@ private fun LoginScreen(
 @Composable
 private fun AppShell(auth: AuthState.SignedIn, onLogout: () -> Unit) {
     var tab by remember { mutableStateOf(Tab.Chat) }
+    var menuExpanded by remember { mutableStateOf(false) }
     var selectedSessionId by remember { mutableStateOf<String?>(null) }
     val sessionController = remember(auth.serverUrl, auth.tokens.accessToken) {
         MobileSessionController(auth.serverUrl, auth.tokens)
@@ -231,7 +233,18 @@ private fun AppShell(auth: AuthState.SignedIn, onLogout: () -> Unit) {
         Row(Modifier.fillMaxSize()) {
             if (!compact) SideRail(sessions, tab, onTab = { tab = it }, onSession = { id -> selectedSessionId = id; tab = Tab.Chat }, onLogout = onLogout)
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                TopBar(tab, compact, onMenu = {})
+                TopBar(tab, compact, onMenu = { menuExpanded = true })
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    Tab.values().forEach { item ->
+                        DropdownMenuItem(
+                            text = { Text(item.label) },
+                            onClick = { tab = item; menuExpanded = false },
+                        )
+                    }
+                }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (tab) {
                         Tab.Chat -> ChatScreen(auth.serverUrl, auth.tokens, selectedSessionId)
@@ -243,7 +256,6 @@ private fun AppShell(auth: AuthState.SignedIn, onLogout: () -> Unit) {
                         Tab.Settings -> SettingsScreen(onLogout)
                     }
                 }
-                if (compact) BottomNav(tab, onTab = { tab = it })
             }
         }
     }
@@ -286,7 +298,7 @@ private fun SideRail(sessions: List<RemoteSession>, tab: Tab, onTab: (Tab) -> Un
         Divider(color = Border)
         RailItem("الإعدادات", Icons.Outlined.Settings, tab == Tab.Settings) { onTab(Tab.Settings) }
         Row(Modifier.padding(16.dp).clickable(onClick = onLogout), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF394051)), contentAlignment = Alignment.Center) { Text("م", fontWeight = FontWeight.Bold) }
+            Box(Modifier.size(34.dp).clip(CircleShape).background(SurfaceRaised), contentAlignment = Alignment.Center) { Text("م", fontWeight = FontWeight.Bold) }
             Spacer(Modifier.width(10.dp)); Column { Text("حسابي", fontSize = 13.sp); Text("تسجيل الخروج", color = Muted, fontSize = 11.sp) }
         }
     }
@@ -300,30 +312,18 @@ private fun RailItem(label: String, icon: androidx.compose.ui.graphics.vector.Im
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, tint = if (selected) Accent else Muted, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(12.dp)); Text(label, color = if (selected) Color.White else Muted, fontSize = 14.sp)
+        Spacer(Modifier.width(12.dp)); Text(label, color = if (selected) Color(0xFF171A21) else Muted, fontSize = 14.sp)
     }
 }
 
 @Composable
 private fun TopBar(tab: Tab, compact: Boolean, onMenu: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(68.dp).background(Ink).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(68.dp).background(Surface).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         if (compact) { IconButton(onClick = onMenu) { Icon(Icons.Outlined.Menu, null) }; Spacer(Modifier.width(4.dp)) }
         Text(tab.label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.weight(1f))
         IconButton(onClick = {}) { Icon(Icons.Outlined.Search, null, tint = Muted) }
         Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF394051)), contentAlignment = Alignment.Center) { Text("م", fontWeight = FontWeight.Bold) }
-    }
-}
-
-@Composable
-private fun BottomNav(tab: Tab, onTab: (Tab) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Surface).navigationBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-        listOf(Tab.Chat to Icons.Outlined.ChatBubbleOutline, Tab.Sessions to Icons.Outlined.History, Tab.Explore to Icons.Outlined.Explore, Tab.Settings to Icons.Outlined.Settings).forEach { (item, icon) ->
-            Column(Modifier.clickable { onTab(item) }.padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(icon, null, tint = if (tab == item) Accent else Muted, modifier = Modifier.size(22.dp))
-                Text(item.label, color = if (tab == item) Accent else Muted, fontSize = 10.sp)
-            }
-        }
     }
 }
 
@@ -372,7 +372,7 @@ private fun Suggestion(label: String, icon: androidx.compose.ui.graphics.vector.
 private fun MessageBubble(mine: Boolean, text: String, streaming: Boolean = false) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Surface(shape = RoundedCornerShape(18.dp), color = if (mine) Color(0xFF303A67) else SurfaceRaised, border = if (!mine) androidx.compose.foundation.BorderStroke(1.dp, Border) else null) {
-            Text(text + if (streaming) " ▌" else "", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = Color(0xFFF0F2F7), fontSize = 15.sp)
+            Text(text + if (streaming) " ▌" else "", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = Color(0xFF171A21), fontSize = 15.sp)
         }
     }
 }
