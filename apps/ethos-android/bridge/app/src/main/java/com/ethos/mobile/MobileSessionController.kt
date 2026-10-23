@@ -22,7 +22,11 @@ class MobileSessionController(
         _state.tryEmit(SessionState.Loading)
         executor.execute {
             try {
-                val payload = EthosSessionClient(serverUrl).getSessionV2(tokens.accessToken)
+                val payload = EthosSessionClient(serverUrl).getSessionV2(
+                    accessToken = tokens.accessToken,
+                    includeMessages = false,
+                    limit = 100,
+                )
                 _state.tryEmit(SessionState.Ready(parse(payload)))
             } catch (error: Throwable) {
                 _state.tryEmit(SessionState.Error(error.message ?: "تعذر تحميل الجلسات"))
@@ -44,9 +48,9 @@ class MobileSessionController(
                     id = id,
                     title = row.firstString("title", "name") ?: "محادثة بدون عنوان",
                     preview = row.firstString("last_message", "preview", "description") ?: "لا توجد رسائل بعد",
-                    time = row.firstString("last_active", "updated_at", "started_at") ?: "",
-                    messageCount = row.optInt("message_count", 0),
-                    active = row.optBoolean("is_active", false),
+                    time = row.firstString("last_active", "updated_at", "started_at", "ended_at") ?: "",
+                    messageCount = row.optInt("message_count", row.optInt("messages_count", 0)),
+                    active = row.optBoolean("is_active", false) || row.optBoolean("active", false),
                 ))
             }
         }

@@ -9,17 +9,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
+import java.util.concurrent.Executors
 
 class MobileChatController(
     serverUrl: String,
     tokens: EthosTokens,
     initialSessionId: String? = null,
+    private val onSessionChanged: (String) -> Unit = {},
 ) {
     private val _state = MutableStateFlow(ChatState())
     val state: StateFlow<ChatState> = _state.asStateFlow()
     private lateinit var socket: EthosChatSocket
+    private val historyExecutor = Executors.newSingleThreadExecutor()
 
     init {
+        if (!initialSessionId.isNullOrBlank()) loadHistory(serverUrl, tokens, initialSessionId)
         socket = EthosChatSocket(serverUrl, tokens.accessToken, object : EthosChatListener {
         override fun onConnected() {
             update { it.copy(connected = true, error = null) }
@@ -29,6 +33,7 @@ class MobileChatController(
 
         override fun onSessionCreated(result: SessionCreateResult) {
             update { it.copy(sessionId = result.sessionId, loadingSession = false, error = null) }
+            onSessionChanged(result.sessionId)
         }
 
         override fun onEvent(event: MobileEvent) {
@@ -64,10 +69,31 @@ class MobileChatController(
         if (clean.isEmpty()) return false
         socket.sendMessage(sessionId, clean)
         update { it.copy(messages = it.messages + ChatMessage(true, clean), typing = true, error = null, status = "جاري التنفيذ…") }
+        onSessionChanged(sessionId)
         return true
     }
 
-    fun close() = socket.close()
+    fun close() {
+        socket.close()
+        historyExecutor.shutdownNow()
+    }
+
+    private fun loadHistory(serverUrl: String, tokens: EthosTokens, sessionId: String) {
+        historyExecutor.execute {
+            try {
+                val payload = com.ethos.mobile.bridge.EthosSessionClient(serverUrl)
+                    .getSessionV2(tokens.accessToken, sessionId, includeMessages = true, limit = 1)
+                val history = parseHistory(payload)
+                if (history.isNotEmpty()) {
+                    update { current ->
+                        if (current.messages.isEmpty()) current.copy(messages = history) else current
+                    }
+                }
+            } catch (_: Throwable) {
+                // The live resume remains usable even if an old transcript cannot be loaded.
+            }
+        }
+    }
 
     private fun appendAssistantDelta(delta: String) {
         update { current ->
@@ -94,6 +120,19 @@ class MobileChatController(
 
     private fun update(transform: (ChatState) -> ChatState) {
         _state.value = transform(_state.value)
+    }
+}
+
+private fun parseHistory(payload: JSONObject): List<ChatMessage> {
+    val rows = payload.optJSONArray("messages") ?: return emptyList()
+    return buildList(rows.length()) {
+        for (index in 0 until rows.length()) {
+            val row = rows.optJSONObject(index) ?: continue
+            val text = row.optString("content").ifBlank { row.optString("text") }.trim()
+            if (text.isBlank()) continue
+            val role = row.optString("role").ifBlank { row.optString("sender") }.lowercase()
+            add(ChatMessage(fromUser = role == "user" || role == "human", text = text))
+        }
     }
 }
 

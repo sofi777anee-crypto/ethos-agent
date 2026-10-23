@@ -64,6 +64,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 
 class MainActivity : ComponentActivity() {
     private lateinit var authController: AuthController
@@ -220,7 +222,15 @@ private fun LoginScreen(
 private fun AppShell(auth: AuthState.SignedIn, onLogout: () -> Unit) {
     var tab by remember { mutableStateOf(Tab.Chat) }
     var menuExpanded by remember { mutableStateOf(false) }
-    var selectedSessionId by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val preferences = remember { context.getSharedPreferences("ethos_mobile_app", android.content.Context.MODE_PRIVATE) }
+    var selectedSessionId by rememberSaveable { mutableStateOf(preferences.getString("last_session_id", null)) }
+    fun selectSession(id: String?) {
+        selectedSessionId = id
+        preferences.edit().apply {
+            if (id.isNullOrBlank()) remove("last_session_id") else putString("last_session_id", id)
+        }.apply()
+    }
     val sessionController = remember(auth.serverUrl, auth.tokens.accessToken) {
         MobileSessionController(auth.serverUrl, auth.tokens)
     }
@@ -231,7 +241,7 @@ private fun AppShell(auth: AuthState.SignedIn, onLogout: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxWidth < 700.dp
         Row(Modifier.fillMaxSize()) {
-            if (!compact) SideRail(sessions, tab, onTab = { tab = it }, onSession = { id -> selectedSessionId = id; tab = Tab.Chat }, onLogout = onLogout)
+            if (!compact) SideRail(sessions, tab, onTab = { tab = it }, onSession = { id -> selectSession(id); tab = Tab.Chat }, onLogout = onLogout)
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 TopBar(tab, compact, onMenu = { menuExpanded = true })
                 DropdownMenu(
@@ -247,10 +257,16 @@ private fun AppShell(auth: AuthState.SignedIn, onLogout: () -> Unit) {
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (tab) {
-                        Tab.Chat -> ChatScreen(auth.serverUrl, auth.tokens, selectedSessionId)
+                        Tab.Chat -> ChatScreen(
+                            auth.serverUrl,
+                            auth.tokens,
+                            selectedSessionId,
+                            onSessionChanged = { id -> selectSession(id); sessionController.load() },
+                        )
                         Tab.Sessions -> SessionsScreen(
                             state = sessionState,
-                            onOpen = { id -> selectedSessionId = id; tab = Tab.Chat },
+                            onOpen = { id -> selectSession(id); tab = Tab.Chat },
+                            onRefresh = { sessionController.load() },
                         )
                         Tab.Explore -> ExploreScreen()
                         Tab.Settings -> SettingsScreen(onLogout)
@@ -328,10 +344,15 @@ private fun TopBar(tab: Tab, compact: Boolean, onMenu: () -> Unit) {
 }
 
 @Composable
-private fun ChatScreen(serverUrl: String, tokens: com.ethos.mobile.bridge.EthosTokens, sessionId: String?) {
+private fun ChatScreen(
+    serverUrl: String,
+    tokens: com.ethos.mobile.bridge.EthosTokens,
+    sessionId: String?,
+    onSessionChanged: (String) -> Unit,
+) {
     var draft by remember { mutableStateOf("") }
     val controller = remember(serverUrl, tokens.accessToken, sessionId) {
-        MobileChatController(serverUrl, tokens, sessionId)
+        MobileChatController(serverUrl, tokens, sessionId, onSessionChanged)
     }
     val chatState by controller.state.collectAsState()
     DisposableEffect(controller) { onDispose { controller.close() } }
@@ -391,9 +412,14 @@ private fun Composer(draft: String, enabled: Boolean, onDraft: (String) -> Unit,
 }
 
 @Composable
-private fun SessionsScreen(state: SessionState, onOpen: (String?) -> Unit) {
+private fun SessionsScreen(state: SessionState, onOpen: (String?) -> Unit, onRefresh: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("كل الجلسات", fontSize = 25.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.weight(1f)); Button(onClick = { onOpen(null) }, shape = RoundedCornerShape(12.dp)) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(6.dp)); Text("جلسة جديدة") } }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("كل الجلسات", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onRefresh) { Text("تحديث") }
+            Button(onClick = { onOpen(null) }, shape = RoundedCornerShape(12.dp)) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(6.dp)); Text("جلسة جديدة") }
+        }
         Spacer(Modifier.height(8.dp)); Text("كل محادثاتك ونتائج عمل الوكيل في مكان واحد.", color = Muted)
         Spacer(Modifier.height(22.dp))
         when (state) {

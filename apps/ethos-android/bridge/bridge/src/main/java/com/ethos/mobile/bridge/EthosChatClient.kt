@@ -14,9 +14,17 @@ class EthosSessionClient(
     private val baseUrl: String,
     private val http: JsonHttp = JsonHttp(),
 ) {
-    fun getSessionV2(accessToken: String, sessionId: String? = null, includeMessages: Boolean = true): JSONObject {
+    fun getSessionV2(
+        accessToken: String,
+        sessionId: String? = null,
+        includeMessages: Boolean = true,
+        limit: Int = 100,
+        offset: Int = 0,
+    ): JSONObject {
         val query = buildString {
             append("include_messages=").append(includeMessages)
+            append("&limit=").append(limit.coerceIn(0, 100))
+            append("&offset=").append(offset.coerceAtLeast(0))
             if (!sessionId.isNullOrBlank()) append("&session_id=").append(java.net.URLEncoder.encode(sessionId, "UTF-8"))
         }
         return http.get("${baseUrl.trimEnd('/')}/api/chat/getSessionV2?$query", accessToken)
