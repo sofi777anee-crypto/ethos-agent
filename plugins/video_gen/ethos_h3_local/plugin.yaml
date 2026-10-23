@@ -1,0 +1,6 @@
+name: ethos_motion_local
+version: 0.1.0
+description: "Ethos Motion (EM v1) local video generation with synchronized audio through a local /v1/videos runtime."
+author: Ethos Technologies
+kind: backend
+requires_env: []

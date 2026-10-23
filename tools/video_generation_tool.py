@@ -103,9 +103,17 @@ def _discovered_registry():
 
 
 def check_video_generation_requirements() -> bool:
-    """True when at least one registered provider reports available."""
+    """True when a provider is usable or a configured provider needs setup.
+
+    A configured-but-not-ready local runtime must remain visible so the UI can
+    ask for consent and prepare it instead of hiding the tool behind a generic
+    "no provider" error.
+    """
     try:
         registry_mod, _ = _discovered_registry()
+        configured = _read_configured_video_provider()
+        if configured and registry_mod.get_provider(configured) is not None:
+            return True
         return any(_provider_call(p, "is_available", False) for p in registry_mod.list_providers())
     except Exception:
         return False
