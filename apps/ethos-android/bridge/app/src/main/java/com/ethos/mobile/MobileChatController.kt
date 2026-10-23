@@ -1,4 +1,5 @@
 package com.ethos.mobile
+import android.content.Context
 
 import com.ethos.mobile.bridge.EthosChatListener
 import com.ethos.mobile.bridge.EthosChatSocket
@@ -12,6 +13,7 @@ import org.json.JSONObject
 import java.util.concurrent.Executors
 
 class MobileChatController(
+    context: Context,
     serverUrl: String,
     tokens: EthosTokens,
     initialSessionId: String? = null,
@@ -21,6 +23,7 @@ class MobileChatController(
     val state: StateFlow<ChatState> = _state.asStateFlow()
     private lateinit var socket: EthosChatSocket
     private val historyExecutor = Executors.newSingleThreadExecutor()
+    private val fileUploader = MobileFileUploader(context.applicationContext, serverUrl, tokens)
 
     init {
         if (!initialSessionId.isNullOrBlank()) loadHistory(serverUrl, tokens, initialSessionId)
@@ -42,6 +45,30 @@ class MobileChatController(
                 "chatDelta" -> event.text?.let { delta -> appendAssistantDelta(delta) }
                 "sessionNewMessage" -> event.text?.let { finalText -> finishAssistant(finalText) }
                 "statusUpdate" -> update { it.copy(status = event.text.orEmpty()) }
+                "tool.start" -> update { it.copy(tools = it.tools + ToolActivity(
+                    id = event.rawPayload["tool_id"]?.toString() ?: "tool-${System.currentTimeMillis()}",
+                    name = event.rawPayload["name"]?.toString() ?: "أداة الوكيل",
+                    detail = event.rawPayload["description"]?.toString() ?: event.rawPayload["context"]?.toString().orEmpty(),
+                    running = true,
+                )) }
+                "tool.complete" -> update { current ->
+                    val id = event.rawPayload["tool_id"]?.toString()
+                    current.copy(tools = current.tools.map { tool ->
+                        if (id != null && tool.id == id) tool.copy(detail = event.rawPayload["summary"]?.toString() ?: event.text.orEmpty(), running = false, failed = event.rawPayload["failed"] == true) else tool
+                    })
+                }
+                "approval.request" -> update { it.copy(approval = PendingApproval(
+                    requestId = event.rawPayload["request_id"]?.toString().orEmpty(),
+                    description = event.rawPayload["description"]?.toString() ?: "يحتاج الوكيل إلى موافقتك قبل المتابعة.",
+                    command = event.rawPayload["command"]?.toString(),
+                    risk = event.rawPayload["risk"]?.toString(),
+                )) }
+                "approval.expire" -> update { it.copy(approval = null) }
+                "clarify.request" -> update { it.copy(clarify = PendingClarify(
+                    requestId = event.rawPayload["request_id"]?.toString().orEmpty(),
+                    question = event.rawPayload["question"]?.toString() ?: event.text ?: "يحتاج الوكيل إلى توضيح.",
+                )) }
+                "clarify.expire" -> update { it.copy(clarify = null) }
             }
         }
 
@@ -64,18 +91,44 @@ class MobileChatController(
     }
 
     fun send(text: String): Boolean {
-        val clean = text.trim()
+        val attachmentText = _state.value.attachments.joinToString("\n") { "- ${it.path}" }
+        val clean = listOf(text.trim(), if (attachmentText.isNotBlank()) "\nالملفات المرفقة المتاحة للفحص:\n$attachmentText" else "").joinToString("").trim()
         val sessionId = _state.value.sessionId ?: return false
         if (clean.isEmpty()) return false
         socket.sendMessage(sessionId, clean)
-        update { it.copy(messages = it.messages + ChatMessage(true, clean), typing = true, error = null, status = "جاري التنفيذ…") }
+        update { it.copy(messages = it.messages + ChatMessage(true, clean), attachments = emptyList(), typing = true, error = null, status = "جاري التنفيذ…") }
         onSessionChanged(sessionId)
+        return true
+    }
+
+    fun respondApproval(choice: String, all: Boolean = false) {
+        val request = _state.value.approval ?: return
+        val session = _state.value.sessionId ?: return
+        socket.respondApproval(session, request.requestId, choice, all)
+        update { it.copy(approval = null, status = if (choice == "deny") "تم رفض العملية" else "تمت الموافقة، جار المتابعة…") }
+    }
+
+    fun respondClarify(answer: String): Boolean {
+        val request = _state.value.clarify ?: return false
+        val session = _state.value.sessionId ?: return false
+        if (answer.trim().isEmpty()) return false
+        socket.respondClarify(session, request.requestId, answer.trim())
+        update { it.copy(clarify = null, status = "تم إرسال التوضيح…", typing = true) }
         return true
     }
 
     fun close() {
         socket.close()
         historyExecutor.shutdownNow()
+        fileUploader.close()
+    }
+
+    fun attachFile(uri: android.net.Uri) {
+        update { it.copy(uploading = true, error = null) }
+        fileUploader.upload(uri) { result ->
+            result.onSuccess { file -> update { it.copy(attachments = it.attachments + file, uploading = false) } }
+                .onFailure { error -> update { it.copy(uploading = false, error = error.message ?: "تعذر رفع الملف") } }
+        }
     }
 
     private fun loadHistory(serverUrl: String, tokens: EthosTokens, sessionId: String) {
@@ -144,6 +197,14 @@ data class ChatState(
     val typing: Boolean = false,
     val status: String = "",
     val error: String? = null,
+    val tools: List<ToolActivity> = emptyList(),
+    val approval: PendingApproval? = null,
+    val clarify: PendingClarify? = null,
+    val attachments: List<UploadedFile> = emptyList(),
+    val uploading: Boolean = false,
 )
 
 data class ChatMessage(val fromUser: Boolean, val text: String, val streaming: Boolean = false)
+data class ToolActivity(val id: String, val name: String, val detail: String, val running: Boolean, val failed: Boolean = false)
+data class PendingApproval(val requestId: String, val description: String, val command: String?, val risk: String?)
+data class PendingClarify(val requestId: String, val question: String)

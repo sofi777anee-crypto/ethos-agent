@@ -97,6 +97,20 @@ class EthosChatSocket(
         return id
     }
 
+    fun respondApproval(sessionId: String, requestId: String, choice: String, all: Boolean = false): String {
+        val id = ids.getAndIncrement().toString()
+        send(id, "approval.respond", JSONObject().put("session_id", sessionId).put("request_id", requestId).put("choice", choice).put("all", all))
+        return id
+    }
+
+    fun respondClarify(sessionId: String, requestId: String, answer: String, questionId: String? = null): String {
+        val id = ids.getAndIncrement().toString()
+        val params = JSONObject().put("session_id", sessionId).put("request_id", requestId).put("answer", answer)
+        if (!questionId.isNullOrBlank()) params.put("question_id", questionId)
+        send(id, "clarify.respond", params)
+        return id
+    }
+
     fun close() {
         socket.close(1000, "client closed")
     }

@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -382,9 +383,12 @@ private fun ChatScreen(
     onSessionChanged: (String) -> Unit,
 ) {
     var draft by remember { mutableStateOf("") }
+    var clarifyDraft by remember { mutableStateOf("") }
+    val context = LocalContext.current
     val controller = remember(serverUrl, tokens.accessToken, sessionId) {
-        MobileChatController(serverUrl, tokens, sessionId, onSessionChanged)
+        MobileChatController(context, serverUrl, tokens, sessionId, onSessionChanged)
     }
+    val filePicker = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let(controller::attachFile) }
     val chatState by controller.state.collectAsState()
     DisposableEffect(controller) { onDispose { controller.close() } }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
@@ -402,14 +406,57 @@ private fun ChatScreen(
             }
         } else {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                if (chatState.tools.isNotEmpty()) item { ToolProgressCard(chatState.tools) }
                 items(chatState.messages) { message -> MessageBubble(message.fromUser, message.text, message.streaming) }
             }
         }
+        if (chatState.approval != null) ApprovalCard(chatState.approval!!, onChoice = { controller.respondApproval(it) })
+        if (chatState.clarify != null) ClarifyCard(chatState.clarify!!, clarifyDraft, { clarifyDraft = it }, { if (controller.respondClarify(clarifyDraft)) clarifyDraft = "" })
         if (chatState.typing || chatState.status.isNotBlank()) Text(chatState.status.ifBlank { "الوكيل يفكر…" }, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
-        Composer(draft = draft, enabled = chatState.connected && chatState.sessionId != null, onDraft = { draft = it }, onSend = {
+        Composer(draft = draft, enabled = chatState.connected && chatState.sessionId != null, attachments = chatState.attachments, uploading = chatState.uploading, onPickFile = { filePicker.launch("*/*") }, onDraft = { draft = it }, onSend = {
             if (controller.send(draft)) draft = ""
         })
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun ToolProgressCard(tools: List<ToolActivity>) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = SurfaceRaised, border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
+        Column(Modifier.padding(15.dp)) {
+            Text("نشاط الوكيل", fontWeight = FontWeight.Bold)
+            tools.takeLast(5).forEach { tool ->
+                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (tool.running) Icons.Outlined.AutoAwesome else Icons.Outlined.Code, null, tint = if (tool.failed) Color(0xFFC62828) else Accent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(9.dp)); Column { Text(tool.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp); Text(if (tool.running) "جار التنفيذ…" else tool.detail.ifBlank { "اكتمل التنفيذ" }, color = Muted, fontSize = 12.sp, maxLines = 2) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ApprovalCard(request: PendingApproval, onChoice: (String) -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Color(0xFFFFF8E1), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8C766))) {
+        Column(Modifier.padding(15.dp)) {
+            Text("موافقتك مطلوبة", fontWeight = FontWeight.Bold, color = Color(0xFF6D5200))
+            Spacer(Modifier.height(5.dp)); Text(request.description, color = Color(0xFF4B3A00), fontSize = 13.sp)
+            request.command?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color(0xFF4B3A00), fontSize = 12.sp, modifier = Modifier.padding(top = 7.dp)) }
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { onChoice("allow") }, colors = ButtonDefaults.buttonColors(containerColor = AccentStrong), shape = RoundedCornerShape(10.dp)) { Text("السماح") }
+                TextButton(onClick = { onChoice("deny") }) { Text("رفض", color = Color(0xFFC62828)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClarifyCard(request: PendingClarify, value: String, onValue: (String) -> Unit, onSend: () -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Surface, border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
+        Column(Modifier.padding(14.dp)) {
+            Text("يحتاج الوكيل إلى توضيح", fontWeight = FontWeight.Bold); Spacer(Modifier.height(5.dp)); Text(request.question, color = Muted, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp)); Row(verticalAlignment = Alignment.CenterVertically) { OutlinedTextField(value, onValue, Modifier.weight(1f), singleLine = true, placeholder = { Text("اكتب التوضيح…") }); Spacer(Modifier.width(7.dp)); IconButton(onClick = onSend, enabled = value.isNotBlank()) { Icon(Icons.Outlined.ArrowUpward, "إرسال", tint = Accent) } }
+        }
     }
 }
 
@@ -430,11 +477,13 @@ private fun MessageBubble(mine: Boolean, text: String, streaming: Boolean = fals
 }
 
 @Composable
-private fun Composer(draft: String, enabled: Boolean, onDraft: (String) -> Unit, onSend: () -> Unit) {
+private fun Composer(draft: String, enabled: Boolean, attachments: List<UploadedFile>, uploading: Boolean, onPickFile: () -> Unit, onDraft: (String) -> Unit, onSend: () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(SurfaceRaised).border(1.dp, Border, RoundedCornerShape(20.dp)).padding(12.dp)) {
         OutlinedTextField(value = draft, onValueChange = onDraft, enabled = enabled, modifier = Modifier.fillMaxWidth(), placeholder = { Text(if (enabled) "اكتب رسالتك إلى Ethos…" else "جار تجهيز الجلسة…", color = Muted) }, minLines = 2, maxLines = 6, colors = androidx.compose.material3.TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
+        if (uploading) Text("جار رفع الملف…", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp))
+        if (attachments.isNotEmpty()) Text(attachments.joinToString("، ") { it.name }, color = Accent, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {}) { Icon(Icons.Outlined.UploadFile, null, tint = Muted) }
+            IconButton(onClick = onPickFile, enabled = enabled && !uploading) { Icon(Icons.Outlined.UploadFile, null, tint = Muted) }
             IconButton(onClick = {}) { Icon(Icons.Outlined.Tune, null, tint = Muted) }
             Text("Ethos Agent", color = Muted, fontSize = 12.sp); Spacer(Modifier.weight(1f))
             IconButton(onClick = onSend, enabled = enabled && draft.isNotBlank(), modifier = Modifier.size(40.dp).clip(CircleShape).background(if (!enabled || draft.isBlank()) Border else AccentStrong)) { Icon(Icons.Outlined.ArrowUpward, null, tint = if (!enabled || draft.isBlank()) Muted else Color.White) }
