@@ -63,7 +63,7 @@ def activate_subscription(body: PlanUpdate, request: Request) -> dict:
         raise HTTPException(status_code=400, detail="unknown plan")
     # Never present this local switch as a purchase. Deployments can disable it
     # entirely; local loopback remains useful for testing the UI.
-    enabled = os.getenv("ETHOS_ALLOW_ADMIN_PLAN_ACTIVATION", "1") == "1"
+    enabled = subject_type == "install" or os.getenv("ETHOS_ALLOW_ADMIN_PLAN_ACTIVATION", "0") == "1"
     if not enabled:
         raise HTTPException(status_code=403, detail="administrative plan activation is disabled")
     source = "admin_granted" if body.plan == "pro" else "user_downgrade"
