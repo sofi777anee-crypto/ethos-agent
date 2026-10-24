@@ -1,0 +1,296 @@
+import 'dart:async';
+
+import 'package:ethos_mobile/app.dart';
+import 'package:ethos_mobile/services/mobile_auth_bridge.dart';
+import 'package:ethos_mobile/services/mobile_runtime_bridge.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('first launch shows Arabic Ethos sign-in and server field', (
+    tester,
+  ) async {
+    await tester.pumpWidget(EthosMobileApp(authBridge: _FakeAuthBridge()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('مرحباً بك في Ethos'), findsOneWidget);
+    expect(find.text('عنوان خادم Ethos'), findsOneWidget);
+    expect(find.text('تسجيل الدخول إلى Ethos'), findsOneWidget);
+    expect(find.textContaining('OAuth وPKCE'), findsOneWidget);
+    expect(find.byKey(const Key('server-url-field')), findsOneWidget);
+  });
+
+  testWidgets('chat home matches the Arabic reference header and composer', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 873);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final auth = _FakeAuthBridge(
+      initial: const AuthSnapshot(
+        signedIn: true,
+        serverUrl: 'https://ethos.example',
+        userId: 'user-123',
+      ),
+    );
+    final runtime = _FakeRuntimeBridge();
+    await tester.pumpWidget(
+      EthosMobileApp(authBridge: auth, runtimeBridge: runtime),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ethos 2.0 Lite'), findsOneWidget);
+    expect(find.byKey(const Key('model-selector')), findsOneWidget);
+    expect(find.text('300'), findsOneWidget);
+    expect(find.byKey(const Key('credit-balance')), findsOneWidget);
+    expect(find.text('ترقية'), findsOneWidget);
+    expect(find.text('أفكار لتجربتها'), findsOneWidget);
+    expect(find.text('أنشئ فيديو من فكرة'), findsOneWidget);
+    expect(find.text('صمّم تطبيقاً صغيراً'), findsOneWidget);
+    expect(find.text('السحابة'), findsOneWidget);
+    expect(find.text('لا يوجد مشروع'), findsOneWidget);
+    expect(find.byTooltip('إرفاق ملف (25 ميغابايت كحد أقصى)'), findsOneWidget);
+    expect(find.byTooltip('التحدث الصوتي غير متاح بعد'), findsOneWidget);
+    expect(find.byTooltip('أفكار للمحادثة'), findsOneWidget);
+    expect(find.byTooltip('إرسال الرسالة'), findsOneWidget);
+  });
+
+  testWidgets(
+    'login launches the native OAuth flow and shows browser guidance',
+    (tester) async {
+      final bridge = _FakeAuthBridge();
+      await tester.pumpWidget(EthosMobileApp(authBridge: bridge));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('server-url-field')),
+        'https://ethos.example',
+      );
+      await tester.ensureVisible(find.byKey(const Key('login-button')));
+      await tester.tap(find.byKey(const Key('login-button')));
+      await tester.pumpAndSettle();
+
+      expect(bridge.lastServerUrl, 'https://ethos.example');
+      expect(
+        find.textContaining('أكمل تسجيل الدخول في متصفح النظام'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('sessions can be opened and chat responses stream into the UI', (
+    tester,
+  ) async {
+    final auth = _FakeAuthBridge(
+      initial: const AuthSnapshot(
+        signedIn: true,
+        serverUrl: 'https://ethos.example',
+        userId: 'user-123',
+      ),
+    );
+    final runtime = _FakeRuntimeBridge();
+    await tester.pumpWidget(
+      EthosMobileApp(authBridge: auth, runtimeBridge: runtime),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('القائمة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الجلسات'));
+    await tester.pumpAndSettle();
+    expect(find.text('مراجعة الميزانية'), findsOneWidget);
+    await tester.tap(find.text('مراجعة الميزانية'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('الرسالة السابقة'), findsOneWidget);
+    await tester.tap(find.byTooltip('إرفاق ملف (25 ميغابايت كحد أقصى)'));
+    await tester.pumpAndSettle();
+    expect(runtime.pickerCalls, 1);
+    expect(find.text('ملاحظات.txt'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'حلل النتائج');
+    await tester.tap(find.byTooltip('إرسال الرسالة'));
+    await tester.pumpAndSettle();
+    expect(runtime.sentMessages, contains('حلل النتائج'));
+    expect(
+      runtime.sentAttachments,
+      contains('/home/alice/.ethos-uploads/mobile-file.txt'),
+    );
+    expect(find.text('ملاحظات.txt'), findsNothing);
+
+    runtime.emit({'type': 'chatDelta', 'text': 'رد مباشر'});
+    await tester.pumpAndSettle();
+    expect(find.text('رد مباشر'), findsOneWidget);
+
+    runtime.emit({
+      'type': 'tool.start',
+      'payload': {
+        'tool_id': 'tool-1',
+        'name': 'البحث',
+        'description': 'جار البحث',
+      },
+    });
+    runtime.emit({
+      'type': 'approval.request',
+      'payload': {
+        'request_id': 'approval-1',
+        'description': 'السماح بتنفيذ الإجراء؟',
+      },
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('نشاط الوكيل'), findsOneWidget);
+    expect(find.text('موافقتك مطلوبة'), findsOneWidget);
+    await tester.tap(find.text('السماح'));
+    await tester.pumpAndSettle();
+    expect(runtime.approvalChoices, contains('allow'));
+  });
+
+  testWidgets('authenticated settings displays account and supports sign-out', (
+    tester,
+  ) async {
+    final auth = _FakeAuthBridge(
+      initial: const AuthSnapshot(
+        signedIn: true,
+        serverUrl: 'https://ethos.example',
+        userId: 'user-123',
+      ),
+    );
+    final runtime = _FakeRuntimeBridge();
+    await tester.pumpWidget(
+      EthosMobileApp(authBridge: auth, runtimeBridge: runtime),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ethos 2.0 Lite'), findsOneWidget);
+    await tester.tap(find.byTooltip('القائمة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الإعدادات'));
+    await tester.pumpAndSettle();
+    expect(find.text('https://ethos.example'), findsOneWidget);
+    expect(find.text('user-123'), findsOneWidget);
+
+    await tester.tap(find.text('تسجيل الخروج'));
+    await tester.pumpAndSettle();
+    expect(find.text('مرحباً بك في Ethos'), findsOneWidget);
+    expect(runtime.closed, isTrue);
+  });
+}
+
+class _FakeAuthBridge implements MobileAuthBridge {
+  _FakeAuthBridge({AuthSnapshot initial = const AuthSnapshot()})
+    : _snapshot = initial;
+
+  AuthSnapshot _snapshot;
+  final StreamController<AuthSnapshot> _controller =
+      StreamController<AuthSnapshot>.broadcast();
+  String? lastServerUrl;
+
+  @override
+  Stream<AuthSnapshot> get events => _controller.stream;
+
+  @override
+  Future<AuthSnapshot> getAuthState() async => _snapshot;
+
+  @override
+  Future<void> beginLogin(String serverUrl) async {
+    lastServerUrl = serverUrl;
+    _snapshot = AuthSnapshot(pending: true, serverUrl: serverUrl);
+    _controller.add(_snapshot);
+  }
+
+  @override
+  Future<AuthSnapshot> refresh() async => _snapshot;
+
+  @override
+  Future<AuthSnapshot> signOut() async {
+    _snapshot = const AuthSnapshot();
+    _controller.add(_snapshot);
+    return _snapshot;
+  }
+}
+
+class _FakeRuntimeBridge implements MobileRuntimeBridge {
+  final StreamController<Map<Object?, Object?>> _events =
+      StreamController<Map<Object?, Object?>>.broadcast();
+  bool closed = false;
+  String? openedSession;
+  final sentMessages = <String>[];
+  final sentAttachments = <String>[];
+  final approvalChoices = <String>[];
+  int pickerCalls = 0;
+
+  @override
+  Stream<Map<Object?, Object?>> get chatEvents => _events.stream;
+
+  @override
+  Future<List<MobileSession>> listSessions() async => const [
+    MobileSession(
+      id: 'stored-session-1',
+      title: 'مراجعة الميزانية',
+      preview: 'ملخص المصروفات',
+      messageCount: 2,
+    ),
+  ];
+
+  @override
+  Future<List<MobileChatMessage>> loadHistory(String sessionId) async => const [
+    MobileChatMessage(fromUser: true, text: 'الرسالة السابقة'),
+  ];
+
+  @override
+  Future<void> openChat({String? sessionId}) async {
+    openedSession = sessionId;
+    _events.add({'type': 'connected'});
+    _events.add({
+      'type': 'session_created',
+      'sessionId': 'active-session-1',
+      'storedSessionId': sessionId ?? 'stored-session-1',
+    });
+  }
+
+  @override
+  Future<void> closeChat() async {
+    closed = true;
+  }
+
+  @override
+  Future<MobileUploadedAttachment?> pickAndUploadAttachment() async {
+    pickerCalls += 1;
+    return const MobileUploadedAttachment(
+      name: 'ملاحظات.txt',
+      path: '/home/alice/.ethos-uploads/mobile-file.txt',
+      size: 20,
+    );
+  }
+
+  @override
+  Future<void> sendMessage(
+    String sessionId,
+    String message, {
+    List<MobileUploadedAttachment> attachments = const [],
+  }) async {
+    sentMessages.add(message);
+    sentAttachments.addAll(attachments.map((attachment) => attachment.path));
+  }
+
+  @override
+  Future<void> respondApproval({
+    required String sessionId,
+    required String requestId,
+    required String choice,
+    bool all = false,
+  }) async {
+    approvalChoices.add(choice);
+  }
+
+  @override
+  Future<void> respondClarify({
+    required String sessionId,
+    required String requestId,
+    required String answer,
+    String? questionId,
+  }) async {}
+
+  void emit(Map<Object?, Object?> event) => _events.add(event);
+}

@@ -1,0 +1,801 @@
+package com.ethos.ethos_mobile
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import com.ethos.mobile.bridge.AndroidAuthStateStore
+import com.ethos.mobile.bridge.AndroidTokenStore
+import com.ethos.mobile.bridge.EthosChatListener
+import com.ethos.mobile.bridge.EthosChatSocket
+import com.ethos.mobile.bridge.EthosAuthClient
+import com.ethos.mobile.bridge.EthosSessionClient
+import com.ethos.mobile.bridge.EthosTokens
+import com.ethos.mobile.bridge.MobileEvent
+import com.ethos.mobile.bridge.PkceSession
+import com.ethos.mobile.bridge.SessionCreateResult
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.UUID
+
+class MainActivity : FlutterActivity() {
+    private val tokenStore: AndroidTokenStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        AndroidTokenStore(applicationContext)
+    }
+    private val authStateStore: AndroidAuthStateStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        AndroidAuthStateStore(applicationContext)
+    }
+    private val authExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val runtimeExecutor: ExecutorService = Executors.newFixedThreadPool(2)
+    private val authLock = Any()
+    private var authGeneration = 0L
+    @Volatile private var chatGeneration = 0L
+    @Volatile private var chatSocket: EthosChatSocket? = null
+    private var authEvents: EventChannel.EventSink? = null
+    private var chatEvents: EventChannel.EventSink? = null
+    private var pendingAttachmentResult: MethodChannel.Result? = null
+    private var pendingAttachmentAuth: AuthSnapshot? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AUTH_CHANNEL)
+            .setMethodCallHandler(::handleAuthMethod)
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, AUTH_EVENTS_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    authEvents = events
+                    authExecutor.execute {
+                        try {
+                            val state = authStatePayload()
+                            runOnUiThread {
+                                if (authEvents === events) events?.success(state)
+                            }
+                        } catch (_: Exception) {
+                            runOnUiThread {
+                                if (authEvents === events) {
+                                    events?.error(
+                                        "auth_state_failed",
+                                        "تعذر قراءة حالة تسجيل الدخول الآمنة.",
+                                        null,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    authEvents = null
+                }
+            })
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHAT_CHANNEL)
+            .setMethodCallHandler(::handleChatMethod)
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, CHAT_EVENTS_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    chatEvents = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    chatEvents = null
+                }
+            })
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        intent?.data?.let(::handleOAuthCallback)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.data?.let(::handleOAuthCallback)
+    }
+
+    @Deprecated("Deprecated in Android, retained for the system document picker callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != FILE_PICK_REQUEST) return
+        val pending = pendingAttachmentResult ?: return
+        val expectedAuth = pendingAttachmentAuth
+        pendingAttachmentResult = null
+        pendingAttachmentAuth = null
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            pending.success(null)
+            return
+        }
+        if (expectedAuth == null || !isAuthCurrent(expectedAuth.generation)) {
+            pending.error("auth_changed", "تغيّرت حالة تسجيل الدخول؛ أعد اختيار الملف.", null)
+            return
+        }
+        runtimeExecutor.execute {
+            try {
+                val uploaded = uploadChatAttachment(uri, expectedAuth)
+                runOnUiThread {
+                    if (isAuthCurrent(expectedAuth.generation)) pending.success(uploaded)
+                    else pending.error("auth_changed", "تغيّرت حالة تسجيل الدخول.", null)
+                }
+            } catch (error: AttachmentUploadException) {
+                runOnUiThread { pending.error(error.code, error.message, null) }
+            } catch (_: Exception) {
+                runOnUiThread { pending.error("upload_failed", "تعذر رفع الملف بأمان.", null) }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        pendingAttachmentResult?.error("activity_closed", "أُغلق التطبيق قبل اكتمال رفع الملف.", null)
+        pendingAttachmentResult = null
+        pendingAttachmentAuth = null
+        authExecutor.shutdownNow()
+        runtimeExecutor.shutdownNow()
+        closeActiveChat()
+        super.onDestroy()
+    }
+
+    private fun handleAuthMethod(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "getAuthState" -> authExecutor.execute {
+                try {
+                    val state = authStatePayload()
+                    runOnUiThread { result.success(state) }
+                } catch (_: Exception) {
+                    runOnUiThread {
+                        result.error(
+                            "auth_state_failed",
+                            "تعذر قراءة حالة تسجيل الدخول الآمنة.",
+                            null,
+                        )
+                    }
+                }
+            }
+            "beginLogin" -> beginLogin(call, result)
+            "refresh" -> refreshTokens(result)
+            "signOut" -> {
+                synchronized(authLock) {
+                    authGeneration += 1
+                    authStateStore.clearPending()
+                    tokenStore.clear()
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(KEY_SERVER).apply()
+                }
+                closeActiveChat()
+                val signedOut = mapOf("signedIn" to false, "pending" to false)
+                authEvents?.success(signedOut)
+                result.success(signedOut)
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun handleChatMethod(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "listSessions" -> loadSessions(result)
+            "loadHistory" -> loadHistory(call, result)
+            "openChat" -> openChat(call, result)
+            "closeChat" -> {
+                closeActiveChat()
+                result.success(null)
+            }
+            "sendMessage" -> sendChatMessage(call, result)
+            "pickAndUploadAttachment" -> pickAndUploadAttachment(result)
+            "respondApproval" -> respondApproval(call, result)
+            "respondClarify" -> respondClarify(call, result)
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun loadSessions(result: MethodChannel.Result) {
+        val auth = currentAuth()
+        if (auth == null) {
+            result.error("not_signed_in", "سجّل الدخول أولاً لعرض الجلسات.", null)
+            return
+        }
+        runtimeExecutor.execute {
+            try {
+                val payload = EthosSessionClient(auth.serverUrl).getSessionV2(
+                    accessToken = auth.accessToken,
+                    includeMessages = false,
+                    limit = 100,
+                )
+                val value = payload.toSafeValue()
+                runOnUiThread {
+                    if (isAuthCurrent(auth.generation)) result.success(value)
+                    else result.error("auth_changed", "تغيّرت حالة تسجيل الدخول.", null)
+                }
+            } catch (_: Exception) {
+                runOnUiThread { result.error("sessions_failed", "تعذر تحميل الجلسات.", null) }
+            }
+        }
+    }
+
+    private fun loadHistory(call: MethodCall, result: MethodChannel.Result) {
+        val sessionId = call.argument<String>("sessionId")?.trim()
+        if (sessionId.isNullOrBlank()) {
+            result.error("invalid_session", "معرّف الجلسة غير صالح.", null)
+            return
+        }
+        val auth = currentAuth()
+        if (auth == null) {
+            result.error("not_signed_in", "سجّل الدخول أولاً لعرض المحادثة.", null)
+            return
+        }
+        runtimeExecutor.execute {
+            try {
+                val payload = EthosSessionClient(auth.serverUrl).getSessionV2(
+                    accessToken = auth.accessToken,
+                    sessionId = sessionId,
+                    includeMessages = true,
+                    limit = 100,
+                )
+                val value = payload.toSafeValue()
+                runOnUiThread {
+                    if (isAuthCurrent(auth.generation)) result.success(value)
+                    else result.error("auth_changed", "تغيّرت حالة تسجيل الدخول.", null)
+                }
+            } catch (_: Exception) {
+                runOnUiThread { result.error("history_failed", "تعذر تحميل سجل المحادثة.", null) }
+            }
+        }
+    }
+
+    private fun openChat(call: MethodCall, result: MethodChannel.Result) {
+        val requestedSession = call.argument<String>("sessionId")?.trim()?.takeIf { it.isNotEmpty() }
+        val auth = currentAuth()
+        if (auth == null) {
+            result.error("not_signed_in", "سجّل الدخول أولاً لبدء المحادثة.", null)
+            return
+        }
+
+        closeActiveChat()
+        val generation = chatGeneration
+        val recoveredMissingSession = AtomicBoolean(false)
+        try {
+            lateinit var socket: EthosChatSocket
+            socket = EthosChatSocket(
+                auth.serverUrl,
+                auth.accessToken,
+                object : EthosChatListener {
+                    override fun onConnected() {
+                        if (generation != chatGeneration) return
+                        emitChatEvent(generation, mapOf("type" to "connected"))
+                        try {
+                            if (requestedSession == null) socket.createSession()
+                            else socket.resumeSession(requestedSession)
+                        } catch (_: Exception) {
+                            emitChatEvent(generation, mapOf("type" to "error", "message" to "تعذر فتح الجلسة."))
+                        }
+                    }
+
+                    override fun onSessionCreated(result: SessionCreateResult) {
+                        emitChatEvent(
+                            generation,
+                            mapOf(
+                                "type" to "session_created",
+                                "sessionId" to result.sessionId,
+                                "storedSessionId" to result.storedSessionId,
+                            ),
+                        )
+                    }
+
+                    override fun onEvent(event: MobileEvent) {
+                        val allowed = setOf(
+                            "tool_id", "name", "description", "context", "summary", "failed",
+                            "request_id", "command", "risk", "question", "question_id",
+                        )
+                        val payload = event.rawPayload.filterKeys { it in allowed }
+                        emitChatEvent(
+                            generation,
+                            mapOf(
+                                "type" to event.type,
+                                "sourceType" to event.sourceType,
+                                "sessionId" to event.sessionId,
+                                "text" to event.text,
+                                "payload" to payload,
+                            ),
+                        )
+                    }
+
+                    override fun onRpcResult(id: String, result: JSONObject) {
+                        emitChatEvent(
+                            generation,
+                            mapOf("type" to "rpc_result", "id" to id, "status" to result.optString("status")),
+                        )
+                    }
+
+                    override fun onRpcError(id: String?, code: Int, message: String) {
+                        if (code == 4007 && requestedSession != null &&
+                            recoveredMissingSession.compareAndSet(false, true)
+                        ) {
+                            emitChatEvent(generation, mapOf("type" to "session_recovery"))
+                            try {
+                                socket.createSession()
+                            } catch (_: Exception) {
+                                emitChatEvent(
+                                    generation,
+                                    mapOf("type" to "error", "message" to "تعذر استعادة الجلسة."),
+                                )
+                            }
+                            return
+                        }
+                        emitChatEvent(
+                            generation,
+                            mapOf(
+                                "type" to "rpc_error",
+                                "id" to id,
+                                "code" to code,
+                                "message" to message.take(300),
+                            ),
+                        )
+                    }
+
+                    override fun onClosed(code: Int, reason: String) {
+                        emitChatEvent(generation, mapOf("type" to "closed", "code" to code))
+                    }
+
+                    override fun onFailure(error: Throwable) {
+                        emitChatEvent(generation, mapOf("type" to "error", "message" to "تعذر الاتصال بخادم المحادثة."))
+                    }
+                },
+            )
+            chatSocket = socket
+            result.success(mapOf("connecting" to true, "sessionId" to requestedSession))
+        } catch (_: Exception) {
+            result.error("chat_start_failed", "تعذر بدء الاتصال بالمحادثة.", null)
+        }
+    }
+
+    private fun sendChatMessage(call: MethodCall, result: MethodChannel.Result) {
+        val sessionId = call.argument<String>("sessionId")?.trim()
+        val text = call.argument<String>("message")?.trim().orEmpty()
+        val attachments = call.argument<List<String>>("attachments")
+            .orEmpty().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (attachments.size > 5) {
+            result.error("too_many_attachments", "يمكن إرفاق 5 ملفات كحد أقصى.", null)
+            return
+        }
+        if (sessionId.isNullOrBlank() || (text.isBlank() && attachments.isEmpty())) {
+            result.error("invalid_message", "اكتب رسالة أو أرفق ملفاً قبل الإرسال.", null)
+            return
+        }
+        try {
+            val socket = chatSocket ?: error("Chat is not open")
+            val message = buildString {
+                append(text.ifBlank { "يرجى فحص الملف المرفق." })
+                if (attachments.isNotEmpty()) {
+                    append("\n\nالمرفقات المرفوعة والمتاحة للفحص:\n")
+                    append(attachments.joinToString("\n") { "- $it" })
+                }
+            }
+            socket.sendMessage(sessionId, message)
+            result.success(true)
+        } catch (_: Exception) {
+            result.error("send_failed", "تعذر إرسال الرسالة؛ تحقق من الاتصال.", null)
+        }
+    }
+
+    private fun respondApproval(call: MethodCall, result: MethodChannel.Result) {
+        val sessionId = call.argument<String>("sessionId")?.trim()
+        val requestId = call.argument<String>("requestId")?.trim()
+        val choice = call.argument<String>("choice")?.trim()
+            ?.takeIf { it == "allow" || it == "deny" }
+        val all = call.argument<Boolean>("all") ?: false
+        if (sessionId.isNullOrBlank() || requestId.isNullOrBlank() || choice == null) {
+            result.error("invalid_approval", "بيانات الموافقة غير صالحة.", null)
+            return
+        }
+        try {
+            (chatSocket ?: error("Chat is not open")).respondApproval(sessionId, requestId, choice, all)
+            result.success(true)
+        } catch (_: Exception) {
+            result.error("approval_failed", "تعذر إرسال قرار الموافقة.", null)
+        }
+    }
+
+    private fun respondClarify(call: MethodCall, result: MethodChannel.Result) {
+        val sessionId = call.argument<String>("sessionId")?.trim()
+        val requestId = call.argument<String>("requestId")?.trim()
+        val answer = call.argument<String>("answer")?.trim()
+        val questionId = call.argument<String>("questionId")?.trim()
+        if (sessionId.isNullOrBlank() || requestId.isNullOrBlank() || answer.isNullOrBlank()) {
+            result.error("invalid_clarify", "اكتب التوضيح المطلوب أولاً.", null)
+            return
+        }
+        try {
+            (chatSocket ?: error("Chat is not open")).respondClarify(
+                sessionId,
+                requestId,
+                answer,
+                questionId,
+            )
+            result.success(true)
+        } catch (_: Exception) {
+            result.error("clarify_failed", "تعذر إرسال التوضيح.", null)
+        }
+    }
+
+    private fun pickAndUploadAttachment(result: MethodChannel.Result) {
+        val auth = currentAuth()
+        if (auth == null || !isSafeServerUrl(auth.serverUrl)) {
+            result.error("not_signed_in", "سجّل الدخول إلى خادم HTTPS أولاً.", null)
+            return
+        }
+        if (pendingAttachmentResult != null) {
+            result.error("picker_busy", "هناك عملية اختيار ملف جارية.", null)
+            return
+        }
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, PICKER_MIME_TYPES)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            pendingAttachmentResult = result
+            pendingAttachmentAuth = auth
+            startActivityForResult(intent, FILE_PICK_REQUEST)
+        } catch (_: Exception) {
+            pendingAttachmentResult = null
+            pendingAttachmentAuth = null
+            result.error("picker_unavailable", "تعذر فتح منتقي الملفات.", null)
+        }
+    }
+
+    private fun uploadChatAttachment(uri: Uri, auth: AuthSnapshot): Map<String, Any> {
+        if (uri.scheme != "content") {
+            throw AttachmentUploadException("invalid_file", "مصدر الملف غير مدعوم.")
+        }
+        val originalName = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))
+                else null
+            } ?: "attachment"
+        val displayName = originalName.replace('\r', '_').replace('\n', '_').replace('\u0000', '_').take(160)
+        val baseName = originalName.replace('\\', '/').substringAfterLast('/')
+        val extension = baseName.substringAfterLast('.', "").lowercase()
+        if (extension !in ALLOWED_ATTACHMENT_EXTENSIONS) {
+            throw AttachmentUploadException("unsupported_file", "نوع الملف غير مدعوم.")
+        }
+        val safeStem = baseName.substringBeforeLast('.', baseName)
+            .replace(Regex("[^A-Za-z0-9_-]+"), "_").trim('_', '-')
+            .take(80).ifBlank { "attachment" }
+        val safeName = "$safeStem.$extension"
+        val size = contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).takeIf { it >= 0 } else null
+            }
+        if (size != null && size > MAX_ATTACHMENT_BYTES) {
+            throw AttachmentUploadException("file_too_large", "الحد الأقصى لحجم الملف 25 ميغابايت.")
+        }
+
+        val boundary = "Ethos-${UUID.randomUUID()}"
+        val mime = contentResolver.getType(uri)
+            ?.takeIf { it.matches(Regex("[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+")) }
+            ?: "application/octet-stream"
+        val displayNamePart = (
+            "--$boundary\r\n" +
+                "Content-Disposition: form-data; name=\"display_name\"\r\n" +
+                "Content-Type: text/plain; charset=UTF-8\r\n\r\n" +
+                "$displayName\r\n"
+            ).toByteArray(Charsets.UTF_8)
+        val filePart = (
+            "--$boundary\r\n" +
+                "Content-Disposition: form-data; name=\"file\"; filename=\"$safeName\"\r\n" +
+                "Content-Type: $mime\r\n\r\n"
+            ).toByteArray(Charsets.UTF_8)
+        val prefix = displayNamePart + filePart
+        val suffix = "\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8)
+        val connection = (URL("${auth.serverUrl.trimEnd('/')}/api/chat/attachments")
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 180_000
+            doOutput = true
+            instanceFollowRedirects = false
+            setRequestProperty("Authorization", "Bearer ${auth.accessToken}")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            if (size != null && size >= 0) {
+                setFixedLengthStreamingMode(prefix.size.toLong() + size + suffix.size)
+            } else {
+                setChunkedStreamingMode(64 * 1024)
+            }
+        }
+        try {
+            connection.outputStream.use { output ->
+                output.write(prefix)
+                contentResolver.openInputStream(uri)?.use { input ->
+                    val buffer = ByteArray(32 * 1024)
+                    var copied = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        copied += count
+                        if (copied > MAX_ATTACHMENT_BYTES) {
+                            throw AttachmentUploadException("file_too_large", "الحد الأقصى لحجم الملف 25 ميغابايت.")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                    if (size != null && copied != size) {
+                        throw AttachmentUploadException("file_changed", "تغيّر الملف أثناء قراءته؛ أعد المحاولة.")
+                    }
+                } ?: throw AttachmentUploadException("file_unavailable", "تعذر قراءة الملف المحدد.")
+                output.write(suffix)
+            }
+            val status = connection.responseCode
+            if (status !in 200..299) {
+                val (code, message) = when (status) {
+                    401, 403 -> "auth_expired" to "انتهت صلاحية الجلسة أو لا تملك صلاحية رفع الملف."
+                    413 -> "file_too_large" to "الحد الأقصى لحجم الملف 25 ميغابايت."
+                    415 -> "unsupported_file" to "نوع الملف أو محتواه غير مدعوم."
+                    else -> "upload_failed" to "رفض الخادم رفع الملف (HTTP $status)."
+                }
+                throw AttachmentUploadException(code, message)
+            }
+            val payload = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            val path = payload.optString("path").takeIf { it.startsWith("/") }
+                ?: throw AttachmentUploadException("upload_failed", "لم يعُد الخادم مسار الملف بشكل صحيح.")
+            return mapOf(
+                "name" to payload.optString("name", safeName),
+                "path" to path,
+                "size" to payload.optLong("size", size ?: 0L),
+            )
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun currentAuth(): AuthSnapshot? = synchronized(authLock) {
+        val tokens = tokenStore.load() ?: return@synchronized null
+        val serverUrl = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_SERVER, null)
+            ?: return@synchronized null
+        AuthSnapshot(serverUrl, tokens.accessToken, authGeneration)
+    }
+
+    private fun isAuthCurrent(generation: Long): Boolean = synchronized(authLock) {
+        authGeneration == generation && tokenStore.load() != null
+    }
+
+    private fun emitChatEvent(generation: Long, payload: Map<String, Any?>) {
+        runOnUiThread {
+            if (generation == chatGeneration) chatEvents?.success(payload)
+        }
+    }
+
+    private fun closeActiveChat() {
+        chatGeneration += 1
+        chatSocket?.close()
+        chatSocket = null
+    }
+
+    private fun JSONObject.toSafeValue(): Map<String, Any?> =
+        keys().asSequence().associateWith { key -> get(key).toSafeValue() }
+
+    private fun Any?.toSafeValue(): Any? = when (this) {
+        JSONObject.NULL -> null
+        is JSONObject -> toSafeValue()
+        is JSONArray -> (0 until length()).map { index -> get(index).toSafeValue() }
+        else -> this
+    }
+
+    private fun beginLogin(call: MethodCall, result: MethodChannel.Result) {
+        val serverUrl = call.argument<String>("serverUrl")?.trim()?.trimEnd('/')
+        if (serverUrl.isNullOrBlank() || !isSafeServerUrl(serverUrl)) {
+            result.error("invalid_server", "أدخل عنوان خادم HTTPS صالحاً.", null)
+            return
+        }
+
+        try {
+            val pkce = PkceSession.create()
+            synchronized(authLock) {
+                authGeneration += 1
+                authStateStore.savePending(serverUrl, pkce)
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString(KEY_SERVER, serverUrl)
+                    .apply()
+            }
+            val authorizeUrl = EthosAuthClient(serverUrl).authorizationUrl(pkce = pkce)
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authorizeUrl)))
+            result.success(mapOf("pending" to true, "serverUrl" to serverUrl))
+        } catch (_: Exception) {
+            synchronized(authLock) { authStateStore.clearPending() }
+            result.error("login_start_failed", "تعذر بدء تسجيل الدخول.", null)
+        }
+    }
+
+    private fun refreshTokens(result: MethodChannel.Result) {
+        val request = synchronized(authLock) {
+            val current = tokenStore.load()
+            val serverUrl = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_SERVER, null)
+            if (current == null || serverUrl.isNullOrBlank()) {
+                null
+            } else {
+                authGeneration += 1
+                Triple(current, serverUrl, authGeneration)
+            }
+        }
+        if (request == null) {
+            result.error("not_signed_in", "لا توجد جلسة دخول لتجديدها.", null)
+            return
+        }
+
+        authExecutor.execute {
+            try {
+                val refreshed = EthosAuthClient(request.second)
+                    .refresh(request.first.refreshToken, request.first.provider)
+                val committed = synchronized(authLock) {
+                    if (authGeneration != request.third) {
+                        false
+                    } else {
+                        tokenStore.save(refreshed)
+                        true
+                    }
+                }
+                runOnUiThread {
+                    val state = authStatePayload()
+                    if (committed) authEvents?.success(state)
+                    result.success(state)
+                }
+            } catch (_: Exception) {
+                val stillCurrent = synchronized(authLock) { authGeneration == request.third }
+                runOnUiThread {
+                    if (stillCurrent) {
+                        result.error("refresh_failed", "تعذر تجديد جلسة الدخول.", null)
+                    } else {
+                        result.success(authStatePayload())
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleOAuthCallback(uri: Uri) {
+        if (uri.scheme != "ethos" || uri.host != "oauth" || uri.path != "/callback") return
+
+        val returnedError = uri.getQueryParameter("error_description")
+            ?: uri.getQueryParameter("error")
+        val code = uri.getQueryParameter("code")
+        val returnedState = uri.getQueryParameter("state")
+        var callbackError: String? = null
+        val request = synchronized(authLock) {
+            val pending = authStateStore.pending()
+            if (pending == null || returnedState.isNullOrBlank() ||
+                !constantTimeEquals(returnedState, pending.state)
+            ) {
+                return@synchronized null
+            }
+
+            when {
+                returnedError != null -> {
+                    authStateStore.clearPending()
+                    callbackError = "أُلغيت عملية تسجيل الدخول."
+                    null
+                }
+                code.isNullOrBlank() -> {
+                    authStateStore.clearPending()
+                    callbackError = "تعذر التحقق من رد تسجيل الدخول؛ أعد المحاولة."
+                    null
+                }
+                else -> {
+                    // Consume the verifier before asynchronous exchange to prevent replay.
+                    authStateStore.clearPending()
+                    Triple(pending, code, authGeneration)
+                }
+            }
+        }
+
+        if (request == null) {
+            callbackError?.let { message ->
+                emitAuthEvent(mapOf("signedIn" to false, "pending" to false, "error" to message))
+            }
+            return
+        }
+
+        authExecutor.execute {
+            try {
+                val pkce = PkceSession(
+                    verifier = request.first.verifier,
+                    challenge = "",
+                    state = request.first.state,
+                )
+                val tokens = EthosAuthClient(request.first.serverUrl).exchangeCode(request.second, pkce)
+                val committed = synchronized(authLock) {
+                    if (authGeneration != request.third) {
+                        false
+                    } else {
+                        tokenStore.save(tokens)
+                        true
+                    }
+                }
+                if (committed) emitAuthEvent(authStatePayload())
+            } catch (_: Exception) {
+                val stillCurrent = synchronized(authLock) { authGeneration == request.third }
+                if (stillCurrent) {
+                    emitAuthEvent(
+                        mapOf(
+                            "signedIn" to false,
+                            "pending" to false,
+                            "error" to "تعذر إكمال تسجيل الدخول.",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun authStatePayload(): Map<String, Any?> = synchronized(authLock) {
+        val tokens: EthosTokens? = tokenStore.load()
+        val serverUrl = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_SERVER, null)
+        mapOf(
+            "signedIn" to (tokens != null && !serverUrl.isNullOrBlank()),
+            "pending" to (authStateStore.pending() != null),
+            "serverUrl" to serverUrl,
+            "userId" to tokens?.userId,
+            "provider" to tokens?.provider,
+        )
+    }
+
+    private fun emitAuthEvent(payload: Map<String, Any?>) {
+        runOnUiThread { authEvents?.success(payload) }
+    }
+
+    private fun isSafeServerUrl(value: String?): Boolean {
+        if (value.isNullOrBlank()) return false
+        return try {
+            val uri = Uri.parse(value)
+            uri.scheme == "https" && !uri.host.isNullOrBlank() &&
+                uri.userInfo == null && uri.query == null && uri.fragment == null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun constantTimeEquals(first: String, second: String): Boolean {
+        return MessageDigest.isEqual(
+            first.toByteArray(Charsets.UTF_8),
+            second.toByteArray(Charsets.UTF_8),
+        )
+    }
+
+    private companion object {
+        const val AUTH_CHANNEL = "com.ethos.mobile/auth"
+        const val AUTH_EVENTS_CHANNEL = "com.ethos.mobile/auth_events"
+        const val CHAT_CHANNEL = "com.ethos.mobile/chat"
+        const val CHAT_EVENTS_CHANNEL = "com.ethos.mobile/chat_events"
+        const val PREFS = "ethos_mobile_app"
+        const val KEY_SERVER = "server_url"
+        const val FILE_PICK_REQUEST = 9341
+        const val MAX_ATTACHMENT_BYTES = 25L * 1024 * 1024
+        val ALLOWED_ATTACHMENT_EXTENSIONS = setOf(
+            "bmp", "csv", "docx", "gif", "jpeg", "jpg", "json", "md", "pdf", "png", "txt", "webp", "xlsx",
+        )
+        val PICKER_MIME_TYPES = arrayOf(
+            "image/bmp", "image/gif", "image/jpeg", "image/png", "image/webp", "application/pdf",
+            "text/csv", "text/markdown", "text/plain", "application/json",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+    }
+}
+
+private data class AuthSnapshot(
+    val serverUrl: String,
+    val accessToken: String,
+    val generation: Long,
+)
+
+private class AttachmentUploadException(val code: String, override val message: String) : Exception(message)

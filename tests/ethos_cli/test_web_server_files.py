@@ -1,8 +1,12 @@
 """Tests for the dashboard-managed file browser API."""
 
+import asyncio
+import io
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
+from starlette.datastructures import UploadFile
 from starlette.testclient import TestClient
 
 from ethos_cli import web_server
@@ -452,3 +456,106 @@ def test_credential_dir_trees_blocked_on_subdir_descent(forced_files_client):
     # is filtered because the parent component is a credential dir.
     mcp_listing = client.get("/api/files", params={"path": str(mcp_dir)})
     assert [e["name"] for e in mcp_listing.json()["entries"]] == []
+
+
+def test_mobile_attachment_rejects_loopback_dashboard_token(forced_files_client):
+    client, _root = forced_files_client
+    response = client.post(
+        "/api/chat/attachments",
+        files={"file": ("note.txt", b"hello", "text/plain")},
+    )
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Authenticated dashboard session required"
+
+
+def test_mobile_attachment_uses_private_home_and_generated_path(monkeypatch, tmp_path):
+    home = tmp_path / "users" / "alice"
+    home.mkdir(parents=True)
+    monkeypatch.setattr(_rt_files, "get_ethos_home", lambda: home)
+    request = SimpleNamespace(state=SimpleNamespace(session=SimpleNamespace(user_id="alice")))
+    upload = UploadFile(filename="../../Quarterly report.txt", file=io.BytesIO(b"hello"))
+
+    result = asyncio.run(_rt_files.upload_mobile_chat_attachment(request, upload))
+
+    directory = home / ".ethos-uploads"
+    saved = directory / result["path"].rsplit("/", 1)[-1]
+    assert result["ok"] is True
+    assert result["name"] == "Quarterly report.txt"
+    assert saved.parent == directory
+    assert saved.read_bytes() == b"hello"
+    assert saved.stat().st_mode & 0o777 == 0o600
+    assert directory.stat().st_mode & 0o777 == 0o700
+
+
+def test_mobile_attachment_preserves_unicode_display_name(monkeypatch, tmp_path):
+    home = tmp_path / "user"
+    home.mkdir()
+    monkeypatch.setattr(_rt_files, "get_ethos_home", lambda: home)
+    request = SimpleNamespace(state=SimpleNamespace(session=SimpleNamespace(user_id="unicode-user")))
+    upload = UploadFile(filename="document.csv", file=io.BytesIO(b"a,b\n1,2"))
+
+    result = asyncio.run(
+        _rt_files.upload_mobile_chat_attachment(request, upload, display_name="ملاحظاتي.csv")
+    )
+
+    assert result["name"] == "ملاحظاتي.csv"
+    stored_name = result["path"].rsplit("/", 1)[-1]
+    assert stored_name.startswith("mobile-")
+    assert "ملاحظاتي" not in stored_name
+
+
+@pytest.mark.parametrize(
+    ("filename", "contents"),
+    [
+        ("payload.html", b"<script>alert(1)</script>"),
+        ("fake.pdf", b"not a PDF"),
+        ("fake.png", b"not a PNG"),
+    ],
+)
+def test_mobile_attachment_rejects_active_or_mismatched_content(
+    monkeypatch, tmp_path, filename, contents
+):
+    home = tmp_path / "user"
+    home.mkdir()
+    monkeypatch.setattr(_rt_files, "get_ethos_home", lambda: home)
+    request = SimpleNamespace(state=SimpleNamespace(session=SimpleNamespace(user_id="alice")))
+    upload = UploadFile(filename=filename, file=io.BytesIO(contents))
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(_rt_files.upload_mobile_chat_attachment(request, upload))
+
+    assert error.value.status_code == 415
+    assert not (home / ".ethos-uploads").exists()
+
+
+def test_mobile_attachment_enforces_limit_and_cleans_temporary_file(monkeypatch, tmp_path):
+    home = tmp_path / "user"
+    home.mkdir()
+    monkeypatch.setattr(_rt_files, "get_ethos_home", lambda: home)
+    monkeypatch.setattr(_rt_files, "_MOBILE_ATTACHMENT_MAX_BYTES", 4)
+    request = SimpleNamespace(state=SimpleNamespace(session=SimpleNamespace(user_id="alice")))
+    upload = UploadFile(filename="note.txt", file=io.BytesIO(b"12345"))
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(_rt_files.upload_mobile_chat_attachment(request, upload))
+
+    assert error.value.status_code == 413
+    directory = home / ".ethos-uploads"
+    assert list(directory.iterdir()) == []
+
+
+def test_mobile_attachment_enforces_per_user_storage_quota(monkeypatch, tmp_path):
+    home = tmp_path / "user"
+    directory = home / ".ethos-uploads"
+    directory.mkdir(parents=True)
+    (directory / "mobile-existing.txt").write_bytes(b"1234")
+    monkeypatch.setattr(_rt_files, "get_ethos_home", lambda: home)
+    monkeypatch.setattr(_rt_files, "_MOBILE_ATTACHMENT_STORAGE_MAX_BYTES", 4)
+    request = SimpleNamespace(state=SimpleNamespace(session=SimpleNamespace(user_id="quota-user")))
+    upload = UploadFile(filename="note.txt", file=io.BytesIO(b"5"))
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(_rt_files.upload_mobile_chat_attachment(request, upload))
+
+    assert error.value.status_code == 413
+    assert sorted(path.name for path in directory.iterdir()) == ["mobile-existing.txt"]

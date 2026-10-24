@@ -46,6 +46,14 @@ _MEDIA_CONTENT_TYPES = {
     ".webp": "image/webp", ".svg": "image/svg+xml", ".bmp": "image/bmp", ".ico": "image/x-icon",
 }
 _MEDIA_MAX_BYTES = 25 * 1024 * 1024
+_MOBILE_ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024
+_MOBILE_ATTACHMENT_MAX_FILES = 100
+_MOBILE_ATTACHMENT_STORAGE_MAX_BYTES = 256 * 1024 * 1024
+_MOBILE_ATTACHMENT_LOCKS: dict[str, asyncio.Lock] = {}
+_MOBILE_ATTACHMENT_EXTENSIONS = frozenset({
+    ".bmp", ".csv", ".docx", ".gif", ".jpeg", ".jpg", ".json", ".md",
+    ".pdf", ".png", ".txt", ".webp", ".xlsx",
+})
 
 _STREAMABLE_MEDIA_EXTENSIONS = frozenset({
     ".avi", ".flac", ".m4a", ".mkv", ".mov", ".mp3", ".mp4", ".ogg", ".opus", ".wav", ".webm",
@@ -558,6 +566,8 @@ async def stream_upload_to_path(
     too_large: str,
     not_writable: str,
     write_failed: str,
+    max_bytes: int | None = None,
+    overwrite: bool = True,
 ) -> int:
     """Stream a multipart upload to ``target`` in chunks; returns bytes written.
 
@@ -568,6 +578,7 @@ async def stream_upload_to_path(
     browser aborts a large upload mid-stream.
     """
     from ethos_cli.web_server import _MANAGED_FILE_MAX_BYTES, _UPLOAD_CHUNK_BYTES
+    size_limit = _MANAGED_FILE_MAX_BYTES if max_bytes is None else max_bytes
     tmp_fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".upload", dir=str(target.parent))
     tmp_path = Path(tmp_name)
     total = 0
@@ -579,10 +590,15 @@ async def stream_upload_to_path(
                 if not chunk:
                     break
                 total += len(chunk)
-                if total > _MANAGED_FILE_MAX_BYTES:
+                if total > size_limit:
                     raise HTTPException(status_code=413, detail=too_large)
                 out.write(chunk)
-        os.replace(tmp_path, target)
+        if overwrite:
+            os.replace(tmp_path, target)
+        else:
+            # Same-directory hard-link promotion is atomic and refuses to clobber.
+            os.link(tmp_path, target)
+            tmp_path.unlink()
         renamed = True
     except PermissionError:
         raise HTTPException(status_code=403, detail=not_writable)
@@ -614,6 +630,99 @@ async def upload_managed_file_stream(
         write_failed="Could not write file",
     )
     return _managed_write_result(policy, target, display_path)
+
+
+def _mobile_attachment_name(raw_name: str | None) -> tuple[str, str, str]:
+    """Return a safe storage basename, approved suffix, and display-only basename."""
+    basename = str(raw_name or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
+    suffix = Path(basename).suffix.lower()
+    if suffix not in _MOBILE_ATTACHMENT_EXTENSIONS:
+        raise HTTPException(status_code=415, detail="File type is not supported")
+    stem = re.sub(r"[^A-Za-z0-9_-]+", "_", Path(basename).stem).strip("._-")[:80] or "attachment"
+    display_name = re.sub(r"[\x00-\x1f\x7f]", "_", basename)[:160] or "attachment"
+    return f"{stem}{suffix}", suffix, display_name
+
+
+async def _validate_mobile_attachment_header(file: UploadFile, suffix: str) -> None:
+    """Reject mismatched binary file signatures and NUL-filled text files."""
+    header = await file.read(16)
+    await file.seek(0)
+    signatures = {
+        ".bmp": lambda value: value.startswith(b"BM"),
+        ".docx": lambda value: value.startswith(b"PK\x03\x04"),
+        ".gif": lambda value: value.startswith((b"GIF87a", b"GIF89a")),
+        ".jpeg": lambda value: value.startswith(b"\xff\xd8\xff"),
+        ".jpg": lambda value: value.startswith(b"\xff\xd8\xff"),
+        ".pdf": lambda value: value.startswith(b"%PDF-"),
+        ".png": lambda value: value.startswith(b"\x89PNG\r\n\x1a\n"),
+        ".webp": lambda value: len(value) >= 12 and value[:4] == b"RIFF" and value[8:12] == b"WEBP",
+        ".xlsx": lambda value: value.startswith(b"PK\x03\x04"),
+    }
+    if suffix in signatures and not signatures[suffix](header):
+        raise HTTPException(status_code=415, detail="File content does not match its extension")
+    if suffix in {".csv", ".json", ".md", ".txt"} and b"\x00" in header:
+        raise HTTPException(status_code=415, detail="Binary content is not supported for this file type")
+
+
+@router.post("/api/chat/attachments", status_code=201)
+async def upload_mobile_chat_attachment(
+    request: Request,
+    file: UploadFile = File(...),
+    display_name: str | None = Form(None),
+):
+    """Store an attachment in the authenticated user's private home.
+
+    The gated-auth middleware must verify a first-party dashboard session or
+    native OAuth bearer and enter that user's home scope. No path or overwrite
+    flag is accepted from the client.
+    """
+    session = getattr(request.state, "session", None)
+    if session is None or not getattr(session, "user_id", None):
+        raise HTTPException(status_code=401, detail="Authenticated dashboard session required")
+
+    requested_name = display_name if isinstance(display_name, str) and display_name else file.filename
+    safe_name, suffix, display_name = _mobile_attachment_name(requested_name)
+    await _validate_mobile_attachment_header(file, suffix)
+    home = Path(get_ethos_home()).expanduser().resolve()
+    upload_dir = home / ".ethos-uploads"
+    try:
+        if upload_dir.is_symlink():
+            raise HTTPException(status_code=403, detail="Attachment storage is unavailable")
+        upload_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        resolved_dir = upload_dir.resolve(strict=True)
+        if resolved_dir != upload_dir or home not in resolved_dir.parents:
+            raise HTTPException(status_code=403, detail="Attachment storage is unavailable")
+        os.chmod(resolved_dir, 0o700)
+    except HTTPException:
+        raise
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail="Could not prepare private attachment storage") from exc
+
+    lock = _MOBILE_ATTACHMENT_LOCKS.setdefault(str(session.user_id), asyncio.Lock())
+    async with lock:
+        existing = [
+            item for item in resolved_dir.iterdir()
+            if item.name.startswith("mobile-") and item.is_file() and not item.is_symlink()
+        ]
+        stored_bytes = sum(item.stat().st_size for item in existing)
+        if len(existing) >= _MOBILE_ATTACHMENT_MAX_FILES:
+            raise HTTPException(status_code=413, detail="Attachment storage limit reached")
+        remaining_bytes = _MOBILE_ATTACHMENT_STORAGE_MAX_BYTES - stored_bytes
+        if file.size is not None and file.size > remaining_bytes:
+            raise HTTPException(status_code=413, detail="Attachment storage limit reached")
+
+        target = resolved_dir / f"mobile-{secrets.token_hex(16)}-{safe_name}"
+        size = await stream_upload_to_path(
+            file, target,
+            too_large="Attachment exceeds the 25 MiB or per-user storage limit",
+            not_writable="Private attachment storage is not writable",
+            write_failed="Could not store attachment",
+            max_bytes=min(_MOBILE_ATTACHMENT_MAX_BYTES, remaining_bytes),
+            overwrite=False,
+        )
+        target.chmod(0o600)
+
+    return {"ok": True, "name": display_name, "path": str(target), "size": size}
 
 
 @router.post("/api/files/mkdir")

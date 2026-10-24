@@ -1,0 +1,263 @@
+import 'package:flutter/services.dart';
+
+class MobileSession {
+  const MobileSession({
+    required this.id,
+    required this.title,
+    this.preview = '',
+    this.updatedAt = '',
+    this.messageCount = 0,
+    this.active = false,
+  });
+
+  final String id;
+  final String title;
+  final String preview;
+  final String updatedAt;
+  final int messageCount;
+  final bool active;
+
+  factory MobileSession.fromMap(Map<Object?, Object?> map) {
+    return MobileSession(
+      id: _firstString(map, const ['id', 'session_id', 'sessionId']) ?? '',
+      title: _firstString(map, const ['title', 'name']) ?? 'محادثة بدون عنوان',
+      preview:
+          _firstString(map, const ['last_message', 'preview', 'description']) ??
+          '',
+      updatedAt:
+          _firstString(map, const [
+            'last_active',
+            'updated_at',
+            'started_at',
+          ]) ??
+          '',
+      messageCount:
+          _readInt(map, 'message_count') ??
+          _readInt(map, 'messages_count') ??
+          0,
+      active: map['is_active'] == true || map['active'] == true,
+    );
+  }
+}
+
+class MobileChatMessage {
+  const MobileChatMessage({
+    required this.fromUser,
+    required this.text,
+    this.streaming = false,
+  });
+
+  final bool fromUser;
+  final String text;
+  final bool streaming;
+}
+
+class MobileUploadedAttachment {
+  const MobileUploadedAttachment({
+    required this.name,
+    required this.path,
+    required this.size,
+  });
+
+  final String name;
+  final String path;
+  final int size;
+
+  factory MobileUploadedAttachment.fromMap(Map<Object?, Object?> map) {
+    return MobileUploadedAttachment(
+      name: map['name']?.toString() ?? 'ملف مرفق',
+      path: map['path']?.toString() ?? '',
+      size: _readInt(map, 'size') ?? 0,
+    );
+  }
+}
+
+abstract interface class MobileRuntimeBridge {
+  Stream<Map<Object?, Object?>> get chatEvents;
+  Future<List<MobileSession>> listSessions();
+  Future<List<MobileChatMessage>> loadHistory(String sessionId);
+  Future<void> openChat({String? sessionId});
+  Future<void> closeChat();
+  Future<MobileUploadedAttachment?> pickAndUploadAttachment();
+  Future<void> sendMessage(
+    String sessionId,
+    String message, {
+    List<MobileUploadedAttachment> attachments = const [],
+  });
+  Future<void> respondApproval({
+    required String sessionId,
+    required String requestId,
+    required String choice,
+    bool all = false,
+  });
+  Future<void> respondClarify({
+    required String sessionId,
+    required String requestId,
+    required String answer,
+    String? questionId,
+  });
+}
+
+class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
+  MethodChannelMobileRuntimeBridge({
+    MethodChannel? methodChannel,
+    EventChannel? eventChannel,
+  }) : _methodChannel = methodChannel ?? const MethodChannel(_chatChannel),
+       _eventChannel = eventChannel ?? const EventChannel(_chatEventsChannel);
+
+  static const _chatChannel = 'com.ethos.mobile/chat';
+  static const _chatEventsChannel = 'com.ethos.mobile/chat_events';
+
+  final MethodChannel _methodChannel;
+  final EventChannel _eventChannel;
+
+  @override
+  Stream<Map<Object?, Object?>> get chatEvents => _eventChannel
+      .receiveBroadcastStream()
+      .where((event) => event is Map)
+      .map((event) => Map<Object?, Object?>.from(event as Map));
+
+  @override
+  Future<List<MobileSession>> listSessions() async {
+    final response = await _methodChannel.invokeMapMethod<Object?, Object?>(
+      'listSessions',
+    );
+    final rows = _readRows(response);
+    return rows
+        .map(MobileSession.fromMap)
+        .where((session) => session.id.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  @override
+  Future<List<MobileChatMessage>> loadHistory(String sessionId) async {
+    final response = await _methodChannel.invokeMapMethod<Object?, Object?>(
+      'loadHistory',
+      <String, Object?>{'sessionId': sessionId},
+    );
+    final rows = response?['messages'];
+    if (rows is! List) return const [];
+    return rows
+        .whereType<Map>()
+        .map((row) {
+          final message = Map<Object?, Object?>.from(row);
+          final text = (message['content'] ?? message['text'] ?? '')
+              .toString()
+              .trim();
+          final role = (message['role'] ?? message['sender'] ?? '')
+              .toString()
+              .toLowerCase();
+          return MobileChatMessage(
+            fromUser: role == 'user' || role == 'human',
+            text: text,
+          );
+        })
+        .where((message) => message.text.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  @override
+  Future<void> openChat({String? sessionId}) async {
+    await _methodChannel.invokeMethod<Object?>('openChat', <String, Object?>{
+      'sessionId': sessionId,
+    });
+  }
+
+  @override
+  Future<void> closeChat() async {
+    await _methodChannel.invokeMethod<Object?>('closeChat');
+  }
+
+  @override
+  Future<MobileUploadedAttachment?> pickAndUploadAttachment() async {
+    final response = await _methodChannel.invokeMapMethod<Object?, Object?>(
+      'pickAndUploadAttachment',
+    );
+    if (response == null) return null;
+    final attachment = MobileUploadedAttachment.fromMap(response);
+    if (attachment.path.isEmpty) {
+      throw PlatformException(
+        code: 'invalid_upload_response',
+        message: 'لم يُرجع الخادم مسار الملف.',
+      );
+    }
+    return attachment;
+  }
+
+  @override
+  Future<void> sendMessage(
+    String sessionId,
+    String message, {
+    List<MobileUploadedAttachment> attachments = const [],
+  }) async {
+    await _methodChannel.invokeMethod<Object?>('sendMessage', <String, Object?>{
+      'sessionId': sessionId,
+      'message': message,
+      'attachments': attachments.map((attachment) => attachment.path).toList(),
+    });
+  }
+
+  @override
+  Future<void> respondApproval({
+    required String sessionId,
+    required String requestId,
+    required String choice,
+    bool all = false,
+  }) async {
+    await _methodChannel.invokeMethod<Object?>(
+      'respondApproval',
+      <String, Object?>{
+        'sessionId': sessionId,
+        'requestId': requestId,
+        'choice': choice,
+        'all': all,
+      },
+    );
+  }
+
+  @override
+  Future<void> respondClarify({
+    required String sessionId,
+    required String requestId,
+    required String answer,
+    String? questionId,
+  }) async {
+    await _methodChannel.invokeMethod<Object?>(
+      'respondClarify',
+      <String, Object?>{
+        'sessionId': sessionId,
+        'requestId': requestId,
+        'answer': answer,
+        'questionId': questionId,
+      },
+    );
+  }
+}
+
+List<Map<Object?, Object?>> _readRows(Map<Object?, Object?>? response) {
+  final rows = response?['sessions'];
+  if (rows is List) {
+    return rows.whereType<Map>().map(Map<Object?, Object?>.from).toList();
+  }
+  final data = response?['data'];
+  if (data is Map) {
+    final nested = data['sessions'];
+    if (nested is List) {
+      return nested.whereType<Map>().map(Map<Object?, Object?>.from).toList();
+    }
+  }
+  return const [];
+}
+
+String? _firstString(Map<Object?, Object?> map, List<String> keys) {
+  for (final key in keys) {
+    final value = map[key]?.toString().trim();
+    if (value != null && value.isNotEmpty && value != 'null') return value;
+  }
+  return null;
+}
+
+int? _readInt(Map<Object?, Object?> map, String key) {
+  final value = map[key];
+  return value is int ? value : int.tryParse(value?.toString() ?? '');
+}

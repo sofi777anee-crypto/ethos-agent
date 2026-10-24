@@ -1,0 +1,450 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import 'mobile_runtime_bridge.dart';
+
+class PendingChatApproval {
+  const PendingChatApproval({
+    required this.requestId,
+    required this.description,
+    this.command,
+    this.risk,
+  });
+
+  final String requestId;
+  final String description;
+  final String? command;
+  final String? risk;
+}
+
+class PendingChatClarification {
+  const PendingChatClarification({
+    required this.requestId,
+    required this.question,
+    this.questionId,
+  });
+
+  final String requestId;
+  final String question;
+  final String? questionId;
+}
+
+class ChatToolProgress {
+  const ChatToolProgress({
+    required this.id,
+    required this.name,
+    required this.detail,
+    required this.running,
+    this.failed = false,
+  });
+
+  final String id;
+  final String name;
+  final String detail;
+  final bool running;
+  final bool failed;
+}
+
+class MobileRuntimeController extends ChangeNotifier {
+  MobileRuntimeController({MobileRuntimeBridge? bridge})
+    : _bridge = bridge ?? MethodChannelMobileRuntimeBridge() {
+    _eventSubscription = _bridge.chatEvents.listen(
+      _handleEvent,
+      onError: (_) => _setError('انقطع تدفق أحداث المحادثة.'),
+    );
+  }
+
+  final MobileRuntimeBridge _bridge;
+  late final StreamSubscription<Map<Object?, Object?>> _eventSubscription;
+
+  List<MobileSession> _sessions = const [];
+  List<MobileChatMessage> _messages = const [];
+  List<ChatToolProgress> _tools = const [];
+  List<MobileUploadedAttachment> _attachments = const [];
+  String? _activeSessionId;
+  String? _storedSessionId;
+  bool _loadingSessions = false;
+  bool _loadingChat = false;
+  bool _connected = false;
+  bool _typing = false;
+  bool _busy = false;
+  bool _uploadingAttachment = false;
+  String _status = '';
+  String? _error;
+  PendingChatApproval? _approval;
+  PendingChatClarification? _clarification;
+  int _chatGeneration = 0;
+  bool _disposed = false;
+
+  List<MobileSession> get sessions => _sessions;
+  List<MobileChatMessage> get messages => _messages;
+  List<ChatToolProgress> get tools => _tools;
+  List<MobileUploadedAttachment> get attachments => _attachments;
+  String? get activeSessionId => _activeSessionId;
+  bool get hasResumableSession =>
+      _storedSessionId != null || _activeSessionId != null;
+  bool get loadingSessions => _loadingSessions;
+  bool get loadingChat => _loadingChat;
+  bool get connected => _connected;
+  bool get typing => _typing;
+  bool get busy => _busy;
+  bool get uploadingAttachment => _uploadingAttachment;
+  String get status => _status;
+  String? get error => _error;
+  PendingChatApproval? get approval => _approval;
+  PendingChatClarification? get clarification => _clarification;
+
+  Future<void> loadSessions() async {
+    _loadingSessions = true;
+    _notify();
+    try {
+      _sessions = await _bridge.listSessions();
+      _error = null;
+    } catch (_) {
+      _error = 'تعذر تحميل الجلسات؛ تحقق من اتصال الخادم.';
+    } finally {
+      _loadingSessions = false;
+      _notify();
+    }
+  }
+
+  Future<void> openChat({String? sessionId}) async {
+    final generation = ++_chatGeneration;
+    _activeSessionId = null;
+    _storedSessionId = sessionId;
+    _messages = const [];
+    _tools = const [];
+    _approval = null;
+    _clarification = null;
+    _connected = false;
+    _typing = false;
+    _loadingChat = true;
+    _status = sessionId == null
+        ? 'جار بدء محادثة جديدة…'
+        : 'جار استعادة المحادثة…';
+    _error = null;
+    _notify();
+
+    if (sessionId != null) {
+      unawaited(_loadHistory(sessionId, generation));
+    }
+
+    try {
+      await _bridge.openChat(sessionId: sessionId);
+    } catch (_) {
+      if (_disposed || generation != _chatGeneration) return;
+      _loadingChat = false;
+      _connected = false;
+      _error = 'تعذر فتح المحادثة؛ تحقق من تسجيل الدخول والاتصال.';
+      _notify();
+    }
+  }
+
+  Future<void> _loadHistory(String sessionId, int generation) async {
+    try {
+      final history = await _bridge.loadHistory(sessionId);
+      if (_disposed || generation != _chatGeneration || _messages.isNotEmpty) {
+        return;
+      }
+      _messages = history;
+      _notify();
+    } catch (_) {
+      // Live resume can still work if history is unavailable.
+    }
+  }
+
+  Future<void> newChat() => openChat();
+
+  Future<void> reconnectChat() =>
+      openChat(sessionId: _storedSessionId ?? _activeSessionId);
+
+  Future<void> pickAndUploadAttachment() async {
+    if (_uploadingAttachment || _attachments.length >= 5) {
+      if (_attachments.length >= 5) {
+        _error = 'يمكن إرفاق 5 ملفات كحد أقصى في الرسالة.';
+      }
+      _notify();
+      return;
+    }
+    _uploadingAttachment = true;
+    _error = null;
+    _notify();
+    try {
+      final attachment = await _bridge.pickAndUploadAttachment();
+      if (attachment != null && attachment.path.isNotEmpty) {
+        _attachments = [..._attachments, attachment];
+      }
+    } catch (_) {
+      _error = 'تعذر رفع الملف. تحقق من اتصال الخادم ونوع الملف وحجمه (25 ميغابايت كحد أقصى).';
+    } finally {
+      _uploadingAttachment = false;
+      _notify();
+    }
+  }
+
+  void removeAttachment(MobileUploadedAttachment attachment) {
+    _attachments = _attachments
+        .where((item) => item.path != attachment.path)
+        .toList();
+    _notify();
+  }
+
+  Future<void> send(String text) async {
+    final clean = text.trim();
+    final sessionId = _activeSessionId;
+    final attachments = _attachments;
+    if ((clean.isEmpty && attachments.isEmpty) ||
+        sessionId == null ||
+        !_connected ||
+        _busy ||
+        _uploadingAttachment) {
+      return;
+    }
+    final visibleText = clean.isEmpty
+        ? 'يرجى فحص الملف المرفق: ${attachments.map((item) => item.name).join("، ")}'
+        : clean;
+
+    _busy = true;
+    _error = null;
+    _messages = [
+      ..._messages,
+      MobileChatMessage(fromUser: true, text: visibleText),
+    ];
+    _typing = true;
+    _status = 'جار إرسال الرسالة…';
+    _notify();
+    try {
+      await _bridge.sendMessage(sessionId, clean, attachments: attachments);
+      _attachments = const [];
+      _status = 'جار تنفيذ الطلب…';
+    } catch (_) {
+      _messages = _messages.length > 1
+          ? _messages.sublist(0, _messages.length - 1)
+          : const [];
+      _typing = false;
+      _error = 'تعذر إرسال الرسالة؛ تحقق من الاتصال.';
+    } finally {
+      _busy = false;
+      _notify();
+    }
+  }
+
+  Future<void> respondToApproval(String choice) async {
+    final approval = _approval;
+    final sessionId = _activeSessionId;
+    if (approval == null || sessionId == null) return;
+    try {
+      await _bridge.respondApproval(
+        sessionId: sessionId,
+        requestId: approval.requestId,
+        choice: choice,
+      );
+      _approval = null;
+      _status = choice == 'deny'
+          ? 'تم رفض العملية'
+          : 'تمت الموافقة، جار المتابعة…';
+      _error = null;
+    } catch (_) {
+      _error = 'تعذر إرسال قرار الموافقة.';
+    }
+    _notify();
+  }
+
+  Future<void> respondToClarification(String answer) async {
+    final clarification = _clarification;
+    final sessionId = _activeSessionId;
+    if (clarification == null || sessionId == null || answer.trim().isEmpty) {
+      return;
+    }
+    try {
+      await _bridge.respondClarify(
+        sessionId: sessionId,
+        requestId: clarification.requestId,
+        answer: answer.trim(),
+        questionId: clarification.questionId,
+      );
+      _clarification = null;
+      _typing = true;
+      _status = 'تم إرسال التوضيح…';
+      _error = null;
+    } catch (_) {
+      _error = 'تعذر إرسال التوضيح.';
+    }
+    _notify();
+  }
+
+  void _handleEvent(Map<Object?, Object?> event) {
+    if (_disposed) return;
+    final type = event['type']?.toString() ?? '';
+    final text = event['text']?.toString() ?? '';
+    final payload = event['payload'] is Map
+        ? Map<Object?, Object?>.from(event['payload'] as Map)
+        : const <Object?, Object?>{};
+
+    switch (type) {
+      case 'connected':
+        _connected = true;
+        _status = 'متصل';
+        _error = null;
+      case 'session_created':
+        _activeSessionId = event['sessionId']?.toString();
+        _storedSessionId =
+            event['storedSessionId']?.toString() ?? _storedSessionId;
+        _loadingChat = false;
+        _status = '';
+        _error = null;
+      case 'session_recovery':
+        _activeSessionId = null;
+        _storedSessionId = null;
+        _messages = const [];
+        _tools = const [];
+        _loadingChat = true;
+        _status = 'تعذر استعادة الجلسة؛ جار بدء محادثة جديدة…';
+        _error = null;
+      case 'assistantTyping':
+        _typing = true;
+        _status = 'الوكيل يفكر…';
+      case 'chatDelta':
+        if (text.isNotEmpty) _appendDelta(text);
+      case 'sessionNewMessage':
+        if (text.isNotEmpty) _finishAssistant(text);
+      case 'statusUpdate':
+        _status = text;
+      case 'tool.start':
+        final id =
+            _payloadString(payload, 'tool_id') ?? 'tool-${_tools.length}';
+        _tools = [
+          ..._tools.where((tool) => tool.id != id),
+          ChatToolProgress(
+            id: id,
+            name: _payloadString(payload, 'name') ?? 'أداة الوكيل',
+            detail:
+                _payloadString(payload, 'description') ??
+                _payloadString(payload, 'context') ??
+                '',
+            running: true,
+          ),
+        ];
+      case 'tool.complete':
+        final id = _payloadString(payload, 'tool_id');
+        _tools = _tools
+            .map(
+              (tool) => tool.id == id
+                  ? ChatToolProgress(
+                      id: tool.id,
+                      name: tool.name,
+                      detail: _payloadString(payload, 'summary') ?? text,
+                      running: false,
+                      failed: payload['failed'] == true,
+                    )
+                  : tool,
+            )
+            .toList(growable: false);
+      case 'approval.request':
+        _approval = PendingChatApproval(
+          requestId: _payloadString(payload, 'request_id') ?? '',
+          description:
+              _payloadString(payload, 'description') ??
+              'يحتاج الوكيل إلى موافقتك قبل المتابعة.',
+          command: _payloadString(payload, 'command'),
+          risk: _payloadString(payload, 'risk'),
+        );
+      case 'approval.expire':
+        _approval = null;
+      case 'clarify.request':
+        _clarification = PendingChatClarification(
+          requestId: _payloadString(payload, 'request_id') ?? '',
+          questionId: _payloadString(payload, 'question_id'),
+          question:
+              _payloadString(payload, 'question') ??
+              (text.isNotEmpty ? text : 'يحتاج الوكيل إلى توضيح.'),
+        );
+      case 'clarify.expire':
+        _clarification = null;
+      case 'rpc_result':
+        if (event['status'] == 'streaming') {
+          _typing = true;
+          _status = 'جار تنفيذ الطلب…';
+        }
+      case 'rpc_error':
+        _typing = false;
+        _loadingChat = false;
+        _error = event['message']?.toString() ?? 'تعذر تنفيذ الطلب.';
+      case 'closed':
+        _connected = false;
+        _typing = false;
+        _status = 'انقطع الاتصال';
+      case 'error':
+        _connected = false;
+        _loadingChat = false;
+        _typing = false;
+        _error = event['message']?.toString() ?? 'تعذر الاتصال بالمحادثة.';
+    }
+    _notify();
+  }
+
+  void _appendDelta(String delta) {
+    final messages = [..._messages];
+    final last = messages.isEmpty ? null : messages.last;
+    if (last != null && !last.fromUser && last.streaming) {
+      messages[messages.length - 1] = MobileChatMessage(
+        fromUser: false,
+        text: last.text + delta,
+        streaming: true,
+      );
+    } else {
+      messages.add(
+        MobileChatMessage(fromUser: false, text: delta, streaming: true),
+      );
+    }
+    _messages = messages;
+    _typing = true;
+  }
+
+  void _finishAssistant(String finalText) {
+    final messages = [..._messages];
+    if (messages.isNotEmpty &&
+        !messages.last.fromUser &&
+        messages.last.streaming) {
+      messages.removeLast();
+    }
+    messages.add(MobileChatMessage(fromUser: false, text: finalText));
+    _messages = messages;
+    _typing = false;
+    _status = '';
+    unawaited(loadSessions());
+  }
+
+  String? _payloadString(Map<Object?, Object?> payload, String key) {
+    final value = payload[key]?.toString().trim();
+    return value == null || value.isEmpty || value == 'null' ? null : value;
+  }
+
+  void _setError(String message) {
+    if (_disposed) return;
+    _error = message;
+    _notify();
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _chatGeneration += 1;
+    unawaited(_eventSubscription.cancel());
+    unawaited(_closeQuietly());
+    super.dispose();
+  }
+
+  Future<void> _closeQuietly() async {
+    try {
+      await _bridge.closeChat();
+    } catch (_) {
+      // The activity may already be shutting down during logout.
+    }
+  }
+}
