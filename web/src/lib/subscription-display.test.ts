@@ -15,6 +15,16 @@ const freeState: SubscriptionStateResponse = {
   features: [],
   limits: {},
   usage: {},
+  credit_usage: {
+    credit_value_usd: 0.001,
+    daily: { used_credits: 0, reserved_credits: 0, limit_credits: null, remaining_credits: 0, used_usd: 0, reserved_usd: 0, limit_usd: null },
+    monthly: { used_credits: 0, reserved_credits: 0, limit_credits: null, remaining_credits: 0, used_usd: 0, reserved_usd: 0, limit_usd: null },
+    estimated_events_daily: 0,
+    estimated_events_monthly: 0,
+    daily_window_start: 0,
+    monthly_window_start: 0,
+    metering_policy: "",
+  },
   payment_configured: false,
   payment_note: "",
 };

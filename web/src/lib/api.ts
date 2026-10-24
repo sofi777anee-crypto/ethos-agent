@@ -391,7 +391,7 @@ export const api = {
     }),
   getSubscriptionPlans: () => fetchJSON<SubscriptionPlansResponse>("/api/subscription/plans"),
   getSubscriptionState: () => fetchJSON<SubscriptionStateResponse>("/api/subscription/state"),
-  activateSubscription: (plan: "free" | "pro") =>
+  activateSubscription: (plan: SubscriptionPlanId) =>
     fetchJSON<SubscriptionStateResponse>("/api/subscription/activate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -399,11 +399,11 @@ export const api = {
     }),
   lookupSubscriptionAccount: (identifier: string) =>
     fetchJSON<SubscriptionAdminAccountResponse>(`/api/subscription/admin/users/lookup?identifier=${encodeURIComponent(identifier)}`),
-  grantSubscription: (identifier: string, duration_days: number) =>
+  grantSubscription: (identifier: string, plan: Exclude<SubscriptionPlanId, "free">, duration_days: number) =>
     fetchJSON<SubscriptionAdminAccountResponse>("/api/subscription/admin/grants", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ identifier, duration_days }),
+      body: JSON.stringify({ identifier, plan, duration_days }),
     }),
   logout: () =>
     fetch(`${BASE}/auth/logout`, {
@@ -1396,11 +1396,11 @@ export interface AuthMeResponse {
 }
 
 export interface SubscriptionPlan {
-  id: "free" | "pro";
+  id: SubscriptionPlanId;
   name: string;
   description: string;
   features: string[];
-  limits: Record<string, number>;
+  limits: Record<string, number | null>;
   payment_required: boolean;
 }
 
@@ -1410,10 +1410,12 @@ export interface SubscriptionPlansResponse {
   payment_available: boolean;
 }
 
+export type SubscriptionPlanId = "free" | "pro" | "standard" | "custom" | "extended";
+
 export interface SubscriptionStateResponse {
   subject_id: string;
   subject_type: "user" | "install";
-  plan: "free" | "pro";
+  plan: SubscriptionPlanId;
   status: string;
   source: string;
   provider: string | null;
@@ -1421,12 +1423,32 @@ export interface SubscriptionStateResponse {
   current_period_end: number | null;
   updated_at: number;
   features: string[];
-  limits: Record<string, number>;
+  limits: Record<string, number | null>;
   usage: Record<string, number>;
+  credit_usage: {
+    credit_value_usd: number;
+    daily: SubscriptionCreditWindow;
+    monthly: SubscriptionCreditWindow;
+    estimated_events_daily: number;
+    estimated_events_monthly: number;
+    daily_window_start: number;
+    monthly_window_start: number;
+    metering_policy: string;
+  };
   payment_configured: boolean;
   payment_note: string;
   can_manage_subscriptions?: boolean;
   notice?: string;
+}
+
+export interface SubscriptionCreditWindow {
+  used_credits: number;
+  reserved_credits: number;
+  limit_credits: number | null;
+  remaining_credits: number;
+  used_usd: number;
+  reserved_usd: number;
+  limit_usd: number | null;
 }
 
 export interface SubscriptionAdminAccountResponse {
@@ -1435,7 +1457,7 @@ export interface SubscriptionAdminAccountResponse {
   email: string;
   display_name: string;
   subscription: {
-    plan: "free" | "pro";
+    plan: SubscriptionPlanId;
     status: string;
     current_period_end: number | null;
   };

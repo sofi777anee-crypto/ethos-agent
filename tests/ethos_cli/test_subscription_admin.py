@@ -119,6 +119,36 @@ def test_operator_can_grant_pro_by_username_or_email(tmp_path, monkeypatch):
     assert second.json()["subscription"]["current_period_end"] > body["subscription"]["current_period_end"]
 
 
+def test_operator_can_grant_credit_plan_without_checkout(tmp_path, monkeypatch):
+    client, audit_events = _client(tmp_path, monkeypatch)
+    headers = {"x-test-user": "operator"}
+
+    plans = client.get("/api/subscription/plans")
+    assert plans.status_code == 200
+    assert plans.json()["payment_available"] is False
+    standard = next(plan for plan in plans.json()["plans"] if plan["id"] == "standard")
+    assert standard["limits"]["daily_credits"] == 300
+    assert standard["limits"]["monthly_credits"] == 4000
+    assert standard["payment_required"] is True
+
+    granted = client.post(
+        "/api/subscription/admin/grants",
+        headers=headers,
+        json={"identifier": "alice", "plan": "custom", "duration_days": 45},
+    )
+    assert granted.status_code == 200
+    assert granted.json()["subscription"]["plan"] == "custom"
+    assert "not a payment" in granted.json()["notice"]
+    assert audit_events[-1][1]["plan"] == "custom"
+
+    state = client.get("/api/subscription/state", headers={"x-test-user": "alice"}).json()
+    assert state["plan"] == "custom"
+    assert state["credit_usage"]["daily"]["limit_credits"] == 300
+    assert state["credit_usage"]["monthly"]["limit_credits"] == 8000
+    assert state["usage"]["concurrent_tasks"] == 0
+    assert state["payment_configured"] is False
+
+
 def test_non_operator_cannot_grant_and_unknown_account_is_not_created(tmp_path, monkeypatch):
     client, _audit_events = _client(tmp_path, monkeypatch)
     denied = client.post(

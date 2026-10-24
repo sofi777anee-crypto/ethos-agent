@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ethos_cli.subscription_store import PLANS, get_state, subscription_home_for_subject
+from ethos_cli.subscription_store import CREDIT_PLANS, PLANS, get_state, subscription_home_for_subject
 
 
 def subscription_subject_id_for_transport(transport: Any) -> str:
@@ -33,7 +33,7 @@ def subscription_subject_id_for_session(session: dict) -> str:
 
 
 def subscription_context_for_subject(subject_id: str, *, process_home: Path | None = None) -> str:
-    """Format only the current plan and server-enforced limits for the model prompt."""
+    """Format the current server-owned plan and its published limits for the model prompt."""
     if process_home is None:
         from ethos_constants import get_process_ethos_home
 
@@ -47,28 +47,56 @@ def subscription_context_for_subject(subject_id: str, *, process_home: Path | No
         limits = plan.get("limits") or {}
         request_limit = limits.get("agent_requests_month")
         scheduled_limit = limits.get("scheduled_jobs")
+        concurrent_limit = limits.get("concurrent_tasks")
+        daily_credits = limits.get("daily_credits")
+        monthly_credits = limits.get("monthly_credits")
     except Exception:
         return (
             "Verified subscription context is unavailable for this session. Do not infer the user's "
             "plan, limits, or entitlements from conversation history."
         )
 
-    request_text = f"{int(request_limit):,}" if request_limit is not None else "not specified"
+    request_text = (
+        f"up to {int(request_limit):,} per 30-day window" if request_limit is not None
+        else "metered by provider cost (not by request count)"
+    )
     scheduled_text = f"{int(scheduled_limit):,}" if scheduled_limit is not None else "not specified"
+    concurrent_text = f"{int(concurrent_limit):,}" if concurrent_limit is not None else "not specified"
+    credit_text = (
+        f"{int(daily_credits):,} daily credits and {int(monthly_credits):,} monthly credits; "
+        "1 credit = $0.001 of platform-managed provider cost, and the daily allowance counts within the monthly allowance"
+        if daily_credits is not None and monthly_credits is not None else "not enabled for this plan"
+    )
+    feature_text = ", ".join(str(feature) for feature in plan.get("features", [])) or "none listed"
     return (
         "Verified Ethos subscription context from the server for this conversation:\n"
         f"- Current plan: {plan['name']} ({state.plan}).\n"
         f"- Status: {state.status}.\n"
-        f"- Agent requests: up to {request_text} per 30-day usage window.\n"
-        f"- Scheduled jobs: up to {scheduled_text}.\n"
+        f"- Agent usage: {request_text}.\n"
+        f"- Cost credits: {credit_text}.\n"
+        f"- Scheduled jobs: published target limit up to {scheduled_text}; scheduler quota enforcement is not connected yet.\n"
+        f"- Concurrent tasks: up to {concurrent_text}.\n"
+        f"- Listed features: {feature_text}.\n"
+        "For credit plans, interactive website model calls and their delegated subagents use actual provider-reported cost where available; otherwise the server uses a versioned model-rate estimate. "
+        "Scheduled cron runs are not yet connected to this credit meter. User-owned API keys and provider subscriptions are not deducted from Ethos credits.\n"
         "Use this only to answer questions about the user's current plan. Do not claim that a payment, "
         "purchase, or plan change occurred, and do not promise access beyond these details. The server "
-        "remains authoritative and enforces all entitlements and usage limits."
+        "is authoritative; only state that a limit or feature is enforced when the active server implementation confirms it."
     )
 
 
 def apply_subscription_context(agent: Any, subject_id: str, *, process_home: Path | None = None) -> None:
     """Refresh the per-turn prompt context without caching it in conversation history."""
+    if process_home is None:
+        from ethos_constants import get_process_ethos_home
+
+        process_home = get_process_ethos_home()
+    subject_home = subscription_home_for_subject(process_home, subject_id)
+    state = get_state(subject_home, subject_id)
+    agent._ethos_subscription_subject_id = subject_id
+    agent._ethos_subscription_home = str(subject_home)
+    agent._ethos_subscription_plan = state.plan
+    agent._ethos_subscription_credit_metering = state.plan in CREDIT_PLANS
     if not hasattr(agent, "_ethos_subscription_base_prompt"):
         agent._ethos_subscription_base_prompt = getattr(agent, "ephemeral_system_prompt", None)
     base = agent._ethos_subscription_base_prompt

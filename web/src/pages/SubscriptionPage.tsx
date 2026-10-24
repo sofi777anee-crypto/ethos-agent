@@ -2,7 +2,6 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   CalendarDays,
-  ChevronDown,
   FlaskConical,
   Globe,
   Info,
@@ -19,7 +18,7 @@ import {
 import { useNavigate } from "react-router";
 import { Button } from "@nous-research/ui/ui/components/button";
 import { Spinner } from "@nous-research/ui/ui/components/spinner";
-import { api, type SubscriptionAdminAccountResponse, type SubscriptionStateResponse } from "@/lib/api";
+import { api, type SubscriptionAdminAccountResponse, type SubscriptionPlanId, type SubscriptionStateResponse } from "@/lib/api";
 
 type BillingCycle = "monthly" | "annual";
 type PricingFeature = { label: string; icon: LucideIcon; hint?: string };
@@ -100,8 +99,14 @@ function formatUsd(value: number): string {
   }).format(value);
 }
 
-function formatLimit(value: number | undefined): string {
-  return value === undefined ? "—" : value.toLocaleString();
+function formatLimit(value: number | null | undefined): string {
+  return value === undefined || value === null ? "—" : value.toLocaleString();
+}
+
+function formatCredits(value: number | null | undefined): string {
+  return value === undefined || value === null
+    ? "—"
+    : value.toLocaleString("en-US", { maximumFractionDigits: 3 });
 }
 
 function renderInDocument(content: ReactNode) {
@@ -116,6 +121,7 @@ export default function SubscriptionPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [adminIdentifier, setAdminIdentifier] = useState("");
+  const [adminPlan, setAdminPlan] = useState<Exclude<SubscriptionPlanId, "free">>("standard");
   const [adminDurationDays, setAdminDurationDays] = useState("30");
   const [adminTarget, setAdminTarget] = useState<SubscriptionAdminAccountResponse | null>(null);
   const [adminBusy, setAdminBusy] = useState(false);
@@ -137,7 +143,7 @@ export default function SubscriptionPage() {
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [navigate]);
 
-  const changePlan = async (plan: "free" | "pro") => {
+  const changePlan = async (plan: SubscriptionPlanId) => {
     setBusy(true);
     setError(null);
     try {
@@ -169,15 +175,16 @@ export default function SubscriptionPage() {
     }
   };
 
-  const grantProToAccount = async () => {
+  const grantPlanToAccount = async () => {
     if (!adminTarget) return;
     const durationDays = Number(adminDurationDays);
     if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 3650) {
       setAdminError("Grant duration must be between 1 and 3,650 days.");
       return;
     }
+    const planName = adminPlan.charAt(0).toUpperCase() + adminPlan.slice(1);
     const confirmed = window.confirm(
-      `Grant Pro to @${adminTarget.username} for ${durationDays} days? This changes that account's entitlements.`,
+      `Grant ${planName} to @${adminTarget.username} for ${durationDays} days? This changes that account's entitlements; no payment is processed.`,
     );
     if (!confirmed) return;
 
@@ -185,11 +192,11 @@ export default function SubscriptionPage() {
     setAdminError(null);
     setAdminNotice(null);
     try {
-      const updated = await api.grantSubscription(adminTarget.username, durationDays);
+      const updated = await api.grantSubscription(adminTarget.username, adminPlan, durationDays);
       setAdminTarget(updated);
       const end = updated.subscription.current_period_end;
       const formattedEnd = end ? new Date(end * 1000).toLocaleDateString() : "no expiry";
-      setAdminNotice(`Pro access granted to @${updated.username}. Access ends ${formattedEnd}.`);
+      setAdminNotice(`${planName} access granted to @${updated.username}. Access ends ${formattedEnd}. No payment was processed.`);
     } catch (err) {
       setAdminError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -266,13 +273,24 @@ export default function SubscriptionPage() {
             <section className="rounded-xl border border-slate-200 bg-slate-50 p-4" aria-label="Your current plan">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex rounded-full bg-black px-3 py-1 text-xs font-semibold uppercase tracking-wide text-white">Current plan</span>
-                <strong className="text-sm font-semibold text-black">{state.plan === "free" ? "Free" : "Pro"}</strong>
+                <strong className="text-sm font-semibold text-black">{state.plan.charAt(0).toUpperCase() + state.plan.slice(1)}</strong>
                 <span className="text-xs text-slate-500">· {state.status}</span>
               </div>
               <p className="mt-2 text-xs leading-5 text-slate-600">
-                {formatLimit(state.usage.agent_requests_month)} of {formatLimit(state.limits.agent_requests_month)} agent requests used in this 30-day window
+                {state.credit_usage.monthly.limit_credits !== null ? (
+                  <>
+                    Daily: {formatCredits(state.credit_usage.daily.used_credits)} used + {formatCredits(state.credit_usage.daily.reserved_credits)} reserved / {formatCredits(state.credit_usage.daily.limit_credits)} credits
+                    <span className="mx-1.5">·</span>
+                    30-day cycle: {formatCredits(state.credit_usage.monthly.used_credits)} used + {formatCredits(state.credit_usage.monthly.reserved_credits)} reserved / {formatCredits(state.credit_usage.monthly.limit_credits)} credits
+                    <span className="mx-1.5">·</span>
+                    {state.credit_usage.estimated_events_monthly.toLocaleString()} estimated cost entries
+                  </>
+                ) : (
+                  <>{formatLimit(state.usage.agent_requests_month)} of {formatLimit(state.limits.agent_requests_month)} agent requests used in this 30-day window</>
+                )}
                 <span className="mx-1.5">·</span>{formatLimit(state.limits.scheduled_jobs)} scheduled tasks
-                {state.plan === "pro" && state.current_period_end && (
+                <span className="mx-1.5">·</span>{formatLimit(state.usage.concurrent_tasks)} / {formatLimit(state.limits.concurrent_tasks)} active agent turns
+                {state.plan !== "free" && state.current_period_end && (
                   <span className="block">Access ends {new Date(state.current_period_end * 1000).toLocaleDateString()}.</span>
                 )}
               </p>
@@ -281,9 +299,9 @@ export default function SubscriptionPage() {
               <div className="flex items-start gap-2.5">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
                 <div>
-                  <p className="font-semibold">Pricing preview — checkout is not connected</p>
+                  <p className="font-semibold">Plan access is active — checkout stays disabled</p>
                   <p className="mt-1 text-xs leading-5 text-amber-900">
-                    Standard, Custom, and Extended are preview tiers, not mappings to your active Free/Pro plan. Buttons are disabled; your current access will not change here.
+                    An administrator can grant Standard, Custom, or Extended. No payment is processed. Cost credits and concurrent interactive turns are enforced for website conversations (including delegated agents); BYOK is excluded. Scheduled-job quotas and separate gates for listed features are not connected yet, so those counts are informational for now.
                   </p>
                 </div>
               </div>
@@ -291,8 +309,8 @@ export default function SubscriptionPage() {
           </div>
 
           <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-            <h2 className="text-sm font-semibold text-slate-900">Available pricing previews</h2>
-            <p className="text-xs text-slate-500">These previews are separate from your current plan.</p>
+            <h2 className="text-sm font-semibold text-slate-900">Available plans</h2>
+            <p className="text-xs text-slate-500">Prices are informational only; checkout and payment remain unavailable.</p>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-3">
@@ -328,25 +346,15 @@ export default function SubscriptionPage() {
                     type="button"
                     disabled
                     aria-disabled="true"
-                    title="Checkout is not connected yet"
+                    title="Checkout is disabled; this button does not charge or change your plan"
                     className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-full bg-black px-4 text-sm font-semibold text-white shadow-md disabled:cursor-not-allowed disabled:opacity-100"
                   >
-                    Checkout unavailable
+                    Checkout disabled — no charge
                   </button>
 
-                  {tier.id !== "standard" && (
-                    <button
-                      type="button"
-                      disabled
-                      aria-disabled="true"
-                      aria-label={`${tier.creditsPerMonth.toLocaleString()} credits per month; selection unavailable`}
-                      title="Credit selection is unavailable until checkout is connected"
-                      className="mt-3 flex h-10 w-full cursor-not-allowed items-center justify-between rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 disabled:opacity-100"
-                    >
-                      <span><strong className="font-medium">{tier.creditsPerMonth.toLocaleString()}</strong> credits / month</span>
-                      <ChevronDown className="h-4 w-4 text-slate-500" />
-                    </button>
-                  )}
+                  <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                    <strong className="font-medium">{tier.creditsPerMonth.toLocaleString()}</strong> credits / 30-day cycle · 300 daily cap
+                  </div>
 
                   <ul className="mt-5 space-y-3 text-[13px] leading-5 sm:text-sm">
                     {tier.features.map((feature) => {
@@ -372,7 +380,7 @@ export default function SubscriptionPage() {
                 <div>
                   <h2 id="subscription-admin-title" className="text-sm font-semibold text-slate-900">Developer subscription access</h2>
                   <p className="mt-1 text-xs leading-5 text-slate-600">
-                    Find an existing Basic Auth account by exact username or stored email, then grant Pro. Email ownership is not verified by this login provider.
+                    Find an existing Basic Auth account by exact username or stored email, then grant a plan without processing payment. Email ownership is not verified by this login provider.
                   </p>
                 </div>
               </div>
@@ -411,6 +419,19 @@ export default function SubscriptionPage() {
                   </p>
                   <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
                     <label className="w-full sm:max-w-48">
+                      <span className="mb-1 block text-xs font-medium text-slate-700">Plan</span>
+                      <select
+                        value={adminPlan}
+                        onChange={(event) => setAdminPlan(event.target.value as Exclude<SubscriptionPlanId, "free">)}
+                        className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+                      >
+                        <option value="pro">Pro (legacy)</option>
+                        <option value="standard">Standard</option>
+                        <option value="custom">Custom</option>
+                        <option value="extended">Extended</option>
+                      </select>
+                    </label>
+                    <label className="w-full sm:max-w-48">
                       <span className="mb-1 block text-xs font-medium text-slate-700">Grant duration (days)</span>
                       <input
                         type="number"
@@ -421,8 +442,8 @@ export default function SubscriptionPage() {
                         className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
                       />
                     </label>
-                    <Button className="!font-sans !tracking-normal" disabled={adminBusy} onClick={() => void grantProToAccount()}>
-                      Grant Pro
+                    <Button className="!font-sans !tracking-normal" disabled={adminBusy} onClick={() => void grantPlanToAccount()}>
+                      Grant {adminPlan.charAt(0).toUpperCase() + adminPlan.slice(1)}
                     </Button>
                   </div>
                 </div>
@@ -436,10 +457,14 @@ export default function SubscriptionPage() {
           {state.subject_type === "install" && (
             <details className="mt-4 rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-700">
               <summary className="cursor-pointer font-medium">Local development controls (not a purchase)</summary>
-              <p className="mt-2 text-xs text-slate-500">These controls only test local Free/Pro entitlements; they do not process payments.</p>
+              <p className="mt-2 text-xs text-slate-500">These controls test local entitlements only; they do not process payments.</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button className="!font-sans !tracking-normal" disabled={busy || state.plan === "free"} onClick={() => void changePlan("free")}>Use Free</Button>
-                <Button className="!font-sans !tracking-normal" disabled={busy || state.plan === "pro"} onClick={() => void changePlan("pro")}>Enable Pro test grant</Button>
+                {(["standard", "custom", "extended"] as const).map((plan) => (
+                  <Button key={plan} className="!font-sans !tracking-normal" disabled={busy || state.plan === plan} onClick={() => void changePlan(plan)}>
+                    Enable {plan.charAt(0).toUpperCase() + plan.slice(1)} test grant
+                  </Button>
+                ))}
               </div>
             </details>
           )}

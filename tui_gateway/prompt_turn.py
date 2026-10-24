@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 import contextlib
+import uuid
 
 from .method_ctx import HandlerRegistry, bind_module
 
@@ -689,14 +690,27 @@ def _invoke_agent(
 
 
 def _reserve_subscription_request(session: dict) -> dict[str, Any] | None:
-    """Reserve one monthly agent request using the WS-authenticated user scope."""
+    """Reserve the concurrent turn slot and any count-based quota for the authenticated user."""
     from ethos_constants import get_process_ethos_home
     from ethos_cli.subscription_store import reserve_usage, subscription_home_for_subject
+    from ethos_cli.subscription_concurrency import reserve_concurrent_task, release_concurrent_task
     from .subscription_context import subscription_subject_id_for_session
 
     subject_id = subscription_subject_id_for_session(session)
     subject_home = subscription_home_for_subject(get_process_ethos_home(), subject_id)
-    return reserve_usage(subject_home, subject_id, "agent_requests_month")
+    lease_id = f"turn:{uuid.uuid4().hex}"
+    lease = reserve_concurrent_task(subject_home, subject_id, lease_id)
+    try:
+        usage = reserve_usage(subject_home, subject_id, "agent_requests_month")
+    except Exception:
+        if lease is not None:
+            release_concurrent_task(subject_home, subject_id, lease_id)
+        raise
+    if lease is not None:
+        session["_subscription_concurrent_lease"] = {
+            "subject_id": subject_id, "home": str(subject_home), "lease_id": lease_id,
+        }
+    return {**usage, "concurrent": lease}
 
 
 def _absorb_turn_result(
@@ -1005,8 +1019,13 @@ def _run_prompt_submit(
             except QuotaExceeded as exc:
                 with session["history_lock"]:
                     session["running"] = False
+                message = (
+                    "Concurrent task limit reached for your plan. Finish an active task before starting another."
+                    if exc.feature == "concurrent_tasks"
+                    else "Monthly agent request limit reached for your plan."
+                )
                 _emit("error", sid, {
-                    "message": "Monthly agent request limit reached for your plan.",
+                    "message": message,
                     "code": "subscription_quota_exceeded",
                     "plan": exc.plan,
                     "feature": exc.feature,
@@ -1038,6 +1057,15 @@ def _run_prompt_submit(
                 session["last_active"] = time.time()
                 if not st.error_retained:
                     _clear_inflight_turn(session)
+            lease = session.pop("_subscription_concurrent_lease", None)
+            if lease:
+                try:
+                    from ethos_cli.subscription_concurrency import release_concurrent_task
+                    from pathlib import Path
+
+                    release_concurrent_task(Path(lease["home"]), lease["subject_id"], lease["lease_id"])
+                except Exception:
+                    logger.exception("Could not release subscription concurrent-task lease")
             # Closing bookend of "tui prompt accepted" — exactly one per accepted prompt.
             # agent.session_id is re-read because compression may have rotated it (an
             # accepted/finished pair whose id changed IS a rotation trace).

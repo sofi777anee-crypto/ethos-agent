@@ -73,6 +73,31 @@ def test_agent_subscription_context_refreshes_without_accumulating_or_overwritin
     assert "Current plan: Free (free)" not in agent.ephemeral_system_prompt
 
 
+def test_credit_plan_context_and_request_counter_use_cost_meter(tmp_path: Path, monkeypatch):
+    process_home = tmp_path / "ethos"
+    monkeypatch.setattr(ethos_constants, "get_process_ethos_home", lambda: process_home)
+    subject = "standard-user"
+    subject_home = subscription_home_for_subject(process_home, subject)
+    set_plan(subject_home, subject, "standard")
+    transport = SimpleNamespace(auth_identity={"user_id": subject, "provider": "basic"})
+    session = {
+        "transport": transport,
+        "subscription_subject_id": subscription_subject_id_for_transport(transport),
+    }
+
+    context = subscription_context_for_subject(subject, process_home=process_home)
+    reservation = _reserve_subscription_request(session)
+    agent = SimpleNamespace(ephemeral_system_prompt="Existing guidance")
+    apply_subscription_context(agent, subject, process_home=process_home)
+
+    assert "Current plan: Standard (standard)" in context
+    assert "300 daily credits and 4,000 monthly credits" in context
+    assert reservation["limit"] is None
+    assert usage_for(subject_home, subject, "agent_requests_month", usage_window_start()) == 0
+    assert agent._ethos_subscription_plan == "standard"
+    assert agent._ethos_subscription_credit_metering is True
+
+
 def test_internal_or_invalid_transport_identity_does_not_select_an_arbitrary_account():
     internal = SimpleNamespace(auth_identity={"user_id": "server-internal", "provider": "internal"})
     malformed = SimpleNamespace(auth_identity={"user_id": "../alice", "provider": "basic"})

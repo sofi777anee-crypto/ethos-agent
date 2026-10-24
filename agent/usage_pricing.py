@@ -296,6 +296,42 @@ def _first_nonzero(obj: Any, *paths: tuple[str, ...]) -> int:
     return next((v for v in (_usage_field(obj, *path) for path in paths) if v), 0)
 
 
+def _usage_as_dict(obj: Any) -> Optional[dict[str, Any]]:
+    """Keep provider usage metadata that is not part of the canonical token buckets."""
+    if isinstance(obj, dict):
+        return dict(obj)
+    dump = getattr(obj, "model_dump", None)
+    if callable(dump):
+        try:
+            value = dump()
+            return dict(value) if isinstance(value, dict) else None
+        except Exception:
+            return None
+    fields = ("cost_usd", "total_cost_usd", "cost", "total_cost", "upstream_inference_cost")
+    values = {field: getattr(obj, field) for field in fields if hasattr(obj, field)}
+    return values or None
+
+
+def _provider_reported_cost(raw_usage: Optional[dict[str, Any]], provider: Optional[str]) -> Optional[Decimal]:
+    """Read only explicit USD cost fields; do not mistake token counts or rates for a bill.
+
+    OpenRouter's response usage exposes ``cost``/``upstream_inference_cost`` in USD;
+    other providers are accepted only when the field name states USD explicitly.
+    """
+    if not isinstance(raw_usage, dict):
+        return None
+    candidates = [raw_usage.get("cost_usd"), raw_usage.get("total_cost_usd")]
+    if (provider or "").strip().lower() == "openrouter":
+        candidates.extend((raw_usage.get("cost"), raw_usage.get("total_cost"), raw_usage.get("upstream_inference_cost")))
+    for candidate in candidates:
+        if isinstance(candidate, bool) or candidate is None:
+            continue
+        value = _to_decimal(candidate)
+        if value is not None and value.is_finite() and value >= 0:
+            return value
+    return None
+
+
 # Picker slugs → snapshot provider key ("openai-api" is the slug for direct
 # api.openai.com). Google and Fireworks are matched by name OR host below.
 _SNAPSHOT_PROVIDER_ALIASES = {
@@ -526,7 +562,7 @@ def normalize_usage(
 
     return CanonicalUsage(
         input_tokens=input_tokens, output_tokens=output_tokens, cache_read_tokens=cache_read_tokens,
-        cache_write_tokens=cache_write_tokens, reasoning_tokens=reasoning_tokens,
+        cache_write_tokens=cache_write_tokens, reasoning_tokens=reasoning_tokens, raw_usage=_usage_as_dict(u),
     )
 
 
@@ -538,6 +574,13 @@ def estimate_usage_cost(
     model_name: str, usage: CanonicalUsage, *, provider: Optional[str] = None,
     base_url: Optional[str] = None, api_key: Optional[str] = None,
 ) -> CostResult:
+    reported = _provider_reported_cost(usage.raw_usage, provider)
+    if reported is not None:
+        return CostResult(
+            amount_usd=reported, status="actual", source="provider_cost_api",
+            label=format_cost_label(reported), pricing_version="provider-reported",
+            notes=("cost reported by provider in response usage",),
+        )
     route = resolve_billing_route(model_name, provider=provider, base_url=base_url)
     if route.billing_mode == "subscription_included":
         return CostResult(

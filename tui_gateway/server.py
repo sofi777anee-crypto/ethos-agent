@@ -2298,6 +2298,9 @@ def _make_agent(
         pass_session_id=is_truthy_value(os.environ.get("ETHOS_TUI_PASS_SESSION_ID")),
         skip_context_files=ignore_rules, skip_memory=ignore_rules, fallback_model=_load_fallback_model(),
         **_agent_cbs(sid))
+    # The subscription meter distinguishes server-managed credentials from BYOK/OAuth
+    # credentials; never infer this from the model name or expose the secret itself.
+    agent._credential_source = str(runtime.get("source") or "unknown")
     if context_cwd_is_launch_artifact is None:
         with _sessions_lock:
             context_cwd_is_launch_artifact = _context_cwd_is_launch_artifact(_sessions.get(sid))

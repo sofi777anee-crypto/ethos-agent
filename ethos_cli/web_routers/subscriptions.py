@@ -27,6 +27,7 @@ class PlanUpdate(BaseModel):
 
 class AdminGrantRequest(BaseModel):
     identifier: str = Field(min_length=1, max_length=254)
+    plan: str = "pro"
     duration_days: int = Field(default=30, ge=1, le=3650)
 
 
@@ -112,7 +113,7 @@ def _account_payload(account: dict) -> dict:
 def subscription_plans() -> dict:
     return {
         "plans": [
-            {"id": plan_id, **definition, "payment_required": plan_id == "pro"}
+            {"id": plan_id, **definition, "payment_required": plan_id != "free"}
             for plan_id, definition in PLANS.items()
         ],
         "payment_provider": None,
@@ -143,7 +144,7 @@ def activate_subscription(body: PlanUpdate, request: Request) -> dict:
     )
     if not enabled:
         raise HTTPException(status_code=403, detail="administrative plan activation is disabled")
-    source = "admin_granted" if body.plan == "pro" else "user_downgrade"
+    source = "user_downgrade" if body.plan == "free" else "admin_granted"
     set_plan(_safe_subject_home(subject_id), subject_id, body.plan, source=source)
     payload = state_payload(_safe_subject_home(subject_id), subject_id)
     payload["subject_type"] = subject_type
@@ -170,20 +171,24 @@ def grant_subscription(body: AdminGrantRequest, request: Request) -> dict:
     identifier = body.identifier.strip()
     if not identifier:
         raise HTTPException(status_code=400, detail="username or email is required")
+    if body.plan not in PLANS or body.plan == "free":
+        raise HTTPException(status_code=400, detail="grant plan must be Pro, Standard, Custom, or Extended")
     account = _lookup_account(identifier)
     target_id = str(account["username"])
     home = _safe_subject_home(target_id)
     updated = set_plan(
-        home, target_id, "pro", source="admin_granted", duration_days=body.duration_days,
+        home, target_id, body.plan, source="admin_granted", duration_days=body.duration_days,
         extend_existing=True)
     audit_log(
         AuditEvent.SUBSCRIPTION_ADMIN_GRANT,
         actor_provider=str(session.provider),
         actor_user_id=str(session.user_id),
         target_user_id=target_id,
+        plan=body.plan,
         duration_days=body.duration_days,
         current_period_end=updated.current_period_end,
     )
     payload = _account_payload(account)
-    payload["notice"] = "Pro access was granted by the configured operator; this is not a payment."
+    plan_name = "Pro" if body.plan == "pro" else PLANS[body.plan]["name"]
+    payload["notice"] = f"{plan_name} access was granted by the configured operator; this is not a payment."
     return payload

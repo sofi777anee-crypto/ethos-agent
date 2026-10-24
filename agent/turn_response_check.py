@@ -120,6 +120,17 @@ def check_api_response(
         resp_model = getattr(response, 'model', 'N/A') if response else 'N/A'
         logging.debug(f"API Response received - Model: {resp_model}, Usage: {response.usage if hasattr(response, 'usage') else 'N/A'}")
 
+    # Meter the provider response before validation/refusal/truncation retries can
+    # return early. A malformed or refused HTTP-200 response still consumed usage.
+    if response is not None:
+        try:
+            from agent.subscription_meter import record_response_cost
+
+            record_response_cost(agent, response, event_id=api_request_id, turn_id=turn_id)
+        except Exception:
+            agent._ethos_credit_metering_error = "credit usage settlement failed"
+            logging.exception("Could not settle subscription credit usage")
+
     response_invalid, error_details = validate_response_shape(agent, response)
     if response_invalid:
         _iv = retry_invalid_response(

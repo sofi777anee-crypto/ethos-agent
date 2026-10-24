@@ -205,6 +205,31 @@ def _build_child_agent(
             raise
     child._print_fn = getattr(parent_agent, "_print_fn", None)
     _apply_child_cache_ttl(child)
+    # Delegated research is part of the same user's subscription budget. Carry only
+    # server-derived identity/plan metadata; never copy a secret into prompt text.
+    child._credential_source = str(rt.get("source") or getattr(parent_agent, "_credential_source", "unknown"))
+    for _field in (
+        "_ethos_subscription_subject_id", "_ethos_subscription_home",
+        "_ethos_subscription_plan", "_ethos_subscription_credit_metering",
+    ):
+        if hasattr(parent_agent, _field):
+            setattr(child, _field, getattr(parent_agent, _field))
+    _subscription_subject = getattr(child, "_ethos_subscription_subject_id", None)
+    _subscription_home = getattr(child, "_ethos_subscription_home", None)
+    if _subscription_subject and _subscription_home:
+        try:
+            from pathlib import Path
+            from tui_gateway.subscription_context import subscription_context_for_subject
+
+            _plan_context = subscription_context_for_subject(
+                str(_subscription_subject), process_home=Path(_subscription_home).parent.parent
+            )
+            child.ephemeral_system_prompt = "\n\n".join(
+                part.strip() for part in (child.ephemeral_system_prompt, _plan_context)
+                if isinstance(part, str) and part.strip()
+            )
+        except Exception:
+            pass
     if child_session_db is not None:
         child._owns_session_db = True  # released by the child's close(), never by the parent
     # Ownership transfer for the dedicated handle: the child's close() must release it (nothing else holds a

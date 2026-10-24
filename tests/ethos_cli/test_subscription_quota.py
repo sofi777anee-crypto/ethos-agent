@@ -5,7 +5,18 @@ import sqlite3
 import pytest
 
 import ethos_cli.subscription_store as subscription_store
-from ethos_cli.subscription_store import QuotaExceeded, get_state, reserve_usage, set_plan, usage_window_start
+from ethos_cli.subscription_store import (
+    CreditQuotaExceeded,
+    QuotaExceeded,
+    credit_usage_summary,
+    db_path_for_home,
+    get_state,
+    reserve_credit_usage,
+    reserve_usage,
+    set_plan,
+    settle_credit_usage,
+    usage_window_start,
+)
 
 
 def test_free_defaults_and_enforces_monthly_limit(tmp_path: Path):
@@ -96,3 +107,69 @@ def test_admin_regrant_extends_an_active_pro_period(tmp_path: Path, monkeypatch)
 
     assert extended.current_period_start == first.current_period_start
     assert extended.current_period_end == first.current_period_end + 10 * 86_400
+
+
+def test_credit_plans_reserve_cost_and_settle_once(tmp_path: Path):
+    home = tmp_path / "home"
+    subject = "credits-user"
+    set_plan(home, subject, "standard")
+
+    reservation = reserve_credit_usage(home, subject, "call-1", 250_000)
+    assert reservation["reserved_micros"] == 250_000
+    with pytest.raises(CreditQuotaExceeded) as exc:
+        reserve_credit_usage(home, subject, "call-2", 60_000)
+    assert exc.value.window == "daily"
+    assert exc.value.limit_micros == 300_000
+
+    assert settle_credit_usage(
+        home, subject, "call-1", 100_000, provider="openai", model="gpt-test",
+        cost_status="actual", cost_source="provider_cost_api",
+    ) is True
+    assert settle_credit_usage(
+        home, subject, "call-1", 100_000, provider="openai", model="gpt-test",
+        cost_status="actual", cost_source="provider_cost_api",
+    ) is False
+    summary = credit_usage_summary(home, subject)
+    assert summary["daily"]["used_credits"] == 100
+    assert summary["daily"]["reserved_credits"] == 0
+    assert summary["daily"]["remaining_credits"] == 200
+    assert summary["monthly"]["limit_credits"] == 4_000
+
+
+def test_credit_plan_skips_request_count_quota(tmp_path: Path):
+    home = tmp_path / "home"
+    subject = "metered-user"
+    set_plan(home, subject, "custom")
+
+    result = reserve_usage(home, subject, "agent_requests_month")
+
+    assert result["plan"] == "custom"
+    assert result["limit"] is None
+    assert get_state(home, subject).plan == "custom"
+
+
+def test_legacy_subscription_schema_migrates_without_losing_state(tmp_path: Path):
+    home = tmp_path / "home"
+    db_path = db_path_for_home(home)
+    db_path.parent.mkdir(parents=True)
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            """CREATE TABLE subscription_state (
+                subject_id TEXT PRIMARY KEY,
+                plan TEXT NOT NULL CHECK(plan IN ('free', 'pro')),
+                status TEXT NOT NULL,
+                source TEXT NOT NULL,
+                provider TEXT,
+                current_period_start INTEGER,
+                current_period_end INTEGER,
+                updated_at INTEGER NOT NULL
+            )"""
+        )
+        conn.execute(
+            "INSERT INTO subscription_state VALUES (?, 'pro', 'active', 'admin_granted', NULL, 10, NULL, 10)",
+            ("legacy-user",),
+        )
+
+    assert get_state(home, "legacy-user").plan == "pro"
+    updated = set_plan(home, "legacy-user", "extended")
+    assert updated.plan == "extended"

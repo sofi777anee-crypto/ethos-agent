@@ -87,7 +87,7 @@ def run_preflight_gate(
             f"{_last_preflight_pressure:,}",
             f"{request_pressure_tokens:,}",
         )
-    return run_preflight_compression(
+    verdict = run_preflight_compression(
         agent, v, compressor=_compressor, request_pressure_tokens=request_pressure_tokens,
         provider_overflow_preflight=_provider_overflow_preflight,
         defer_preflight=getattr(
@@ -97,3 +97,19 @@ def run_preflight_gate(
         user_message=user_message, max_compression_attempts=max_compression_attempts,
         effective_task_id=effective_task_id,
     )
+    if verdict.action == "fallthrough":
+        from agent.subscription_meter import reserve_before_model_call
+
+        credit_error = reserve_before_model_call(agent, request_pressure_tokens)
+        if credit_error:
+            verdict.final_response = credit_error
+            verdict.failed = True
+            verdict._turn_exit_reason = "subscription_credit_preflight"
+            append_message(messages, {"role": "assistant", "content": credit_error})
+            agent._emit_status("Subscription credit policy prevented the model call")
+            verdict.api_call_count = max(0, int(verdict.api_call_count) - 1)
+            agent._api_call_count = verdict.api_call_count
+            with suppress(Exception):
+                agent.iteration_budget.refund()
+            verdict.action = "break"
+    return verdict
