@@ -40,6 +40,15 @@ class SubscriptionState:
     updated_at: int
 
 
+class QuotaExceeded(Exception):
+    """Raised when an atomic entitlement reservation would exceed the plan limit."""
+
+    def __init__(self, *, subject_id: str, plan: str, feature: str, used: int, limit: int):
+        self.subject_id, self.plan, self.feature = subject_id, plan, feature
+        self.used, self.limit = used, limit
+        super().__init__(f"{feature} quota exceeded for {plan}: {used}/{limit}")
+
+
 def _connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(path), timeout=10)
@@ -73,6 +82,12 @@ def _connect(path: Path) -> sqlite3.Connection:
 
 def db_path_for_home(home: Path) -> Path:
     return home / "subscription.sqlite3"
+
+
+def usage_window_start(now: int | None = None) -> int:
+    """Return the fixed 30-day bucket used by both enforcement and UI reporting."""
+    value = int(time.time() if now is None else now)
+    return value - (value % (30 * 24 * 60 * 60))
 
 
 def _state_from_row(row: sqlite3.Row) -> SubscriptionState:
@@ -138,11 +153,57 @@ def usage_for(home: Path, subject_id: str, feature: str, window_start: int) -> i
         conn.close()
 
 
+def reserve_usage(home: Path, subject_id: str, feature: str, units: int = 1) -> dict[str, Any]:
+    """Atomically reserve usage before an expensive agent request is started."""
+    if units < 1:
+        raise ValueError("units must be positive")
+    window_start = usage_window_start()
+    conn = _connect(db_path_for_home(home))
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT plan, status FROM subscription_state WHERE subject_id = ?",
+            (subject_id,),
+        ).fetchone()
+        if row is None:
+            now = int(time.time())
+            conn.execute(
+                "INSERT INTO subscription_state(subject_id, plan, status, source, updated_at) "
+                "VALUES (?, 'free', 'active', 'default', ?)",
+                (subject_id, now),
+            )
+            plan, status = "free", "active"
+        else:
+            plan, status = str(row["plan"]), str(row["status"])
+        if status not in {"active", "trialing"}:
+            raise QuotaExceeded(subject_id=subject_id, plan=plan, feature=feature, used=0, limit=0)
+        limit = int(PLANS.get(plan, PLANS["free"])["limits"].get(feature, 0))
+        current = conn.execute(
+            "SELECT units FROM usage_counters WHERE subject_id=? AND feature=? AND window_start=?",
+            (subject_id, feature, window_start),
+        ).fetchone()
+        used = int(current[0]) if current else 0
+        if used + units > limit:
+            raise QuotaExceeded(subject_id=subject_id, plan=plan, feature=feature, used=used, limit=limit)
+        conn.execute(
+            "INSERT INTO usage_counters(subject_id, feature, window_start, units) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(subject_id, feature, window_start) DO UPDATE SET units=units+excluded.units",
+            (subject_id, feature, window_start, units),
+        )
+        conn.commit()
+        return {"subject_id": subject_id, "plan": plan, "feature": feature, "used": used + units, "limit": limit, "window_start": window_start}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def state_payload(home: Path, subject_id: str) -> dict[str, Any]:
     state = get_state(home, subject_id)
     plan = PLANS[state.plan]
     now = int(time.time())
-    month_start = now - (now % (30 * 24 * 60 * 60))
+    month_start = usage_window_start(now)
     return {
         **asdict(state),
         "features": plan["features"],

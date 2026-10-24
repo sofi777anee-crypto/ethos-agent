@@ -686,6 +686,17 @@ def _invoke_agent(
         _usage_thread.join()
 
 
+def _reserve_subscription_request(session: dict) -> dict[str, Any] | None:
+    """Reserve one monthly agent request using the WS-authenticated user scope."""
+    from ethos_constants import get_process_ethos_home
+    from ethos_cli.subscription_store import QuotaExceeded, reserve_usage
+
+    transport = session.get("transport")
+    identity = getattr(transport, "auth_identity", None) if transport is not None else None
+    subject_id = str(identity.get("user_id")) if isinstance(identity, dict) and identity.get("user_id") else "local"
+    return reserve_usage(get_process_ethos_home(), subject_id, "agent_requests_month")
+
+
 def _absorb_turn_result(
     sid: str, session: dict, st: _TurnRun, text: Any, display_kind: str | None, display_metadata
 ) -> str | None:
@@ -986,6 +997,21 @@ def _run_prompt_submit(
             skip_opening = (not session.get("planning_required")
                             or session.pop("raw_casual_conversation", False)
                             or session.pop("casual_conversation", False))
+            from ethos_cli.subscription_store import QuotaExceeded
+            try:
+                _reserve_subscription_request(session)
+            except QuotaExceeded as exc:
+                with session["history_lock"]:
+                    session["running"] = False
+                _emit("error", sid, {
+                    "message": "Monthly agent request limit reached for your plan.",
+                    "code": "subscription_quota_exceeded",
+                    "plan": exc.plan,
+                    "feature": exc.feature,
+                    "used": exc.used,
+                    "limit": exc.limit,
+                })
+                return
             with _dashboard_tool_gate(st.agent, dashboard_turn, dashboard_execution_mode):
                 _invoke_agent(
                     sid, session, st, prompt, run_message, streamer, images, display_kind,
