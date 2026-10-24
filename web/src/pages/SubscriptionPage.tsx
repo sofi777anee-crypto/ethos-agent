@@ -70,7 +70,7 @@ export default function SubscriptionPage() {
                 <div className="flex justify-between"><span>Agent requests / month</span><strong>{formatLimit(plan.limits.agent_requests_month)}</strong></div>
                 <div className="flex justify-between"><span>Scheduled jobs</span><strong>{formatLimit(plan.limits.scheduled_jobs)}</strong></div>
               </div>
-              <Button className="mt-6 w-full" disabled={busy || selected} onClick={() => void changePlan(plan.id)}>
+              <Button className="mt-6 w-full !font-sans !tracking-normal" disabled={busy || selected} onClick={() => void changePlan(plan.id)}>
                 {selected ? "Current plan" : plan.id === "pro" ? "Enable Pro (test grant)" : "Use Free"}
               </Button>
             </article>
