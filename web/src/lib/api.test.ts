@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api, fetchJSON, setManagementProfile } from "./api";
+import { api, fetchJSON, getWsTicket, setManagementProfile, WS_TICKET_REQUEST_TIMEOUT_MS } from "./api";
 
 const reloadMocks = vi.hoisted(() => ({
   attemptDashboardTokenReloadOnce: vi.fn(() => false),
@@ -34,6 +34,7 @@ beforeEach(() => {
 
 afterEach(() => {
   setManagementProfile("");
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -110,6 +111,47 @@ describe("fetchJSON", () => {
     await expect(fetchJSON("/api/status")).resolves.toEqual({ ok: true });
 
     expect(reloadMocks.clearDashboardTokenReloadAttempt).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("getWsTicket", () => {
+  it("returns a ticket from the authenticated endpoint", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
+      ticket: "single-use-ticket",
+      ttl_seconds: 30,
+    }), {
+      headers: { "Content-Type": "application/json" },
+      status: 200,
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getWsTicket()).resolves.toEqual({
+      ticket: "single-use-ticket",
+      ttl_seconds: 30,
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/ws-ticket", expect.objectContaining({
+      method: "POST",
+      credentials: "include",
+    }));
+    expect(fetchMock.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("aborts a stalled ticket request at the deadline", async () => {
+    vi.useFakeTimers();
+    const requestOptions: { signal?: AbortSignal } = {};
+    const fetchMock = vi.fn<typeof fetch>((_input, init) => {
+      requestOptions.signal = init?.signal as AbortSignal | undefined;
+      return new Promise<Response>(() => {});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const pending = getWsTicket();
+    const rejection = expect(pending).rejects.toThrow("Timed out while requesting a WebSocket auth ticket");
+    await vi.advanceTimersByTimeAsync(WS_TICKET_REQUEST_TIMEOUT_MS);
+
+    await rejection;
+    expect(requestOptions.signal?.aborted).toBe(true);
   });
 });
 

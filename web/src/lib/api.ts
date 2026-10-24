@@ -206,19 +206,43 @@ function pluginPath(name: string): string {
  * Tickets are single-use and TTL=30s — every WS connect attempt must
  * fetch a fresh ticket.
  */
+export const WS_TICKET_REQUEST_TIMEOUT_MS = 8_000;
+
 export async function getWsTicket(): Promise<{ ticket: string; ttl_seconds: number }> {
   const headers = new Headers();
   const token = window.__ETHOS_SESSION_TOKEN__;
   if (token) setSessionHeader(headers, token);
-  const res = await fetch(`${BASE}/api/auth/ws-ticket`, {
+  const controller = new AbortController();
+  let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
+  const timeoutError = new Error("Timed out while requesting a WebSocket auth ticket");
+  const request = fetch(`${BASE}/api/auth/ws-ticket`, {
     method: "POST",
     headers,
     credentials: "include",
+    signal: controller.signal,
+  }).then(async (res) => {
+    if (!res.ok) {
+      throw new Error(`/api/auth/ws-ticket: HTTP ${res.status}`);
+    }
+    return await res.json() as { ticket: string; ttl_seconds: number };
   });
-  if (!res.ok) {
-    throw new Error(`/api/auth/ws-ticket: HTTP ${res.status}`);
+  const timeout = new Promise<never>((_, reject) => {
+    timeoutHandle = setTimeout(() => {
+      timedOut = true;
+      reject(timeoutError);
+      controller.abort();
+    }, WS_TICKET_REQUEST_TIMEOUT_MS);
+  });
+
+  try {
+    return await Promise.race([request, timeout]);
+  } catch (error) {
+    if (timedOut) throw timeoutError;
+    throw error;
+  } finally {
+    if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
   }
-  return res.json();
 }
 
 /**

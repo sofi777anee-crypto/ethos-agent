@@ -50,6 +50,7 @@ import { ProfileContext } from "@/contexts/profile-context";
 import { agentLifecycleReducer, initialAgentLifecycle, isAgentTaskActive, type AgentConnectionState, type AgentTaskStatus } from "@/lib/agent-lifecycle";
 import { disconnectGitHub, getGitHubConnectionStatus, getGitHubRepositories, startGitHubOAuth, type GitHubRepository } from "@/lib/github-connections";
 import { fileKind, formatFileSize, isPreviewablePath, recoveryHint, toolResultFailed, toolResultSummary, type ToolActivity } from "@/lib/bubble-chat-utils";
+import { resumeOrCreateBubbleChatSession } from "@/lib/bubble-chat-session";
 import type { ChatMessage, PreviewState as SharedPreviewState } from "@/lib/bubble-chat-types";
 import { BubbleMessage } from "@/components/BubbleMessage";
 import { AgentDetailPanel } from "@/components/AgentDetailPanel";
@@ -708,6 +709,11 @@ export default function BubbleChatPage() {
   const [modePickerOpen, setModePickerOpen] = useState(false);
   const [flexDialogOpen, setFlexDialogOpen] = useState(false);
   const [intentRouting, setIntentRouting] = useState(false);
+  const intentRoutingRef = useRef(false);
+  const updateIntentRouting = (routing: boolean) => {
+    intentRoutingRef.current = routing;
+    setIntentRouting(routing);
+  };
   const modeButtonRef = useRef<HTMLButtonElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -912,22 +918,40 @@ export default function BubbleChatPage() {
     let cancelled = false;
     const on = <P extends EventPayload>(type: string, handler: (event: GatewayEvent<P>) => void) => gateway.on<P>(type, (event) => { if (!cancelled && isEventForSession(event, sessionIdRef.current)) handler(event); });
     const sessionIdRef = { current: null as string | null };
+    let startupRetryTimer: number | null = null;
+    let startupRetryAttempt = 0;
+    let initializeGateway: () => Promise<void> = async () => {};
+    const retryInitialization = () => {
+      if (cancelled || sessionIdRef.current || startupRetryTimer !== null) return;
+      setConnection("connecting");
+      setError(null);
+      const delay = Math.min(1_000 * 2 ** Math.min(startupRetryAttempt, 5), 30_000);
+      startupRetryAttempt += 1;
+      startupRetryTimer = window.setTimeout(() => {
+        startupRetryTimer = null;
+        void initializeGateway().catch(() => retryInitialization());
+      }, delay);
+    };
 
     const offState = gateway.onState((state) => {
+      if (cancelled) return;
       if (state === "open") {
+        if (startupRetryTimer !== null) {
+          clearTimeout(startupRetryTimer);
+          startupRetryTimer = null;
+        }
+        startupRetryAttempt = 0;
         setConnection("ready");
         setLastConnectedAt(Date.now());
         setReconnectBusy(false);
         // A brief ticket/WebSocket hiccup during startup is not an actionable
         // chat error. Clear that transient banner once the first session opens.
         if (!sessionIdRef.current) setError(null);
-      } else if (state === "error") {
+      } else if (state === "error" || state === "closed") {
         setReconnectBusy(false);
-        // Do not flash a frightening disconnect banner before session.create /
-        // session.resume has completed. The connection promise below still
-        // records a real failure and the retry action remains available.
+        // Startup failures are retried below with a fresh auth ticket.
         if (sessionIdRef.current) setConnection("error");
-        else setConnection("connecting");
+        else retryInitialization();
       }
     });
     const offError = on<EventPayload>("error", (event) => {
@@ -1279,27 +1303,27 @@ export default function BubbleChatPage() {
     const offSudo = on<EventPayload>("sudo.request", makeBlockingPrompt("sudo"));
     const offSecret = on<EventPayload>("secret.request", makeBlockingPrompt("secret"));
 
-    void gateway.connect().then(async () => {
+    initializeGateway = async () => {
+      await gateway.connect();
       if (cancelled) return;
       setActiveGateway(gateway);
       let storedSessionId: string | null = null;
       try { storedSessionId = window.localStorage.getItem("ethos.bubbles.session"); } catch { /* storage may be unavailable */ }
-      let response: SessionCreateResponse;
       const requestedSessionId = newTaskParam ? null : (resumeParam || storedSessionId);
-      if (requestedSessionId) {
-        try {
-          response = await gateway.request<SessionCreateResponse>("session.resume", { session_id: requestedSessionId, profile: scopedProfile || "default", defer_history: false });
-        } catch (reason) {
-          if (requestedSessionId) throw reason;
-          response = await gateway.request<SessionCreateResponse>("session.create", { source: "web-bubbles", close_on_disconnect: true, profile: scopedProfile || "default" });
-        }
-      } else {
-        response = await gateway.request<SessionCreateResponse>("session.create", { source: "web-bubbles", close_on_disconnect: true, profile: scopedProfile || "default" });
-      }
+      const sessionBootstrap = await resumeOrCreateBubbleChatSession<SessionCreateResponse>(gateway, {
+        requestedSessionId,
+        profile: scopedProfile || "default",
+        fallbackOnMissingStoredSession: Boolean(storedSessionId) && !resumeParam && !newTaskParam,
+      });
+      const response = sessionBootstrap.response;
+      const resumedSessionId = sessionBootstrap.resumedSessionId;
       if (cancelled) return;
       const id = response.session_id || null;
+      if (!id) throw new Error("Gateway session bootstrap returned no session id");
       sessionIdRef.current = id;
       setSessionId(id);
+      setConnection("ready");
+      startupRetryAttempt = 0;
       const savedCheckpoint = id ? readCheckpoint(id) : null;
       setCheckpoint(savedCheckpoint);
       setResumableTask(Boolean(savedCheckpoint));
@@ -1322,7 +1346,7 @@ export default function BubbleChatPage() {
         savedMode,
         reportedEffort: response.info?.reasoning_effort,
         preferredMode,
-        isResuming: Boolean(requestedSessionId),
+        isResuming: Boolean(resumedSessionId),
       });
       updateAgentMode(modeResolution.mode);
       updateFlexActive(id ? readSessionFlexActive(id) : false);
@@ -1340,9 +1364,9 @@ export default function BubbleChatPage() {
       const hasVisibleHistory = historySource.some((item) =>
         (item.role === "user" || item.role === "assistant") && sessionMessageText(item).trim(),
       );
-      if (requestedSessionId && !hasVisibleHistory) {
+      if (resumedSessionId && !hasVisibleHistory) {
         try {
-          const stored = await api.getSessionMessages(requestedSessionId, scopedProfile || "default");
+          const stored = await api.getSessionMessages(resumedSessionId, scopedProfile || "default");
           historySource = stored.messages;
         } catch {
           // Older server builds may not expose the REST fallback.
@@ -1360,9 +1384,9 @@ export default function BubbleChatPage() {
           progress: [],
         }));
       let restoredHistory = history;
-      if (requestedSessionId && !history.some((message) => (message.tools ?? []).length > 0 || (message.progress ?? []).length > 0)) {
+      if (resumedSessionId && !history.some((message) => (message.tools ?? []).length > 0 || (message.progress ?? []).length > 0)) {
         try {
-          const cached = JSON.parse(window.localStorage.getItem(`ethos.bubbles.history.${requestedSessionId}`) || "null");
+          const cached = JSON.parse(window.localStorage.getItem(`ethos.bubbles.history.${resumedSessionId}`) || "null");
           if (Array.isArray(cached) && cached.some((message) => (Array.isArray(message?.tools) && message.tools.length > 0) || (Array.isArray(message?.progress) && message.progress.length > 0))) {
             restoredHistory = cached
               .filter((message) => message && (message.role === "user" || message.role === "assistant"))
@@ -1394,19 +1418,21 @@ export default function BubbleChatPage() {
           })
           .catch(() => { /* local history remains available */ });
       }
-    }).catch((reason: unknown) => {
-      if (!cancelled) {
-        const detail = reason instanceof Error ? reason.message : textOf(reason);
-        // Initial connection failures are kept quiet until a session exists;
-        // this prevents a transient startup race from looking like a chat
-        // failure. A user can still retry from a real post-session failure.
-        setConnection("connecting");
-        if (sessionIdRef.current) setError({ message: detail || "تعذر الاتصال بـ Ethos حاليًا." });
-        else setError(null);
-      }
+    };
+    void initializeGateway().catch(() => {
+      if (!cancelled && !sessionIdRef.current) retryInitialization();
     });
 
-    return () => { cancelled = true; toolStartTimersRef.current.forEach(clearTimeout); toolStartTimersRef.current = []; offState(); offError(); offStart(); offDelta(); offComplete(); offStatus(); offReasoning(); offInterim(); offToolStart(); offToolComplete(); offBrowserStreamStatus(); offBrowserStreamMetadata(); offBrowserStreamFrame(); offBrowserStreamAction(); offBackground(); offInfo(); offApproval(); offClarify(); offSudo(); offSecret(); gateway.close(); gatewayRef.current = null; setActiveGateway(null); };
+    return () => {
+      cancelled = true;
+      if (startupRetryTimer !== null) clearTimeout(startupRetryTimer);
+      toolStartTimersRef.current.forEach(clearTimeout);
+      toolStartTimersRef.current = [];
+      offState(); offError(); offStart(); offDelta(); offComplete(); offStatus(); offReasoning(); offInterim(); offToolStart(); offToolComplete(); offBrowserStreamStatus(); offBrowserStreamMetadata(); offBrowserStreamFrame(); offBrowserStreamAction(); offBackground(); offInfo(); offApproval(); offClarify(); offSudo(); offSecret();
+      gateway.close();
+      gatewayRef.current = null;
+      setActiveGateway(null);
+    };
   }, [newTaskParam, resumeParam, scopedProfile, updateAssistant, updateAgentMode, updateFlexActive, autoRepair, persistCheckpoint, readCheckpoint, setConnection, setTaskStatus, startTask]);
 
   useEffect(() => {
@@ -1583,18 +1609,19 @@ export default function BubbleChatPage() {
       : message));
   }
 
-  async function runWebsiteBuilderRequest(instruction: string) {
+  async function runWebsiteBuilderRequest(instruction: string, userBubbleAlreadyVisible = false) {
     if (websiteBusy || runtimeQuestion || !instruction.trim()) return;
     const createNewProject = !websiteProject;
     const userId = `website-user-${Date.now()}`;
     const assistantId = `website-assistant-${Date.now()}`;
+    const userMessage: ChatMessage = { id: userId, role: "user", content: instruction, time: nowLabel(), status: "complete" };
+    const assistantMessage: ChatMessage = { id: assistantId, role: "assistant", content: "", time: nowLabel(), status: "streaming" };
     setWebsiteBusy("refresh");
     setWebsiteProgress("يبدأ الوكيل تنفيذ طلبك…");
     setError(null);
-    setMessages((current) => [...current,
-      { id: userId, role: "user", content: instruction, time: nowLabel(), status: "complete" },
-      { id: assistantId, role: "assistant", content: "", time: nowLabel(), status: "streaming" },
-    ]);
+    setMessages((current) => userBubbleAlreadyVisible
+      ? [...current, assistantMessage]
+      : [...current, userMessage, assistantMessage]);
     try {
       if (await createRuntimeQuestion("website", instruction, assistantId, createNewProject)) return;
       await executeWebsiteBuilderRequest(instruction, createNewProject, assistantId);
@@ -1728,16 +1755,17 @@ export default function BubbleChatPage() {
       : message));
   }
 
-  async function runApkBuilderRequest(instruction: string) {
+  async function runApkBuilderRequest(instruction: string, userBubbleAlreadyVisible = false) {
     if (apkBusy || runtimeQuestion || !instruction.trim()) return;
     const userId = `apk-user-${Date.now()}`;
     const assistantId = `apk-assistant-${Date.now()}`;
+    const userMessage: ChatMessage = { id: userId, role: "user", content: instruction, time: nowLabel(), status: "complete" };
+    const assistantMessage: ChatMessage = { id: assistantId, role: "assistant", content: "", time: nowLabel(), status: "streaming" };
     setApkBusy(true);
     setError(null);
-    setMessages((current) => [...current,
-      { id: userId, role: "user", content: instruction, time: nowLabel(), status: "complete" },
-      { id: assistantId, role: "assistant", content: "", time: nowLabel(), status: "streaming" },
-    ]);
+    setMessages((current) => userBubbleAlreadyVisible
+      ? [...current, assistantMessage]
+      : [...current, userMessage, assistantMessage]);
     try {
       if (await createRuntimeQuestion("android_app", instruction, assistantId)) return;
       await executeApkBuilderRequest(instruction, assistantId);
@@ -1847,16 +1875,17 @@ export default function BubbleChatPage() {
     setVoiceListening(true);
     recognition.start();
   }
-  async function runAgentBuilderRequest(instruction: string) {
+  async function runAgentBuilderRequest(instruction: string, userBubbleAlreadyVisible = false) {
     if (agentBusy || !instruction.trim()) return;
     const userId = `agent-user-${Date.now()}`;
     const assistantId = `agent-assistant-${Date.now()}`;
+    const userMessage: ChatMessage = { id: userId, role: "user", content: instruction, time: nowLabel(), status: "complete" };
+    const assistantMessage: ChatMessage = { id: assistantId, role: "assistant", content: "سأحوّل طلبك إلى وكيل مخصص، ثم أشغله وأختبره باستخدام اعتماد متاح في بيئة التشغيل إن وُجد.", time: nowLabel(), status: "streaming" };
     setAgentBusy(true);
     setError(null);
-    setMessages((current) => [...current,
-      { id: userId, role: "user", content: instruction, time: nowLabel(), status: "complete" },
-      { id: assistantId, role: "assistant", content: "سأحوّل طلبك إلى وكيل مخصص، ثم أشغله وأختبره باستخدام اعتماد متاح في بيئة التشغيل إن وُجد.", time: nowLabel(), status: "streaming" },
-    ]);
+    setMessages((current) => userBubbleAlreadyVisible
+      ? [...current, assistantMessage]
+      : [...current, userMessage, assistantMessage]);
     try {
       const created = await agentProjectsApi.create(instruction);
       setAgentProject(created);
@@ -1894,7 +1923,6 @@ export default function BubbleChatPage() {
     } else {
       setMessages((current) => [...current, { id: `video-blocked-${Date.now()}`, role: "assistant", content: blocker, time: nowLabel(), status: "error" }]);
     }
-    setDraft("");
     setTaskStatus("failed");
     setStatusText(blocker);
     setError({ message: blocker });
@@ -2058,6 +2086,7 @@ export default function BubbleChatPage() {
   }
 
   async function sendMessage(textOverride?: string, options: { suppressUserBubble?: boolean; isAutoRetry?: boolean; isResume?: boolean; recoveryHint?: string } = {}) {
+    if (intentRoutingRef.current) return;
     const text = (textOverride ?? draft).trim();
     if (!textOverride) {
       const setup = inferChatSetup(text);
@@ -2069,12 +2098,21 @@ export default function BubbleChatPage() {
     }
     const gateway = gatewayRef.current;
     if ((!text && attachments.length === 0) || !gateway || !sessionId) return;
-    setIntentRouting(true);
+    const visibleText = `${text}${attachments.length > 0 && !text ? "Please inspect the attached file(s)." : ""}${attachments.length > 0 ? `\n\nAttached: ${attachments.map((attachment) => attachment.name).join(", ")}` : ""}`.trim();
+    const optimisticUserMessageId = options.suppressUserBubble ? null : `user-${Date.now()}`;
+    stickToBottomRef.current = true;
+    if (optimisticUserMessageId) {
+      autoRetryCountRef.current = 0;
+      setMessages((current) => [...current, { id: optimisticUserMessageId, role: "user", content: visibleText, time: nowLabel(), status: "complete" }]);
+    }
+    if (!textOverride) setDraft("");
+    updateIntentRouting(true);
+    setError(null);
     const restrictedVideoMode = videoExecutionIsRestricted(agentModeRef.current, flexActiveRef.current);
     if (options.isResume && checkpoint?.videoPipeline && restrictedVideoMode) {
       const resumeIntent: TaskIntent = { route: "video", confidence: 1, intent_kind: "action", goal: text, capabilities: [], pipeline: checkpoint.videoPipeline, execution_mode: "execute", clarification_question: "" };
       reportVideoBlocker(text, videoExecutionBlocker(agentModeRef.current, flexActiveRef.current), resumeIntent, true, "mode_restricted");
-      setIntentRouting(false);
+      updateIntentRouting(false);
       return;
     }
     let turnIntent: TaskIntent = { route: "chat", confidence: 0, intent_kind: "ambiguous", goal: "", capabilities: [], pipeline: "auto", execution_mode: "plan_only", clarification_question: "" };
@@ -2087,8 +2125,8 @@ export default function BubbleChatPage() {
       const blockedIntent = turnIntent.route === "video"
         ? turnIntent
         : { route: "video" as const, confidence: 1, intent_kind: "action" as const, goal: text, capabilities: [], pipeline: "auto", execution_mode: "execute" as const, clarification_question: "" };
-      reportVideoBlocker(text, videoExecutionBlocker(agentModeRef.current, flexActiveRef.current), blockedIntent, options.suppressUserBubble, "mode_restricted");
-      setIntentRouting(false);
+      reportVideoBlocker(text, videoExecutionBlocker(agentModeRef.current, flexActiveRef.current), blockedIntent, options.suppressUserBubble || optimisticUserMessageId !== null, "mode_restricted");
+      updateIntentRouting(false);
       return;
     }
     if (options.isResume && checkpoint?.videoPipeline && !videoProductionInstructionRef.current) {
@@ -2102,30 +2140,23 @@ export default function BubbleChatPage() {
       videoExecutionRequestedRef.current = false;
       const intent = turnIntent;
       if (intent.confidence >= 0.65 && intent.route === "clarify" && intent.clarification_question.trim()) {
-        setIntentRouting(false);
-        setDraft("");
-        setMessages((current) => [...current,
-          { id: `user-${Date.now()}`, role: "user", content: text, time: nowLabel(), status: "complete" },
-          { id: `clarify-${Date.now()}`, role: "assistant", content: intent.clarification_question, time: nowLabel(), status: "complete" },
-        ]);
+        updateIntentRouting(false);
+        setMessages((current) => [...current, { id: `clarify-${Date.now()}`, role: "assistant", content: intent.clarification_question, time: nowLabel(), status: "complete" }]);
         return;
       }
       if (intent.confidence >= 0.65 && intentAllowsExecution(intent) && intent.route === "agent") {
-        setIntentRouting(false);
-        setDraft("");
-        void runAgentBuilderRequest(text);
+        updateIntentRouting(false);
+        void runAgentBuilderRequest(text, optimisticUserMessageId !== null);
         return;
       }
       if (intent.confidence >= 0.65 && intentAllowsExecution(intent) && intent.route === "apk") {
-        setIntentRouting(false);
-        setDraft("");
-        void runApkBuilderRequest(text);
+        updateIntentRouting(false);
+        void runApkBuilderRequest(text, optimisticUserMessageId !== null);
         return;
       }
       if (intent.confidence >= 0.65 && intentAllowsExecution(intent) && intent.route === "website") {
-        setIntentRouting(false);
-        setDraft("");
-        void runWebsiteBuilderRequest(text);
+        updateIntentRouting(false);
+        void runWebsiteBuilderRequest(text, optimisticUserMessageId !== null);
         return;
       }
       if (intent.confidence >= 0.65 && intent.route === "video") {
@@ -2136,8 +2167,8 @@ export default function BubbleChatPage() {
         } else {
           const readiness = await inspectVideoReadiness(gateway, sessionId, intent);
           if (readiness.blocker) {
-            reportVideoBlocker(text, readiness.blocker, intent, options.suppressUserBubble, readiness.preflight?.status || "unavailable");
-            setIntentRouting(false);
+            reportVideoBlocker(text, readiness.blocker, intent, options.suppressUserBubble || optimisticUserMessageId !== null, readiness.preflight?.status || "unavailable");
+            updateIntentRouting(false);
             return;
           }
           const preflight = readiness.preflight!;
@@ -2152,6 +2183,7 @@ export default function BubbleChatPage() {
       const readiness = await inspectVideoReadiness(gateway, sessionId, resumeIntent);
       if (readiness.blocker) {
         reportVideoBlocker(text, readiness.blocker, resumeIntent, true, readiness.preflight?.status || "unavailable");
+        updateIntentRouting(false);
         return;
       }
       if (readiness.preflight) {
@@ -2159,30 +2191,24 @@ export default function BubbleChatPage() {
         videoProductionInstructionRef.current = buildOpenMontageVideoInstruction(resumeIntent, readiness.preflight);
       }
     }
-    setIntentRouting(false);
+    updateIntentRouting(false);
     pendingToolDescriptionRef.current = null;
     const turnExecutionMode = options.isResume || attachments.length > 0 ? "execute" : executionModeForTurn(turnIntent);
     const executionTask = videoExecutionRequestedRef.current || turnExecutionMode === "execute" || attachments.length > 0;
     casualRequestRef.current = !executionTask;
     startTask();
-    setError(null);
     const attachmentContext = attachments.length > 0
       ? `\n\nAttached files (already uploaded and available to inspect):\n${attachments.map((attachment) => `- ${attachment.path}`).join("\n")}`
       : "";
-    const visibleText = `${text}${attachments.length > 0 && !text ? "Please inspect the attached file(s)." : ""}${attachments.length > 0 ? `\n\nAttached: ${attachments.map((attachment) => attachment.name).join(", ")}` : ""}`.trim();
-    stickToBottomRef.current = true;
     assistantIdRef.current = null;
     assistantContentRef.current = "";
     if (!options.suppressUserBubble) {
-      autoRetryCountRef.current = 0;
-      setMessages((current) => [...current, { id: `user-${Date.now()}`, role: "user", content: visibleText, time: nowLabel(), status: "complete" }]);
       persistCheckpoint(sessionId, { text: visibleText, startedAt: Date.now(), updatedAt: Date.now(), autoRepair, retryCount: 0, status: "running", videoPipeline: videoWorkflowRef.current?.pipeline, videoStage: videoWorkflowRef.current?.stage, videoPreflightStatus: videoWorkflowRef.current?.preflightStatus, videoQaStatus: videoWorkflowRef.current ? "pending" : undefined });
     } else {
       const current = readCheckpoint(sessionId);
       if (current) persistCheckpoint(sessionId, { ...current, updatedAt: Date.now(), retryCount: autoRetryCountRef.current, status: "running" });
     }
     lastRequestRef.current = { text: visibleText, attachmentContext };
-    if (!textOverride) setDraft("");
     try {
       // A REST upload can succeed while the long-lived gateway socket has
       // briefly dropped. Reconnect before submitting so an attachment never
@@ -2469,10 +2495,16 @@ export default function BubbleChatPage() {
 <button type="button" role="menuitem" onClick={() => { setDetailsOpen((value) => !value); setActionsOpen(false); }} aria-pressed={detailsOpen} aria-label="Agent activity" title="Agent activity"><PanelRight className="h-4 w-4" />Agent activity</button>
 <button type="button" role="menuitem" onClick={() => { setChatSetup({ kind: "integration", service: "", task: "", timing: "" }); setActionsOpen(false); }} aria-label="Add a file or integration" title="Add a file or integration"><Plus className="h-4 w-4" /><span>Add a file or integration</span></button>
 </div>}
-</div></div><span className="ethos-send-hint">Enter to send · Shift+Enter for newline</span><button type="button" className={cn("ethos-voice-action", voiceListening && "is-listening")} aria-label={voiceListening ? "Stop voice input" : "Voice input"} title={voiceListening ? "Stop voice input" : "Voice input"} onClick={toggleVoiceInput}><Mic className="h-4 w-4" /></button>{turnRunning ? <div className="flex items-center gap-1"><Button size="icon" className="ethos-send ethos-stop-send" onClick={pauseTask} disabled={stopPending || taskStatus === "paused"} aria-label="Pause task" title={stopPending ? "Stopping task…" : "Pause task"}><Pause className="h-4 w-4" /></Button><Button size="icon" className="ethos-send border border-red-200 text-red-600 hover:bg-red-50" onClick={cancelTask} disabled={stopPending || taskStatus === "stopped" || taskStatus === "paused"} aria-label="Cancel task permanently" title="Cancel task permanently"><X className="h-4 w-4" /></Button></div> : <Button size="icon" className="ethos-send" disabled={!canSend} onClick={() => void sendMessage()} aria-label="Send message" title="Send message"><ArrowUp className="h-4 w-4" /></Button>}</div></div><p id="ethos-composer-help" className="ethos-disclaimer">Enter to send, Shift+Enter for a new line. You can also drag files into the box. Ethos can make mistakes. Review important actions before approving important actions.</p><div className="ethos-composer-context"><button type="button" onClick={() => setDraft("Use cloud files ")}><Cloud aria-hidden="true" />Cloud</button><button type="button" onClick={() => setDraft("Choose project: ")}><FolderOpen aria-hidden="true" />Choose project</button></div></div>
-        </section>
-      </main>
-      {preview && previewOpen && <PreviewPanel preview={preview} width={previewWidth} onWidthChange={setPreviewWidth} onClose={() => setPreviewOpen(false)} />}
+</div></div>
+<span className="ethos-send-hint">Enter to send · Shift+Enter for newline</span>
+<button type="button" className={cn("ethos-voice-action", voiceListening && "is-listening")} aria-label={voiceListening ? "Stop voice input" : "Voice input"} title={voiceListening ? "Stop voice input" : "Voice input"} onClick={toggleVoiceInput}><Mic className="h-4 w-4" /></button>
+{turnRunning ? <div className="flex items-center gap-1"><Button size="icon" className="ethos-send ethos-stop-send" onClick={pauseTask} disabled={stopPending || taskStatus === "paused"} aria-label="Pause task" title={stopPending ? "Stopping task…" : "Pause task"}><Pause className="h-4 w-4" /></Button><Button size="icon" className="ethos-send border border-red-200 text-red-600 hover:bg-red-50" onClick={cancelTask} disabled={stopPending || taskStatus === "stopped" || taskStatus === "paused"} aria-label="Cancel task permanently" title="Cancel task permanently"><X className="h-4 w-4" /></Button></div> : <Button size="icon" className="ethos-send" disabled={!canSend || intentRouting} onClick={() => void sendMessage()} aria-busy={intentRouting} aria-label={intentRouting ? "Preparing request" : "Send message"} title={intentRouting ? "Preparing your request…" : "Send message"}>{intentRouting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" />}</Button>}
+</div></div>
+<p id="ethos-composer-help" className="ethos-disclaimer">Enter to send, Shift+Enter for a new line. You can also drag files into the box. Ethos can make mistakes. Review important actions before approving important actions.</p>
+<div className="ethos-composer-context"><button type="button" onClick={() => setDraft("Use cloud files ")}><Cloud aria-hidden="true" />Cloud</button><button type="button" onClick={() => setDraft("Choose project: ")}><FolderOpen aria-hidden="true" />Choose project</button></div></div>
+</section>
+</main>
+{preview && previewOpen && <PreviewPanel preview={preview} width={previewWidth} onWidthChange={setPreviewWidth} onClose={() => setPreviewOpen(false)} />}
       {detailsOpen && <AgentDetailPanel messages={messages} mode={agentMode} cwd={cwd} statusText={statusText} onClose={() => setDetailsOpen(false)} />}
       {modePickerOpen && <AgentModePicker anchor={modeButtonRef} currentMode={agentMode} flexActive={flexActive} disabled={turnRunning || intentRouting} onClose={() => setModePickerOpen(false)} onSelect={selectAgentMode} onOpenFlex={() => { setModePickerOpen(false); setFlexDialogOpen(true); }} />}
       {flexDialogOpen && activeGateway && sessionId && <FlexBetaDialog gw={activeGateway} sessionId={sessionId} flexActive={flexActive} onClose={() => setFlexDialogOpen(false)} onApplied={markFlexApplied} onResetFlex={resetFlexRuntime} />}
