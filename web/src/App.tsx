@@ -27,6 +27,7 @@ import {
   Boxes,
   Clock,
   Code,
+  CreditCard,
   Cpu,
   Database,
   Download,
@@ -127,6 +128,7 @@ const BUILTIN_NAV_REST: NavItem[] = [
   { path: "/cron", label: "Scheduled", icon: Clock },
   { path: "/tasks", label: "Tasks", icon: Activity },
   { path: "/files", label: "Library", icon: LibraryBig },
+  { path: "/subscription", label: "Subscription", icon: CreditCard },
 ];
 
   const ICON_MAP: Record<string, ComponentType<{ className?: string; strokeWidth?: number }>> = {

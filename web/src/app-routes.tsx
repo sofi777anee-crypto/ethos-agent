@@ -16,6 +16,7 @@ const SkillsPage = lazy(() => import("@/pages/SkillsPage"));
 const PluginsPage = lazy(() => import("@/pages/PluginsPage"));
 const ChannelsPage = lazy(() => import("@/pages/ChannelsPage"));
 const BubbleChatPage = lazy(() => import("@/pages/BubbleChatPage"));
+const SubscriptionPage = lazy(() => import("@/pages/SubscriptionPage"));
 
 function RootRedirect() {
   return <Navigate to="/chat-bubbles" replace />;
@@ -37,6 +38,7 @@ export const BUILTIN_ROUTES_CORE: Record<string, ComponentType> = {
   "/profiles": ProfilesPage,
   "/profiles/new": ProfileBuilderPage,
   "/docs": DocsPage,
+  "/subscription": SubscriptionPage,
   "/chat-bubbles": BubbleChatPage,
 };
 

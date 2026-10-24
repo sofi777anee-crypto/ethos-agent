@@ -1091,6 +1091,7 @@ from ethos_cli.web_routers import (  # noqa: E402
     dashboard_ui as _dashboard_ui_routes,
     ethos_code_runtime as _ethos_code_runtime_routes,
     ethos_video_runtime as _ethos_video_runtime_routes,
+    subscriptions as _subscriptions_routes,
 )
 
 app.include_router(_files_routes.router)
@@ -1128,6 +1129,7 @@ app.include_router(_chat_ws_routes.router)
 app.include_router(_dashboard_ui_routes.router)
 app.include_router(_ethos_code_runtime_routes.router)
 app.include_router(_ethos_video_runtime_routes.router)
+app.include_router(_subscriptions_routes.router)
 
 # Plugin API routes and the dashboard auth routes (/login, /auth/*, /api/auth/*)
 # mount before the SPA catch-all so /{full_path:path} doesn't swallow them. Auth

@@ -365,6 +365,14 @@ export const api = {
     fetchJSON<AuthMeResponse>("/api/auth/me", undefined, {
       allowUnauthorized: true,
     }),
+  getSubscriptionPlans: () => fetchJSON<SubscriptionPlansResponse>("/api/subscription/plans"),
+  getSubscriptionState: () => fetchJSON<SubscriptionStateResponse>("/api/subscription/state"),
+  activateSubscription: (plan: "free" | "pro") =>
+    fetchJSON<SubscriptionStateResponse>("/api/subscription/activate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plan }),
+    }),
   logout: () =>
     fetch(`${BASE}/auth/logout`, {
       method: "POST",
@@ -1353,6 +1361,39 @@ export interface AuthMeResponse {
   org_id: string;
   provider: string;
   expires_at: number;
+}
+
+export interface SubscriptionPlan {
+  id: "free" | "pro";
+  name: string;
+  description: string;
+  features: string[];
+  limits: Record<string, number>;
+  payment_required: boolean;
+}
+
+export interface SubscriptionPlansResponse {
+  plans: SubscriptionPlan[];
+  payment_provider: string | null;
+  payment_available: boolean;
+}
+
+export interface SubscriptionStateResponse {
+  subject_id: string;
+  subject_type: "user" | "install";
+  plan: "free" | "pro";
+  status: string;
+  source: string;
+  provider: string | null;
+  current_period_start: number | null;
+  current_period_end: number | null;
+  updated_at: number;
+  features: string[];
+  limits: Record<string, number>;
+  usage: Record<string, number>;
+  payment_configured: boolean;
+  payment_note: string;
+  notice?: string;
 }
 
 export interface ActionResponse {

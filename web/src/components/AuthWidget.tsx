@@ -127,9 +127,9 @@ export function AuthWidget({ className }: AuthWidgetProps) {
           <div className="ethos-account-plan">
             <div className="ethos-account-plan-row">
               <strong>Free</strong>
-              <button type="button" onClick={() => setOpen(false)} className="ethos-account-upgrade">
+              <a href="/subscription" onClick={() => setOpen(false)} className="ethos-account-upgrade">
                 Upgrade
-              </button>
+              </a>
             </div>
             <button type="button" className="ethos-account-credits" onClick={() => setOpen(false)}>
               <Sparkles className="h-4 w-4" aria-hidden="true" />
