@@ -69,6 +69,7 @@ export default function SubscriptionPage() {
               <div className="mt-5 space-y-1 border-t border-border pt-4 text-xs text-muted-foreground">
                 <div className="flex justify-between"><span>Agent requests / month</span><strong>{formatLimit(plan.limits.agent_requests_month)}</strong></div>
                 <div className="flex justify-between"><span>Scheduled jobs</span><strong>{formatLimit(plan.limits.scheduled_jobs)}</strong></div>
+                {selected && <div className="flex justify-between font-medium text-foreground"><span>Available requests</span><strong>{formatLimit(Math.max(0, (state.limits.agent_requests_month ?? plan.limits.agent_requests_month ?? 0) - (state.usage.agent_requests_month ?? 0)))}</strong></div>}
               </div>
               <Button className="mt-6 w-full !font-sans !tracking-normal" disabled={busy || selected} onClick={() => void changePlan(plan.id)}>
                 {selected ? "Current plan" : plan.id === "pro" ? "Enable Pro (test grant)" : "Use Free"}
