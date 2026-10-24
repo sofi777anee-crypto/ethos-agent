@@ -1,7 +1,8 @@
 /** Authenticated user identity and account menu for the sidebar. */
 
 import { useEffect, useRef, useState } from "react";
-import { api, type AuthMeResponse } from "@/lib/api";
+import { api, type AuthMeResponse, type SubscriptionStateResponse } from "@/lib/api";
+import { getSubscriptionDisplay } from "@/lib/subscription-display";
 import { cn } from "@/lib/utils";
 import {
   Bell,
@@ -39,6 +40,8 @@ export function AuthWidget({ className }: AuthWidgetProps) {
   const [me, setMe] = useState<AuthMeResponse | null>(null);
   const [hidden, setHidden] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [subscriptionState, setSubscriptionState] = useState<SubscriptionStateResponse | null>(null);
+  const [subscriptionStatusReady, setSubscriptionStatusReady] = useState(false);
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -66,6 +69,25 @@ export function AuthWidget({ className }: AuthWidgetProps) {
       cancelled = true;
     };
   }, [gated]);
+
+  useEffect(() => {
+    if (!gated || !me) return;
+    let cancelled = false;
+    void api
+      .getSubscriptionState()
+      .then((state) => {
+        if (!cancelled) setSubscriptionState(state);
+      })
+      .catch(() => {
+        if (!cancelled) setSubscriptionState(null);
+      })
+      .finally(() => {
+        if (!cancelled) setSubscriptionStatusReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [gated, me]);
 
   useEffect(() => {
     if (!open) return;
@@ -103,6 +125,7 @@ export function AuthWidget({ className }: AuthWidgetProps) {
 
   const label = me.display_name || me.email || truncateUserId(me.user_id);
   const providerLabel = me.provider || "Ethos";
+  const planDisplay = getSubscriptionDisplay(subscriptionState, subscriptionStatusReady);
 
   const handleLogout = () => {
     setOpen(false);
@@ -126,9 +149,11 @@ export function AuthWidget({ className }: AuthWidgetProps) {
 
           <div className="ethos-account-plan">
             <div className="ethos-account-plan-row">
-              <strong>Free</strong>
+              <strong className={`is-${planDisplay.tone}`} title={planDisplay.title}>
+                {planDisplay.accountLabel}
+              </strong>
               <a href="/subscription" onClick={() => setOpen(false)} className="ethos-account-upgrade">
-                Upgrade
+                {planDisplay.actionLabel}
               </a>
             </div>
             <button type="button" className="ethos-account-credits" onClick={() => setOpen(false)}>

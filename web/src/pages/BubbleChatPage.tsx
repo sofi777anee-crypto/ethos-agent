@@ -31,7 +31,8 @@ import { Button } from "@nous-research/ui/ui/components/button";
 import { useSearchParams } from "react-router";
 import { cn } from "@/lib/utils";
 import { GatewayClient, type GatewayEvent } from "@/lib/gatewayClient";
-import { api, authedFetch, fetchJSON, type SessionInfo } from "@/lib/api";
+import { api, authedFetch, fetchJSON, type SessionInfo, type SubscriptionStateResponse } from "@/lib/api";
+import { getSubscriptionDisplay } from "@/lib/subscription-display";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { friendlyError, isTechnicalProviderError, type UserFacingError } from "@/lib/user-facing-errors";
 import { safeMarkdownUrl } from "@/lib/security";
@@ -650,6 +651,24 @@ export function AgentProjectResultCard({ project }: { project: AgentProject }) {
 export default function BubbleChatPage() {
   const [searchParams] = useSearchParams();
   const { profile: scopedProfile } = useContext(ProfileContext);
+  const [subscriptionState, setSubscriptionState] = useState<SubscriptionStateResponse | null>(null);
+  const [subscriptionStatusReady, setSubscriptionStatusReady] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void api
+      .getSubscriptionState()
+      .then((state) => {
+        if (active) setSubscriptionState(state);
+      })
+      .catch(() => {
+        if (active) setSubscriptionState(null);
+      })
+      .finally(() => {
+        if (active) setSubscriptionStatusReady(true);
+      });
+    return () => { active = false; };
+  }, []);
+  const subscriptionDisplay = getSubscriptionDisplay(subscriptionState, subscriptionStatusReady);
   const resumeParam = searchParams.get("resume");
   const newTaskParam = searchParams.get("new") === "1";
   const draftParam = searchParams.get("draft");
@@ -2428,7 +2447,7 @@ export default function BubbleChatPage() {
               </button>
             </div>
             <div className="ethos-topbar-actions" aria-label="Conversation actions">
-              <div className="ethos-topbar-plan"><span>Free</span><a href="/subscription">Upgrade</a></div>
+              <div className={cn("ethos-topbar-plan", `is-${subscriptionDisplay.tone}`)} role="group" aria-label={subscriptionDisplay.title}><span title={subscriptionDisplay.title}>{subscriptionDisplay.label}</span><a className="ethos-topbar-upgrade" href="/subscription" aria-label={`${subscriptionDisplay.actionLabel} subscription`}>{subscriptionDisplay.actionLabel}</a></div>
               <div className="relative">
                 <button type="button" className={cn("ethos-topbar-sparkle", topbarActionsOpen && "is-active")} onClick={() => setTopbarActionsOpen((value) => !value)} aria-haspopup="menu" aria-expanded={topbarActionsOpen} aria-label="More actions" title="More actions"><Sparkles className="h-4 w-4" /></button>
                 {topbarActionsOpen && <div className="ethos-topbar-menu" role="menu"><button type="button" role="menuitem" onClick={() => { copyConversation(); setTopbarActionsOpen(false); }}>Copy conversation</button><button type="button" role="menuitem" onClick={() => { setSuggestionsVisible((value) => !value); setTopbarActionsOpen(false); }}>{suggestionsVisible ? "Hide suggestions" : "Show suggestions"}</button></div>}
@@ -2439,7 +2458,7 @@ export default function BubbleChatPage() {
             const element = event.currentTarget;
             stickToBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 96;
           }}>
-          {messages.length === 0 ? <div className="ethos-empty-state"><div className="ethos-plan-pill"><span>Free plan</span><a href="/subscription">Upgrade</a></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p>{suggestionsVisible && <><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)} aria-label="Refresh suggestions" title="Refresh suggestions"><RefreshCw className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSuggestionsVisible(false)} aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions">{visibleSuggestions.map((suggestion) => <button type="button" key={suggestion.title} onClick={() => setDraft(suggestion.draft)}><MessageCircle /><strong>{suggestion.title}</strong><span>↗</span></button>)}</div></>}<div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><Archive aria-hidden="true" />Create slides</button><button type="button" onClick={() => setDraft("Build a website ")}><Code2 aria-hidden="true" />Build website</button><button type="button" onClick={() => setSuggestionsVisible(true)}><MoreHorizontal aria-hidden="true" />More</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message) => <BubbleMessage key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} statusText={statusText} renderAssistantContent={(content) => <AssistantContent content={content} />} renderFileOutput={(filePath) => <FileOutputCard filePath={filePath} />} />)}{runtimeQuestion && <div className="mx-auto my-4 w-full max-w-2xl px-2"><AgentQuestionCard question={runtimeQuestion.question} busy={Boolean(websiteBusy || apkBusy)} onSubmit={(choice, thoughts) => void respondToRuntimeQuestion(choice, thoughts)} /></div>}{websiteProject && <WebsiteProjectResultCard project={websiteProject} busy={websiteBusy} progress={websiteProgress} onRefresh={() => void refreshWebsiteProject()} onBuild={() => void buildWebsiteProject()} onPublish={() => void publishWebsiteProject()} onEdit={requestWebsiteEdit} onRetry={() => void retryWebsiteProject()} onPause={() => void pauseWebsiteProject()} onCancel={() => void cancelWebsiteProject()} onResume={() => void resumeWebsiteProject()} onRollback={(version) => void rollbackWebsiteProject(version)} />}{apkProject && <ApkProjectResultCard project={apkProject} busy={apkBusy} onRefresh={() => void refreshApkProject()} onBuild={() => void buildApkProject()} onRelease={() => void releaseApkProject()} onRetry={() => void retryApkProject()} />}{agentProject && <AgentProjectResultCard project={agentProject} />}<div ref={bottomRef} /></div>}
+          {messages.length === 0 ? <div className="ethos-empty-state"><div className={cn("ethos-plan-pill", `is-${subscriptionDisplay.tone}`)}><span>{subscriptionDisplay.accountLabel}</span><a href="/subscription">{subscriptionDisplay.actionLabel}</a></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p>{suggestionsVisible && <><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)} aria-label="Refresh suggestions" title="Refresh suggestions"><RefreshCw className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSuggestionsVisible(false)} aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions">{visibleSuggestions.map((suggestion) => <button type="button" key={suggestion.title} onClick={() => setDraft(suggestion.draft)}><MessageCircle /><strong>{suggestion.title}</strong><span>↗</span></button>)}</div></>}<div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><Archive aria-hidden="true" />Create slides</button><button type="button" onClick={() => setDraft("Build a website ")}><Code2 aria-hidden="true" />Build website</button><button type="button" onClick={() => setSuggestionsVisible(true)}><MoreHorizontal aria-hidden="true" />More</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message) => <BubbleMessage key={message.id} message={message} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} statusText={statusText} renderAssistantContent={(content) => <AssistantContent content={content} />} renderFileOutput={(filePath) => <FileOutputCard filePath={filePath} />} />)}{runtimeQuestion && <div className="mx-auto my-4 w-full max-w-2xl px-2"><AgentQuestionCard question={runtimeQuestion.question} busy={Boolean(websiteBusy || apkBusy)} onSubmit={(choice, thoughts) => void respondToRuntimeQuestion(choice, thoughts)} /></div>}{websiteProject && <WebsiteProjectResultCard project={websiteProject} busy={websiteBusy} progress={websiteProgress} onRefresh={() => void refreshWebsiteProject()} onBuild={() => void buildWebsiteProject()} onPublish={() => void publishWebsiteProject()} onEdit={requestWebsiteEdit} onRetry={() => void retryWebsiteProject()} onPause={() => void pauseWebsiteProject()} onCancel={() => void cancelWebsiteProject()} onResume={() => void resumeWebsiteProject()} onRollback={(version) => void rollbackWebsiteProject(version)} />}{apkProject && <ApkProjectResultCard project={apkProject} busy={apkBusy} onRefresh={() => void refreshApkProject()} onBuild={() => void buildApkProject()} onRelease={() => void releaseApkProject()} onRetry={() => void retryApkProject()} />}{agentProject && <AgentProjectResultCard project={agentProject} />}<div ref={bottomRef} /></div>}
           </div>
           {taskStatus !== "idle" && <div className={cn("ethos-task-state", `is-${taskStatus}`)} role="status" aria-live="polite" dir="ltr"><span className="ethos-task-state-dot" aria-hidden="true" /><strong>{taskStatusLabel(taskStatus)}</strong>{statusText && ["running", "stopping", "paused"].includes(taskStatus) && <span>{statusText}</span>}{(taskStatus === "timeout" || taskStatus === "stopped" || taskStatus === "failed") && <button type="button" onClick={retryLastRequest}>إعادة المحاولة</button>}</div>}
           {approval && (
