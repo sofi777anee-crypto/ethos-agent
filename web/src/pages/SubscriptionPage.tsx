@@ -1,27 +1,136 @@
-import { useEffect, useState } from "react";
-import { Check, CreditCard, ShieldCheck, Sparkles } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import {
+  CalendarDays,
+  ChevronDown,
+  CreditCard,
+  FlaskConical,
+  Globe,
+  Info,
+  Layers,
+  ListChecks,
+  Radar,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import { useNavigate } from "react-router";
 import { Button } from "@nous-research/ui/ui/components/button";
 import { Spinner } from "@nous-research/ui/ui/components/spinner";
-import { api, type SubscriptionPlan, type SubscriptionStateResponse } from "@/lib/api";
+import { api, type SubscriptionStateResponse } from "@/lib/api";
+
+type BillingCycle = "monthly" | "annual";
+type PricingFeature = { label: string; icon: LucideIcon; hint?: string };
+type PricingTier = {
+  id: string;
+  name: string;
+  description: string;
+  monthlyPrice: number;
+  firstMonthPrice?: number;
+  creditsPerMonth: number;
+  features: PricingFeature[];
+};
+
+const pricingTiers: PricingTier[] = [
+  {
+    id: "standard",
+    name: "Standard",
+    description: "Standard monthly usage",
+    monthlyPrice: 20,
+    firstMonthPrice: 10,
+    creditsPerMonth: 4_000,
+    features: [
+      { label: "300 refresh credits every day", icon: RefreshCw, hint: "Daily refresh credits included with the plan." },
+      { label: "4,000 credits per month", icon: Sparkles, hint: "Monthly usage credits for Ethos features." },
+      { label: "In-depth research for everyday tasks", icon: Search },
+      { label: "Professional websites for standard output", icon: Globe },
+      { label: "Insightful slides for regular content", icon: Layers },
+      { label: "Task scaling with Wide Research", icon: Radar },
+      { label: "Early access to beta features", icon: FlaskConical },
+      { label: "20 concurrent tasks", icon: ListChecks },
+      { label: "20 scheduled tasks", icon: CalendarDays },
+    ],
+  },
+  {
+    id: "custom",
+    name: "Custom",
+    description: "Customizable monthly usage",
+    monthlyPrice: 40,
+    creditsPerMonth: 8_000,
+    features: [
+      { label: "300 refresh credits every day", icon: RefreshCw, hint: "Daily refresh credits included with the plan." },
+      { label: "8,000 credits per month", icon: Sparkles, hint: "Monthly usage credits for Ethos features." },
+      { label: "In-depth research with self-set usage", icon: Search },
+      { label: "Professional websites for changing needs", icon: Globe },
+      { label: "Insightful slides for steady creation", icon: Layers },
+      { label: "Wide Research scaled to your chosen plan", icon: Radar },
+      { label: "Early access to beta features", icon: FlaskConical },
+      { label: "20 concurrent tasks", icon: ListChecks },
+      { label: "20 scheduled tasks", icon: CalendarDays },
+    ],
+  },
+  {
+    id: "extended",
+    name: "Extended",
+    description: "Extended usage for productivity",
+    monthlyPrice: 200,
+    creditsPerMonth: 40_000,
+    features: [
+      { label: "300 refresh credits every day", icon: RefreshCw, hint: "Daily refresh credits included with the plan." },
+      { label: "40,000 credits per month", icon: Sparkles, hint: "Monthly usage credits for Ethos features." },
+      { label: "In-depth research for large-scale tasks", icon: Search },
+      { label: "Professional websites with data analytics", icon: Globe },
+      { label: "Insightful slides for batch production", icon: Layers },
+      { label: "Wide Research for sustained heavy use", icon: Radar },
+      { label: "Early access to beta features", icon: FlaskConical },
+      { label: "20 concurrent tasks", icon: ListChecks },
+      { label: "20 scheduled tasks", icon: CalendarDays },
+    ],
+  },
+];
+
+function formatUsd(value: number): string {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: value % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
 
 function formatLimit(value: number | undefined): string {
   return value === undefined ? "—" : value.toLocaleString();
 }
 
+function renderInDocument(content: ReactNode) {
+  return createPortal(content, document.body);
+}
+
 export default function SubscriptionPage() {
-  const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
+  const navigate = useNavigate();
+  const [cycle, setCycle] = useState<BillingCycle>("monthly");
   const [state, setState] = useState<SubscriptionStateResponse | null>(null);
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([api.getSubscriptionPlans(), api.getSubscriptionState()])
-      .then(([planResponse, stateResponse]) => {
-        setPlans(planResponse.plans);
-        setState(stateResponse);
-      })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+    api.getSubscriptionState()
+      .then(setState)
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+      .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") navigate("/chat-bubbles");
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [navigate]);
 
   const changePlan = async (plan: "free" | "pro") => {
     setBusy(true);
@@ -35,55 +144,185 @@ export default function SubscriptionPage() {
     }
   };
 
-  if (!state || plans.length === 0) {
-    return <div className="flex min-h-[24rem] items-center justify-center"><Spinner /></div>;
+  if (loading) {
+    return renderInDocument(
+      <div className="fixed inset-0 z-[250] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-sm" role="presentation">
+        <div className="flex h-48 w-full max-w-4xl items-center justify-center rounded-2xl bg-white shadow-2xl"><Spinner /></div>
+      </div>
+    );
   }
 
-  return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-8">
-      <header>
-        <div className="mb-2 flex items-center gap-2 text-sm text-muted-foreground">
-          <CreditCard className="h-4 w-4" /> Subscription
-        </div>
-        <h1 className="text-3xl font-semibold tracking-tight">Choose your Ethos plan</h1>
-        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-          Manage the capabilities and usage limits for this Ethos workspace.
-        </p>
-      </header>
+  if (!state) {
+    return renderInDocument(
+      <div className="fixed inset-0 z-[250] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-sm" role="presentation">
+        <section className="w-full max-w-lg rounded-2xl bg-white p-6 text-slate-900 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="subscription-load-error">
+          <h1 id="subscription-load-error" className="text-lg font-semibold">Subscription unavailable</h1>
+          <p className="mt-2 text-sm text-slate-600">{error || "Could not load the current workspace status."}</p>
+          <Button className="mt-5" onClick={() => navigate("/chat-bubbles")}>Return to Ethos</Button>
+        </section>
+      </div>
+    );
+  }
 
-      <section className="grid gap-4 md:grid-cols-2">
-        {plans.map((plan) => {
-          const selected = state.plan === plan.id;
-          return (
-            <article key={plan.id} className={`rounded-2xl border p-6 ${selected ? "border-primary bg-primary/5" : "border-border"}`}>
-              <div className="flex items-start justify-between gap-3">
+  return renderInDocument(
+    <div className="fixed inset-0 z-[250] flex items-center justify-center bg-slate-950/35 p-3 backdrop-blur-sm sm:p-6" role="presentation">
+      <section
+        className="relative flex max-h-[calc(100vh-1.5rem)] w-full max-w-[1100px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl sm:max-h-[calc(100vh-3rem)]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="subscription-title"
+      >
+        <header className="relative shrink-0 border-b border-slate-100 px-4 pb-4 pt-4 sm:px-6">
+          <div className="mb-3 flex justify-center">
+            <h1 id="subscription-title" className="text-center font-serif text-2xl font-semibold italic tracking-tight text-black sm:text-3xl">
+              Upgrade to Ethos Pro
+            </h1>
+          </div>
+          <div className="flex justify-center">
+            <div className="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5" role="group" aria-label="Billing frequency">
+              <button
+                type="button"
+                aria-pressed={cycle === "monthly"}
+                onClick={() => setCycle("monthly")}
+                className={`rounded px-4 py-1.5 text-sm transition ${cycle === "monthly" ? "bg-white font-medium text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+              >
+                Monthly
+              </button>
+              <button
+                type="button"
+                aria-pressed={cycle === "annual"}
+                onClick={() => setCycle("annual")}
+                className={`rounded px-4 py-1.5 text-sm transition ${cycle === "annual" ? "bg-white font-medium text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+              >
+                Annually <span className="ml-1 text-xs">· Save 17%</span>
+              </button>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate("/chat-bubbles")}
+            className="absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 sm:right-4 sm:top-4"
+            aria-label="Close subscription plans"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </header>
+
+        <div className="overflow-y-auto px-4 pb-5 pt-4 sm:px-6 sm:pb-6">
+          <div className="grid gap-4 lg:grid-cols-3">
+            {pricingTiers.map((tier, index) => {
+              const annualMonthly = Math.round(tier.monthlyPrice * 0.83 * 100) / 100;
+              const displayedPrice = cycle === "annual" ? annualMonthly : tier.firstMonthPrice ?? tier.monthlyPrice;
+              const hasIntroOffer = cycle === "monthly" && tier.firstMonthPrice !== undefined;
+              const annualTotal = annualMonthly * 12;
+              const highlighted = index === 0;
+
+              return (
+                <article
+                  key={tier.id}
+                  aria-labelledby={`subscription-tier-${tier.id}`}
+                  className={`relative flex min-w-0 flex-col rounded-2xl border p-4 sm:p-5 ${highlighted ? "border-sky-500 ring-1 ring-sky-500" : "border-slate-200"}`}
+                >
+                  {hasIntroOffer && <span className="absolute right-3 top-3 rounded bg-sky-50 px-2 py-1 text-xs font-medium text-sky-700">50% OFF</span>}
+                  <h2 id={`subscription-tier-${tier.id}`} className="sr-only">{tier.name}</h2>
+
+                  <div className="flex min-h-12 items-baseline gap-2 pr-16 sm:pr-20">
+                    {hasIntroOffer && <span className="text-xl text-slate-400 line-through">{formatUsd(tier.monthlyPrice)}</span>}
+                    <span className="text-3xl font-semibold tracking-tight sm:text-[2rem]">{formatUsd(displayedPrice)}</span>
+                    {!hasIntroOffer && <span className="text-sm text-slate-500">/ month</span>}
+                  </div>
+                  <p className="mt-1 min-h-5 text-xs text-slate-500">
+                    {hasIntroOffer
+                      ? `first month, then ${formatUsd(tier.monthlyPrice)}/month`
+                      : cycle === "annual"
+                        ? `Billed ${formatUsd(annualTotal)} annually`
+                        : " "}
+                  </p>
+                  <p className="mt-4 min-h-10 text-sm text-slate-700">{tier.description}</p>
+
+                  <button
+                    type="button"
+                    disabled
+                    aria-disabled="true"
+                    title="Checkout is not connected yet"
+                    className={`mt-3 inline-flex h-10 w-full items-center justify-center rounded-full px-4 text-sm font-semibold text-white shadow-md disabled:cursor-not-allowed disabled:opacity-100 ${highlighted ? "bg-[#0878e8]" : "bg-black"}`}
+                  >
+                    Upgrade
+                  </button>
+
+                  {tier.id !== "standard" && (
+                    <button
+                      type="button"
+                      disabled
+                      aria-disabled="true"
+                      aria-label={`${tier.creditsPerMonth.toLocaleString()} credits per month; selection unavailable`}
+                      title="Credit selection is unavailable until checkout is connected"
+                      className="mt-3 flex h-10 w-full cursor-not-allowed items-center justify-between rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 disabled:opacity-100"
+                    >
+                      <span><strong className="font-medium">{tier.creditsPerMonth.toLocaleString()}</strong> credits / month</span>
+                      <ChevronDown className="h-4 w-4 text-slate-500" />
+                    </button>
+                  )}
+
+                  <ul className="mt-5 space-y-3 text-[13px] leading-5 sm:text-sm">
+                    {tier.features.map((feature) => {
+                      const FeatureIcon = feature.icon;
+                      return (
+                        <li key={feature.label} className="flex items-start gap-2.5 text-slate-700">
+                          <FeatureIcon className="mt-0.5 h-4 w-4 shrink-0 text-slate-800" aria-hidden="true" />
+                          <span className="min-w-0 flex-1">{feature.label}</span>
+                          {feature.hint && <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" aria-label={feature.hint} />}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </article>
+              );
+            })}
+          </div>
+
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <section className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                <CreditCard className="h-4 w-4" /> Current workspace access
+              </div>
+              <p className="mt-2 text-sm text-slate-700">
+                <span className="font-medium">{state.plan === "free" ? "Free" : "Pro"}</span>
+                <span className="mx-1.5 text-slate-400">·</span>{state.status}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {formatLimit(state.usage.agent_requests_month)} of {formatLimit(state.limits.agent_requests_month)} monthly agent requests used
+                <span className="mx-1.5">·</span>
+                {formatLimit(state.limits.scheduled_jobs)} scheduled tasks
+              </p>
+            </section>
+            <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
                 <div>
-                  <h2 className="text-xl font-semibold">{plan.name}</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">{plan.description}</p>
+                  <p className="font-semibold">Pricing preview — checkout is not connected</p>
+                  <p className="mt-1 text-xs leading-5 text-amber-900">
+                    Prices and credits mirror the supplied reference. Upgrade buttons are disabled; this page will not charge you or change your current plan.
+                  </p>
                 </div>
-                {plan.id === "pro" ? <Sparkles className="h-5 w-5 text-primary" /> : <ShieldCheck className="h-5 w-5 text-muted-foreground" />}
               </div>
-              <ul className="mt-5 space-y-2 text-sm">
-                {plan.features.map((feature) => <li key={feature} className="flex items-center gap-2"><Check className="h-4 w-4 text-primary" />{feature.replaceAll("_", " ")}</li>)}
-              </ul>
-              <div className="mt-5 space-y-1 border-t border-border pt-4 text-xs text-muted-foreground">
-                <div className="flex justify-between"><span>Agent requests / month</span><strong>{formatLimit(plan.limits.agent_requests_month)}</strong></div>
-                <div className="flex justify-between"><span>Scheduled jobs</span><strong>{formatLimit(plan.limits.scheduled_jobs)}</strong></div>
-                {selected && <div className="flex justify-between font-medium text-foreground"><span>Available requests</span><strong>{formatLimit(Math.max(0, (state.limits.agent_requests_month ?? plan.limits.agent_requests_month ?? 0) - (state.usage.agent_requests_month ?? 0)))}</strong></div>}
-              </div>
-              <Button className="mt-6 w-full !font-sans !tracking-normal" disabled={busy || selected} onClick={() => void changePlan(plan.id)}>
-                {selected ? "Current plan" : plan.id === "pro" ? "Enable Pro (test grant)" : "Use Free"}
-              </Button>
-            </article>
-          );
-        })}
-      </section>
+            </section>
+          </div>
 
-      <section className="rounded-xl border border-amber-300/50 bg-amber-50/60 p-4 text-sm text-amber-950 dark:bg-amber-950/20 dark:text-amber-100">
-        <strong>Payment status:</strong> No payment provider is connected yet. Pro activation in this build is an administrative/test grant, not a purchase and not a payment confirmation.
-        <div className="mt-2 text-xs opacity-80">Current source: {state.source} · Status: {state.status}</div>
+          {state.subject_type === "install" && (
+            <details className="mt-4 rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-700">
+              <summary className="cursor-pointer font-medium">Local development controls (not a purchase)</summary>
+              <p className="mt-2 text-xs text-slate-500">These controls only test local Free/Pro entitlements; they do not process payments.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button className="!font-sans !tracking-normal" disabled={busy || state.plan === "free"} onClick={() => void changePlan("free")}>Use Free</Button>
+                <Button className="!font-sans !tracking-normal" disabled={busy || state.plan === "pro"} onClick={() => void changePlan("pro")}>Enable Pro test grant</Button>
+              </div>
+            </details>
+          )}
+
+          {error && <p className="mt-4 text-sm text-red-700" role="alert">{error}</p>}
+        </div>
       </section>
-      {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
-    </main>
+    </div>
   );
 }
