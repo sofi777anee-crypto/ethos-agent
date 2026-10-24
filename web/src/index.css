@@ -2473,6 +2473,218 @@ html[dir="rtl"] {
 .manus-account-row [role="status"] > div:first-child::before { width: 2rem; height: 2rem; margin-right: .6rem; background: linear-gradient(135deg, #0ea5e9, #14b8a6); }
 .manus-account-row [role="status"] span:first-child { color: #334155; font-size: .8rem; font-weight: 650; }
 
+/* AuthWidget: the account footer and popover share the compact sidebar style. */
+.ethos-account-menu-wrap {
+  position: relative;
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+}
+
+.ethos-account-bottom-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: .25rem;
+}
+
+.ethos-account-trigger {
+  display: flex;
+  min-width: 0;
+  min-height: 2.7rem;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: .55rem;
+  padding: .35rem .45rem;
+  border: 1px solid transparent;
+  border-radius: .75rem;
+  color: #334155;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.ethos-account-trigger:hover {
+  border-color: #e2e8f0;
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+.ethos-account-trigger:focus-visible,
+.ethos-account-quick-actions button:focus-visible,
+.ethos-account-popover button:focus-visible,
+.ethos-account-popover a:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(14 165 233 / 20%);
+}
+
+.ethos-account-avatar {
+  display: inline-grid;
+  width: 2.2rem;
+  height: 2.2rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 75%);
+  border-radius: 999px;
+  color: #fff;
+  background: linear-gradient(135deg, #0ea5e9, #14b8a6);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 14%);
+  font-size: .8rem;
+  font-weight: 750;
+  line-height: 1;
+}
+
+.ethos-account-avatar.is-small {
+  width: 1.95rem;
+  height: 1.95rem;
+  font-size: .72rem;
+}
+
+.ethos-account-trigger-label {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: #334155;
+  font-size: .78rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ethos-account-trigger-chevron {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  color: #94a3b8;
+  transform: rotate(180deg);
+  transition: color 150ms ease, transform 150ms ease;
+}
+
+.ethos-account-trigger-chevron.is-open { transform: rotate(0); }
+.ethos-account-trigger:hover .ethos-account-trigger-chevron { color: #475569; }
+
+.ethos-account-quick-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: .1rem;
+}
+
+.ethos-account-quick-actions button {
+  display: inline-grid;
+  width: 2.1rem;
+  height: 2.1rem;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: .65rem;
+  color: #64748b;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.ethos-account-quick-actions button:hover {
+  border-color: #e2e8f0;
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+.ethos-account-quick-actions svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  stroke-width: 1.8;
+}
+
+.ethos-account-popover {
+  position: absolute;
+  z-index: 80;
+  inset-inline: 0;
+  bottom: calc(100% + .55rem);
+  max-height: min(70vh, 34rem);
+  overflow-y: auto;
+  padding: .5rem;
+  border: 1px solid #e2e8f0;
+  border-radius: .9rem;
+  color: #334155;
+  background: #fff;
+  box-shadow: 0 16px 40px rgb(15 23 42 / 16%);
+}
+
+.ethos-account-popover-head,
+.ethos-account-popover-identity,
+.ethos-account-plan-row {
+  display: flex;
+  align-items: center;
+}
+
+.ethos-account-popover-head {
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .35rem .35rem .65rem;
+  border-bottom: 1px solid #eef2f7;
+}
+
+.ethos-account-popover-identity { min-width: 0; gap: .6rem; }
+.ethos-account-popover-identity > div { min-width: 0; }
+.ethos-account-popover-identity strong,
+.ethos-account-popover-identity span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ethos-account-popover-identity strong { color: #0f172a; font-size: .8rem; font-weight: 650; }
+.ethos-account-popover-identity span { margin-top: .1rem; color: #94a3b8; font-size: .68rem; }
+.ethos-account-popover-head > svg { flex: 0 0 auto; color: #94a3b8; }
+
+.ethos-account-plan {
+  margin: .5rem 0 .35rem;
+  padding: .55rem;
+  border: 1px solid #e2e8f0;
+  border-radius: .7rem;
+  background: #f8fafc;
+}
+
+.ethos-account-plan-row { justify-content: space-between; gap: .5rem; }
+.ethos-account-plan-row > strong { color: #334155; font-size: .75rem; font-weight: 700; }
+.ethos-account-upgrade { padding: .2rem .5rem; border: 1px solid #bae6fd; border-radius: .5rem; color: #0369a1; background: #e0f2fe; font-size: .68rem; font-weight: 650; text-decoration: none; }
+.ethos-account-upgrade:hover { border-color: #7dd3fc; background: #f0f9ff; }
+
+.ethos-account-credits,
+.ethos-account-links a,
+.ethos-account-signout {
+  display: flex;
+  width: 100%;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: .55rem;
+  padding: .45rem .55rem;
+  border: 0;
+  border-radius: .55rem;
+  color: #475569;
+  background: transparent;
+  font: inherit;
+  font-size: .74rem;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.ethos-account-credits:hover,
+.ethos-account-links a:hover { color: #0f172a; background: #f1f5f9; }
+.ethos-account-credits > svg,
+.ethos-account-links a > svg,
+.ethos-account-signout > svg { width: 1.05rem; height: 1.05rem; flex: 0 0 auto; color: #64748b; }
+.ethos-account-credits > span:nth-last-child(2) { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.ethos-account-links { display: grid; gap: .1rem; padding: .3rem 0; }
+.ethos-account-links-secondary { border-top: 1px solid #eef2f7; }
+.ethos-account-links a > span { min-width: 0; flex: 1 1 auto; }
+.ethos-account-links a > .ethos-account-external { width: .85rem; height: .85rem; color: #94a3b8; }
+.ethos-account-signout { margin-top: .25rem; border-top: 1px solid #eef2f7; border-radius: 0 0 .55rem .55rem; color: #b91c1c; }
+.ethos-account-signout > svg { color: #dc2626; }
+.ethos-account-signout:hover { color: #991b1b; background: #fef2f2; }
+
 .ethos-workspace { background: #f8fafc !important; }
 .ethos-main { background: linear-gradient(180deg, #f8fafc 0%, #ffffff 34%); }
 .ethos-canvas { background: transparent; }
