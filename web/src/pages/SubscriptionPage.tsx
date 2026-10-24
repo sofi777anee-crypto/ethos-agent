@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import {
   CalendarDays,
   ChevronDown,
-  CreditCard,
   FlaskConical,
   Globe,
   Info,
@@ -229,7 +228,7 @@ export default function SubscriptionPage() {
         <header className="relative shrink-0 border-b border-slate-100 px-4 pb-4 pt-4 sm:px-6">
           <div className="mb-3 flex justify-center">
             <h1 id="subscription-title" className="text-center font-serif text-2xl font-semibold italic tracking-tight text-black sm:text-3xl">
-              Upgrade to Ethos Pro
+              Your plan and options
             </h1>
           </div>
           <div className="flex justify-center">
@@ -263,22 +262,53 @@ export default function SubscriptionPage() {
         </header>
 
         <div className="overflow-y-auto px-4 pb-5 pt-4 sm:px-6 sm:pb-6">
+          <div className="mb-4 grid gap-3 sm:grid-cols-2">
+            <section className="rounded-xl border border-slate-200 bg-slate-50 p-4" aria-label="Your current plan">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex rounded-full bg-black px-3 py-1 text-xs font-semibold uppercase tracking-wide text-white">Current plan</span>
+                <strong className="text-sm font-semibold text-black">{state.plan === "free" ? "Free" : "Pro"}</strong>
+                <span className="text-xs text-slate-500">· {state.status}</span>
+              </div>
+              <p className="mt-2 text-xs leading-5 text-slate-600">
+                {formatLimit(state.usage.agent_requests_month)} of {formatLimit(state.limits.agent_requests_month)} agent requests used in this 30-day window
+                <span className="mx-1.5">·</span>{formatLimit(state.limits.scheduled_jobs)} scheduled tasks
+                {state.plan === "pro" && state.current_period_end && (
+                  <span className="block">Access ends {new Date(state.current_period_end * 1000).toLocaleDateString()}.</span>
+                )}
+              </p>
+            </section>
+            <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
+                <div>
+                  <p className="font-semibold">Pricing preview — checkout is not connected</p>
+                  <p className="mt-1 text-xs leading-5 text-amber-900">
+                    Standard, Custom, and Extended are preview tiers, not mappings to your active Free/Pro plan. Buttons are disabled; your current access will not change here.
+                  </p>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+            <h2 className="text-sm font-semibold text-slate-900">Available pricing previews</h2>
+            <p className="text-xs text-slate-500">These previews are separate from your current plan.</p>
+          </div>
+
           <div className="grid gap-4 lg:grid-cols-3">
-            {pricingTiers.map((tier, index) => {
+            {pricingTiers.map((tier) => {
               const annualMonthly = Math.round(tier.monthlyPrice * 0.83 * 100) / 100;
               const displayedPrice = cycle === "annual" ? annualMonthly : tier.firstMonthPrice ?? tier.monthlyPrice;
               const hasIntroOffer = cycle === "monthly" && tier.firstMonthPrice !== undefined;
               const annualTotal = annualMonthly * 12;
-              const highlighted = index === 0;
-
               return (
                 <article
                   key={tier.id}
                   aria-labelledby={`subscription-tier-${tier.id}`}
-                  className={`relative flex min-w-0 flex-col rounded-2xl border p-4 sm:p-5 ${highlighted ? "border-sky-500 ring-1 ring-sky-500" : "border-slate-200"}`}
+                  className="relative flex min-w-0 flex-col rounded-2xl border border-slate-200 p-4 sm:p-5"
                 >
                   {hasIntroOffer && <span className="absolute right-3 top-3 rounded bg-sky-50 px-2 py-1 text-xs font-medium text-sky-700">50% OFF</span>}
-                  <h2 id={`subscription-tier-${tier.id}`} className="sr-only">{tier.name}</h2>
+                  <h3 id={`subscription-tier-${tier.id}`} className="mb-2 text-sm font-semibold text-slate-900">{tier.name}</h3>
 
                   <div className="flex min-h-12 items-baseline gap-2 pr-16 sm:pr-20">
                     {hasIntroOffer && <span className="text-xl text-slate-400 line-through">{formatUsd(tier.monthlyPrice)}</span>}
@@ -299,9 +329,9 @@ export default function SubscriptionPage() {
                     disabled
                     aria-disabled="true"
                     title="Checkout is not connected yet"
-                    className={`mt-3 inline-flex h-10 w-full items-center justify-center rounded-full px-4 text-sm font-semibold text-white shadow-md disabled:cursor-not-allowed disabled:opacity-100 ${highlighted ? "bg-[#0878e8]" : "bg-black"}`}
+                    className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-full bg-black px-4 text-sm font-semibold text-white shadow-md disabled:cursor-not-allowed disabled:opacity-100"
                   >
-                    Upgrade
+                    Checkout unavailable
                   </button>
 
                   {tier.id !== "standard" && (
@@ -333,34 +363,6 @@ export default function SubscriptionPage() {
                 </article>
               );
             })}
-          </div>
-
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            <section className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                <CreditCard className="h-4 w-4" /> Current workspace access
-              </div>
-              <p className="mt-2 text-sm text-slate-700">
-                <span className="font-medium">{state.plan === "free" ? "Free" : "Pro"}</span>
-                <span className="mx-1.5 text-slate-400">·</span>{state.status}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                {formatLimit(state.usage.agent_requests_month)} of {formatLimit(state.limits.agent_requests_month)} monthly agent requests used
-                <span className="mx-1.5">·</span>
-                {formatLimit(state.limits.scheduled_jobs)} scheduled tasks
-              </p>
-            </section>
-            <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-              <div className="flex items-start gap-2.5">
-                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-                <div>
-                  <p className="font-semibold">Pricing preview — checkout is not connected</p>
-                  <p className="mt-1 text-xs leading-5 text-amber-900">
-                    Prices and credits mirror the supplied reference. Upgrade buttons are disabled; this page will not charge you or change your current plan.
-                  </p>
-                </div>
-              </div>
-            </section>
           </div>
 
           {state.can_manage_subscriptions && (

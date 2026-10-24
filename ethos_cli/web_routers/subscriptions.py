@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import ipaddress
 import os
-import re
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -17,7 +16,7 @@ from pydantic import BaseModel, Field
 from ethos_constants import get_process_ethos_home
 from ethos_cli.dashboard_auth import get_provider
 from ethos_cli.dashboard_auth.audit import AuditEvent, audit_log
-from ethos_cli.subscription_store import PLANS, set_plan, state_payload
+from ethos_cli.subscription_store import PLANS, set_plan, state_payload, subscription_home_for_subject
 
 router = APIRouter()
 
@@ -39,10 +38,10 @@ def _subject(request: Request) -> tuple[str, str]:
 
 
 def _safe_subject_home(subject_id: str) -> Path:
-    safe = re.sub(r"[^A-Za-z0-9_-]", "_", subject_id or "")[:80]
-    if not safe or safe != subject_id:
-        raise HTTPException(status_code=400, detail="invalid authenticated subject")
-    return get_process_ethos_home() / "users" / safe
+    try:
+        return subscription_home_for_subject(get_process_ethos_home(), subject_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="invalid authenticated subject") from exc
 
 
 def _is_loopback_install(request: Request) -> bool:

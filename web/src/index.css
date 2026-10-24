@@ -2646,7 +2646,7 @@ html[dir="rtl"] {
 }
 
 .ethos-account-plan-row { justify-content: space-between; gap: .5rem; }
-.ethos-account-plan-row > strong { color: #334155; font-size: .75rem; font-weight: 700; }
+.ethos-account-plan-row > strong { color: #000; font-size: .75rem; font-weight: 700; }
 .ethos-account-upgrade { padding: .2rem .5rem; border: 1px solid #bae6fd; border-radius: .5rem; color: #0369a1; background: #e0f2fe; font-size: .68rem; font-weight: 650; text-decoration: none; }
 .ethos-account-upgrade:hover { border-color: #7dd3fc; background: #f0f9ff; }
 
@@ -4378,7 +4378,7 @@ html[dir="rtl"] {
   padding: .2rem .28rem .2rem .7rem;
   border: 1px solid #dbe4ee;
   border-radius: 999px;
-  color: #334155;
+  color: #000;
   background: #fff;
   box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
   white-space: nowrap;
@@ -4387,7 +4387,7 @@ html[dir="rtl"] {
   display: inline-flex;
   align-items: center;
   gap: .35rem;
-  color: #334155;
+  color: #000;
   font-size: .78rem;
   font-weight: 750;
   letter-spacing: .03em;
@@ -4402,7 +4402,7 @@ html[dir="rtl"] {
   background: #94a3b8;
 }
 .ethos-topbar-plan.is-pro { border-color: #99f6e4; background: #f0fdfa; }
-.ethos-topbar-plan.is-pro > span { color: #0f766e; }
+.ethos-topbar-plan.is-pro > span { color: #000; }
 .ethos-topbar-plan.is-pro > span::before { background: #0f766e; }
 .ethos-topbar-plan.is-unknown > span { color: #64748b; }
 .ethos-topbar-plan > a,
@@ -4660,7 +4660,7 @@ html[dir="rtl"] {
     padding: 0 .24rem 0 .58rem;
     background: #fff;
   }
-  .ethos-topbar-plan > span { display: inline-flex; max-width: 4rem; overflow: hidden; color: #334155; font-size: .7rem; font-weight: 750; text-overflow: ellipsis; }
+  .ethos-topbar-plan > span { display: inline-flex; max-width: 4rem; overflow: hidden; color: #000; font-size: .7rem; font-weight: 750; text-overflow: ellipsis; }
   .ethos-topbar-plan > a,
   .ethos-topbar-upgrade { min-height: 1.78rem; margin-inline-start: 0; border-radius: .55rem; padding: 0 .48rem; font-size: .66rem; }
   .ethos-topbar-actions > .relative { width: 2.3rem; height: 2.3rem; }

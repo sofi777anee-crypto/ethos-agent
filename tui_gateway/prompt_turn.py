@@ -635,6 +635,8 @@ def _invoke_agent(
     *, skip_opening: bool = False) -> None:
     """Wire the streaming callbacks and run the conversation into ``st.result``."""
     agent = st.agent
+    from .subscription_context import apply_subscription_context, subscription_subject_id_for_session
+    apply_subscription_context(agent, subscription_subject_id_for_session(session))
 
     def _stream(delta):
         with session["history_lock"]:
@@ -689,12 +691,12 @@ def _invoke_agent(
 def _reserve_subscription_request(session: dict) -> dict[str, Any] | None:
     """Reserve one monthly agent request using the WS-authenticated user scope."""
     from ethos_constants import get_process_ethos_home
-    from ethos_cli.subscription_store import QuotaExceeded, reserve_usage
+    from ethos_cli.subscription_store import reserve_usage, subscription_home_for_subject
+    from .subscription_context import subscription_subject_id_for_session
 
-    transport = session.get("transport")
-    identity = getattr(transport, "auth_identity", None) if transport is not None else None
-    subject_id = str(identity.get("user_id")) if isinstance(identity, dict) and identity.get("user_id") else "local"
-    return reserve_usage(get_process_ethos_home(), subject_id, "agent_requests_month")
+    subject_id = subscription_subject_id_for_session(session)
+    subject_home = subscription_home_for_subject(get_process_ethos_home(), subject_id)
+    return reserve_usage(subject_home, subject_id, "agent_requests_month")
 
 
 def _absorb_turn_result(

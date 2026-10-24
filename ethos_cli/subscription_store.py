@@ -7,6 +7,7 @@ connected.
 from __future__ import annotations
 
 import sqlite3
+import re
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -83,6 +84,12 @@ def _connect(path: Path) -> sqlite3.Connection:
 def db_path_for_home(home: Path) -> Path:
     return home / "subscription.sqlite3"
 
+def subscription_home_for_subject(process_home: Path, subject_id: str) -> Path:
+    """Return the canonical per-account home used by subscription state and quotas."""
+    candidate = str(subject_id or "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", candidate):
+        raise ValueError("invalid subscription subject")
+    return Path(process_home) / "users" / candidate
 
 def usage_window_start(now: int | None = None) -> int:
     """Return the fixed 30-day bucket used by both enforcement and UI reporting."""
