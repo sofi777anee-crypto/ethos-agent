@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   CalendarDays,
@@ -20,7 +20,7 @@ import {
 import { useNavigate } from "react-router";
 import { Button } from "@nous-research/ui/ui/components/button";
 import { Spinner } from "@nous-research/ui/ui/components/spinner";
-import { api, type SubscriptionStateResponse } from "@/lib/api";
+import { api, type SubscriptionAdminAccountResponse, type SubscriptionStateResponse } from "@/lib/api";
 
 type BillingCycle = "monthly" | "annual";
 type PricingFeature = { label: string; icon: LucideIcon; hint?: string };
@@ -116,6 +116,12 @@ export default function SubscriptionPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [adminIdentifier, setAdminIdentifier] = useState("");
+  const [adminDurationDays, setAdminDurationDays] = useState("30");
+  const [adminTarget, setAdminTarget] = useState<SubscriptionAdminAccountResponse | null>(null);
+  const [adminBusy, setAdminBusy] = useState(false);
+  const [adminError, setAdminError] = useState<string | null>(null);
+  const [adminNotice, setAdminNotice] = useState<string | null>(null);
 
   useEffect(() => {
     api.getSubscriptionState()
@@ -141,6 +147,54 @@ export default function SubscriptionPage() {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const findSubscriptionAccount = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const identifier = adminIdentifier.trim();
+    if (!identifier) {
+      setAdminError("Enter a username or email address.");
+      return;
+    }
+    setAdminBusy(true);
+    setAdminError(null);
+    setAdminNotice(null);
+    setAdminTarget(null);
+    try {
+      setAdminTarget(await api.lookupSubscriptionAccount(identifier));
+    } catch (err) {
+      setAdminError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
+  const grantProToAccount = async () => {
+    if (!adminTarget) return;
+    const durationDays = Number(adminDurationDays);
+    if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 3650) {
+      setAdminError("Grant duration must be between 1 and 3,650 days.");
+      return;
+    }
+    const confirmed = window.confirm(
+      `Grant Pro to @${adminTarget.username} for ${durationDays} days? This changes that account's entitlements.`,
+    );
+    if (!confirmed) return;
+
+    setAdminBusy(true);
+    setAdminError(null);
+    setAdminNotice(null);
+    try {
+      const updated = await api.grantSubscription(adminTarget.username, durationDays);
+      setAdminTarget(updated);
+      const end = updated.subscription.current_period_end;
+      const formattedEnd = end ? new Date(end * 1000).toLocaleDateString() : "no expiry";
+      setAdminNotice(`Pro access granted to @${updated.username}. Access ends ${formattedEnd}.`);
+    } catch (err) {
+      setAdminError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAdminBusy(false);
     }
   };
 
@@ -308,6 +362,74 @@ export default function SubscriptionPage() {
               </div>
             </section>
           </div>
+
+          {state.can_manage_subscriptions && (
+            <section className="mt-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5" aria-labelledby="subscription-admin-title">
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-slate-800" aria-hidden="true" />
+                <div>
+                  <h2 id="subscription-admin-title" className="text-sm font-semibold text-slate-900">Developer subscription access</h2>
+                  <p className="mt-1 text-xs leading-5 text-slate-600">
+                    Find an existing Basic Auth account by exact username or stored email, then grant Pro. Email ownership is not verified by this login provider.
+                  </p>
+                </div>
+              </div>
+
+              <form className="mt-4 flex flex-col gap-2 sm:flex-row" onSubmit={(event) => void findSubscriptionAccount(event)}>
+                <label className="min-w-0 flex-1">
+                  <span className="sr-only">Username or email</span>
+                  <input
+                    value={adminIdentifier}
+                    onChange={(event) => {
+                      setAdminIdentifier(event.target.value);
+                      setAdminTarget(null);
+                      setAdminNotice(null);
+                      setAdminError(null);
+                    }}
+                    autoComplete="off"
+                    maxLength={254}
+                    placeholder="Username or email"
+                    className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+                  />
+                </label>
+                <Button className="!font-sans !tracking-normal" type="submit" disabled={adminBusy || !adminIdentifier.trim()}>
+                  {adminBusy ? "Working…" : "Find account"}
+                </Button>
+              </form>
+
+              {adminTarget && (
+                <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-sm font-medium text-slate-900">@{adminTarget.username}</p>
+                  <p className="mt-0.5 text-xs text-slate-600">{adminTarget.email || "No email on file"}</p>
+                  <p className="mt-2 text-xs text-slate-600">
+                    Current access: <span className="font-medium">{adminTarget.subscription.plan.toUpperCase()}</span> · {adminTarget.subscription.status}
+                    {adminTarget.subscription.current_period_end && (
+                      <> · ends {new Date(adminTarget.subscription.current_period_end * 1000).toLocaleDateString()}</>
+                    )}
+                  </p>
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+                    <label className="w-full sm:max-w-48">
+                      <span className="mb-1 block text-xs font-medium text-slate-700">Grant duration (days)</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={3650}
+                        value={adminDurationDays}
+                        onChange={(event) => setAdminDurationDays(event.target.value)}
+                        className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+                      />
+                    </label>
+                    <Button className="!font-sans !tracking-normal" disabled={adminBusy} onClick={() => void grantProToAccount()}>
+                      Grant Pro
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {adminError && <p className="mt-3 text-sm text-red-700" role="alert">{adminError}</p>}
+              {adminNotice && <p className="mt-3 text-sm text-emerald-700" role="status">{adminNotice}</p>}
+            </section>
+          )}
 
           {state.subject_type === "install" && (
             <details className="mt-4 rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-700">

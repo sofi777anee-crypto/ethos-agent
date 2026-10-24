@@ -397,6 +397,14 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ plan }),
     }),
+  lookupSubscriptionAccount: (identifier: string) =>
+    fetchJSON<SubscriptionAdminAccountResponse>(`/api/subscription/admin/users/lookup?identifier=${encodeURIComponent(identifier)}`),
+  grantSubscription: (identifier: string, duration_days: number) =>
+    fetchJSON<SubscriptionAdminAccountResponse>("/api/subscription/admin/grants", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier, duration_days }),
+    }),
   logout: () =>
     fetch(`${BASE}/auth/logout`, {
       method: "POST",
@@ -1417,6 +1425,20 @@ export interface SubscriptionStateResponse {
   usage: Record<string, number>;
   payment_configured: boolean;
   payment_note: string;
+  can_manage_subscriptions?: boolean;
+  notice?: string;
+}
+
+export interface SubscriptionAdminAccountResponse {
+  user_id: string;
+  username: string;
+  email: string;
+  display_name: string;
+  subscription: {
+    plan: "free" | "pro";
+    status: string;
+    current_period_end: number | null;
+  };
   notice?: string;
 }
 

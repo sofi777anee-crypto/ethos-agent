@@ -94,6 +94,16 @@ def _state_from_row(row: sqlite3.Row) -> SubscriptionState:
     return SubscriptionState(**dict(row))
 
 
+def _expire_subscription_if_due(conn: sqlite3.Connection, subject_id: str, now: int) -> None:
+    """Fall back to Free when a time-bounded plan has ended."""
+    conn.execute(
+        "UPDATE subscription_state SET plan='free', status='active', source='expired', provider=NULL, "
+        "current_period_start=NULL, current_period_end=NULL, updated_at=? "
+        "WHERE subject_id=? AND plan <> 'free' AND current_period_end IS NOT NULL AND current_period_end <= ?",
+        (now, subject_id, now),
+    )
+
+
 def get_state(home: Path, subject_id: str) -> SubscriptionState:
     now = int(time.time())
     conn = _connect(db_path_for_home(home))
@@ -105,35 +115,63 @@ def get_state(home: Path, subject_id: str) -> SubscriptionState:
         ).fetchone()
         if row is None:
             conn.execute(
-                "INSERT INTO subscription_state(subject_id, plan, status, source, updated_at) "
+                "INSERT OR IGNORE INTO subscription_state(subject_id, plan, status, source, updated_at) "
                 "VALUES (?, 'free', 'active', 'default', ?)",
                 (subject_id, now),
             )
-            conn.commit()
-            row = conn.execute(
-                "SELECT subject_id, plan, status, source, provider, current_period_start, "
-                "current_period_end, updated_at FROM subscription_state WHERE subject_id = ?",
-                (subject_id,),
-            ).fetchone()
+        _expire_subscription_if_due(conn, subject_id, now)
+        conn.commit()
+        row = conn.execute(
+            "SELECT subject_id, plan, status, source, provider, current_period_start, "
+            "current_period_end, updated_at FROM subscription_state WHERE subject_id = ?",
+            (subject_id,),
+        ).fetchone()
         return _state_from_row(row)
     finally:
         conn.close()
 
 
-def set_plan(home: Path, subject_id: str, plan: str, *, source: str = "admin_granted", status: str = "active") -> SubscriptionState:
+def set_plan(
+    home: Path,
+    subject_id: str,
+    plan: str,
+    *,
+    source: str = "admin_granted",
+    status: str = "active",
+    duration_days: int | None = 30,
+    extend_existing: bool = False,
+) -> SubscriptionState:
     if plan not in PLANS:
         raise ValueError(f"unknown plan: {plan}")
+    if plan == "pro" and duration_days is not None and not 1 <= duration_days <= 3650:
+        raise ValueError("duration_days must be between 1 and 3650, or None for no expiration")
     now = int(time.time())
-    period_end = now + 30 * 24 * 60 * 60 if plan == "pro" else None
+    period_start = now if plan == "pro" else None
+    period_end = now + duration_days * 24 * 60 * 60 if plan == "pro" and duration_days is not None else None
     conn = _connect(db_path_for_home(home))
     try:
+        if plan == "pro" and extend_existing:
+            conn.execute("BEGIN IMMEDIATE")
+            _expire_subscription_if_due(conn, subject_id, now)
+            current = conn.execute(
+                "SELECT plan, status, current_period_start, current_period_end "
+                "FROM subscription_state WHERE subject_id = ?",
+                (subject_id,),
+            ).fetchone()
+            if (current is not None and current["plan"] == "pro"
+                    and current["status"] in {"active", "trialing"}
+                    and current["current_period_end"] is not None
+                    and int(current["current_period_end"]) > now
+                    and duration_days is not None):
+                period_start = int(current["current_period_start"] or now)
+                period_end = int(current["current_period_end"]) + duration_days * 24 * 60 * 60
         conn.execute(
             "INSERT INTO subscription_state(subject_id, plan, status, source, provider, "
             "current_period_start, current_period_end, updated_at) VALUES (?, ?, ?, ?, NULL, ?, ?, ?) "
             "ON CONFLICT(subject_id) DO UPDATE SET plan=excluded.plan, status=excluded.status, "
             "source=excluded.source, provider=NULL, current_period_start=excluded.current_period_start, "
             "current_period_end=excluded.current_period_end, updated_at=excluded.updated_at",
-            (subject_id, plan, status, source, now if plan == "pro" else None, period_end, now),
+            (subject_id, plan, status, source, period_start, period_end, now),
         )
         conn.commit()
     finally:
@@ -157,12 +195,14 @@ def reserve_usage(home: Path, subject_id: str, feature: str, units: int = 1) -> 
     """Atomically reserve usage before an expensive agent request is started."""
     if units < 1:
         raise ValueError("units must be positive")
-    window_start = usage_window_start()
+    now = int(time.time())
+    window_start = usage_window_start(now)
     conn = _connect(db_path_for_home(home))
+    expired_during_reservation = False
     try:
         conn.execute("BEGIN IMMEDIATE")
         row = conn.execute(
-            "SELECT plan, status FROM subscription_state WHERE subject_id = ?",
+            "SELECT plan, status, current_period_end FROM subscription_state WHERE subject_id = ?",
             (subject_id,),
         ).fetchone()
         if row is None:
@@ -175,6 +215,10 @@ def reserve_usage(home: Path, subject_id: str, feature: str, units: int = 1) -> 
             plan, status = "free", "active"
         else:
             plan, status = str(row["plan"]), str(row["status"])
+            if row["current_period_end"] is not None and int(row["current_period_end"]) <= now:
+                _expire_subscription_if_due(conn, subject_id, now)
+                plan, status = "free", "active"
+                expired_during_reservation = True
         if status not in {"active", "trialing"}:
             raise QuotaExceeded(subject_id=subject_id, plan=plan, feature=feature, used=0, limit=0)
         limit = int(PLANS.get(plan, PLANS["free"])["limits"].get(feature, 0))
@@ -192,6 +236,12 @@ def reserve_usage(home: Path, subject_id: str, feature: str, units: int = 1) -> 
         )
         conn.commit()
         return {"subject_id": subject_id, "plan": plan, "feature": feature, "used": used + units, "limit": limit, "window_start": window_start}
+    except QuotaExceeded:
+        if expired_during_reservation:
+            conn.commit()
+        else:
+            conn.rollback()
+        raise
     except Exception:
         conn.rollback()
         raise

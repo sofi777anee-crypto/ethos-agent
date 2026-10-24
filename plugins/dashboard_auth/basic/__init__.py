@@ -202,6 +202,30 @@ class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
                 (username, username),
             ).fetchone()
 
+    def is_bootstrap_user(self, user_id: str) -> bool:
+        """The process-configured account is the sole built-in dashboard operator.
+
+        This decision uses the provider instance created from process configuration, not a
+        role/email claim supplied by a request or a user-scoped configuration overlay.
+        """
+        candidate = str(user_id or "").encode("utf-8")
+        return bool(candidate) and hmac.compare_digest(candidate, self._username.encode("utf-8"))
+
+    def lookup_account(self, identifier: str) -> Optional[dict[str, str]]:
+        """Find one registered account by exact username or case-insensitive email.
+
+        Only non-credential account fields are returned; password hashes never leave this
+        provider. This is used by the operator-only subscription grant route.
+        """
+        row = self._lookup_user(str(identifier or "").strip())
+        if row is None:
+            return None
+        return {
+            "username": str(row[0]),
+            "email": str(row[1] or ""),
+            "display_name": str(row[2] or row[0]),
+        }
+
     # ---- password login ----------------------------------------------------
 
     def complete_password_login(self, *, username: str, password: str) -> Session:

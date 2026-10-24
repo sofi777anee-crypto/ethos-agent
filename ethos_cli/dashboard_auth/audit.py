@@ -40,6 +40,7 @@ class AuditEvent(enum.Enum):
     NATIVE_CODE_ISSUED = "native_code_issued"
     NATIVE_TOKEN_SUCCESS = "native_token_success"
     NATIVE_TOKEN_FAILURE = "native_token_failure"
+    SUBSCRIPTION_ADMIN_GRANT = "subscription_admin_grant"
 
 
 def _resolve_log_path() -> Path:
