@@ -29,10 +29,24 @@ class _ChatScreenState extends State<ChatScreen> {
   static const _chatBorder = Color(0xFFD9DADB);
   static const _chatChip = Color(0xFFF3F3F4);
 
+  final _messageScrollController = ScrollController();
+  bool _showScrollToBottom = false;
+  bool _executionStepsExpanded = true;
+  int? _lastConversationRevision;
+
+  @override
+  void initState() {
+    super.initState();
+    _messageScrollController.addListener(_updateScrollToBottomButton);
+  }
+
   @override
   void dispose() {
     _draft.dispose();
     _clarificationDraft.dispose();
+    _messageScrollController
+      ..removeListener(_updateScrollToBottomButton)
+      ..dispose();
     super.dispose();
   }
 
@@ -50,15 +64,18 @@ class _ChatScreenState extends State<ChatScreen> {
         animation: widget.controller,
         builder: (context, _) {
           final state = widget.controller;
+          _scheduleConversationScroll(state);
+          final hasConversationContent =
+              state.messages.isNotEmpty || state.tools.isNotEmpty;
           return ColoredBox(
             color: _chatCanvas,
             child: Column(
               children: [
                 _chatHeader(),
                 Expanded(
-                  child: state.messages.isEmpty
-                      ? _emptyConversation(state)
-                      : _messageList(state),
+                  child: hasConversationContent
+                      ? _messageList(state)
+                      : _emptyConversation(state),
                 ),
                 if (!state.connected && !state.loadingChat)
                   Align(
@@ -75,12 +92,12 @@ class _ChatScreenState extends State<ChatScreen> {
                       ),
                     ),
                   ),
-                if (state.tools.isNotEmpty) _toolProgress(state.tools),
                 if (state.approval != null) _approvalCard(state.approval!),
                 if (state.clarification != null)
                   _clarificationCard(state.clarification!),
                 if (state.error != null) _errorBanner(state.error!),
-                if (state.status.isNotEmpty || state.typing)
+                if (state.tools.isEmpty &&
+                    (state.status.isNotEmpty || state.typing))
                   Align(
                     alignment: Alignment.centerRight,
                     child: Padding(
@@ -448,84 +465,257 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _messageList(MobileRuntimeController state) {
-    return ListView.builder(
-      key: const PageStorageKey('ethos-chat-messages'),
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
-      itemCount: state.messages.length,
-      itemBuilder: (context, index) {
-        final message = state.messages[index];
-        final color = message.fromUser ? _chatInk : Colors.white;
-        return Align(
-          alignment: message.fromUser
-              ? Alignment.centerRight
-              : Alignment.centerLeft,
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 600),
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(18),
-              border: message.fromUser ? null : Border.all(color: _chatBorder),
-            ),
-            child: SelectableText(
-              message.text,
-              style: TextStyle(
-                height: 1.5,
-                color: message.fromUser ? Colors.white : _chatInk,
+    final hasExecutionSteps = state.tools.isNotEmpty;
+    return Stack(
+      children: [
+        ListView.builder(
+          key: const PageStorageKey('ethos-chat-messages'),
+          controller: _messageScrollController,
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
+          itemCount: state.messages.length + (hasExecutionSteps ? 1 : 0),
+          itemBuilder: (context, index) {
+            if (index == state.messages.length) {
+              return _toolProgress(state.tools);
+            }
+            final message = state.messages[index];
+            final color = message.fromUser ? _chatInk : Colors.white;
+            return Align(
+              alignment: message.fromUser
+                  ? Alignment.centerRight
+                  : Alignment.centerLeft,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 600),
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 15,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(18),
+                  border: message.fromUser
+                      ? null
+                      : Border.all(color: _chatBorder),
+                ),
+                child: SelectableText(
+                  message.text,
+                  style: TextStyle(
+                    height: 1.5,
+                    color: message.fromUser ? Colors.white : _chatInk,
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+        if (_showScrollToBottom)
+          Positioned(
+            left: 14,
+            bottom: 12,
+            child: Material(
+              color: Colors.white,
+              elevation: 2,
+              shape: CircleBorder(side: BorderSide(color: _chatBorder)),
+              child: IconButton(
+                key: const Key('execution-scroll-to-bottom'),
+                tooltip: 'الانتقال إلى أحدث خطوة',
+                onPressed: _scrollToBottom,
+                icon: const Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: _chatInk,
+                  size: 25,
+                ),
               ),
             ),
           ),
+      ],
+    );
+  }
+
+  void _scheduleConversationScroll(MobileRuntimeController state) {
+    final revision = Object.hashAll(
+      state.messages.map(
+        (message) => Object.hash(
+          message.text.length,
+          message.streaming,
+          message.fromUser,
+        ),
+      ),
+    );
+    if (revision == _lastConversationRevision) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _updateScrollToBottomButton();
+      });
+      return;
+    }
+    final wasNearBottom =
+        !_messageScrollController.hasClients ||
+        _messageScrollController.position.extentAfter < 100;
+    _lastConversationRevision = revision;
+    if (!wasNearBottom) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_messageScrollController.hasClients) return;
+      if (wasNearBottom) {
+        _messageScrollController.animateTo(
+          _messageScrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
         );
-      },
+      }
+      _updateScrollToBottomButton();
+    });
+  }
+
+  void _updateScrollToBottomButton() {
+    if (!mounted || !_messageScrollController.hasClients) return;
+    final shouldShow = _messageScrollController.position.extentAfter > 140;
+    if (shouldShow != _showScrollToBottom) {
+      setState(() => _showScrollToBottom = shouldShow);
+    }
+  }
+
+  void _scrollToBottom() {
+    if (!_messageScrollController.hasClients) return;
+    _messageScrollController.animateTo(
+      _messageScrollController.position.maxScrollExtent,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
     );
   }
 
   Widget _toolProgress(List<ChatToolProgress> tools) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: _chatChip,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: _chatBorder),
-      ),
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(6, 18, 6, 12),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'نشاط الوكيل',
-            style: TextStyle(fontWeight: FontWeight.w700),
-          ),
-          for (final tool in tools.takeLast(4))
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(
-                children: [
-                  Icon(
-                    tool.failed
-                        ? Icons.error_outline_rounded
-                        : tool.running
-                        ? Icons.sync_rounded
-                        : Icons.check_circle_outline_rounded,
-                    size: 17,
-                    color: tool.failed ? Colors.red : EthosColors.accentStrong,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '${tool.name}${tool.detail.isEmpty ? '' : ' — ${tool.detail}'}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              key: const Key('execution-steps-toggle'),
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => setState(
+                () => _executionStepsExpanded = !_executionStepsExpanded,
+              ),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'خطوات التنفيذ',
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          color: _chatMuted,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w400,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                    Icon(
+                      _executionStepsExpanded
+                          ? Icons.keyboard_arrow_down_rounded
+                          : Icons.chevron_left_rounded,
+                      size: 20,
+                      color: _chatMuted,
+                    ),
+                  ],
+                ),
               ),
             ),
+          ),
+          if (_executionStepsExpanded)
+            for (final tool in tools) _executionStepRow(tool),
         ],
       ),
     );
+  }
+
+  Widget _executionStepRow(ChatToolProgress tool) {
+    final title = _executionStepTitle(tool);
+    final status = tool.failed
+        ? 'فشلت'
+        : tool.running
+        ? 'قيد التنفيذ'
+        : 'اكتملت';
+    return Semantics(
+      label: '${tool.name}: $title، $status',
+      child: Padding(
+        key: Key('execution-step-${tool.id}'),
+        padding: const EdgeInsetsDirectional.fromSTEB(10, 5, 10, 5),
+        child: Row(
+          children: [
+            Tooltip(
+              message: '${tool.name} • $status',
+              child: Container(
+                key: Key('execution-step-icon-${tool.id}'),
+                width: 24,
+                height: 24,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1F1F2),
+                  border: Border.all(
+                    color: tool.failed ? const Color(0xFFE3B9B9) : _chatBorder,
+                  ),
+                  borderRadius: BorderRadius.circular(5),
+                ),
+                child: Icon(
+                  _executionStepIcon(tool),
+                  size: 14,
+                  color: tool.failed ? const Color(0xFFB24B4B) : _chatMuted,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFF8D8F92),
+                  fontSize: 13,
+                  height: 1.25,
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _executionStepTitle(ChatToolProgress tool) {
+    if (tool.detail.trim().isNotEmpty) return tool.detail.trim();
+    final summary = tool.summary?.trim() ?? '';
+    return summary.isNotEmpty ? summary : tool.name;
+  }
+
+  IconData _executionStepIcon(ChatToolProgress tool) {
+    final name = tool.name.toLowerCase();
+    final content = '$name ${tool.detail} ${tool.summary ?? ''}'.toLowerCase();
+    if (RegExp(
+      r'\.(png|jpe?g|webp|gif)\b|\b(image|photo|screenshot|picture|crop|thumbnail)\b',
+    ).hasMatch(content)) {
+      return Icons.image_outlined;
+    }
+    if (RegExp(r'(exec|shell|terminal|command|bash|run)').hasMatch(name)) {
+      return Icons.terminal_rounded;
+    }
+    if (RegExp(r'(edit|write|patch|update|modify|save)').hasMatch(name)) {
+      return Icons.edit_outlined;
+    }
+    if (RegExp(r'(browser|search|fetch|web)').hasMatch(name)) {
+      return Icons.language_rounded;
+    }
+    if (RegExp(r'(read|file|document|inspect)').hasMatch(name)) {
+      return Icons.edit_note_rounded;
+    }
+    return Icons.description_outlined;
   }
 
   Widget _approvalCard(PendingChatApproval approval) {
@@ -869,9 +1059,4 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
     );
   }
-}
-
-extension on List<ChatToolProgress> {
-  Iterable<ChatToolProgress> takeLast(int count) =>
-      skip(length > count ? length - count : 0);
 }

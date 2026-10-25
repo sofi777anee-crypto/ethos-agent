@@ -37,11 +37,13 @@ class ChatToolProgress {
     required this.detail,
     required this.running,
     this.failed = false,
+    this.summary,
   });
 
   final String id;
   final String name;
   final String detail;
+  final String? summary;
   final bool running;
   final bool failed;
 }
@@ -334,7 +336,10 @@ class MobileRuntimeController extends ChangeNotifier {
                   ? ChatToolProgress(
                       id: tool.id,
                       name: tool.name,
-                      detail: _payloadString(payload, 'summary') ?? text,
+                      detail: tool.detail,
+                      summary:
+                          _payloadString(payload, 'summary') ??
+                          (text.isNotEmpty ? text : null),
                       running: false,
                       failed: payload['failed'] == true,
                     )

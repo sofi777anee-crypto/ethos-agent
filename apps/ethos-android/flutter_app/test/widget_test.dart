@@ -180,9 +180,23 @@ void main() {
       'type': 'tool.start',
       'payload': {
         'tool_id': 'tool-1',
-        'name': 'البحث',
+        'name': 'functions.exec',
         'description': 'جار البحث',
       },
+    });
+    for (var index = 2; index <= 6; index++) {
+      runtime.emit({
+        'type': 'tool.start',
+        'payload': {
+          'tool_id': 'tool-$index',
+          'name': 'functions.read',
+          'description': 'خطوة تنفيذ $index',
+        },
+      });
+    }
+    runtime.emit({
+      'type': 'tool.complete',
+      'payload': {'tool_id': 'tool-1', 'summary': 'اكتمل البحث'},
     });
     runtime.emit({
       'type': 'approval.request',
@@ -192,7 +206,19 @@ void main() {
       },
     });
     await tester.pumpAndSettle();
-    expect(find.text('نشاط الوكيل'), findsOneWidget);
+    expect(find.text('خطوات التنفيذ'), findsOneWidget);
+    expect(find.byKey(const Key('execution-steps-toggle')), findsOneWidget);
+    expect(find.byKey(const Key('execution-step-icon-tool-1')), findsOneWidget);
+    expect(find.text('جار البحث'), findsOneWidget);
+    expect(find.text('خطوة تنفيذ 6'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('execution-steps-toggle')));
+    await tester.tap(find.byKey(const Key('execution-steps-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('جار البحث'), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('execution-steps-toggle')));
+    await tester.tap(find.byKey(const Key('execution-steps-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('جار البحث'), findsOneWidget);
     expect(find.text('موافقتك مطلوبة'), findsOneWidget);
     await tester.tap(find.text('السماح'));
     await tester.pumpAndSettle();
