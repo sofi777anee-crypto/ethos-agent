@@ -286,6 +286,8 @@ def test_mobile_authorize_round_trip_and_token_exchange(gated_client):
     assert token.json()["token_type"] == "Bearer"
     assert token.json()["access_token"]
     assert token.json()["user_id"] == "stub-user-1"
+    assert token.json()["display_name"] == "Stub User"
+    assert token.json()["email"] == "stub@example.test"
 
     replay = gated_client.post(
         "/auth/mobile/token",

@@ -199,11 +199,18 @@ void main() {
   testWidgets('authenticated settings displays account and supports sign-out', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(393, 873);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     final auth = _FakeAuthBridge(
       initial: const AuthSnapshot(
         signedIn: true,
         serverUrl: 'https://ethos.example',
         userId: 'user-123',
+        displayName: 'سارة يوسف',
+        email: 'sara@example.test',
       ),
     );
     final runtime = _FakeRuntimeBridge();
@@ -214,8 +221,16 @@ void main() {
 
     await tester.tap(find.byKey(const Key('tasks-account-button')));
     await tester.pumpAndSettle();
-    expect(find.text('https://ethos.example'), findsOneWidget);
-    expect(find.text('user-123'), findsOneWidget);
+    expect(find.text('سارة يوسف'), findsOneWidget);
+    expect(find.text('س'), findsOneWidget);
+    expect(find.byKey(const Key('account-avatar-initial')), findsOneWidget);
+    expect(find.text('300'), findsOneWidget);
+    expect(find.text('Mail Ethos'), findsOneWidget);
+    await tester.drag(
+      find.byKey(const Key('account-scroll-list')),
+      const Offset(0, -2200),
+    );
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('تسجيل الخروج'));
     await tester.pumpAndSettle();

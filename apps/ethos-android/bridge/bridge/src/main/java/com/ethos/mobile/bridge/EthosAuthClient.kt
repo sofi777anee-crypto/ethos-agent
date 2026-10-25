@@ -46,6 +46,8 @@ class EthosAuthClient(
         expiresAt = json.optString("expires_at").ifBlank { null },
         provider = json.optString("provider").ifBlank { null },
         userId = json.optString("user_id").ifBlank { null },
+        displayName = json.optString("display_name").ifBlank { null },
+        email = json.optString("email").ifBlank { null },
     )
 }
 

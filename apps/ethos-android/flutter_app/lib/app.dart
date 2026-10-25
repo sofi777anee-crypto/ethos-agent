@@ -101,6 +101,8 @@ class _EthosMobileAppState extends State<EthosMobileApp>
               onLogout: _authController.signOut,
               serverUrl: auth.serverUrl,
               userId: auth.userId,
+              displayName: auth.displayName,
+              email: auth.email,
             )
           : LoginScreen(
               serverUrl: auth.serverUrl,

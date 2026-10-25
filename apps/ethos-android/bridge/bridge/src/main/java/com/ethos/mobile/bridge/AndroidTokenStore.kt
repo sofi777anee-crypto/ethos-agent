@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
-/** Persists only bearer tokens; callers must clear it on logout. */
+/** Persists bearer tokens and minimal account display metadata in encrypted preferences. */
 class AndroidTokenStore(context: Context) {
     private val preferences = EncryptedSharedPreferences.create(
         context,
@@ -24,6 +24,8 @@ class AndroidTokenStore(context: Context) {
             .putString(KEY_EXPIRES, tokens.expiresAt)
             .putString(KEY_PROVIDER, tokens.provider)
             .putString(KEY_USER, tokens.userId)
+            .putString(KEY_DISPLAY_NAME, tokens.displayName)
+            .putString(KEY_EMAIL, tokens.email)
             .apply()
     }
 
@@ -37,6 +39,8 @@ class AndroidTokenStore(context: Context) {
             expiresAt = preferences.getString(KEY_EXPIRES, null),
             provider = preferences.getString(KEY_PROVIDER, null),
             userId = preferences.getString(KEY_USER, null),
+            displayName = preferences.getString(KEY_DISPLAY_NAME, null),
+            email = preferences.getString(KEY_EMAIL, null),
         )
     }
 
@@ -51,5 +55,7 @@ class AndroidTokenStore(context: Context) {
         const val KEY_EXPIRES = "expires_at"
         const val KEY_PROVIDER = "provider"
         const val KEY_USER = "user_id"
+        const val KEY_DISPLAY_NAME = "display_name"
+        const val KEY_EMAIL = "email"
     }
 }

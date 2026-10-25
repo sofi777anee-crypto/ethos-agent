@@ -116,7 +116,8 @@ def _bearer_payload(session: Session) -> dict[str, Any]:
     return {
         "access_token": session.access_token, "refresh_token": session.refresh_token,
         "token_type": "Bearer", "expires_at": session.expires_at,
-        "provider": session.provider, "user_id": session.user_id}
+        "provider": session.provider, "user_id": session.user_id,
+        "display_name": session.display_name, "email": session.email}
 
 
 def _finish_native_login(

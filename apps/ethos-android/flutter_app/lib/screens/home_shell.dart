@@ -16,6 +16,8 @@ class HomeShell extends StatefulWidget {
     required this.runtimeController,
     this.serverUrl,
     this.userId,
+    this.displayName,
+    this.email,
     super.key,
   });
 
@@ -23,6 +25,8 @@ class HomeShell extends StatefulWidget {
   final MobileRuntimeController runtimeController;
   final String? serverUrl;
   final String? userId;
+  final String? displayName;
+  final String? email;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -35,20 +39,15 @@ class _HomeShellState extends State<HomeShell> {
   static const _settingsIndex = 4;
 
   int _index = _tasksIndex;
+  int _previousIndex = _tasksIndex;
 
-  static const _titles = [
-    'المحادثة',
-    'المهام',
-    'الجلسات',
-    'استكشاف',
-    'الإعدادات',
-  ];
+  static const _titles = ['المحادثة', 'المهام', 'الجلسات', 'استكشاف', 'الحساب'];
   static const _icons = [
     Icons.chat_bubble_outline_rounded,
     Icons.task_alt_outlined,
     Icons.history_rounded,
     Icons.explore_outlined,
-    Icons.settings_outlined,
+    Icons.person_outline_rounded,
   ];
 
   @override
@@ -60,7 +59,7 @@ class _HomeShellState extends State<HomeShell> {
         onOpenAgent: _openAgent,
         onNewTask: _startNewTask,
         onOpenTask: _openTask,
-        onOpenAccount: () => setState(() => _index = _settingsIndex),
+        onOpenAccount: _openAccount,
       ),
       SessionsScreen(
         controller: widget.runtimeController,
@@ -69,8 +68,11 @@ class _HomeShellState extends State<HomeShell> {
       const ExploreScreen(),
       SettingsScreen(
         onLogout: widget.onLogout,
+        onClose: _closeAccount,
         serverUrl: widget.serverUrl,
         userId: widget.userId,
+        displayName: widget.displayName,
+        email: widget.email,
       ),
     ];
 
@@ -129,7 +131,10 @@ class _HomeShellState extends State<HomeShell> {
             ),
           ),
         ),
-        appBar: _index == _agentIndex || _index == _tasksIndex
+        appBar:
+            _index == _agentIndex ||
+                _index == _tasksIndex ||
+                _index == _settingsIndex
             ? null
             : AppBar(
                 title: Row(
@@ -160,7 +165,7 @@ class _HomeShellState extends State<HomeShell> {
         body: SafeArea(
           child: IndexedStack(index: _index, children: pages),
         ),
-        bottomNavigationBar: _index < _sessionsIndex
+        bottomNavigationBar: _index < _sessionsIndex || _index == _settingsIndex
             ? null
             : NavigationBar(
                 selectedIndex: _index - _sessionsIndex,
@@ -180,7 +185,7 @@ class _HomeShellState extends State<HomeShell> {
                   NavigationDestination(
                     icon: Icon(Icons.settings_outlined),
                     selectedIcon: Icon(Icons.settings_rounded),
-                    label: 'الإعدادات',
+                    label: 'الحساب',
                   ),
                 ],
               ),
@@ -195,6 +200,19 @@ class _HomeShellState extends State<HomeShell> {
     setState(() => _index = _agentIndex);
   }
 
+  void _openAccount() {
+    _previousIndex = _index;
+    setState(() => _index = _settingsIndex);
+  }
+
+  void _closeAccount() {
+    setState(
+      () => _index = _previousIndex == _settingsIndex
+          ? _tasksIndex
+          : _previousIndex,
+    );
+  }
+
   void _startNewTask() {
     setState(() => _index = _agentIndex);
     unawaited(widget.runtimeController.newChat());
@@ -206,6 +224,9 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _selectTab(int value, {bool closeDrawer = true}) {
+    if (value == _settingsIndex && _index != _settingsIndex) {
+      _previousIndex = _index;
+    }
     if (value == _agentIndex && !widget.runtimeController.hasResumableSession) {
       unawaited(widget.runtimeController.newChat());
     }

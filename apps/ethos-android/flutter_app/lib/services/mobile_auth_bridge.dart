@@ -6,6 +6,8 @@ class AuthSnapshot {
     this.pending = false,
     this.serverUrl,
     this.userId,
+    this.displayName,
+    this.email,
     this.provider,
     this.error,
   });
@@ -14,6 +16,8 @@ class AuthSnapshot {
   final bool pending;
   final String? serverUrl;
   final String? userId;
+  final String? displayName;
+  final String? email;
   final String? provider;
   final String? error;
 
@@ -23,6 +27,8 @@ class AuthSnapshot {
       pending: map['pending'] == true,
       serverUrl: map['serverUrl'] as String?,
       userId: map['userId'] as String?,
+      displayName: map['displayName'] as String?,
+      email: map['email'] as String?,
       provider: map['provider'] as String?,
       error: map['error'] as String?,
     );

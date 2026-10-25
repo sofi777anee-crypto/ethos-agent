@@ -90,6 +90,8 @@ class AuthController extends ChangeNotifier {
       pending: _snapshot.pending,
       serverUrl: _snapshot.serverUrl,
       userId: _snapshot.userId,
+      displayName: _snapshot.displayName,
+      email: _snapshot.email,
       provider: _snapshot.provider,
       error: message,
     );

@@ -745,6 +745,8 @@ class MainActivity : FlutterActivity() {
             "pending" to (authStateStore.pending() != null),
             "serverUrl" to serverUrl,
             "userId" to tokens?.userId,
+            "displayName" to tokens?.displayName,
+            "email" to tokens?.email,
             "provider" to tokens?.provider,
         )
     }

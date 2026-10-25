@@ -12,6 +12,8 @@ data class EthosTokens(
     val expiresAt: String?,
     val provider: String?,
     val userId: String?,
+    val displayName: String? = null,
+    val email: String? = null,
 )
 
 data class PkceSession(
