@@ -55,13 +55,16 @@ void main() {
     expect(find.byKey(const Key('credit-balance')), findsOneWidget);
     expect(find.text('ترقية'), findsOneWidget);
     expect(find.text('أفكار لتجربتها'), findsOneWidget);
-    expect(find.text('أنشئ فيديو من فكرة'), findsOneWidget);
-    expect(find.text('صمّم تطبيقاً صغيراً'), findsOneWidget);
+    expect(find.text('عرض الكل'), findsOneWidget);
+    expect(find.text('اشرح سرعة الضوء بفيديو سينمائي'), findsOneWidget);
+    expect(find.text('أنشئ تطبيقاً لتتبع العادات'), findsOneWidget);
+    expect(find.text('صورة جديدة'), findsOneWidget);
     expect(find.text('السحابة'), findsOneWidget);
     expect(find.text('لا يوجد مشروع'), findsOneWidget);
+    expect(find.text('اضغط للتحدث أو اكتب / للمزيد'), findsOneWidget);
     expect(find.byTooltip('إرفاق ملف (25 ميغابايت كحد أقصى)'), findsOneWidget);
     expect(find.byTooltip('التحدث الصوتي غير متاح بعد'), findsOneWidget);
-    expect(find.byTooltip('أفكار للمحادثة'), findsOneWidget);
+    expect(find.byTooltip('المحادثة الصوتية غير متاحة بعد'), findsOneWidget);
     expect(find.byTooltip('إرسال الرسالة'), findsOneWidget);
   });
 

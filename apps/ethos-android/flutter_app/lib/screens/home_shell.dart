@@ -79,6 +79,7 @@ class _HomeShellState extends State<HomeShell> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
+        backgroundColor: _index == _agentIndex ? const Color(0xFFEAEAEB) : null,
         drawer: Drawer(
           child: SafeArea(
             child: Column(

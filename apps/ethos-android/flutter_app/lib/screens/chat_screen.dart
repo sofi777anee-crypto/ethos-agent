@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../services/mobile_runtime_controller.dart';
 import '../theme/app_theme.dart';
@@ -16,12 +17,17 @@ class _ChatScreenState extends State<ChatScreen> {
   final _draft = TextEditingController();
   final _clarificationDraft = TextEditingController();
   static const _prompts = [
-    'أنشئ فيديو من فكرة',
-    'صمّم تطبيقاً صغيراً',
-    'حلّل صورة أو مستنداً',
+    'اشرح سرعة الضوء بفيديو سينمائي',
+    'أنشئ تطبيقاً لتتبع العادات',
+    'صورة جديدة',
   ];
   static const _modelLabel = 'Ethos 2.0 Lite';
   static const _creditBalance = 300;
+  static const _chatCanvas = Color(0xFFEAEAEB);
+  static const _chatInk = Color(0xFF303033);
+  static const _chatMuted = Color(0xFF929396);
+  static const _chatBorder = Color(0xFFD9DADB);
+  static const _chatChip = Color(0xFFF3F3F4);
 
   @override
   void dispose() {
@@ -32,93 +38,95 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: widget.controller,
-      builder: (context, _) {
-        final state = widget.controller;
-        return Column(
-          children: [
-            _chatHeader(),
-            Expanded(
-              child: state.messages.isEmpty
-                  ? _emptyConversation(state)
-                  : _messageList(state),
-            ),
-            if (!state.connected && !state.loadingChat)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: state.hasResumableSession
-                      ? () => widget.controller.reconnectChat()
-                      : () => widget.controller.newChat(),
-                  icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: Text(
-                    state.hasResumableSession
-                        ? 'استئناف الاتصال'
-                        : 'إعادة الاتصال',
-                  ),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: _chatCanvas,
+        statusBarIconBrightness: Brightness.dark,
+        systemNavigationBarColor: _chatCanvas,
+        systemNavigationBarIconBrightness: Brightness.dark,
+        systemNavigationBarDividerColor: _chatCanvas,
+      ),
+      child: AnimatedBuilder(
+        animation: widget.controller,
+        builder: (context, _) {
+          final state = widget.controller;
+          return ColoredBox(
+            color: _chatCanvas,
+            child: Column(
+              children: [
+                _chatHeader(),
+                Expanded(
+                  child: state.messages.isEmpty
+                      ? _emptyConversation(state)
+                      : _messageList(state),
                 ),
-              ),
-            if (state.tools.isNotEmpty) _toolProgress(state.tools),
-            if (state.approval != null) _approvalCard(state.approval!),
-            if (state.clarification != null)
-              _clarificationCard(state.clarification!),
-            if (state.error != null) _errorBanner(state.error!),
-            if (state.status.isNotEmpty || state.typing)
-              Align(
-                alignment: Alignment.centerRight,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 4, 18, 6),
-                  child: Text(
-                    state.status.isEmpty ? 'الوكيل يفكر…' : state.status,
-                    style: const TextStyle(
-                      color: EthosColors.muted,
-                      fontSize: 12,
+                if (!state.connected && !state.loadingChat)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: state.hasResumableSession
+                          ? () => widget.controller.reconnectChat()
+                          : () => widget.controller.newChat(),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: Text(
+                        state.hasResumableSession
+                            ? 'استئناف الاتصال'
+                            : 'إعادة الاتصال',
+                      ),
                     ),
                   ),
-                ),
-              ),
-            _composer(state),
-          ],
-        );
-      },
+                if (state.tools.isNotEmpty) _toolProgress(state.tools),
+                if (state.approval != null) _approvalCard(state.approval!),
+                if (state.clarification != null)
+                  _clarificationCard(state.clarification!),
+                if (state.error != null) _errorBanner(state.error!),
+                if (state.status.isNotEmpty || state.typing)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 6),
+                      child: Text(
+                        state.status.isEmpty ? 'الوكيل يفكر…' : state.status,
+                        style: const TextStyle(color: _chatMuted, fontSize: 12),
+                      ),
+                    ),
+                  ),
+                _composer(state),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 
   Widget _chatHeader() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 4, 10, 7),
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 7),
       child: SizedBox(
         height: 48,
         child: Row(
           children: [
             Builder(
-              builder: (context) => SizedBox(
-                width: 44,
-                height: 44,
-                child: IconButton(
-                  tooltip: 'القائمة',
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(
-                    width: 44,
-                    height: 44,
-                  ),
-                  onPressed: () => Scaffold.of(context).openDrawer(),
-                  icon: const Icon(Icons.menu_rounded, size: 25),
+              builder: (context) => IconButton(
+                tooltip: 'القائمة',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 36,
+                  height: 44,
+                ),
+                onPressed: () => Scaffold.of(context).openDrawer(),
+                icon: const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 28,
+                  color: _chatInk,
                 ),
               ),
             ),
-            const SizedBox(width: 5),
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: _modelSelector(),
-              ),
-            ),
-            const SizedBox(width: 7),
-            _creditIndicator(),
-            const SizedBox(width: 7),
-            _upgradeButton(),
+            const SizedBox(width: 4),
+            _modelSelector(),
+            const Spacer(),
+            _creditUpgradePill(),
           ],
         ),
       ),
@@ -127,96 +135,90 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _modelSelector() {
     return Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(15),
-        side: const BorderSide(color: EthosColors.border),
-      ),
+      color: Colors.transparent,
       child: InkWell(
         key: const Key('model-selector'),
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(12),
         onTap: _showModelSheet,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.auto_awesome_rounded, size: 16),
-              const SizedBox(width: 5),
-              Flexible(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 104),
-                  child: const Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Text(
-                      _modelLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 20,
+                  color: _chatInk,
+                ),
+                const SizedBox(width: 4),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 120),
+                  child: Text(
+                    _modelLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: _chatInk,
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 1),
-              const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _creditIndicator() {
+  Widget _creditUpgradePill() {
     return Tooltip(
       message: 'الرصيد المتاح: $_creditBalance',
       child: Container(
         key: const Key('credit-balance'),
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: EthosColors.border),
+          borderRadius: BorderRadius.circular(21),
+          border: Border.all(color: _chatBorder),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.toll_rounded,
-              size: 16,
-              color: EthosColors.accentStrong,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              '$_creditBalance',
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _upgradeButton() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: EthosColors.border),
-      ),
-      child: const Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.workspace_premium_outlined, size: 17),
-          SizedBox(width: 5),
-          Text(
-            'ترقية',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'ترقية',
+                textDirection: TextDirection.rtl,
+                style: TextStyle(
+                  color: Color(0xFF1976D2),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(width: 1, height: 20, color: _chatBorder),
+              const SizedBox(width: 6),
+              Text(
+                '$_creditBalance',
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: _chatInk,
+                ),
+              ),
+              const SizedBox(width: 4),
+              const Icon(
+                Icons.auto_awesome_outlined,
+                size: 18,
+                color: _chatInk,
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -233,10 +235,7 @@ class _ChatScreenState extends State<ChatScreen> {
             child: Text(_modelLabel),
           ),
           subtitle: const Text('النموذج المحدد حالياً'),
-          trailing: const Icon(
-            Icons.check_rounded,
-            color: EthosColors.accentStrong,
-          ),
+          trailing: const Icon(Icons.check_rounded, color: _chatMuted),
           onTap: () => Navigator.of(sheetContext).pop(),
         ),
       ),
@@ -266,40 +265,66 @@ class _ChatScreenState extends State<ChatScreen> {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
                 const Text(
                   'أفكار لتجربتها',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: _chatInk,
+                  ),
                 ),
                 const Spacer(),
-                TextButton(
-                  onPressed: _showSuggestionsSheet,
-                  child: const Text('عرض الكل'),
+                InkWell(
+                  onTap: _showSuggestionsSheet,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 7,
+                    ),
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            size: 19,
+                            color: _chatMuted,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'عرض الكل',
+                            style: TextStyle(color: _chatMuted, fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
           SizedBox(
-            height: 146,
+            height: 132,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsetsDirectional.only(start: 16),
               children: [
                 _suggestionCard(
                   _prompts[0],
                   asset: 'assets/suggestions/video.jpg',
-                  icon: Icons.movie_creation_outlined,
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
                 _suggestionCard(
                   _prompts[1],
                   asset: 'assets/suggestions/app.jpg',
-                  icon: Icons.phone_android_rounded,
                 ),
-                const SizedBox(width: 10),
-                _suggestionCard(_prompts[2], icon: Icons.image_search_outlined),
+                const SizedBox(width: 12),
+                _suggestionPhotoPeek(),
               ],
             ),
           ),
@@ -308,52 +333,82 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  Widget _suggestionCard(
-    String title, {
-    String? asset,
-    required IconData icon,
-  }) {
+  Widget _suggestionCard(String title, {required String asset}) {
     return InkWell(
       onTap: () => _useSuggestion(title),
       borderRadius: BorderRadius.circular(17),
       child: Container(
-        width: 188,
+        width: 146,
+        height: 132,
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(17),
-          border: Border.all(color: EthosColors.border),
+          border: Border.all(color: _chatBorder),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            SizedBox(height: 87, child: Image.asset(asset, fit: BoxFit.cover)),
             Expanded(
-              child: asset == null
-                  ? Container(
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [Color(0xFFE8E5DC), Color(0xFFF7F5F0)],
-                          begin: Alignment.topRight,
-                          end: Alignment.bottomLeft,
-                        ),
-                      ),
-                      child: Icon(
-                        icon,
-                        size: 35,
-                        color: EthosColors.accentStrong,
-                      ),
-                    )
-                  : Image.asset(asset, fit: BoxFit.cover),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(9, 6, 9, 5),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      height: 1.18,
+                      fontWeight: FontWeight.w500,
+                      color: _chatInk,
+                    ),
+                  ),
+                ),
+              ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 7, 10, 9),
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _suggestionPhotoPeek() {
+    return InkWell(
+      onTap: () => _useSuggestion(_prompts[2]),
+      borderRadius: const BorderRadius.horizontal(right: Radius.circular(16)),
+      child: Container(
+        width: 60,
+        height: 132,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: const BorderRadius.horizontal(
+            right: Radius.circular(16),
+          ),
+          border: Border.all(color: _chatBorder),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            SizedBox(
+              width: 60,
+              height: 87,
+              child: Image.asset(
+                'assets/suggestions/photo-peek.jpg',
+                fit: BoxFit.fill,
+              ),
+            ),
+            const Expanded(
+              child: Center(
+                child: Text(
+                  'صورة جديدة',
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: _chatInk, height: 1.15),
                 ),
               ),
             ),
@@ -399,9 +454,7 @@ class _ChatScreenState extends State<ChatScreen> {
       itemCount: state.messages.length,
       itemBuilder: (context, index) {
         final message = state.messages[index];
-        final color = message.fromUser
-            ? EthosColors.accentStrong
-            : EthosColors.raised;
+        final color = message.fromUser ? _chatInk : Colors.white;
         return Align(
           alignment: message.fromUser
               ? Alignment.centerRight
@@ -413,15 +466,13 @@ class _ChatScreenState extends State<ChatScreen> {
             decoration: BoxDecoration(
               color: color,
               borderRadius: BorderRadius.circular(18),
-              border: message.fromUser
-                  ? null
-                  : Border.all(color: EthosColors.border),
+              border: message.fromUser ? null : Border.all(color: _chatBorder),
             ),
             child: SelectableText(
               message.text,
               style: TextStyle(
                 height: 1.5,
-                color: message.fromUser ? Colors.white : EthosColors.text,
+                color: message.fromUser ? Colors.white : _chatInk,
               ),
             ),
           ),
@@ -435,9 +486,9 @@ class _ChatScreenState extends State<ChatScreen> {
       margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: EthosColors.raised,
+        color: _chatChip,
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: EthosColors.border),
+        border: Border.all(color: _chatBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -578,18 +629,11 @@ class _ChatScreenState extends State<ChatScreen> {
         (_draft.text.trim().isNotEmpty || state.attachments.isNotEmpty);
     return Container(
       margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-      padding: const EdgeInsets.fromLTRB(13, 10, 13, 5),
+      padding: const EdgeInsets.fromLTRB(10, 7, 10, 4),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(25),
-        border: Border.all(color: EthosColors.border),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0D17202A),
-            blurRadius: 16,
-            offset: Offset(0, 4),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: _chatBorder),
       ),
       child: SafeArea(
         top: false,
@@ -598,9 +642,20 @@ class _ChatScreenState extends State<ChatScreen> {
           children: [
             Row(
               children: [
-                _contextChip(Icons.cloud_outlined, 'السحابة'),
-                const SizedBox(width: 6),
-                _contextChip(Icons.folder_outlined, 'لا يوجد مشروع'),
+                Flexible(
+                  flex: 2,
+                  fit: FlexFit.loose,
+                  child: _contextChip(Icons.cloud_outlined, 'السحابة'),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  flex: 3,
+                  fit: FlexFit.loose,
+                  child: _contextChip(
+                    Icons.inventory_2_outlined,
+                    'لا يوجد مشروع',
+                  ),
+                ),
                 const Spacer(),
               ],
             ),
@@ -610,9 +665,9 @@ class _ChatScreenState extends State<ChatScreen> {
                 margin: const EdgeInsets.only(top: 7),
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: EthosColors.raised,
+                  color: _chatChip,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: EthosColors.border),
+                  border: Border.all(color: _chatBorder),
                 ),
                 child: Wrap(
                   spacing: 6,
@@ -633,66 +688,113 @@ class _ChatScreenState extends State<ChatScreen> {
                   ],
                 ),
               ),
-            TextField(
-              controller: _draft,
-              enabled: canCompose,
-              onChanged: (_) => setState(() {}),
-              minLines: 1,
-              maxLines: 4,
-              textInputAction: TextInputAction.newline,
-              decoration: InputDecoration(
-                hintText: state.connected
-                    ? 'اسأل Ethos عن أي شيء…'
-                    : 'بانتظار الاتصال…',
-                contentPadding: const EdgeInsets.fromLTRB(5, 14, 5, 12),
-                border: InputBorder.none,
-                hintStyle: const TextStyle(color: EthosColors.muted),
+            Container(
+              height: _draft.text.isEmpty ? 54 : 78,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: TextField(
+                controller: _draft,
+                enabled: canCompose,
+                onChanged: (_) => setState(() {}),
+                minLines: 1,
+                maxLines: 3,
+                textInputAction: TextInputAction.newline,
+                style: const TextStyle(fontSize: 15, color: _chatInk),
+                decoration: const InputDecoration(
+                  hintText: 'اضغط للتحدث أو اكتب / للمزيد',
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  hintStyle: TextStyle(color: Color(0xFFB8B9BB), fontSize: 15),
+                ),
               ),
             ),
             Row(
               children: [
                 IconButton(
-                  onPressed: canCompose ? state.pickAndUploadAttachment : null,
+                  onPressed: canCompose
+                      ? () => _showComposerActions(state)
+                      : null,
                   tooltip: 'إضافة ملف',
-                  icon: const Icon(Icons.add_rounded),
+                  style: IconButton.styleFrom(
+                    foregroundColor: _chatInk,
+                    disabledForegroundColor: _chatMuted,
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 27),
                 ),
                 IconButton(
                   onPressed: canCompose ? state.pickAndUploadAttachment : null,
                   tooltip: 'إرفاق ملف (25 ميغابايت كحد أقصى)',
+                  style: IconButton.styleFrom(
+                    foregroundColor: _chatInk,
+                    disabledForegroundColor: _chatMuted,
+                  ),
                   icon: state.uploadingAttachment
                       ? const SizedBox(
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.attach_file_rounded),
+                      : const Icon(Icons.settings_input_component_outlined),
+                ),
+                IconButton(
+                  onPressed: null,
+                  tooltip: 'المحادثة الصوتية غير متاحة بعد',
+                  style: IconButton.styleFrom(
+                    disabledForegroundColor: _chatInk,
+                  ),
+                  icon: _voiceChatIcon(),
                 ),
                 IconButton(
                   onPressed: null,
                   tooltip: 'التحدث الصوتي غير متاح بعد',
-                  icon: const Icon(Icons.mic_none_rounded),
-                ),
-                IconButton(
-                  onPressed: _showSuggestionsSheet,
-                  tooltip: 'أفكار للمحادثة',
-                  icon: const Icon(Icons.chat_bubble_outline_rounded),
+                  style: IconButton.styleFrom(
+                    disabledForegroundColor: _chatInk,
+                  ),
+                  icon: const Icon(Icons.mic_none_rounded, size: 24),
                 ),
                 const Spacer(),
-                IconButton.filled(
-                  onPressed: canSend
-                      ? () async {
-                          final text = _draft.text;
-                          _draft.clear();
-                          setState(() {});
-                          await widget.controller.send(text);
-                          if (widget.controller.error != null) {
-                            _draft.text = text;
-                            setState(() {});
-                          }
-                        }
-                      : null,
-                  tooltip: 'إرسال الرسالة',
-                  icon: const Icon(Icons.arrow_upward_rounded),
+                Tooltip(
+                  message: 'إرسال الرسالة',
+                  child: SizedBox(
+                    width: 46,
+                    height: 46,
+                    child: Material(
+                      color: canSend ? _chatInk : const Color(0xFFF0F0F1),
+                      borderRadius: BorderRadius.circular(17),
+                      child: InkWell(
+                        onTap: canSend
+                            ? () async {
+                                final text = _draft.text;
+                                _draft.clear();
+                                setState(() {});
+                                await widget.controller.send(text);
+                                if (widget.controller.error != null) {
+                                  _draft.text = text;
+                                  setState(() {});
+                                }
+                              }
+                            : null,
+                        borderRadius: BorderRadius.circular(17),
+                        child: Icon(
+                          Icons.arrow_upward_rounded,
+                          color: canSend
+                              ? Colors.white
+                              : const Color(0xFFD0D1D2),
+                          size: 24,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -704,23 +806,66 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _contextChip(IconData icon, String label) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
-        color: EthosColors.raised,
-        borderRadius: BorderRadius.circular(11),
+        color: _chatChip,
+        borderRadius: BorderRadius.circular(13),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 15, color: EthosColors.muted),
+          Icon(icon, size: 19, color: _chatMuted),
           const SizedBox(width: 5),
-          Text(
-            label,
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: _chatInk,
+              ),
+            ),
           ),
-          const SizedBox(width: 2),
-          const Icon(Icons.keyboard_arrow_down_rounded, size: 15),
+          const SizedBox(width: 4),
+          const Icon(Icons.unfold_more_rounded, size: 17, color: _chatMuted),
         ],
+      ),
+    );
+  }
+
+  Widget _voiceChatIcon() {
+    return SizedBox(
+      width: 25,
+      height: 25,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          const Icon(Icons.chat_bubble_outline_rounded, size: 25),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Icon(Icons.graphic_eq_rounded, size: 13, color: _chatInk),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showComposerActions(MobileRuntimeController state) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ListTile(
+          leading: const Icon(Icons.attach_file_rounded),
+          title: const Text('إرفاق ملف'),
+          subtitle: const Text('رفع آمن إلى محادثة Ethos'),
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            state.pickAndUploadAttachment();
+          },
+        ),
       ),
     );
   }
