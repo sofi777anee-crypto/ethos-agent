@@ -20,7 +20,7 @@ void main() {
     expect(find.byKey(const Key('server-url-field')), findsOneWidget);
   });
 
-  testWidgets('chat home matches the Arabic reference header and composer', (
+  testWidgets('Tasks is the post-login landing page and Agent opens chat', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(393, 873);
@@ -35,12 +35,20 @@ void main() {
         userId: 'user-123',
       ),
     );
-    final runtime = _FakeRuntimeBridge();
+    final runtime = _FakeRuntimeBridge(sessions: []);
     await tester.pumpWidget(
       EthosMobileApp(authBridge: auth, runtimeBridge: runtime),
     );
     await tester.pumpAndSettle();
 
+    expect(find.byKey(const Key('tasks-tab')), findsOneWidget);
+    expect(find.text('لا توجد مهام'), findsOneWidget);
+    expect(find.text('أجهزة الحاسوب'), findsOneWidget);
+    expect(find.text('المشاريع'), findsOneWidget);
+    expect(find.byKey(const Key('new-task-button')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('agent-tab')));
+    await tester.pumpAndSettle();
     expect(find.text('Ethos 2.0 Lite'), findsOneWidget);
     expect(find.byKey(const Key('model-selector')), findsOneWidget);
     expect(find.text('300'), findsOneWidget);
@@ -56,6 +64,46 @@ void main() {
     expect(find.byTooltip('أفكار للمحادثة'), findsOneWidget);
     expect(find.byTooltip('إرسال الرسالة'), findsOneWidget);
   });
+
+  testWidgets(
+    'new task opens a fresh chat and appears with its generated title',
+    (tester) async {
+      final auth = _FakeAuthBridge(
+        initial: const AuthSnapshot(
+          signedIn: true,
+          serverUrl: 'https://ethos.example',
+          userId: 'user-123',
+        ),
+      );
+      final runtime = _FakeRuntimeBridge(sessions: []);
+      await tester.pumpWidget(
+        EthosMobileApp(authBridge: auth, runtimeBridge: runtime),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('new-task-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Ethos 2.0 Lite'), findsOneWidget);
+      expect(runtime.openChatCalls, 1);
+      expect(runtime.openedSession, isNull);
+
+      runtime.sessions = const [
+        MobileSession(
+          id: 'generated-task-1',
+          title: 'خطة إطلاق المشروع',
+          preview: 'جهزت لك خطة من ثلاث مراحل',
+        ),
+      ];
+      runtime.emit({'type': 'sessionNewMessage', 'text': 'جهزت لك الخطة.'});
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('القائمة'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('المهام'));
+      await tester.pumpAndSettle();
+      expect(find.text('خطة إطلاق المشروع'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'login launches the native OAuth flow and shows browser guidance',
@@ -96,6 +144,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const Key('agent-tab')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('القائمة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('الجلسات'));
@@ -162,10 +212,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Ethos 2.0 Lite'), findsOneWidget);
-    await tester.tap(find.byTooltip('القائمة'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('الإعدادات'));
+    await tester.tap(find.byKey(const Key('tasks-account-button')));
     await tester.pumpAndSettle();
     expect(find.text('https://ethos.example'), findsOneWidget);
     expect(find.text('user-123'), findsOneWidget);
@@ -211,10 +258,23 @@ class _FakeAuthBridge implements MobileAuthBridge {
 }
 
 class _FakeRuntimeBridge implements MobileRuntimeBridge {
+  _FakeRuntimeBridge({
+    this.sessions = const [
+      MobileSession(
+        id: 'stored-session-1',
+        title: 'مراجعة الميزانية',
+        preview: 'ملخص المصروفات',
+        messageCount: 2,
+      ),
+    ],
+  });
+
   final StreamController<Map<Object?, Object?>> _events =
       StreamController<Map<Object?, Object?>>.broadcast();
+  List<MobileSession> sessions;
   bool closed = false;
   String? openedSession;
+  int openChatCalls = 0;
   final sentMessages = <String>[];
   final sentAttachments = <String>[];
   final approvalChoices = <String>[];
@@ -224,14 +284,7 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
   Stream<Map<Object?, Object?>> get chatEvents => _events.stream;
 
   @override
-  Future<List<MobileSession>> listSessions() async => const [
-    MobileSession(
-      id: 'stored-session-1',
-      title: 'مراجعة الميزانية',
-      preview: 'ملخص المصروفات',
-      messageCount: 2,
-    ),
-  ];
+  Future<List<MobileSession>> listSessions() async => sessions;
 
   @override
   Future<List<MobileChatMessage>> loadHistory(String sessionId) async => const [
@@ -240,6 +293,7 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
 
   @override
   Future<void> openChat({String? sessionId}) async {
+    openChatCalls += 1;
     openedSession = sessionId;
     _events.add({'type': 'connected'});
     _events.add({

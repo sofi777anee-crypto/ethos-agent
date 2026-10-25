@@ -59,7 +59,6 @@ class _EthosMobileAppState extends State<EthosMobileApp>
       final runtime = MobileRuntimeController(bridge: widget.runtimeBridge);
       _runtimeController = runtime;
       unawaited(runtime.loadSessions());
-      unawaited(runtime.newChat());
     } else if (!_authController.snapshot.signedIn &&
         _runtimeController != null) {
       _runtimeController?.dispose();

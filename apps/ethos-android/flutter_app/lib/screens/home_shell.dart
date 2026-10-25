@@ -1,11 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
 import '../services/mobile_runtime_controller.dart';
+import '../theme/app_theme.dart';
 import 'chat_screen.dart';
 import 'explore_screen.dart';
 import 'sessions_screen.dart';
 import 'settings_screen.dart';
+import 'tasks_screen.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({
@@ -26,11 +29,23 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  int _index = 0;
+  static const _agentIndex = 0;
+  static const _tasksIndex = 1;
+  static const _sessionsIndex = 2;
+  static const _settingsIndex = 4;
 
-  static const _titles = ['المحادثة', 'الجلسات', 'استكشاف', 'الإعدادات'];
+  int _index = _tasksIndex;
+
+  static const _titles = [
+    'المحادثة',
+    'المهام',
+    'الجلسات',
+    'استكشاف',
+    'الإعدادات',
+  ];
   static const _icons = [
     Icons.chat_bubble_outline_rounded,
+    Icons.task_alt_outlined,
     Icons.history_rounded,
     Icons.explore_outlined,
     Icons.settings_outlined,
@@ -40,9 +55,16 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final pages = <Widget>[
       ChatScreen(controller: widget.runtimeController),
+      TasksScreen(
+        controller: widget.runtimeController,
+        onOpenAgent: _openAgent,
+        onNewTask: _startNewTask,
+        onOpenTask: _openTask,
+        onOpenAccount: () => setState(() => _index = _settingsIndex),
+      ),
       SessionsScreen(
         controller: widget.runtimeController,
-        onOpenSession: _openSession,
+        onOpenSession: _openTask,
       ),
       const ExploreScreen(),
       SettingsScreen(
@@ -51,6 +73,7 @@ class _HomeShellState extends State<HomeShell> {
         userId: widget.userId,
       ),
     ];
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -76,7 +99,10 @@ class _HomeShellState extends State<HomeShell> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      Text('Ethos', style: Theme.of(context).textTheme.titleLarge),
+                      Text(
+                        'Ethos',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
                     ],
                   ),
                 ),
@@ -91,12 +117,11 @@ class _HomeShellState extends State<HomeShell> {
                   ),
                 const Spacer(),
                 ListTile(
-                  leading: const Icon(Icons.add_comment_outlined),
-                  title: const Text('محادثة جديدة'),
+                  leading: const Icon(Icons.add_circle_outline_rounded),
+                  title: const Text('مهمة جديدة'),
                   onTap: () {
                     Navigator.of(context).pop();
-                    widget.runtimeController.newChat();
-                    setState(() => _index = 0);
+                    _startNewTask();
                   },
                 ),
                 const SizedBox(height: 12),
@@ -104,7 +129,7 @@ class _HomeShellState extends State<HomeShell> {
             ),
           ),
         ),
-        appBar: _index == 0
+        appBar: _index == _agentIndex || _index == _tasksIndex
             ? null
             : AppBar(
                 title: Row(
@@ -132,18 +157,16 @@ class _HomeShellState extends State<HomeShell> {
                   ],
                 ),
               ),
-        body: SafeArea(child: IndexedStack(index: _index, children: pages)),
-        bottomNavigationBar: _index == 0
+        body: SafeArea(
+          child: IndexedStack(index: _index, children: pages),
+        ),
+        bottomNavigationBar: _index < _sessionsIndex
             ? null
             : NavigationBar(
-                selectedIndex: _index,
-                onDestinationSelected: (value) => setState(() => _index = value),
+                selectedIndex: _index - _sessionsIndex,
+                onDestinationSelected: (value) =>
+                    _selectTab(value + _sessionsIndex, closeDrawer: false),
                 destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.chat_bubble_outline_rounded),
-                    selectedIcon: Icon(Icons.chat_bubble_rounded),
-                    label: 'المحادثة',
-                  ),
                   NavigationDestination(
                     icon: Icon(Icons.history_rounded),
                     selectedIcon: Icon(Icons.history_rounded),
@@ -165,13 +188,33 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
-  void _selectTab(int value) {
-    setState(() => _index = value);
-    Navigator.of(context).pop();
+  void _openAgent() {
+    if (!widget.runtimeController.hasResumableSession) {
+      unawaited(widget.runtimeController.newChat());
+    }
+    setState(() => _index = _agentIndex);
   }
 
-  Future<void> _openSession(String sessionId) async {
+  void _startNewTask() {
+    setState(() => _index = _agentIndex);
+    unawaited(widget.runtimeController.newChat());
+  }
+
+  Future<void> _openTask(String sessionId) async {
     await widget.runtimeController.openChat(sessionId: sessionId);
-    if (mounted) setState(() => _index = 0);
+    if (mounted) setState(() => _index = _agentIndex);
+  }
+
+  void _selectTab(int value, {bool closeDrawer = true}) {
+    if (value == _agentIndex && !widget.runtimeController.hasResumableSession) {
+      unawaited(widget.runtimeController.newChat());
+    }
+    if (value == _tasksIndex) {
+      unawaited(widget.runtimeController.loadSessions());
+    }
+    setState(() => _index = value);
+    if (closeDrawer && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
   }
 }
