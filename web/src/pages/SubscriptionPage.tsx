@@ -305,13 +305,26 @@ export default function SubscriptionPage() {
                 <span className="text-xs text-slate-500">· {state.status}</span>
               </div>
               <p className="mt-2 text-xs leading-5 text-slate-600">
-                {state.credit_usage.monthly.limit_credits !== null ? (
+                {state.credit_usage.daily.limit_credits !== null || state.credit_usage.monthly.limit_credits !== null ? (
                   <>
-                    Daily: {formatCredits(state.credit_usage.daily.used_credits)} used + {formatCredits(state.credit_usage.daily.reserved_credits)} reserved / {formatCredits(state.credit_usage.daily.limit_credits)} credits
-                    ({formatCredits(state.credit_usage.daily.remaining_credits)} remaining)
-                    <span className="mx-1.5">·</span>
-                    30-day cycle: {formatCredits(state.credit_usage.monthly.used_credits)} used + {formatCredits(state.credit_usage.monthly.reserved_credits)} reserved / {formatCredits(state.credit_usage.monthly.limit_credits)} credits
-                    ({formatCredits(state.credit_usage.monthly.remaining_credits)} remaining)
+                    {state.credit_usage.daily.limit_credits !== null && (
+                      <>
+                        Daily: {formatCredits(state.credit_usage.daily.used_credits)} used + {formatCredits(state.credit_usage.daily.reserved_credits)} reserved / {formatCredits(state.credit_usage.daily.limit_credits)} credits
+                        ({formatCredits(state.credit_usage.daily.remaining_credits)} remaining)
+                      </>
+                    )}
+                    {state.credit_usage.monthly.limit_credits !== null ? (
+                      <>
+                        <span className="mx-1.5">·</span>
+                        30-day cycle: {formatCredits(state.credit_usage.monthly.used_credits)} used + {formatCredits(state.credit_usage.monthly.reserved_credits)} reserved / {formatCredits(state.credit_usage.monthly.limit_credits)} credits
+                        ({formatCredits(state.credit_usage.monthly.remaining_credits)} remaining)
+                      </>
+                    ) : (
+                      <>
+                        <span className="mx-1.5">·</span>
+                        No separate monthly credit cap or monthly request-count cap
+                      </>
+                    )}
                     <span className="mx-1.5">·</span>
                     {state.credit_usage.estimated_events_monthly.toLocaleString()} estimated cost entries
                   </>

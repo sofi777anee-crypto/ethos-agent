@@ -22,9 +22,9 @@ RESERVATION_TTL_SECONDS = 6 * 60 * 60
 PLANS: dict[str, dict[str, Any]] = {
     "free": {
         "name": "Free",
-        "description": "Core Ethos workspace features.",
+        "description": "Core Ethos workspace features with a daily provider-cost allowance.",
         "features": ["chat", "skills", "projects"],
-        "limits": {"agent_requests_month": 100, "scheduled_jobs": 3, "concurrent_tasks": 1},
+        "limits": {"agent_requests_month": None, "daily_credits": 300, "monthly_credits": None, "scheduled_jobs": 3, "concurrent_tasks": 1},
     },
     # Keep Pro as a legacy plan; existing grants are not migrated automatically.
     "pro": {
@@ -54,6 +54,7 @@ PLANS: dict[str, dict[str, Any]] = {
 }
 
 CREDIT_PLANS = frozenset({"standard", "custom", "extended"})
+CREDIT_METERED_PLANS = CREDIT_PLANS | frozenset({"free"})
 
 
 @dataclass(frozen=True)
@@ -503,7 +504,7 @@ def reserve_credit_usage(home: Path, subject_id: str, reservation_id: str, reser
         if status not in {"active", "trialing"}:
             raise CreditQuotaExceeded(subject_id=subject_id, plan=plan, window="status", used_micros=0, reserved_micros=0, limit_micros=0)
         daily_credits, monthly_credits = _credit_limits(plan)
-        if daily_credits is None or monthly_credits is None:
+        if daily_credits is None and monthly_credits is None:
             conn.commit()
             return None
         existing = conn.execute(
@@ -513,10 +514,18 @@ def reserve_credit_usage(home: Path, subject_id: str, reservation_id: str, reser
         if existing is not None:
             conn.commit()
             return {"subject_id": subject_id, "plan": plan, "reservation_id": reservation_id,
-                    "reserved_micros": int(existing[0]), "daily_limit_micros": daily_credits * 1000,
-                    "monthly_limit_micros": monthly_credits * 1000}
+                    "reserved_micros": int(existing[0]),
+                    "daily_limit_micros": daily_credits * 1000 if daily_credits is not None else None,
+                    "monthly_limit_micros": monthly_credits * 1000 if monthly_credits is not None else None}
         conn.execute("DELETE FROM credit_reservations WHERE expires_at <= ?", (now,))
-        limits = (("daily", daily_start, daily_credits * 1000), ("monthly", month_start, monthly_credits * 1000))
+        limits = tuple(
+            (window, start, credits * 1000)
+            for window, start, credits in (
+                ("daily", daily_start, daily_credits),
+                ("monthly", month_start, monthly_credits),
+            )
+            if credits is not None
+        )
         for window, start, limit_micros in limits:
             used_row = conn.execute(
                 "SELECT COALESCE(SUM(cost_micros), 0) FROM credit_usage_events WHERE subject_id=? AND created_at>=?",
@@ -540,8 +549,9 @@ def reserve_credit_usage(home: Path, subject_id: str, reservation_id: str, reser
         )
         conn.commit()
         return {"subject_id": subject_id, "plan": plan, "reservation_id": reservation_id,
-                "reserved_micros": reserve_micros, "daily_limit_micros": daily_credits * 1000,
-                "monthly_limit_micros": monthly_credits * 1000}
+                "reserved_micros": reserve_micros,
+                "daily_limit_micros": daily_credits * 1000 if daily_credits is not None else None,
+                "monthly_limit_micros": monthly_credits * 1000 if monthly_credits is not None else None}
     except CreditQuotaExceeded:
         if expired_during_reservation:
             conn.commit()
@@ -644,7 +654,7 @@ def credit_usage_summary(home: Path, subject_id: str, *, now: int | None = None)
             "used_credits": round(micros_to_credits(used), 3),
             "reserved_credits": round(micros_to_credits(reserved), 3),
             "limit_credits": limit,
-            "remaining_credits": round(max(0, micros_to_credits(limit * 1000 - consumed)) if limit is not None else 0, 3),
+            "remaining_credits": round(max(0, micros_to_credits(limit * 1000 - consumed)), 3) if limit is not None else None,
             "used_usd": round(used / 1_000_000, 6),
             "reserved_usd": round(reserved / 1_000_000, 6),
             "limit_usd": round((limit * 1000) / 1_000_000, 6) if limit is not None else None,

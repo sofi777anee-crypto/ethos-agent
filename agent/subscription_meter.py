@@ -3,7 +3,7 @@
 Platform-managed credentials are charged against the plan's internal credit
 allowance. User-owned API keys and user OAuth subscriptions are exempt because
 the provider bills the user directly. Unknown credential sources fail closed on
-credit plans rather than silently creating unmetered platform usage.
+cost-metered plans rather than silently creating unmetered platform usage.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from typing import Any
 
 from agent.usage_pricing import CanonicalUsage, CostResult, estimate_usage_cost
 from ethos_cli.subscription_store import (
-    CREDIT_PLANS,
+    CREDIT_METERED_PLANS,
     CreditQuotaExceeded,
     release_credit_reservation,
     reserve_credit_usage,
@@ -45,7 +45,7 @@ def _context(agent: Any) -> tuple[str, Path, str, str]:
 
 def _is_active(agent: Any) -> bool:
     subject, home, plan, _source = _context(agent)
-    return bool(subject and home and plan in CREDIT_PLANS)
+    return bool(subject and home and plan in CREDIT_METERED_PLANS)
 
 
 def _credential_billing_class(source: str) -> str | None:

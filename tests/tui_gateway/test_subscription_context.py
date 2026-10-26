@@ -51,9 +51,9 @@ def test_authenticated_plan_context_and_quota_use_the_same_account_store(tmp_pat
     assert alice_reservation["plan"] == "pro"
     assert alice_reservation["limit"] == 2000
     assert bob_reservation["plan"] == "free"
-    assert bob_reservation["limit"] == 100
+    assert bob_reservation["limit"] is None
     assert usage_for(alice_home, "alice", "agent_requests_month", usage_window_start()) == 1
-    assert usage_for(bob_home, "bob", "agent_requests_month", usage_window_start()) == 1
+    assert usage_for(bob_home, "bob", "agent_requests_month", usage_window_start()) == 0
     assert get_state(alice_home, "alice").plan == "pro"
     assert get_state(bob_home, "bob").plan == "free"
 
@@ -66,6 +66,10 @@ def test_agent_subscription_context_refreshes_without_accumulating_or_overwritin
 
     apply_subscription_context(agent, "refresh-user", process_home=process_home)
     assert "Current plan: Free (free)" in agent.ephemeral_system_prompt
+    assert "300 daily credits with no separate monthly credit cap" in agent.ephemeral_system_prompt
+    assert "Daily: 300 remaining of 300; 0 used and 0 reserved" in agent.ephemeral_system_prompt
+    assert "no fixed request-count cap" in agent.ephemeral_system_prompt
+    assert agent._ethos_subscription_credit_metering is True
 
     set_plan(subject_home, "refresh-user", "pro")
     apply_subscription_context(agent, "refresh-user", process_home=process_home)
@@ -73,6 +77,7 @@ def test_agent_subscription_context_refreshes_without_accumulating_or_overwritin
     assert agent.ephemeral_system_prompt.count("Verified Ethos subscription context") == 1
     assert "Current plan: Pro (pro)" in agent.ephemeral_system_prompt
     assert "Current plan: Free (free)" not in agent.ephemeral_system_prompt
+    assert agent._ethos_subscription_credit_metering is False
 
 
 def test_credit_plan_context_and_request_counter_use_cost_meter(tmp_path: Path, monkeypatch):

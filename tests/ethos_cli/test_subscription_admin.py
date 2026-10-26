@@ -126,6 +126,10 @@ def test_operator_can_grant_credit_plan_without_checkout(tmp_path, monkeypatch):
     plans = client.get("/api/subscription/plans")
     assert plans.status_code == 200
     assert plans.json()["payment_available"] is False
+    free = next(plan for plan in plans.json()["plans"] if plan["id"] == "free")
+    assert free["limits"]["daily_credits"] == 300
+    assert free["limits"]["monthly_credits"] is None
+    assert free["limits"]["agent_requests_month"] is None
     standard = next(plan for plan in plans.json()["plans"] if plan["id"] == "standard")
     assert standard["limits"]["daily_credits"] == 300
     assert standard["limits"]["monthly_credits"] == 4000
@@ -134,6 +138,12 @@ def test_operator_can_grant_credit_plan_without_checkout(tmp_path, monkeypatch):
     assert extended["limits"]["daily_credits"] == 1500
     assert extended["limits"]["monthly_credits"] == 40000
     assert standard["payment_required"] is True
+
+    free_state = client.get("/api/subscription/state", headers={"x-test-user": "alice"}).json()
+    assert free_state["plan"] == "free"
+    assert free_state["limits"]["daily_credits"] == 300
+    assert free_state["limits"]["monthly_credits"] is None
+    assert free_state["limits"]["agent_requests_month"] is None
 
     granted = client.post(
         "/api/subscription/admin/grants",

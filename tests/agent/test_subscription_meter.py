@@ -64,6 +64,61 @@ def test_platform_credential_call_reserves_then_settles_provider_usage(tmp_path,
     assert get_state(home, subject).plan == "standard"
 
 
+def test_free_platform_credential_uses_daily_credit_meter_without_monthly_cap(tmp_path, monkeypatch):
+    monkeypatch.setattr("ethos_cli.config.is_managed", lambda: True)
+    home = tmp_path / "user-home"
+    subject = "free-metered-user"
+    set_plan(home, subject, "free")
+    agent = SimpleNamespace(
+        _ethos_subscription_subject_id=subject,
+        _ethos_subscription_home=str(home),
+        _ethos_subscription_plan="free",
+        _credential_source="platform",
+        provider="openai",
+        model="gpt-4.1",
+        base_url="https://api.openai.com/v1",
+        api_key="server-key-not-persisted",
+        api_mode="chat_completions",
+        max_tokens=4096,
+        session_id="free-session-1",
+    )
+
+    assert reserve_before_model_call(agent, 1200) is None
+    assert agent._ethos_credit_reservation_id
+    response = SimpleNamespace(
+        usage=SimpleNamespace(prompt_tokens=1200, completion_tokens=250, cost_usd="0.0008")
+    )
+    assert record_response_cost(agent, response, event_id="free-request-1", turn_id="free-turn-1") is True
+
+    summary = credit_usage_summary(home, subject)
+    assert summary["daily"]["used_credits"] == 0.8
+    assert summary["daily"]["limit_credits"] == 300
+    assert summary["monthly"]["limit_credits"] is None
+    assert summary["monthly"]["remaining_credits"] is None
+
+
+def test_free_user_owned_provider_key_remains_exempt_from_ethos_credits(tmp_path):
+    home = tmp_path / "user-home"
+    subject = "free-byok-user"
+    set_plan(home, subject, "free")
+    agent = SimpleNamespace(
+        _ethos_subscription_subject_id=subject,
+        _ethos_subscription_home=str(home),
+        _ethos_subscription_plan="free",
+        _credential_source="user-config",
+        provider="openai",
+        model="gpt-4.1",
+        base_url="https://api.openai.com/v1",
+        api_key="user-key-not-persisted",
+        max_tokens=4096,
+        session_id="free-byok-session",
+    )
+
+    assert reserve_before_model_call(agent, 1200) is None
+    assert getattr(agent, "_ethos_credit_reservation_id", None) is None
+    assert credit_usage_summary(home, subject)["daily"]["used_credits"] == 0
+
+
 def test_user_owned_provider_key_is_exempt_from_ethos_credits(tmp_path):
     home = tmp_path / "user-home"
     subject = "byok-user"

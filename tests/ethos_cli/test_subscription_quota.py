@@ -19,17 +19,38 @@ from ethos_cli.subscription_store import (
 )
 
 
-def test_free_defaults_and_enforces_monthly_limit(tmp_path: Path):
+def test_free_has_no_monthly_request_count_limit(tmp_path: Path):
     home = tmp_path / "home"
     subject = "free-user"
     assert get_state(home, subject).plan == "free"
-    for _ in range(100):
-        reserve_usage(home, subject, "agent_requests_month")
-    with pytest.raises(QuotaExceeded) as exc:
-        reserve_usage(home, subject, "agent_requests_month")
-    assert exc.value.used == 100
-    assert exc.value.limit == 100
-    assert exc.value.plan == "free"
+    for _ in range(150):
+        result = reserve_usage(home, subject, "agent_requests_month")
+        assert result["limit"] is None
+        assert result["used"] == 0
+
+
+def test_free_enforces_300_daily_credits_without_monthly_credit_cap(tmp_path: Path):
+    home = tmp_path / "home"
+    subject = "free-credit-user"
+    set_plan(home, subject, "free")
+
+    reservation = reserve_credit_usage(home, subject, "free-call-1", 250_000)
+    assert reservation["daily_limit_micros"] == 300_000
+    assert reservation["monthly_limit_micros"] is None
+    with pytest.raises(CreditQuotaExceeded) as exc:
+        reserve_credit_usage(home, subject, "free-call-2", 60_000)
+    assert exc.value.window == "daily"
+    assert exc.value.limit_micros == 300_000
+
+    assert settle_credit_usage(
+        home, subject, "free-call-1", 250_000, provider="openai", model="gpt-test",
+        cost_status="actual", cost_source="provider_cost_api",
+    ) is True
+    summary = credit_usage_summary(home, subject)
+    assert summary["daily"]["used_credits"] == 250
+    assert summary["daily"]["remaining_credits"] == 50
+    assert summary["monthly"]["limit_credits"] is None
+    assert summary["monthly"]["remaining_credits"] is None
 
 
 def test_pro_has_higher_limit(tmp_path: Path):

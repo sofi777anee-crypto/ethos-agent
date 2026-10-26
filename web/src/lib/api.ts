@@ -1445,7 +1445,7 @@ export interface SubscriptionCreditWindow {
   used_credits: number;
   reserved_credits: number;
   limit_credits: number | null;
-  remaining_credits: number;
+  remaining_credits: number | null;
   used_usd: number;
   reserved_usd: number;
   limit_usd: number | null;

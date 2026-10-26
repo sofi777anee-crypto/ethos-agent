@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from ethos_cli.subscription_store import (
-    CREDIT_PLANS,
+    CREDIT_METERED_PLANS,
     PLANS,
     credit_usage_summary,
     get_state,
@@ -65,27 +65,49 @@ def subscription_context_for_subject(subject_id: str, *, process_home: Path | No
 
     request_text = (
         f"up to {int(request_limit):,} per 30-day window" if request_limit is not None
-        else "metered by provider cost (not by request count)"
+        else "no fixed request-count cap; platform-managed model calls are limited by cost credits"
     )
     scheduled_text = f"{int(scheduled_limit):,}" if scheduled_limit is not None else "not specified"
     concurrent_text = f"{int(concurrent_limit):,}" if concurrent_limit is not None else "not specified"
-    credit_text = (
-        f"{int(daily_credits):,} daily credits and {int(monthly_credits):,} monthly credits; "
-        "1 credit = $0.001 of platform-managed provider cost, and the daily allowance counts within the monthly allowance"
-        if daily_credits is not None and monthly_credits is not None else "not enabled for this plan"
-    )
-    if state.plan in CREDIT_PLANS:
+    if daily_credits is not None and monthly_credits is not None:
+        credit_text = (
+            f"{int(daily_credits):,} daily credits and {int(monthly_credits):,} monthly credits; "
+            "1 credit = $0.001 of platform-managed provider cost, and the daily allowance counts within the monthly allowance"
+        )
+    elif daily_credits is not None:
+        credit_text = (
+            f"{int(daily_credits):,} daily credits with no separate monthly credit cap; "
+            "1 credit = $0.001 of platform-managed provider cost"
+        )
+    elif monthly_credits is not None:
+        credit_text = (
+            f"{int(monthly_credits):,} monthly credits with no separate daily cap; "
+            "1 credit = $0.001 of platform-managed provider cost"
+        )
+    else:
+        credit_text = "not enabled for this plan"
+    if state.plan in CREDIT_METERED_PLANS:
         def fmt_credits(value: Any) -> str:
             return f"{float(value):,.3f}".rstrip("0").rstrip(".")
 
         daily = credits["daily"]
         monthly = credits["monthly"]
+        balance_lines = []
+        if daily["limit_credits"] is not None:
+            balance_lines.append(
+                f"- Daily: {fmt_credits(daily['remaining_credits'])} remaining of {fmt_credits(daily['limit_credits'])}; "
+                f"{fmt_credits(daily['used_credits'])} used and {fmt_credits(daily['reserved_credits'])} reserved."
+            )
+        if monthly["limit_credits"] is not None:
+            balance_lines.append(
+                f"- 30-day cycle: {fmt_credits(monthly['remaining_credits'])} remaining of {fmt_credits(monthly['limit_credits'])}; "
+                f"{fmt_credits(monthly['used_credits'])} used and {fmt_credits(monthly['reserved_credits'])} reserved."
+            )
+        else:
+            balance_lines.append("- 30-day cycle: no separate credit cap.")
         balance_text = (
             "Current recorded credit snapshot at the start of this turn:\n"
-            f"- Daily: {fmt_credits(daily['remaining_credits'])} remaining of {fmt_credits(daily['limit_credits'])}; "
-            f"{fmt_credits(daily['used_credits'])} used and {fmt_credits(daily['reserved_credits'])} reserved.\n"
-            f"- 30-day cycle: {fmt_credits(monthly['remaining_credits'])} remaining of {fmt_credits(monthly['limit_credits'])}; "
-            f"{fmt_credits(monthly['used_credits'])} used and {fmt_credits(monthly['reserved_credits'])} reserved.\n"
+            + "\n".join(balance_lines) + "\n"
             "These figures are refreshed from the server ledger before each turn. They exclude any cost "
             "not yet recorded for the in-flight turn, so describe them as the latest recorded balance if asked."
         )
@@ -102,7 +124,7 @@ def subscription_context_for_subject(subject_id: str, *, process_home: Path | No
         f"- Scheduled jobs: up to {scheduled_text}; active-job quota is enforced by the server.\n"
         f"- Concurrent tasks: up to {concurrent_text}.\n"
         f"- Listed features: {feature_text}.\n"
-        "For credit plans, interactive website model calls and their delegated subagents use actual provider-reported cost where available; otherwise the server uses a versioned model-rate estimate. "
+        "For cost-metered plans, interactive model calls and delegated subagents use actual provider-reported cost where available; otherwise the server uses a versioned model-rate estimate. "
         "Scheduled job slots are quota-enforced, but scheduled cron run inference costs are not included in this credit meter. "
         "User-owned API keys and provider subscriptions are not deducted from Ethos credits.\n"
         "Use this only to answer questions about the user's current plan. Do not claim that a payment, "
@@ -122,7 +144,7 @@ def apply_subscription_context(agent: Any, subject_id: str, *, process_home: Pat
     agent._ethos_subscription_subject_id = subject_id
     agent._ethos_subscription_home = str(subject_home)
     agent._ethos_subscription_plan = state.plan
-    agent._ethos_subscription_credit_metering = state.plan in CREDIT_PLANS
+    agent._ethos_subscription_credit_metering = state.plan in CREDIT_METERED_PLANS
     if not hasattr(agent, "_ethos_subscription_base_prompt"):
         agent._ethos_subscription_base_prompt = getattr(agent, "ephemeral_system_prompt", None)
     base = agent._ethos_subscription_base_prompt
