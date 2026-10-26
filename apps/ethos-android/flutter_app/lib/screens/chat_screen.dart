@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/mobile_runtime_controller.dart';
+import 'subscription_sheet.dart';
 import '../theme/app_theme.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -22,7 +23,6 @@ class _ChatScreenState extends State<ChatScreen> {
     'صورة جديدة',
   ];
   static const _modelLabel = 'Ethos 2.0 Lite';
-  static const _creditBalance = 300;
   static const _chatCanvas = Color(0xFFEAEAEB);
   static const _chatInk = Color(0xFF303033);
   static const _chatMuted = Color(0xFF929396);
@@ -192,48 +192,61 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _creditUpgradePill() {
+    final overview = widget.controller.subscriptionOverview;
+    final balance =
+        overview?.remainingCreditsLabel ??
+        (widget.controller.loadingSubscription ? '…' : '—');
     return Tooltip(
-      message: 'الرصيد المتاح: $_creditBalance',
-      child: Container(
-        key: const Key('credit-balance'),
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-        decoration: BoxDecoration(
-          color: Colors.white,
+      message: overview == null
+          ? 'عرض الخطط والرصيد'
+          : 'الرصيد المتبقي: $balance',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: const Key('credit-balance'),
           borderRadius: BorderRadius.circular(21),
-          border: Border.all(color: _chatBorder),
-        ),
-        child: Directionality(
-          textDirection: TextDirection.ltr,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'ترقية',
-                textDirection: TextDirection.rtl,
-                style: TextStyle(
-                  color: Color(0xFF1976D2),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                ),
+          onTap: () => SubscriptionSheet.show(context, widget.controller),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(21),
+              border: Border.all(color: _chatBorder),
+            ),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'ترقية',
+                    textDirection: TextDirection.rtl,
+                    style: TextStyle(
+                      color: Color(0xFF1976D2),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Container(width: 1, height: 20, color: _chatBorder),
+                  const SizedBox(width: 6),
+                  Text(
+                    balance,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: _chatInk,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.auto_awesome_outlined,
+                    size: 18,
+                    color: _chatInk,
+                  ),
+                ],
               ),
-              const SizedBox(width: 6),
-              Container(width: 1, height: 20, color: _chatBorder),
-              const SizedBox(width: 6),
-              Text(
-                '$_creditBalance',
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: _chatInk,
-                ),
-              ),
-              const SizedBox(width: 4),
-              const Icon(
-                Icons.auto_awesome_outlined,
-                size: 18,
-                color: _chatInk,
-              ),
-            ],
+            ),
           ),
         ),
       ),

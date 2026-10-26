@@ -83,6 +83,8 @@ class MainActivity : FlutterActivity() {
             })
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHAT_CHANNEL)
             .setMethodCallHandler(::handleChatMethod)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SUBSCRIPTION_CHANNEL)
+            .setMethodCallHandler(::handleSubscriptionMethod)
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, CHAT_EVENTS_CHANNEL)
             .setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
@@ -196,6 +198,90 @@ class MainActivity : FlutterActivity() {
             "respondApproval" -> respondApproval(call, result)
             "respondClarify" -> respondClarify(call, result)
             else -> result.notImplemented()
+        }
+    }
+
+    private fun handleSubscriptionMethod(call: MethodCall, result: MethodChannel.Result) {
+        val auth = currentAuth()
+        if (auth == null) {
+            result.error("not_signed_in", "سجّل الدخول أولاً لعرض الاشتراك.", null)
+            return
+        }
+        when (call.method) {
+            "loadSubscriptionOverview" -> runSubscriptionRequest(auth, result) { client ->
+                client.loadOverview(auth.accessToken)
+            }
+            "lookupSubscriptionAccount" -> {
+                val identifier = call.argument<String>("identifier")?.trim()
+                if (identifier.isNullOrEmpty() || identifier.length > 254) {
+                    result.error("invalid_identifier", "أدخل اسم مستخدم أو بريداً صالحاً.", null)
+                    return
+                }
+                runSubscriptionRequest(auth, result) { client ->
+                    client.lookupAccount(auth.accessToken, identifier)
+                }
+            }
+            "grantSubscription" -> {
+                val identifier = call.argument<String>("identifier")?.trim()
+                val plan = call.argument<String>("plan")?.trim()
+                val durationDays = call.argument<Int>("durationDays")
+                if (identifier.isNullOrEmpty() || identifier.length > 254 ||
+                    plan == null || plan !in setOf("pro", "standard", "custom", "extended") ||
+                    durationDays == null || durationDays !in 1..3650
+                ) {
+                    result.error("invalid_grant", "تحقق من الحساب والخطة والمدة المحددة.", null)
+                    return
+                }
+                runSubscriptionRequest(auth, result) { client ->
+                    client.grantPlan(auth.accessToken, identifier, plan, durationDays)
+                }
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun runSubscriptionRequest(
+        auth: AuthSnapshot,
+        result: MethodChannel.Result,
+        request: (MobileSubscriptionClient) -> JSONObject,
+    ) {
+        runtimeExecutor.execute {
+            if (!isAuthCurrent(auth.generation)) {
+                runOnUiThread {
+                    result.error("auth_changed", "تغيّرت جلسة الدخول؛ أعد المحاولة.", null)
+                }
+                return@execute
+            }
+            try {
+                val payload = request(MobileSubscriptionClient(auth.serverUrl))
+                runOnUiThread {
+                    if (isAuthCurrent(auth.generation)) result.success(payload.toSafeValue())
+                    else result.error("auth_changed", "تغيّرت جلسة الدخول؛ أعد المحاولة.", null)
+                }
+            } catch (error: MobileSubscriptionHttpException) {
+                val (code, message) = when (error.statusCode) {
+                    401 -> "auth_expired" to "انتهت جلسة الدخول؛ سجّل الدخول مجدداً ثم أعد المحاولة."
+                    403 -> "subscription_forbidden" to "لا تملك صلاحية إجراء هذا الطلب."
+                    404 -> "subscription_account_not_found" to "لم يُعثر على الحساب المطلوب."
+                    else -> "subscription_request_failed" to "تعذر إكمال طلب الاشتراك؛ تحقق من الخادم وحاول مجدداً."
+                }
+                runOnUiThread {
+                    if (isAuthCurrent(auth.generation)) result.error(code, message, null)
+                    else result.error("auth_changed", "تغيّرت جلسة الدخول؛ أعد المحاولة.", null)
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (isAuthCurrent(auth.generation)) {
+                        result.error(
+                            "subscription_request_failed",
+                            "تعذر الاتصال بخدمة الاشتراك الآمنة.",
+                            null,
+                        )
+                    } else {
+                        result.error("auth_changed", "تغيّرت جلسة الدخول؛ أعد المحاولة.", null)
+                    }
+                }
+            }
         }
     }
 
@@ -778,6 +864,7 @@ class MainActivity : FlutterActivity() {
         const val AUTH_EVENTS_CHANNEL = "com.ethos.mobile/auth_events"
         const val CHAT_CHANNEL = "com.ethos.mobile/chat"
         const val CHAT_EVENTS_CHANNEL = "com.ethos.mobile/chat_events"
+        const val SUBSCRIPTION_CHANNEL = "com.ethos.mobile/subscription"
         const val PREFS = "ethos_mobile_app"
         const val KEY_SERVER = "server_url"
         const val FILE_PICK_REQUEST = 9341

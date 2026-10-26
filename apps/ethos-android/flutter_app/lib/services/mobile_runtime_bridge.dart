@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
 
+import 'mobile_subscription_models.dart';
+
 class MobileSession {
   const MobileSession({
     required this.id,
@@ -76,6 +78,15 @@ abstract interface class MobileRuntimeBridge {
   Stream<Map<Object?, Object?>> get chatEvents;
   Future<List<MobileSession>> listSessions();
   Future<List<MobileChatMessage>> loadHistory(String sessionId);
+  Future<MobileSubscriptionOverview> loadSubscriptionOverview();
+  Future<MobileSubscriptionAdminAccount> lookupSubscriptionAccount(
+    String identifier,
+  );
+  Future<MobileSubscriptionAdminAccount> grantSubscription({
+    required String identifier,
+    required String plan,
+    required int durationDays,
+  });
   Future<void> openChat({String? sessionId});
   Future<void> closeChat();
   Future<MobileUploadedAttachment?> pickAndUploadAttachment();
@@ -102,14 +113,20 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
   MethodChannelMobileRuntimeBridge({
     MethodChannel? methodChannel,
     EventChannel? eventChannel,
+    MethodChannel? subscriptionMethodChannel,
   }) : _methodChannel = methodChannel ?? const MethodChannel(_chatChannel),
-       _eventChannel = eventChannel ?? const EventChannel(_chatEventsChannel);
+       _eventChannel = eventChannel ?? const EventChannel(_chatEventsChannel),
+       _subscriptionMethodChannel =
+           subscriptionMethodChannel ??
+           const MethodChannel(_subscriptionChannel);
 
   static const _chatChannel = 'com.ethos.mobile/chat';
   static const _chatEventsChannel = 'com.ethos.mobile/chat_events';
+  static const _subscriptionChannel = 'com.ethos.mobile/subscription';
 
   final MethodChannel _methodChannel;
   final EventChannel _eventChannel;
+  final MethodChannel _subscriptionMethodChannel;
 
   @override
   Stream<Map<Object?, Object?>> get chatEvents => _eventChannel
@@ -154,6 +171,61 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
         })
         .where((message) => message.text.isNotEmpty)
         .toList(growable: false);
+  }
+
+  @override
+  Future<MobileSubscriptionOverview> loadSubscriptionOverview() async {
+    final response = await _subscriptionMethodChannel
+        .invokeMapMethod<Object?, Object?>('loadSubscriptionOverview');
+    if (response == null) {
+      throw PlatformException(
+        code: 'subscription_response_missing',
+        message: 'لم يُرجع الخادم بيانات الاشتراك.',
+      );
+    }
+    return MobileSubscriptionOverview.fromChannelMap(response);
+  }
+
+  @override
+  Future<MobileSubscriptionAdminAccount> lookupSubscriptionAccount(
+    String identifier,
+  ) async {
+    final response = await _subscriptionMethodChannel
+        .invokeMapMethod<Object?, Object?>(
+          'lookupSubscriptionAccount',
+          <String, Object?>{'identifier': identifier},
+        );
+    if (response == null) {
+      throw PlatformException(
+        code: 'subscription_lookup_missing',
+        message: 'لم يُرجع الخادم بيانات الحساب.',
+      );
+    }
+    return MobileSubscriptionAdminAccount.fromMap(response);
+  }
+
+  @override
+  Future<MobileSubscriptionAdminAccount> grantSubscription({
+    required String identifier,
+    required String plan,
+    required int durationDays,
+  }) async {
+    final response = await _subscriptionMethodChannel
+        .invokeMapMethod<Object?, Object?>(
+          'grantSubscription',
+          <String, Object?>{
+            'identifier': identifier,
+            'plan': plan,
+            'durationDays': durationDays,
+          },
+        );
+    if (response == null) {
+      throw PlatformException(
+        code: 'subscription_grant_missing',
+        message: 'لم يُرجع الخادم نتيجة منح الخطة.',
+      );
+    }
+    return MobileSubscriptionAdminAccount.fromMap(response);
   }
 
   @override

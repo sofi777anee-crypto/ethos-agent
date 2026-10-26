@@ -69,6 +69,7 @@ class _HomeShellState extends State<HomeShell> {
       SettingsScreen(
         onLogout: widget.onLogout,
         onClose: _closeAccount,
+        controller: widget.runtimeController,
         serverUrl: widget.serverUrl,
         userId: widget.userId,
         displayName: widget.displayName,
@@ -203,6 +204,7 @@ class _HomeShellState extends State<HomeShell> {
 
   void _openAccount() {
     _previousIndex = _index;
+    unawaited(widget.runtimeController.refreshSubscription());
     setState(() => _index = _settingsIndex);
   }
 
@@ -227,6 +229,7 @@ class _HomeShellState extends State<HomeShell> {
   void _selectTab(int value, {bool closeDrawer = true}) {
     if (value == _settingsIndex && _index != _settingsIndex) {
       _previousIndex = _index;
+      unawaited(widget.runtimeController.refreshSubscription());
     }
     if (value == _agentIndex && !widget.runtimeController.hasResumableSession) {
       unawaited(widget.runtimeController.newChat());

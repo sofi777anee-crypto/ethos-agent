@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:ethos_mobile/app.dart';
 import 'package:ethos_mobile/services/mobile_auth_bridge.dart';
 import 'package:ethos_mobile/services/mobile_runtime_bridge.dart';
+import 'package:ethos_mobile/services/mobile_subscription_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -51,7 +52,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Ethos 2.0 Lite'), findsOneWidget);
     expect(find.byKey(const Key('model-selector')), findsOneWidget);
-    expect(find.text('300'), findsOneWidget);
+    expect(find.text('285'), findsOneWidget);
     expect(find.byKey(const Key('credit-balance')), findsOneWidget);
     expect(find.text('ترقية'), findsOneWidget);
     expect(find.text('أفكار لتجربتها'), findsOneWidget);
@@ -225,6 +226,53 @@ void main() {
     expect(runtime.approvalChoices, contains('allow'));
   });
 
+  testWidgets('subscription details show live credit usage and no checkout', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 873);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final auth = _FakeAuthBridge(
+      initial: const AuthSnapshot(
+        signedIn: true,
+        serverUrl: 'https://ethos.example',
+        userId: 'user-123',
+      ),
+    );
+    final runtime = _FakeRuntimeBridge(sessions: []);
+    await tester.pumpWidget(
+      EthosMobileApp(authBridge: auth, runtimeBridge: runtime),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('tasks-account-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('285'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('account-subscription-options')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('subscription-current-plan')), findsOneWidget);
+    expect(find.text('استخدام الرصيد'), findsOneWidget);
+    expect(find.text('285 متبقي'), findsOneWidget);
+    expect(
+      find.byKey(const Key('subscription-admin-identifier')),
+      findsNothing,
+    );
+    expect(runtime.subscriptionLoads, greaterThan(1));
+
+    await tester.drag(
+      find.byKey(const Key('subscription-scroll-list')),
+      const Offset(0, -1400),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('الشراء غير متاح حالياً'), findsWidgets);
+
+    await tester.tap(find.byTooltip('إغلاق'));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('authenticated settings displays account and supports sign-out', (
     tester,
   ) async {
@@ -253,7 +301,7 @@ void main() {
     expect(find.text('سارة يوسف'), findsOneWidget);
     expect(find.text('س'), findsOneWidget);
     expect(find.byKey(const Key('account-avatar-initial')), findsOneWidget);
-    expect(find.text('300'), findsOneWidget);
+    expect(find.text('285'), findsOneWidget);
     expect(find.text('Mail Ethos'), findsOneWidget);
     await tester.drag(
       find.byKey(const Key('account-scroll-list')),
@@ -266,7 +314,138 @@ void main() {
     expect(find.text('مرحباً بك في Ethos'), findsOneWidget);
     expect(runtime.closed, isTrue);
   });
+
+  testWidgets('admin subscription grants require confirmation', (tester) async {
+    tester.view.physicalSize = const Size(393, 873);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final auth = _FakeAuthBridge(
+      initial: const AuthSnapshot(
+        signedIn: true,
+        serverUrl: 'https://ethos.example',
+        userId: 'operator-1',
+      ),
+    );
+    final runtime = _FakeRuntimeBridge(sessions: [])
+      ..subscription = _adminSubscription;
+    await tester.pumpWidget(
+      EthosMobileApp(authBridge: auth, runtimeBridge: runtime),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('tasks-account-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('account-subscription-options')));
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const Key('subscription-scroll-list')),
+      const Offset(0, -1800),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('subscription-admin-identifier')),
+      findsOneWidget,
+    );
+
+    await tester.ensureVisible(
+      find.byKey(const Key('subscription-admin-identifier')),
+    );
+    await tester.enterText(
+      find.byKey(const Key('subscription-admin-identifier')),
+      'alice@example.test',
+    );
+    await tester.ensureVisible(find.text('البحث عن الحساب'));
+    await tester.tap(find.text('البحث عن الحساب'));
+    await tester.pumpAndSettle();
+    expect(find.text('@alice'), findsOneWidget);
+    expect(runtime.subscriptionLookups, 1);
+
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const Key('subscription-scroll-list')),
+      const Offset(0, -700),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const Key('subscription-admin-grant')),
+    );
+    await tester.tap(find.byKey(const Key('subscription-admin-grant')));
+    await tester.pumpAndSettle();
+    expect(find.text('تأكيد منح الخطة'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('subscription-admin-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(runtime.subscriptionGrants, 1);
+    expect(find.textContaining('تم منح خطة Standard'), findsOneWidget);
+  });
 }
+
+const _defaultSubscription = MobileSubscriptionOverview(
+  subjectId: 'user-123',
+  subjectType: 'user',
+  plan: 'free',
+  status: 'active',
+  daily: SubscriptionCreditWindow(
+    usedCredits: 10,
+    reservedCredits: 5,
+    limitCredits: 300,
+    remainingCredits: 285,
+  ),
+  limits: {'scheduled_jobs': 3, 'concurrent_tasks': 1},
+  usage: {'scheduled_jobs': 0, 'concurrent_tasks': 0},
+  paymentConfigured: false,
+  paymentAvailable: false,
+  paymentNote: 'Checkout is disabled.',
+  plans: [
+    MobileSubscriptionPlan(
+      id: 'free',
+      name: 'Free',
+      features: ['chat'],
+      limits: {'daily_credits': 300, 'monthly_credits': null},
+    ),
+    MobileSubscriptionPlan(
+      id: 'standard',
+      name: 'Standard',
+      features: ['chat', 'deep_research'],
+      limits: {'daily_credits': 300, 'monthly_credits': 4000},
+      paymentRequired: true,
+    ),
+    MobileSubscriptionPlan(
+      id: 'custom',
+      name: 'Custom',
+      limits: {'daily_credits': 300, 'monthly_credits': 8000},
+      paymentRequired: true,
+    ),
+    MobileSubscriptionPlan(
+      id: 'extended',
+      name: 'Extended',
+      limits: {'daily_credits': 1500, 'monthly_credits': 40000},
+      paymentRequired: true,
+    ),
+  ],
+);
+
+const _adminSubscription = MobileSubscriptionOverview(
+  subjectId: 'operator-1',
+  subjectType: 'user',
+  plan: 'free',
+  status: 'active',
+  daily: SubscriptionCreditWindow(limitCredits: 300, remainingCredits: 300),
+  paymentConfigured: false,
+  paymentAvailable: false,
+  canManageSubscriptions: true,
+  plans: [
+    MobileSubscriptionPlan(
+      id: 'standard',
+      name: 'Standard',
+      limits: {'daily_credits': 300, 'monthly_credits': 4000},
+      paymentRequired: true,
+    ),
+  ],
+);
 
 class _FakeAuthBridge implements MobileAuthBridge {
   _FakeAuthBridge({AuthSnapshot initial = const AuthSnapshot()})
@@ -316,6 +495,10 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
   final StreamController<Map<Object?, Object?>> _events =
       StreamController<Map<Object?, Object?>>.broadcast();
   List<MobileSession> sessions;
+  MobileSubscriptionOverview subscription = _defaultSubscription;
+  int subscriptionLoads = 0;
+  int subscriptionLookups = 0;
+  int subscriptionGrants = 0;
   bool closed = false;
   String? openedSession;
   int openChatCalls = 0;
@@ -334,6 +517,36 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
   Future<List<MobileChatMessage>> loadHistory(String sessionId) async => const [
     MobileChatMessage(fromUser: true, text: 'الرسالة السابقة'),
   ];
+
+  @override
+  Future<MobileSubscriptionOverview> loadSubscriptionOverview() async {
+    subscriptionLoads += 1;
+    return subscription;
+  }
+
+  @override
+  Future<MobileSubscriptionAdminAccount> lookupSubscriptionAccount(
+    String identifier,
+  ) async {
+    subscriptionLookups += 1;
+    return MobileSubscriptionAdminAccount(
+      username: identifier.contains('@')
+          ? identifier.split('@').first
+          : identifier,
+      email: identifier.contains('@') ? identifier : '',
+      plan: 'free',
+    );
+  }
+
+  @override
+  Future<MobileSubscriptionAdminAccount> grantSubscription({
+    required String identifier,
+    required String plan,
+    required int durationDays,
+  }) async {
+    subscriptionGrants += 1;
+    return MobileSubscriptionAdminAccount(username: identifier, plan: plan);
+  }
 
   @override
   Future<void> openChat({String? sessionId}) async {

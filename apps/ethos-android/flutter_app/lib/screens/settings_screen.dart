@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../services/mobile_runtime_controller.dart';
+import 'subscription_sheet.dart';
+
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
     required this.onLogout,
     required this.onClose,
+    required this.controller,
     this.serverUrl,
     this.userId,
     this.displayName,
@@ -13,6 +17,7 @@ class SettingsScreen extends StatelessWidget {
 
   final VoidCallback onLogout;
   final VoidCallback onClose;
+  final MobileRuntimeController controller;
   final String? serverUrl;
   final String? userId;
   final String? displayName;
@@ -45,7 +50,7 @@ class SettingsScreen extends StatelessWidget {
               children: [
                 _profileCard(name, firstLetter),
                 const SizedBox(height: 28),
-                _planAndBalanceCard(context),
+                _planAndBalanceCard(context, controller),
                 const SizedBox(height: 28),
                 _menuGroup(context, const [
                   _AccountMenuItem(Icons.schedule_outlined, 'المهام المجدولة'),
@@ -198,79 +203,114 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  Widget _planAndBalanceCard(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
-      decoration: BoxDecoration(
-        color: _cardColor,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        children: [
-          SizedBox(
-            height: 48,
-            child: Row(
-              children: [
-                const Text(
-                  'Free',
-                  style: TextStyle(
-                    color: _ink,
-                    fontFamily: 'serif',
-                    fontSize: 21,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const Spacer(),
-                SizedBox(
-                  width: 70,
-                  height: 36,
-                  child: FilledButton(
-                    onPressed: () =>
-                        _showMessage(context, 'خيارات الترقية ستتوفر لاحقاً.'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF171719),
-                      foregroundColor: Colors.white,
-                      padding: EdgeInsets.zero,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(11),
+  Widget _planAndBalanceCard(
+    BuildContext context,
+    MobileRuntimeController controller,
+  ) {
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final overview = controller.subscriptionOverview;
+        final planName = switch (overview?.plan) {
+          'free' => 'مجاني',
+          'pro' => 'Pro',
+          'standard' => 'Standard',
+          'custom' => 'Custom',
+          'extended' => 'Extended',
+          _ => controller.loadingSubscription ? 'جار التحميل…' : 'الخطة',
+        };
+        final balance = overview?.remainingCreditsLabel ?? '—';
+        final balanceTitle = overview?.daily.limitCredits != null
+            ? 'المتبقي اليوم'
+            : 'الرصيد المتبقي';
+        return Container(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+          decoration: BoxDecoration(
+            color: _cardColor,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Column(
+            children: [
+              SizedBox(
+                height: 48,
+                child: Row(
+                  children: [
+                    Text(
+                      planName,
+                      key: const Key('account-current-plan'),
+                      style: const TextStyle(
+                        color: _ink,
+                        fontFamily: 'serif',
+                        fontSize: 21,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    child: const Text(
-                      'ترقية',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
+                    const Spacer(),
+                    SizedBox(
+                      width: 70,
+                      height: 36,
+                      child: FilledButton(
+                        key: const Key('account-subscription-options'),
+                        onPressed: () {
+                          SubscriptionSheet.show(context, controller);
+                        },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF171719),
+                          foregroundColor: Colors.white,
+                          padding: EdgeInsets.zero,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                        ),
+                        child: const Text(
+                          'الخطط',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
                       ),
                     ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1, color: _divider),
+              SizedBox(
+                height: 52,
+                child: InkWell(
+                  key: const Key('account-credit-balance'),
+                  onTap: () => SubscriptionSheet.show(context, controller),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.auto_awesome_outlined,
+                        color: _ink,
+                        size: 21,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        balanceTitle,
+                        style: const TextStyle(color: _ink, fontSize: 15),
+                      ),
+                      const Spacer(),
+                      Text(
+                        balance,
+                        style: const TextStyle(color: _muted, fontSize: 16),
+                      ),
+                      const SizedBox(width: 8),
+                      const Icon(
+                        Icons.chevron_left_rounded,
+                        color: _muted,
+                        size: 22,
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const Divider(height: 1, color: _divider),
-          SizedBox(
-            height: 52,
-            child: Row(
-              children: [
-                const Icon(Icons.auto_awesome_outlined, color: _ink, size: 21),
-                const SizedBox(width: 8),
-                const Text(
-                  'رصيدي',
-                  style: TextStyle(color: _ink, fontSize: 15),
-                ),
-                const Spacer(),
-                const Text(
-                  '300',
-                  key: Key('account-credit-balance'),
-                  style: TextStyle(color: _muted, fontSize: 16),
-                ),
-                const SizedBox(width: 8),
-                const Icon(Icons.chevron_left_rounded, color: _muted, size: 22),
-              ],
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 

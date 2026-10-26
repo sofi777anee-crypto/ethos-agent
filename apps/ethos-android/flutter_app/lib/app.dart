@@ -40,6 +40,8 @@ class _EthosMobileAppState extends State<EthosMobileApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _authController.load();
+      final runtime = _runtimeController;
+      if (runtime != null) unawaited(runtime.refreshSubscription());
     }
   }
 
@@ -59,6 +61,7 @@ class _EthosMobileAppState extends State<EthosMobileApp>
       final runtime = MobileRuntimeController(bridge: widget.runtimeBridge);
       _runtimeController = runtime;
       unawaited(runtime.loadSessions());
+      unawaited(runtime.refreshSubscription());
     } else if (!_authController.snapshot.signedIn &&
         _runtimeController != null) {
       _runtimeController?.dispose();

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'mobile_runtime_bridge.dart';
+import 'mobile_subscription_models.dart';
 
 class PendingChatApproval {
   const PendingChatApproval({
@@ -96,6 +97,43 @@ class MobileRuntimeController extends ChangeNotifier {
   String? get error => _error;
   PendingChatApproval? get approval => _approval;
   PendingChatClarification? get clarification => _clarification;
+
+  MobileSubscriptionOverview? _subscriptionOverview;
+  bool _loadingSubscription = false;
+  String? _subscriptionError;
+
+  MobileSubscriptionOverview? get subscriptionOverview => _subscriptionOverview;
+  bool get loadingSubscription => _loadingSubscription;
+  String? get subscriptionError => _subscriptionError;
+
+  Future<void> refreshSubscription() async {
+    if (_loadingSubscription || _disposed) return;
+    _loadingSubscription = true;
+    _subscriptionError = null;
+    _notify();
+    try {
+      _subscriptionOverview = await _bridge.loadSubscriptionOverview();
+    } catch (_) {
+      _subscriptionError = 'تعذر تحميل بيانات الاشتراك؛ تحقق من اتصال الخادم.';
+    } finally {
+      _loadingSubscription = false;
+      _notify();
+    }
+  }
+
+  Future<MobileSubscriptionAdminAccount> lookupSubscriptionAccount(
+    String identifier,
+  ) => _bridge.lookupSubscriptionAccount(identifier);
+
+  Future<MobileSubscriptionAdminAccount> grantSubscription({
+    required String identifier,
+    required String plan,
+    required int durationDays,
+  }) => _bridge.grantSubscription(
+    identifier: identifier,
+    plan: plan,
+    durationDays: durationDays,
+  );
 
   Future<void> loadSessions() async {
     _loadingSessions = true;
@@ -419,6 +457,7 @@ class MobileRuntimeController extends ChangeNotifier {
     _typing = false;
     _status = '';
     unawaited(loadSessions());
+    unawaited(refreshSubscription());
   }
 
   String? _payloadString(Map<Object?, Object?> payload, String key) {
