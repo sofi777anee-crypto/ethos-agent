@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   CalendarDays,
@@ -117,6 +117,7 @@ export default function SubscriptionPage() {
   const navigate = useNavigate();
   const [cycle, setCycle] = useState<BillingCycle>("monthly");
   const [state, setState] = useState<SubscriptionStateResponse | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -127,12 +128,39 @@ export default function SubscriptionPage() {
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminError, setAdminError] = useState<string | null>(null);
   const [adminNotice, setAdminNotice] = useState<string | null>(null);
+  const refreshInFlight = useRef(false);
 
   useEffect(() => {
-    api.getSubscriptionState()
-      .then(setState)
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
-      .finally(() => setLoading(false));
+    let mounted = true;
+    const refresh = async (initial = false) => {
+      if (refreshInFlight.current || document.visibilityState === "hidden") return;
+      refreshInFlight.current = true;
+      try {
+        const next = await api.getSubscriptionState();
+        if (!mounted) return;
+        setState(next);
+        setError(null);
+        setLastUpdatedAt(Date.now());
+      } catch (err) {
+        if (mounted && initial) setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        refreshInFlight.current = false;
+        if (mounted) setLoading(false);
+      }
+    };
+    void refresh(true);
+    const timer = window.setInterval(() => void refresh(), 5_000);
+    const refreshWhenVisible = () => {
+      if (document.visibilityState !== "hidden") void refresh();
+    };
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    window.addEventListener("focus", refreshWhenVisible);
+    return () => {
+      mounted = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+      window.removeEventListener("focus", refreshWhenVisible);
+    };
   }, []);
 
   useEffect(() => {
@@ -280,8 +308,10 @@ export default function SubscriptionPage() {
                 {state.credit_usage.monthly.limit_credits !== null ? (
                   <>
                     Daily: {formatCredits(state.credit_usage.daily.used_credits)} used + {formatCredits(state.credit_usage.daily.reserved_credits)} reserved / {formatCredits(state.credit_usage.daily.limit_credits)} credits
+                    ({formatCredits(state.credit_usage.daily.remaining_credits)} remaining)
                     <span className="mx-1.5">·</span>
                     30-day cycle: {formatCredits(state.credit_usage.monthly.used_credits)} used + {formatCredits(state.credit_usage.monthly.reserved_credits)} reserved / {formatCredits(state.credit_usage.monthly.limit_credits)} credits
+                    ({formatCredits(state.credit_usage.monthly.remaining_credits)} remaining)
                     <span className="mx-1.5">·</span>
                     {state.credit_usage.estimated_events_monthly.toLocaleString()} estimated cost entries
                   </>
@@ -292,6 +322,9 @@ export default function SubscriptionPage() {
                 <span className="mx-1.5">·</span>{formatLimit(state.usage.concurrent_tasks)} / {formatLimit(state.limits.concurrent_tasks)} active agent turns
                 {state.plan !== "free" && state.current_period_end && (
                   <span className="block">Access ends {new Date(state.current_period_end * 1000).toLocaleDateString()}.</span>
+                )}
+                {lastUpdatedAt !== null && (
+                  <span className="block">Usage refreshes automatically every 5 seconds · Updated {new Date(lastUpdatedAt).toLocaleTimeString()}.</span>
                 )}
               </p>
             </section>

@@ -5,6 +5,8 @@ import ethos_constants
 
 from ethos_cli.subscription_store import (
     get_state,
+    reserve_credit_usage,
+    settle_credit_usage,
     set_plan,
     subscription_home_for_subject,
     usage_for,
@@ -96,6 +98,26 @@ def test_credit_plan_context_and_request_counter_use_cost_meter(tmp_path: Path, 
     assert usage_for(subject_home, subject, "agent_requests_month", usage_window_start()) == 0
     assert agent._ethos_subscription_plan == "standard"
     assert agent._ethos_subscription_credit_metering is True
+
+
+def test_agent_receives_current_daily_and_monthly_credit_balance_each_turn(tmp_path: Path):
+    process_home = tmp_path / "ethos"
+    subject = "balance-user"
+    subject_home = subscription_home_for_subject(process_home, subject)
+    set_plan(subject_home, subject, "standard")
+    reserve_credit_usage(subject_home, subject, "balance-event", 25_000)
+    settle_credit_usage(
+        subject_home, subject, "balance-event", 11_000,
+        provider="openai", model="test-model", cost_status="actual",
+        cost_source="provider_cost_api",
+    )
+    agent = SimpleNamespace(ephemeral_system_prompt="Existing guidance")
+
+    apply_subscription_context(agent, subject, process_home=process_home)
+
+    assert "Daily: 289 remaining of 300; 11 used and 0 reserved" in agent.ephemeral_system_prompt
+    assert "30-day cycle: 3,989 remaining of 4,000; 11 used and 0 reserved" in agent.ephemeral_system_prompt
+    assert "refreshed from the server ledger before each turn" in agent.ephemeral_system_prompt
 
 
 def test_internal_or_invalid_transport_identity_does_not_select_an_arbitrary_account():

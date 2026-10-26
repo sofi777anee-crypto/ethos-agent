@@ -4,7 +4,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ethos_cli.subscription_store import CREDIT_PLANS, PLANS, get_state, subscription_home_for_subject
+from ethos_cli.subscription_store import (
+    CREDIT_PLANS,
+    PLANS,
+    credit_usage_summary,
+    get_state,
+    subscription_home_for_subject,
+)
 
 
 def subscription_subject_id_for_transport(transport: Any) -> str:
@@ -33,7 +39,7 @@ def subscription_subject_id_for_session(session: dict) -> str:
 
 
 def subscription_context_for_subject(subject_id: str, *, process_home: Path | None = None) -> str:
-    """Format the current server-owned plan and its published limits for the model prompt."""
+    """Format the current server-owned plan, limits, and credit balance for the model prompt."""
     if process_home is None:
         from ethos_constants import get_process_ethos_home
 
@@ -50,6 +56,7 @@ def subscription_context_for_subject(subject_id: str, *, process_home: Path | No
         concurrent_limit = limits.get("concurrent_tasks")
         daily_credits = limits.get("daily_credits")
         monthly_credits = limits.get("monthly_credits")
+        credits = credit_usage_summary(home, subject_id)
     except Exception:
         return (
             "Verified subscription context is unavailable for this session. Do not infer the user's "
@@ -67,6 +74,23 @@ def subscription_context_for_subject(subject_id: str, *, process_home: Path | No
         "1 credit = $0.001 of platform-managed provider cost, and the daily allowance counts within the monthly allowance"
         if daily_credits is not None and monthly_credits is not None else "not enabled for this plan"
     )
+    if state.plan in CREDIT_PLANS:
+        def fmt_credits(value: Any) -> str:
+            return f"{float(value):,.3f}".rstrip("0").rstrip(".")
+
+        daily = credits["daily"]
+        monthly = credits["monthly"]
+        balance_text = (
+            "Current recorded credit snapshot at the start of this turn:\n"
+            f"- Daily: {fmt_credits(daily['remaining_credits'])} remaining of {fmt_credits(daily['limit_credits'])}; "
+            f"{fmt_credits(daily['used_credits'])} used and {fmt_credits(daily['reserved_credits'])} reserved.\n"
+            f"- 30-day cycle: {fmt_credits(monthly['remaining_credits'])} remaining of {fmt_credits(monthly['limit_credits'])}; "
+            f"{fmt_credits(monthly['used_credits'])} used and {fmt_credits(monthly['reserved_credits'])} reserved.\n"
+            "These figures are refreshed from the server ledger before each turn. They exclude any cost "
+            "not yet recorded for the in-flight turn, so describe them as the latest recorded balance if asked."
+        )
+    else:
+        balance_text = "This plan uses a request-count limit rather than a credit balance."
     feature_text = ", ".join(str(feature) for feature in plan.get("features", [])) or "none listed"
     return (
         "Verified Ethos subscription context from the server for this conversation:\n"
@@ -74,11 +98,13 @@ def subscription_context_for_subject(subject_id: str, *, process_home: Path | No
         f"- Status: {state.status}.\n"
         f"- Agent usage: {request_text}.\n"
         f"- Cost credits: {credit_text}.\n"
-        f"- Scheduled jobs: published target limit up to {scheduled_text}; scheduler quota enforcement is not connected yet.\n"
+        f"- Current credit balance: {balance_text}\n"
+        f"- Scheduled jobs: up to {scheduled_text}; active-job quota is enforced by the server.\n"
         f"- Concurrent tasks: up to {concurrent_text}.\n"
         f"- Listed features: {feature_text}.\n"
         "For credit plans, interactive website model calls and their delegated subagents use actual provider-reported cost where available; otherwise the server uses a versioned model-rate estimate. "
-        "Scheduled cron runs are not yet connected to this credit meter. User-owned API keys and provider subscriptions are not deducted from Ethos credits.\n"
+        "Scheduled job slots are quota-enforced, but scheduled cron run inference costs are not included in this credit meter. "
+        "User-owned API keys and provider subscriptions are not deducted from Ethos credits.\n"
         "Use this only to answer questions about the user's current plan. Do not claim that a payment, "
         "purchase, or plan change occurred, and do not promise access beyond these details. The server "
         "is authoritative; only state that a limit or feature is enforced when the active server implementation confirms it."
