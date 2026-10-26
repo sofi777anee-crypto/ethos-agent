@@ -29,7 +29,8 @@ _USER_BILLED_SOURCES = frozenset({
     "azure-explicit", "local-offline",
 })
 # Shared server credentials are the provider spend covered by the internal plan.
-_PLATFORM_BILLED_SOURCES = frozenset({"env", "platform", "platform-managed", "shared"})
+_PLATFORM_BILLED_SOURCES = frozenset({"platform", "platform-managed", "shared"})
+_ENV_CONFIG_SOURCES = frozenset({"env", "env/config", "config"})
 DEFAULT_OUTPUT_RESERVE_TOKENS = 4096
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,28 @@ def _context(agent: Any) -> tuple[str, Path, str, str]:
 def _is_active(agent: Any) -> bool:
     subject, home, plan, _source = _context(agent)
     return bool(subject and home and plan in CREDIT_PLANS)
+
+
+def _credential_billing_class(source: str) -> str | None:
+    """Resolve ambiguous environment/config keys by install ownership.
+
+    Self-managed Ethos reads these credentials from the user's own environment
+    or profile config, so the provider bills that user directly. In managed
+    deployments the same sources are server-provided shared credentials and
+    must be metered. Unknown managed-state errors remain fail-closed.
+    """
+    if source in _USER_BILLED_SOURCES:
+        return "user"
+    if source in _PLATFORM_BILLED_SOURCES:
+        return "platform"
+    if source not in _ENV_CONFIG_SOURCES:
+        return None
+    try:
+        from ethos_cli.config import is_managed
+
+        return "platform" if is_managed() else "user"
+    except Exception:
+        return None
 
 
 def _cost_result(agent: Any, input_tokens: int, output_tokens: int) -> CostResult:
@@ -78,12 +101,13 @@ def reserve_before_model_call(agent: Any, request_pressure_tokens: Any) -> str |
             "A prior model call still has an unresolved credit reservation. Further calls are paused "
             "until that provider request can be reconciled."
         )
-    if source in _USER_BILLED_SOURCES:
+    billing_class = _credential_billing_class(source)
+    if billing_class == "user":
         agent._ethos_credit_reservation_id = None
         agent._ethos_credit_reservation_micros = 0
         agent._ethos_credit_exempt_reason = "provider bills user credential directly"
         return None
-    if source not in _PLATFORM_BILLED_SOURCES:
+    if billing_class != "platform":
         return (
             "This plan uses cost-based credits, but Ethos cannot verify who pays for the configured model credential. "
             "This provider route is blocked until its credential source is classified as user-owned or platform-managed."
@@ -165,12 +189,13 @@ def record_response_cost(
         return False
     subject, home, _plan, source = _context(agent)
     reservation_id = getattr(agent, "_ethos_credit_reservation_id", None)
-    if source in _USER_BILLED_SOURCES:
+    billing_class = _credential_billing_class(source)
+    if billing_class == "user":
         if reservation_id:
             release_credit_reservation(home, subject, reservation_id)
         agent._ethos_credit_reservation_id = None
         return False
-    if source not in _PLATFORM_BILLED_SOURCES:
+    if billing_class != "platform":
         return False
 
     amount_usd, cost = _provider_cost(agent, response)
@@ -215,7 +240,7 @@ def release_pending_reservation(agent: Any) -> None:
         return
     subject, home, _plan, source = _context(agent)
     reservation_id = getattr(agent, "_ethos_credit_reservation_id", None)
-    if reservation_id and source in _PLATFORM_BILLED_SOURCES:
+    if reservation_id and _credential_billing_class(source) == "platform":
         try:
             release_credit_reservation(home, subject, reservation_id)
         finally:

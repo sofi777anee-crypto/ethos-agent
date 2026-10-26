@@ -2245,6 +2245,11 @@ def invoke_tool(agent, function_name: str, function_args: dict, effective_task_i
                 skip_pre_tool_call_hook=True, skip_tool_request_middleware=True,
                 enabled_toolsets=getattr(agent, "enabled_toolsets", None),
                 disabled_toolsets=getattr(agent, "disabled_toolsets", None),
+                server_subscription_context={
+                    "subject_id": getattr(agent, "_ethos_subscription_subject_id", None),
+                    "home": getattr(agent, "_ethos_subscription_home", None),
+                    "plan": getattr(agent, "_ethos_subscription_plan", None),
+                } if getattr(agent, "_ethos_subscription_subject_id", None) else None,
                 tool_request_middleware_trace=list(_tool_middleware_trace),
             )
             if skip_tool_execution_middleware:

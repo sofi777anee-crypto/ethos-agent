@@ -342,6 +342,47 @@ def tmp_cron_dir(tmp_path, monkeypatch):
     return tmp_path
 
 
+def test_manual_force_claim_cannot_bypass_scheduled_job_quota(tmp_cron_dir, monkeypatch):
+    from ethos_cli import subscription_store
+    from ethos_cli.subscription_store import QuotaExceeded, set_plan
+
+    root = tmp_cron_dir / "ethos-home"
+    home = subscription_store.subscription_home_for_subject(root, "cron-owner")
+    monkeypatch.setattr("ethos_constants.get_process_ethos_home", lambda: root)
+    set_plan(home, "cron-owner", "standard")
+    first = create_job(prompt="first", schedule="every 1h", owner_subject_id="cron-owner")
+    second = create_job(prompt="second", schedule="every 1h", owner_subject_id="cron-owner")
+    monkeypatch.setitem(subscription_store.PLANS["standard"]["limits"], "scheduled_jobs", 1)
+    pause_job(second["id"])
+
+    with pytest.raises(QuotaExceeded):
+        claim_job_for_fire(second["id"], force=True, return_job=True)
+
+    assert get_job(first["id"])["enabled"] is True
+    assert get_job(second["id"])["state"] == "paused"
+    assert get_job(second["id"]).get("fire_claim") is None
+
+
+def test_plan_downgrade_blocks_excess_preexisting_scheduled_jobs(tmp_cron_dir, monkeypatch):
+    from ethos_cli import subscription_store
+    from ethos_cli.subscription_store import QuotaExceeded, set_plan
+
+    root = tmp_cron_dir / "ethos-home"
+    home = subscription_store.subscription_home_for_subject(root, "downgrade-owner")
+    monkeypatch.setattr("ethos_constants.get_process_ethos_home", lambda: root)
+    set_plan(home, "downgrade-owner", "standard")
+    monkeypatch.setattr(subscription_store.time, "time", lambda: 1_000)
+    first = create_job(prompt="oldest", schedule="every 1h", owner_subject_id="downgrade-owner")
+    monkeypatch.setattr(subscription_store.time, "time", lambda: 1_001)
+    excess = create_job(prompt="newer", schedule="every 1h", owner_subject_id="downgrade-owner")
+    monkeypatch.setitem(subscription_store.PLANS["standard"]["limits"], "scheduled_jobs", 1)
+
+    assert claim_job_for_fire(first["id"]) is True
+    with pytest.raises(QuotaExceeded):
+        claim_job_for_fire(excess["id"])
+    assert get_job(excess["id"]).get("fire_claim") is None
+
+
 class TestJobCRUD:
     def test_cjk_and_emoji_round_trip_readable_in_jobs_json(self, tmp_cron_dir):
         """CJK/emoji job text must round-trip AND stay human-readable on disk.

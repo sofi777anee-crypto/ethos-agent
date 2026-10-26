@@ -366,7 +366,31 @@ def fire_claim_fence(job_id: str, *, expected_owner: str):
 
 # Fields that must never change after creation: ``id`` is a path component under OUTPUT_DIR, so an
 # update could leak ``../escape``/absolute/nested values into output writes/deletes.
-_IMMUTABLE_JOB_FIELDS = frozenset({"id"})
+_IMMUTABLE_JOB_FIELDS = frozenset({"id", "owner_subject_id"})
+
+def _job_slot_key(job: Dict[str, Any]) -> str:
+    return f"{_current_cron_store().cron_dir.resolve()}:{job.get('id', '')}"
+
+def _job_slot_active(job: Dict[str, Any]) -> bool:
+    return bool(job.get("owner_subject_id") and job.get("enabled", True)
+                and job.get("state") not in {"paused", "completed"}
+                and job.get("next_run_at"))
+
+def _set_scheduled_job_slot(job: Dict[str, Any], *, active: bool) -> bool:
+    """Reserve/release this owner's account-wide slot; return true if newly reserved."""
+    subject = str(job.get("owner_subject_id") or "")
+    if not subject:
+        return False  # legacy/local jobs remain outside subscription accounting
+    from ethos_constants import get_process_ethos_home
+    from ethos_cli.subscription_store import (
+        release_scheduled_job, reserve_scheduled_job, subscription_home_for_subject,
+    )
+    home = subscription_home_for_subject(get_process_ethos_home(), subject)
+    if active:
+        result = reserve_scheduled_job(home, subject, _job_slot_key(job))
+        return bool(result.get("reserved"))
+    release_scheduled_job(home, subject, _job_slot_key(job))
+    return False
 
 
 def _job_output_dir(job_id: str) -> Path:
@@ -1696,6 +1720,7 @@ def create_job(
     monitor_url: Optional[str] = None,
     reasoning_effort: Optional[str] = None,
     failure_deliver: Optional[str] = None,
+    owner_subject_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Create a new cron job and return the stored record.
 
@@ -1780,6 +1805,8 @@ def create_job(
         "enabled_toolsets": f["enabled_toolsets"],
         "workdir": f["workdir"],
     }
+    if owner_subject_id:
+        job["owner_subject_id"] = str(owner_subject_id)
     # Optional keys are persisted only when explicitly set: an absent key falls back to global
     # config (attach/reasoning) or to ``deliver`` (failure_deliver), byte-identical to pre-feature
     # jobs.
@@ -1790,8 +1817,16 @@ def create_job(
         if value is not None:
             job[key] = value
 
-    with _jobs_lock():
-        save_jobs(load_jobs() + [job])
+    slot_reserved = False
+    try:
+        if job.get("owner_subject_id"):
+            slot_reserved = _set_scheduled_job_slot(job, active=True)
+        with _jobs_lock():
+            save_jobs(load_jobs() + [job])
+    except Exception:
+        if slot_reserved:
+            _set_scheduled_job_slot(job, active=False)
+        raise
     return job
 
 
@@ -1948,8 +1983,19 @@ def update_job(job_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, Any]]
             updated["provider_snapshot"], updated["model_snapshot"] = snapshots
         _fill_missing_next_run(updated)
         _reject_terminal_activation(job, updated, job_id)
+        was_active, will_be_active = _job_slot_active(job), _job_slot_active(updated)
+        newly_reserved = False
+        if will_be_active and not was_active:
+            newly_reserved = _set_scheduled_job_slot(updated, active=True)
         jobs[i] = updated
-        save_jobs(jobs)
+        try:
+            save_jobs(jobs)
+        except Exception:
+            if newly_reserved:
+                _set_scheduled_job_slot(updated, active=False)
+            raise
+        if was_active and not will_be_active:
+            _set_scheduled_job_slot(job, active=False)
         return _normalize_job_record(updated)
 
     return _with_job(job_id, apply)
@@ -2056,7 +2102,13 @@ def rearm_oneshot(job_id: str, run_at: Any) -> Optional[Dict[str, Any]]:
             repeat=repeat, run_claim=None, fire_claim=None)
         _activate_job_record(job)
         job["next_run_at"] = next_run_at
-        save_jobs(jobs)
+        slot_reserved = _set_scheduled_job_slot(job, active=True)
+        try:
+            save_jobs(jobs)
+        except Exception:
+            if slot_reserved:
+                _set_scheduled_job_slot(job, active=False)
+            raise
         return _normalize_job_record(job)
 
     return _with_job(job_ref["id"], apply)
@@ -2077,6 +2129,7 @@ def remove_job(job_id: str) -> bool:
         # Resolve BEFORE saving so a legacy unsafe ID fails closed without a half-applied removal.
         job_output_dir = _job_output_dir(canonical_id)
         save_jobs(jobs, removed_ids={canonical_id})
+        _set_scheduled_job_slot(job, active=False)
         if job_output_dir.exists():
             shutil.rmtree(job_output_dir)
         try:
@@ -2250,6 +2303,8 @@ def mark_job_run(
         _record_run_outcome(job, success, error, delivery_error, status, now)
         _advance_after_run(job, now)
         save_jobs(jobs)
+        if not _job_slot_active(job):
+            _set_scheduled_job_slot(job, active=False)
         return True
 
     def locked():
@@ -2505,7 +2560,13 @@ def claim_job_for_fire(
             nxt = compute_next_run(job["schedule"], now.isoformat())
             if nxt:
                 job["next_run_at"] = nxt
-        save_jobs(jobs)
+        slot_reserved = _set_scheduled_job_slot(job, active=_job_slot_active(job))
+        try:
+            save_jobs(jobs)
+        except Exception:
+            if slot_reserved:
+                _set_scheduled_job_slot(job, active=False)
+            raise
         return copy.deepcopy(job) if return_job else True
 
     return _under_fire_fence(job_id, lambda: _with_job(job_id, apply, False))

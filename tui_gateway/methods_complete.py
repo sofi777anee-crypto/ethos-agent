@@ -280,6 +280,10 @@ def _session_agent(params: dict):
 @_catch(5033)
 def _(rid, params: dict) -> dict:
     from ethos_cli.inventory import build_model_options_payload
+    if bool(params.get("include_unconfigured")):
+        from .methods_config_set import _current_transport_has_subscription_feature
+        if not _current_transport_has_subscription_feature("beta_features"):
+            return _err(rid, 4006, "Flex Beta requires the beta_features entitlement on the authenticated account.")
     # A spawned agent owns the live provider/model/base_url; empty attributes must
     # NOT clobber disk config (with_overrides is truthy-only).
     return _ok(rid, build_model_options_payload(
@@ -292,6 +296,9 @@ def _(rid, params: dict) -> dict:
 @_catch(5034)
 def _(rid, params: dict) -> dict:
     """Save an API key for ``slug``; return its refreshed provider row (model.options shape + ``authenticated``)."""
+    from .methods_config_set import _current_transport_has_subscription_feature
+    if not _current_transport_has_subscription_feature("beta_features"):
+        return _err(rid, 4006, "Flex Beta requires the beta_features entitlement on the authenticated account.")
     from ethos_cli.auth import PROVIDER_REGISTRY
     from ethos_cli.config import is_managed
     slug, api_key = (params.get("slug") or "").strip(), (params.get("api_key") or "").strip()

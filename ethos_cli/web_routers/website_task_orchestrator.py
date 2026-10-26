@@ -68,11 +68,27 @@ def _worker_env(project: Path, *, proxy_port: int | None = None) -> dict[str, st
     }
 
 
-def _start_compat_proxy() -> tuple[subprocess.Popen[bytes], int] | None:
+def _start_compat_proxy(
+    *, subscription_subject_id: str, session_id: str,
+) -> tuple[subprocess.Popen[bytes], int] | None:
     upstream = (os.getenv("OPENAI_BASE_URL") or os.getenv("OPENAI_API_BASE") or "").strip().rstrip("/")
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not upstream or not api_key:
         return None
+    subject_id = str(subscription_subject_id or "").strip()
+    if not subject_id:
+        raise RuntimeError("Website generation requires a verified subscription owner for cost metering")
+    from ethos_constants import get_process_ethos_home
+    from ethos_cli.subscription_store import PLANS, get_state, subscription_home_for_subject
+    subject_home = subscription_home_for_subject(get_process_ethos_home(), subject_id)
+    state = get_state(subject_home, subject_id)
+    plan = PLANS.get(state.plan) or {}
+    if state.status not in {"active", "trialing"} or "website_creation" not in plan.get("features", ()):
+        raise RuntimeError("website_creation subscription feature required")
+    configured_model = _opencode_model()
+    provider = configured_model.split("/", 1)[0] if "/" in configured_model else "openai-api"
+    if provider == "openai":
+        provider = "openai-api"
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = int(sock.getsockname()[1])
@@ -83,6 +99,11 @@ def _start_compat_proxy() -> tuple[subprocess.Popen[bytes], int] | None:
         "OPENCODE_UPSTREAM_BASE_URL": upstream,
         "OPENCODE_UPSTREAM_API_KEY": api_key,
         "OPENCODE_PROXY_PORT": str(port),
+        "OPENCODE_SUBSCRIPTION_SUBJECT_ID": subject_id,
+        "OPENCODE_SUBSCRIPTION_HOME": str(subject_home),
+        "OPENCODE_SUBSCRIPTION_SESSION_ID": str(session_id or "website-generation"),
+        "OPENCODE_METER_PROVIDER": provider,
+        "OPENCODE_METER_FEATURE": "website_creation",
     }
     process = subprocess.Popen(
         [sys.executable, "-m", "ethos_cli.web_routers.opencode_compat_proxy"],
@@ -291,6 +312,8 @@ def run_opencode(
     timeout: int | None = None,
     cancel_event: threading.Event | None = None,
     on_event: Callable[[dict[str, Any]], None] | None = None,
+    subscription_subject_id: str | None = None,
+    subscription_session_id: str | None = None,
 ) -> dict[str, Any]:
     """Run OpenCode against only ``project/source`` and return normalized files.
 
@@ -348,7 +371,10 @@ def run_opencode(
         "Do not expose, copy, or print credentials or secrets. Keep generated website files in the current project directory, exclude node_modules and build output from the final project files, preserve useful existing files, and ensure index.html or a src entry exists.\n\n"
         f"Task: {instruction}"
     )
-    proxy = _start_compat_proxy() if runner is subprocess.run else None
+    proxy = (_start_compat_proxy(
+        subscription_subject_id=str(subscription_subject_id or ""),
+        session_id=str(subscription_session_id or project.name),
+    ) if runner is subprocess.run else None)
     proxy_port = proxy[1] if proxy else None
     try:
         command = [resolved, "run", "--model", f"ethos-proxy/{_opencode_model().split('/', 1)[-1]}" if proxy_port else _opencode_model(), "--format", "json", "--auto", prompt]
@@ -374,7 +400,7 @@ def run_opencode(
     return {"name": "Website project", "summary": "Website task completed", "files": files, "worker_output": (result.stdout or "")[-4000:], "worker_audit": _worker_audit(before_files, _file_fingerprints(source))}
 
 
-def run_task(project: Path, instruction: str, ethos_generator: Callable[[str, dict[str, str]], dict[str, Any]], *, existing: dict[str, str] | None = None, cancel_event: threading.Event | None = None, on_event: Callable[[dict[str, Any]], None] | None = None) -> tuple[Engine, dict[str, Any]]:
+def run_task(project: Path, instruction: str, ethos_generator: Callable[[str, dict[str, str]], dict[str, Any]], *, existing: dict[str, str] | None = None, cancel_event: threading.Event | None = None, on_event: Callable[[dict[str, Any]], None] | None = None, subscription_subject_id: str | None = None, subscription_session_id: str | None = None) -> tuple[Engine, dict[str, Any]]:
     engine = choose_engine(instruction)
     current = _current_source(project) if existing is None else existing
     if engine == "opencode":
@@ -383,7 +409,11 @@ def run_task(project: Path, instruction: str, ethos_generator: Callable[[str, di
         sandbox_mode = os.getenv("ETHOS_OPENCODE_SANDBOX", "process").strip().lower()
         if sandbox_mode != "docker" and not _opencode_binary():
             raise RuntimeError("Ethos Code مطلوب لمهام إنشاء المواقع لكنه غير متاح على هذا الخادم")
-        return engine, run_opencode(project, instruction, cancel_event=cancel_event, on_event=on_event)
+        return engine, run_opencode(
+            project, instruction, cancel_event=cancel_event, on_event=on_event,
+            subscription_subject_id=subscription_subject_id,
+            subscription_session_id=subscription_session_id,
+        )
     return engine, ethos_generator(instruction, current)
 
 

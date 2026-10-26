@@ -34,6 +34,7 @@ async def list_versions(request: Request, project_id: str) -> dict[str, Any]:
 
 @router.patch("/api/website-projects/{project_id}/versions/{version}/label")
 async def label_version(request: Request, project_id: str, version: str, body: dict[str, Any]) -> dict[str, Any]:
+    website_projects._require_website_creation(request)
     project, meta = _project(request, project_id)
     version = _version(meta, version)
     label = str(body.get("label") or "").strip()[:80]
@@ -66,6 +67,7 @@ async def diff_versions(request: Request, project_id: str, from_version: str, to
 
 @router.post("/api/website-projects/{project_id}/versions/{version}/restore")
 async def restore_version(request: Request, project_id: str, version: str) -> dict[str, Any]:
+    website_projects._require_website_creation(request)
     project, meta = _project(request, project_id)
     version = _version(meta, version)
     snapshot = (project / "versions" / version).resolve()

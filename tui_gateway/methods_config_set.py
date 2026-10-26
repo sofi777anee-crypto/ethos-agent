@@ -63,6 +63,63 @@ def _cfgset_await_agent(session, rid):
     return _err(rid, 5032, "agent initialization failed") if session.get("agent") is None else None
 
 
+_FLEX_BETA_MODEL_IDS = frozenset({
+    "openai/gpt-6-astra-flex", "openai/gpt-6-astra-pro-flex",
+})
+_FLEX_BETA_PROVIDER_IDS = frozenset({"openrouter", "nous"})
+
+
+def _is_flex_beta_model_pick(model_input, explicit_provider, session) -> bool:
+    """Recognize Flex Beta's exact models and BYOK provider picks, regardless of model slug."""
+    model_id = str(model_input or "").strip().lower()
+    provider = str(explicit_provider or "").strip().lower()
+    explicit = bool(provider and provider not in {"auto", "default"})
+    flex_aliases = {m.rsplit("/", 1)[-1] for m in _FLEX_BETA_MODEL_IDS}
+    # Exact Flex IDs/aliases remain beta-gated even when a custom provider is
+    # explicitly selected; otherwise the provider override can hide the model.
+    if model_id in _FLEX_BETA_MODEL_IDS or model_id.rsplit("/", 1)[-1] in flex_aliases:
+        return True
+    if not provider and model_id in flex_aliases and isinstance(session, dict):
+        agent = session.get("agent")
+        override = session.get("model_override") or {}
+        provider = str(
+            getattr(agent, "provider", "") or
+            (override.get("provider") if isinstance(override, dict) else "") or ""
+        ).strip().lower()
+    if not provider and model_id in flex_aliases:
+        try:
+            model_cfg = _load_cfg().get("model")
+            if isinstance(model_cfg, dict):
+                provider = str(model_cfg.get("provider") or "").strip().lower()
+        except Exception:
+            provider = ""
+    if provider in _FLEX_BETA_PROVIDER_IDS and model_id in flex_aliases:
+        return True
+    # Do not gate every explicit BYOK/API-key model as Flex Beta: ordinary
+    # user-owned provider credentials are a separate, user-billed route. Only
+    # the advertised Flex model family (recognized above) is beta-gated.
+    return model_id in _FLEX_BETA_MODEL_IDS
+
+
+def _current_transport_has_subscription_feature(feature: str) -> bool:
+    """Resolve entitlement from server-minted transport identity, never JSON-RPC params."""
+    try:
+        from ethos_constants import get_process_ethos_home
+        from ethos_cli.subscription_store import get_state, subscription_home_for_subject
+        from .subscription_context import subscription_subject_id_for_transport
+
+        transport = current_transport() or _stdio_transport
+        subject_id = subscription_subject_id_for_transport(transport)
+        process_home = get_process_ethos_home()
+        subject_home = subscription_home_for_subject(process_home, subject_id)
+        plan_id = get_state(subject_home, subject_id).plan
+        from ethos_cli.subscription_store import PLANS
+        plan = PLANS.get(plan_id)
+        return isinstance(plan, dict) and feature in plan.get("features", ())
+    except Exception:
+        return False
+
+
 def _cfgset_model_ok(rid, key, value, warning="", confirm_message="", scope="session", **extra):
     """Model-switch envelope; ``confirm_required`` follows ``confirm_message`` (canonical; ``warning``
     is its legacy alias on the deferred path)."""
@@ -113,6 +170,9 @@ def _set_model(rid, params, key, value, session):
         from ethos_cli.model_switch import parse_model_switch_args
         sid = params.get("session_id", "")
         parsed_flags = parse_model_switch_args(value)
+        if (_is_flex_beta_model_pick(parsed_flags.model_input, parsed_flags.explicit_provider, session)
+                and not _current_transport_has_subscription_feature("beta_features")):
+            return _err(rid, 4006, "Flex Beta models require the beta_features entitlement on the authenticated account.")
         if session.get("running"):
             return _stash_pending_model_switch(rid, key, value, session, confirmed, parsed_flags)
         explicit_provider = parsed_flags.explicit_provider
@@ -140,6 +200,11 @@ def _set_model(rid, params, key, value, session):
             with _session_profile_runtime_scope(session):
                 _persist_live_session_runtime(session)
     else:
+        from ethos_cli.model_switch import parse_model_switch_args
+        parsed_flags = parse_model_switch_args(value)
+        if (_is_flex_beta_model_pick(parsed_flags.model_input, parsed_flags.explicit_provider, None)
+                and not _current_transport_has_subscription_feature("beta_features")):
+            return _err(rid, 4006, "Flex Beta models require the beta_features entitlement on the authenticated account.")
         result = _apply_model_switch("", {"agent": None}, value, confirm_expensive_model=confirmed)
     return _kv(rid, key, result["value"], warning=result["warning"],
                confirm_required=result.get("confirm_required", False),

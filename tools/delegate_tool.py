@@ -17,6 +17,7 @@ import weakref
 from typing import Any, Dict, List, Optional
 
 from tools.terminal_tool import set_approval_callback as _set_subagent_approval_cb  # noqa: F401  (used via _ChildRun.await_child)
+from tools.subscription_features import subscription_feature_enabled
 from utils import is_truthy_value
 
 logger = logging.getLogger(__name__)
@@ -385,6 +386,7 @@ def delegate_task(
     max_iterations: Optional[int] = None, role: Optional[str] = None, background: Optional[bool] = None,
     output_schema: Optional[Dict[str, Any]] = None, action: Optional[str] = None, subagent_id: Optional[str] = None,
     message: Optional[str] = None, parent_agent=None, credentials_cfg: Optional[Dict[str, Any]] = None,
+    subscription_subject_id=None, subscription_home=None, subscription_plan=None,
 ) -> str:
     """Spawn child agents (single ``goal`` or ``tasks=[...]`` batch) or control running ones. ``action``
     list/steer/stop run synchronously and bypass the pause gate, depth limit and async dispatch. ``role`` is legacy
@@ -439,6 +441,14 @@ def delegate_task(
         return tool_error(str(exc))
     max_children = _get_max_concurrent_children()
     task_list, err = _normalize_task_list(goal, context, tasks, output_schema, top_role, max_children)
+    has_subscription_context = bool(subscription_subject_id or subscription_home or subscription_plan)
+    if not err and len(task_list) > 1 and has_subscription_context and not subscription_feature_enabled(
+            "wide_research", subject_id=subscription_subject_id,
+            subscription_home=subscription_home, subscription_plan=subscription_plan):
+        return tool_error(
+            "Multi-task delegation requires the wide_research feature on the current subscription plan. "
+            "Single-task delegation remains available."
+        )
     if not err:
         task_schemas, err = _coerce_task_schemas(task_list, output_schema)
     if err:
@@ -648,6 +658,8 @@ registry.register(
         background=_model_background_value(args, kw.get("parent_agent")), output_schema=args.get("output_schema"),
         action=args.get("action"), subagent_id=args.get("subagent_id"), message=args.get("message"),
         parent_agent=kw.get("parent_agent"),
+        subscription_subject_id=kw.get("subscription_subject_id"),
+        subscription_home=kw.get("subscription_home"), subscription_plan=kw.get("subscription_plan"),
     ),
     check_fn=check_delegate_requirements,
     emoji="🔀",

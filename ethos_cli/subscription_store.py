@@ -36,20 +36,20 @@ PLANS: dict[str, dict[str, Any]] = {
     "standard": {
         "name": "Standard",
         "description": "Standard monthly usage.",
-        "features": ["chat", "skills", "projects", "deep_research", "website_creation", "slide_creation", "wide_research", "beta_features"],
+        "features": ["chat", "skills", "projects", "deep_research", "website_creation", "wide_research", "beta_features"],
         "limits": {"agent_requests_month": None, "daily_credits": 300, "monthly_credits": 4000, "scheduled_jobs": 20, "concurrent_tasks": 20},
     },
     "custom": {
         "name": "Custom",
         "description": "Customizable monthly usage.",
-        "features": ["chat", "skills", "projects", "deep_research", "website_creation", "slide_creation", "wide_research", "beta_features"],
+        "features": ["chat", "skills", "projects", "deep_research", "website_creation", "wide_research", "beta_features"],
         "limits": {"agent_requests_month": None, "daily_credits": 300, "monthly_credits": 8000, "scheduled_jobs": 20, "concurrent_tasks": 20},
     },
     "extended": {
         "name": "Extended",
         "description": "Extended usage for productivity.",
-        "features": ["chat", "skills", "projects", "deep_research", "website_creation", "slide_creation", "wide_research", "beta_features"],
-        "limits": {"agent_requests_month": None, "daily_credits": 300, "monthly_credits": 40000, "scheduled_jobs": 20, "concurrent_tasks": 20},
+        "features": ["chat", "skills", "projects", "deep_research", "website_creation", "wide_research", "beta_features"],
+        "limits": {"agent_requests_month": None, "daily_credits": 1500, "monthly_credits": 40000, "scheduled_jobs": 20, "concurrent_tasks": 20},
     },
 }
 
@@ -172,6 +172,13 @@ def _connect(path: Path) -> sqlite3.Connection:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_credit_reservations_subject_time ON credit_reservations(subject_id, created_at, expires_at)"
     )
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS scheduled_job_slots (
+            subject_id TEXT NOT NULL, job_key TEXT NOT NULL, created_at INTEGER NOT NULL,
+            PRIMARY KEY(subject_id, job_key)
+        )"""
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_scheduled_job_slots_subject ON scheduled_job_slots(subject_id)")
     conn.commit()
     return conn
 
@@ -371,6 +378,82 @@ def reserve_usage(home: Path, subject_id: str, feature: str, units: int = 1) -> 
     except Exception:
         conn.rollback()
         raise
+    finally:
+        conn.close()
+
+
+def reserve_scheduled_job(home: Path, subject_id: str, job_key: str) -> dict[str, Any]:
+    """Atomically reserve one active scheduled-job slot, idempotent across profiles/retries."""
+    if not job_key or len(job_key) > 500:
+        raise ValueError("job_key must contain 1..500 characters")
+    now = int(time.time())
+    conn = _connect(db_path_for_home(home))
+    expired = False
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT plan, status, current_period_end FROM subscription_state WHERE subject_id=?", (subject_id,)).fetchone()
+        if row is None:
+            conn.execute("INSERT INTO subscription_state(subject_id, plan, status, source, updated_at) VALUES (?, 'free', 'active', 'default', ?)", (subject_id, now))
+            plan, status = "free", "active"
+        else:
+            plan, status = str(row["plan"]), str(row["status"])
+            if row["current_period_end"] is not None and int(row["current_period_end"]) <= now:
+                _expire_subscription_if_due(conn, subject_id, now)
+                plan, status, expired = "free", "active", True
+        if status not in {"active", "trialing"}:
+            raise QuotaExceeded(subject_id=subject_id, plan=plan, feature="scheduled_jobs", used=0, limit=0)
+        limit = int(PLANS.get(plan, PLANS["free"])["limits"].get("scheduled_jobs", 0))
+        slots = conn.execute(
+            "SELECT job_key FROM scheduled_job_slots WHERE subject_id=? ORDER BY created_at, job_key",
+            (subject_id,),
+        ).fetchall()
+        existing_index = next((index for index, row in enumerate(slots) if str(row[0]) == job_key), None)
+        used = len(slots)
+        if existing_index is not None:
+            # A plan downgrade can leave more active reservations than the new
+            # limit. Preserve the oldest slots deterministically and prevent
+            # excess jobs from firing until the user pauses/removes them or the
+            # account receives a higher plan.
+            if existing_index >= limit:
+                raise QuotaExceeded(
+                    subject_id=subject_id, plan=plan, feature="scheduled_jobs", used=used, limit=limit,
+                )
+            conn.commit()
+            return {"subject_id": subject_id, "plan": plan, "feature": "scheduled_jobs", "reserved": False}
+        if used >= limit:
+            raise QuotaExceeded(subject_id=subject_id, plan=plan, feature="scheduled_jobs", used=used, limit=limit)
+        conn.execute("INSERT INTO scheduled_job_slots(subject_id, job_key, created_at) VALUES (?, ?, ?)", (subject_id, job_key, now))
+        conn.commit()
+        return {"subject_id": subject_id, "plan": plan, "feature": "scheduled_jobs", "used": used + 1, "limit": limit, "reserved": True}
+    except QuotaExceeded:
+        if expired: conn.commit()
+        else: conn.rollback()
+        raise
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def release_scheduled_job(home: Path, subject_id: str, job_key: str) -> None:
+    """Release a job slot; repeated release is harmless."""
+    conn = _connect(db_path_for_home(home))
+    try:
+        conn.execute("DELETE FROM scheduled_job_slots WHERE subject_id=? AND job_key=?", (subject_id, job_key))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def scheduled_jobs_used(home: Path, subject_id: str) -> int:
+    """Return the number of active scheduled jobs reserved by an account."""
+    conn = _connect(db_path_for_home(home))
+    try:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM scheduled_job_slots WHERE subject_id=?", (subject_id,)
+        ).fetchone()
+        return int(row[0]) if row else 0
     finally:
         conn.close()
 
@@ -592,6 +675,7 @@ def state_payload(home: Path, subject_id: str) -> dict[str, Any]:
         "usage": {
             "agent_requests_month": usage_for(home, subject_id, "agent_requests_month", month_start),
             "concurrent_tasks": active_concurrent_tasks(home, subject_id, now=now),
+            "scheduled_jobs": scheduled_jobs_used(home, subject_id),
         },
         "credit_usage": credit_usage_summary(home, subject_id, now=now),
         "payment_configured": False,

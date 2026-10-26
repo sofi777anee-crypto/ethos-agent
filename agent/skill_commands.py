@@ -149,7 +149,20 @@ def _resolve_skill_commands_home() -> str:
     return str(get_ethos_home())
 
 
-def _load_skill_payload(skill_identifier: str, task_id: str | None = None) -> tuple[dict[str, Any], Path | None, str] | None:
+def _subscription_kwargs(subscription_context: dict[str, Any] | None) -> dict[str, Any]:
+    """Translate trusted gateway context for skill_view; model/tool args never create this context."""
+    if not isinstance(subscription_context, dict) or not subscription_context.get("subject_id"):
+        return {}
+    return {
+        "subscription_subject_id": subscription_context.get("subject_id"),
+        "subscription_home": subscription_context.get("home"),
+        "subscription_plan": subscription_context.get("plan"),
+    }
+
+
+def _load_skill_payload(
+    skill_identifier: str, task_id: str | None = None, subscription_context: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], Path | None, str] | None:
     """Load a skill by name/path and return (loaded_payload, skill_dir, display_name)."""
     raw_identifier = (skill_identifier or "").strip()
     if not raw_identifier:
@@ -158,7 +171,8 @@ def _load_skill_payload(skill_identifier: str, task_id: str | None = None) -> tu
         from tools.skills_tool import _skills_dir, skill_view
         from agent.skill_utils import normalize_skill_lookup_name
         normalized = normalize_skill_lookup_name(raw_identifier)
-        loaded_skill = json.loads(skill_view(normalized, task_id=task_id, preprocess=False))
+        loaded_skill = json.loads(skill_view(
+            normalized, task_id=task_id, preprocess=False, **_subscription_kwargs(subscription_context)))
     except Exception:
         return None
     if not loaded_skill.get("success"):
@@ -475,10 +489,12 @@ def resolve_slash_key(command: str, table: Dict[str, Any]) -> Optional[str]:
 
 def build_skill_invocation_message(
     cmd_key: str, user_instruction: str = "", task_id: str | None = None, runtime_note: str = "",
+    subscription_context: dict[str, Any] | None = None,
 ) -> Optional[str]:
     """Build the user message for a skill slash command, or None if not found."""
     skill_info = get_skill_commands().get(cmd_key)
-    loaded = _load_skill_payload(skill_info["skill_dir"], task_id=task_id) if skill_info else None
+    loaded = _load_skill_payload(
+        skill_info["skill_dir"], task_id=task_id, subscription_context=subscription_context) if skill_info else None
     if not loaded:
         return None
     note = (f'[IMPORTANT: The user has invoked the "{loaded[2]}" skill, indicating they want '
@@ -513,6 +529,7 @@ def split_stacked_skill_commands(rest: str) -> tuple[list[str], str]:
 
 def build_stacked_skill_invocation_message(
     cmd_keys: list[str], user_instruction: str = "", task_id: str | None = None,
+    subscription_context: dict[str, Any] | None = None,
 ) -> Optional[tuple[str, list[str], list[str]]]:
     """Build the user message for a stacked multi-skill slash invocation:
     ``(message, loaded_skill_names, missing_skill_names)``, or ``None`` when no skill loaded."""
@@ -520,7 +537,8 @@ def build_stacked_skill_invocation_message(
     keys = [k for k in cmd_keys if k]
     loaded_names, missing, _disabled, skill_blocks = _load_skill_blocks(
         keys,
-        lambda cmd_key: _load_skill_payload(commands[cmd_key]["skill_dir"], task_id=task_id) if cmd_key in commands else None,
+        lambda cmd_key: _load_skill_payload(commands[cmd_key]["skill_dir"], task_id=task_id,
+                                            subscription_context=subscription_context) if cmd_key in commands else None,
         lambda name: f'[Loaded as part of the stacked skill invocation "{name}".]',  # bundle block marker
         task_id, missing_label=lambda k: k.lstrip("/"),
     )
@@ -573,7 +591,10 @@ def _load_skill_blocks(
     return loaded_names, missing, disabled, blocks
 
 
-def build_preloaded_skills_prompt(skill_identifiers: list[str], task_id: str | None = None) -> tuple[str, list[str], list[str]]:
+def build_preloaded_skills_prompt(
+    skill_identifiers: list[str], task_id: str | None = None,
+    subscription_context: dict[str, Any] | None = None,
+) -> tuple[str, list[str], list[str]]:
     """Load skills for session-wide CLI/TUI preloading; returns (prompt_text,
     loaded_skill_names, missing_identifiers). Disabled skills count as missing:
     this path bypasses the scan-time filter, and ``ethos -s <skill>`` must not
@@ -585,7 +606,7 @@ def build_preloaded_skills_prompt(skill_identifiers: list[str], task_id: str | N
     """
     loaded_names, missing, _disabled, prompt_parts = _load_skill_blocks(
         [(raw or "").strip() for raw in skill_identifiers],
-        lambda identifier: _load_skill_payload(identifier, task_id=task_id),
+        lambda identifier: _load_skill_payload(identifier, task_id=task_id, subscription_context=subscription_context),
         lambda name: (f'[IMPORTANT: The user launched this CLI session with the "{name}" skill '
                       "preloaded. Treat its instructions as active guidance for the duration of this "
                       "session unless the user overrides them.]"),

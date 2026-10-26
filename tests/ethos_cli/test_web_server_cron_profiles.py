@@ -458,6 +458,7 @@ async def test_dashboard_cron_mutations_notify_selected_profile_provider(
     isolated_profiles,
     monkeypatch,
 ):
+    from types import SimpleNamespace
     from ethos_cli import web_server
 
     notified_profiles = []
@@ -474,7 +475,9 @@ async def test_dashboard_cron_mutations_notify_selected_profile_provider(
             name="provider-notify-job",
         ),
         profile="worker_alpha",
+        request=SimpleNamespace(state=SimpleNamespace(session=SimpleNamespace(user_id="dashboard-owner"))),
     )
+    assert created["owner_subject_id"] == "dashboard-owner"
     await _rt_cron.update_cron_job(
         created["id"],
         _web_models.CronJobUpdate(updates={"name": "provider-notify-job-updated"}),

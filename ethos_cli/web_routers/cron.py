@@ -224,8 +224,13 @@ async def list_cron_job_runs(job_id: str, profile: Optional[str] = None, limit: 
 
 
 @router.post("/api/cron/jobs")
-async def create_cron_job(body: CronJobCreate, profile: Optional[str] = None):
-    return await _run_cron_dashboard_io(_create_cron_job_sync, body, profile)
+async def create_cron_job(body: CronJobCreate, profile: Optional[str] = None, request: Request = None):
+    # Use the authenticated session, never an owner id supplied in the JSON body.
+    subject_id = "local"
+    if request is not None:
+        from ethos_cli.web_routers.subscriptions import _subject
+        subject_id, _subject_type = _subject(request)
+    return await _run_cron_dashboard_io(_create_cron_job_sync, body, profile, subject_id)
 
 
 @router.get("/api/cron/delivery-targets")

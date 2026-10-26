@@ -512,6 +512,20 @@ def _dispatch_plugin(rid, params, session, name, arg):
     return None
 
 
+def _server_subscription_context(session):
+    """Return only server-attached subscription identity for this authorized session."""
+    agent = session.get("agent") if isinstance(session, dict) else None
+    subject_id = getattr(agent, "_ethos_subscription_subject_id", None)
+    home = getattr(agent, "_ethos_subscription_home", None)
+    if not subject_id or not home:
+        return None
+    return {
+        "subject_id": str(subject_id),
+        "home": str(home),
+        "plan": str(getattr(agent, "_ethos_subscription_plan", "free") or "free"),
+    }
+
+
 def _bundle_key_for(name: str):
     """Skill-bundle key for ``name`` when it is NOT a registry command; None otherwise / on failure."""
     try:
@@ -530,7 +544,7 @@ def _dispatch_bundle(rid, params, session, name, arg):
     try:
         bundle_result = bundles.build_bundle_invocation_message(
             bundle_key, arg, task_id=session.get("session_key", "") if session else "",
-            platform=_resolve_session_platform())
+            platform=_resolve_session_platform(), subscription_context=_server_subscription_context(session))
     except Exception as exc:
         return _err(rid, 4018, f"bundle dispatch failed: {exc}")
     if not bundle_result:
@@ -548,7 +562,9 @@ def _dispatch_skill(rid, params, session, name, arg):
         sc = _tools_mod("agent.skill_commands")
         cmds, key = sc.scan_skill_commands(), f"/{name}"
         if key in cmds:
-            msg = sc.build_skill_invocation_message(key, arg, task_id=session.get("session_key", "") if session else "")
+            msg = sc.build_skill_invocation_message(
+                key, arg, task_id=session.get("session_key", "") if session else "",
+                subscription_context=_server_subscription_context(session))
             if msg:  # UIs render `display`, never `message`.
                 return _ok(rid, {
                     "type": "skill", "message": msg, "name": cmds[key].get("name", name),

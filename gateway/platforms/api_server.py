@@ -3293,6 +3293,15 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
 
     @staticmethod
     def _cron_error_response(exc: BaseException) -> "web.Response":
+        try:
+            from ethos_cli.subscription_store import QuotaExceeded
+            if isinstance(exc, QuotaExceeded):
+                return web.json_response({
+                    "error": str(exc), "plan": exc.plan, "feature": exc.feature,
+                    "used": exc.used, "limit": exc.limit,
+                }, status=429)
+        except Exception:
+            pass
         return web.json_response({"error": _redact_api_error_text(exc)}, status=500)
 
     def _validate_cron_prompt(self, prompt: str) -> Optional["web.Response"]:
@@ -3359,6 +3368,15 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
                 "prompt": prompt, "schedule": schedule, "name": name,
                 "deliver": body.get("deliver", "local"),
                 "origin": self._cron_origin_from_request(request)}
+            # This API server is installation-authenticated, not account-authenticated.
+            # Attribute local use to the installation's local subscription; a managed
+            # multi-user deployment must not create an unowned, unmetered scheduled job.
+            from ethos_cli.config import is_managed
+            if is_managed():
+                return web.json_response({
+                    "error": "Authenticated subscription context is required to create scheduled jobs."
+                }, status=403)
+            kwargs["owner_subject_id"] = "local"
             if skills:
                 kwargs["skills"] = skills
             if repeat is not None:

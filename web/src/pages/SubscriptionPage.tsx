@@ -5,7 +5,6 @@ import {
   FlaskConical,
   Globe,
   Info,
-  Layers,
   ListChecks,
   Radar,
   RefreshCw,
@@ -29,6 +28,7 @@ type PricingTier = {
   monthlyPrice: number;
   firstMonthPrice?: number;
   creditsPerMonth: number;
+  dailyCredits: number;
   features: PricingFeature[];
 };
 
@@ -36,56 +36,56 @@ const pricingTiers: PricingTier[] = [
   {
     id: "standard",
     name: "Standard",
-    description: "Standard monthly usage",
+    description: "Balanced daily and monthly usage for regular work.",
     monthlyPrice: 20,
     firstMonthPrice: 10,
     creditsPerMonth: 4_000,
+    dailyCredits: 300,
     features: [
-      { label: "300 refresh credits every day", icon: RefreshCw, hint: "Daily refresh credits included with the plan." },
-      { label: "4,000 credits per month", icon: Sparkles, hint: "Monthly usage credits for Ethos features." },
-      { label: "In-depth research for everyday tasks", icon: Search },
-      { label: "Professional websites for standard output", icon: Globe },
-      { label: "Insightful slides for regular content", icon: Layers },
-      { label: "Task scaling with Wide Research", icon: Radar },
-      { label: "Early access to beta features", icon: FlaskConical },
-      { label: "20 concurrent tasks", icon: ListChecks },
-      { label: "20 scheduled tasks", icon: CalendarDays },
+      { label: "Up to 300 credits per day", icon: RefreshCw, hint: "Daily cap; actual usage is measured per model call." },
+      { label: "4,000 credits per 30-day cycle", icon: Sparkles, hint: "Credits represent measured or estimated model-provider cost." },
+      { label: "Deep Research access", icon: Search },
+      { label: "Website project creation", icon: Globe },
+      { label: "Wide Research multi-task delegation", icon: Radar },
+      { label: "Flex Beta BYOK access", icon: FlaskConical },
+      { label: "Up to 20 concurrent agent turns", icon: ListChecks },
+      { label: "Up to 20 active scheduled tasks", icon: CalendarDays },
     ],
   },
   {
     id: "custom",
     name: "Custom",
-    description: "Customizable monthly usage",
+    description: "A higher monthly credit allowance for frequent work.",
     monthlyPrice: 40,
     creditsPerMonth: 8_000,
+    dailyCredits: 300,
     features: [
-      { label: "300 refresh credits every day", icon: RefreshCw, hint: "Daily refresh credits included with the plan." },
-      { label: "8,000 credits per month", icon: Sparkles, hint: "Monthly usage credits for Ethos features." },
-      { label: "In-depth research with self-set usage", icon: Search },
-      { label: "Professional websites for changing needs", icon: Globe },
-      { label: "Insightful slides for steady creation", icon: Layers },
-      { label: "Wide Research scaled to your chosen plan", icon: Radar },
-      { label: "Early access to beta features", icon: FlaskConical },
-      { label: "20 concurrent tasks", icon: ListChecks },
-      { label: "20 scheduled tasks", icon: CalendarDays },
+      { label: "Up to 300 credits per day", icon: RefreshCw, hint: "Daily cap; actual usage is measured per model call." },
+      { label: "8,000 credits per 30-day cycle", icon: Sparkles, hint: "Credits represent measured or estimated model-provider cost." },
+      { label: "Deep Research access", icon: Search },
+      { label: "Website project creation", icon: Globe },
+      { label: "Wide Research multi-task delegation", icon: Radar },
+      { label: "Flex Beta BYOK access", icon: FlaskConical },
+      { label: "Up to 20 concurrent agent turns", icon: ListChecks },
+      { label: "Up to 20 active scheduled tasks", icon: CalendarDays },
     ],
   },
   {
     id: "extended",
     name: "Extended",
-    description: "Extended usage for productivity",
+    description: "The largest monthly allowance, with a higher daily cap.",
     monthlyPrice: 200,
     creditsPerMonth: 40_000,
+    dailyCredits: 1_500,
     features: [
-      { label: "300 refresh credits every day", icon: RefreshCw, hint: "Daily refresh credits included with the plan." },
-      { label: "40,000 credits per month", icon: Sparkles, hint: "Monthly usage credits for Ethos features." },
-      { label: "In-depth research for large-scale tasks", icon: Search },
-      { label: "Professional websites with data analytics", icon: Globe },
-      { label: "Insightful slides for batch production", icon: Layers },
-      { label: "Wide Research for sustained heavy use", icon: Radar },
-      { label: "Early access to beta features", icon: FlaskConical },
-      { label: "20 concurrent tasks", icon: ListChecks },
-      { label: "20 scheduled tasks", icon: CalendarDays },
+      { label: "Up to 1,500 credits per day", icon: RefreshCw, hint: "Daily cap; actual usage is measured per model call." },
+      { label: "40,000 credits per 30-day cycle", icon: Sparkles, hint: "Credits represent measured or estimated model-provider cost." },
+      { label: "Deep Research access", icon: Search },
+      { label: "Website project creation", icon: Globe },
+      { label: "Wide Research multi-task delegation", icon: Radar },
+      { label: "Flex Beta BYOK access", icon: FlaskConical },
+      { label: "Up to 20 concurrent agent turns", icon: ListChecks },
+      { label: "Up to 20 active scheduled tasks", icon: CalendarDays },
     ],
   },
 ];
@@ -288,7 +288,7 @@ export default function SubscriptionPage() {
                 ) : (
                   <>{formatLimit(state.usage.agent_requests_month)} of {formatLimit(state.limits.agent_requests_month)} agent requests used in this 30-day window</>
                 )}
-                <span className="mx-1.5">·</span>{formatLimit(state.limits.scheduled_jobs)} scheduled tasks
+                <span className="mx-1.5">·</span>{formatLimit(state.usage.scheduled_jobs)} / {formatLimit(state.limits.scheduled_jobs)} active scheduled tasks
                 <span className="mx-1.5">·</span>{formatLimit(state.usage.concurrent_tasks)} / {formatLimit(state.limits.concurrent_tasks)} active agent turns
                 {state.plan !== "free" && state.current_period_end && (
                   <span className="block">Access ends {new Date(state.current_period_end * 1000).toLocaleDateString()}.</span>
@@ -301,7 +301,7 @@ export default function SubscriptionPage() {
                 <div>
                   <p className="font-semibold">Plan access is active — checkout stays disabled</p>
                   <p className="mt-1 text-xs leading-5 text-amber-900">
-                    An administrator can grant Standard, Custom, or Extended. No payment is processed. Cost credits and concurrent interactive turns are enforced for website conversations (including delegated agents); BYOK is excluded. Scheduled-job quotas and separate gates for listed features are not connected yet, so those counts are informational for now.
+                    An administrator can grant Standard, Custom, or Extended. No payment is processed. Credit caps, concurrent turns, scheduled-job quotas, Deep Research, website project creation, Wide Research, and Flex Beta are enforced. BYOK model costs are excluded from Ethos credit metering. Slide generation is not available in Ethos yet and is not included in these plan entitlements.
                   </p>
                 </div>
               </div>
@@ -353,7 +353,7 @@ export default function SubscriptionPage() {
                   </button>
 
                   <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-                    <strong className="font-medium">{tier.creditsPerMonth.toLocaleString()}</strong> credits / 30-day cycle · 300 daily cap
+                    <strong className="font-medium">{tier.creditsPerMonth.toLocaleString()}</strong> credits / 30-day cycle · {tier.dailyCredits.toLocaleString()} daily cap
                   </div>
 
                   <ul className="mt-5 space-y-3 text-[13px] leading-5 sm:text-sm">

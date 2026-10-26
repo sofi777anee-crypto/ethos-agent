@@ -519,7 +519,42 @@ def _with_guidance(result: Dict[str, Any], job: Dict[str, Any], deliver: Optiona
     return result
 
 
-def _action_create(a: Dict[str, Any]) -> str:
+def _resolve_cron_subscription_owner(subscription_context: Optional[Dict[str, Any]]) -> tuple[Optional[str], Optional[str]]:
+    """Resolve a trusted subscription owner; never accept an owner from tool JSON.
+
+    Single-user CLI installs use the install-level ``local`` subject. A managed
+    multi-user runtime must provide server-attached context or job creation is
+    rejected rather than stored outside quota accounting.
+    """
+    if subscription_context is None:
+        try:
+            from ethos_cli.config import is_managed
+            if is_managed():
+                return None, "Authenticated subscription context is required to create scheduled jobs."
+        except Exception:
+            return None, "Cannot verify the subscription owner for this scheduled job."
+        subject = "local"
+        supplied_home = None
+    elif isinstance(subscription_context, dict):
+        subject = str(subscription_context.get("subject_id") or "").strip()
+        supplied_home = str(subscription_context.get("home") or "").strip()
+        if not subject or not supplied_home:
+            return None, "Invalid server subscription context; scheduled job creation was blocked."
+    else:
+        return None, "Invalid server subscription context; scheduled job creation was blocked."
+
+    try:
+        from ethos_constants import get_process_ethos_home
+        from ethos_cli.subscription_store import subscription_home_for_subject
+        canonical_home = subscription_home_for_subject(get_process_ethos_home(), subject)
+        if supplied_home and Path(supplied_home).resolve() != canonical_home.resolve():
+            return None, "Subscription context does not match this installation; scheduled job creation was blocked."
+    except Exception:
+        return None, "Cannot verify the subscription owner for this scheduled job."
+    return subject, None
+
+
+def _action_create(a: Dict[str, Any], subscription_context: Optional[Dict[str, Any]] = None) -> str:
     prompt, script = a["prompt"], a["script"]
     deliver = _normalize_deliver_param(a["deliver"])
     if not a["schedule"]:
@@ -558,6 +593,9 @@ def _action_create(a: Dict[str, Any]) -> str:
     if a["continuity"] is not None:
         context_from = _apply_continuity(context_from, a["continuity"])
 
+    owner_subject_id, owner_error = _resolve_cron_subscription_owner(subscription_context)
+    if owner_error:
+        return tool_error(owner_error, success=False)
     from cron.scheduler import CronSchedulerRegistrationError, create_job_with_scheduler_registration
     try:
         job = create_job_with_scheduler_registration(
@@ -572,7 +610,8 @@ def _action_create(a: Dict[str, Any]) -> str:
             monitor_url=_normalize_optional_job_value(a["monitor_url"]),
             # CLI-only lane: absent from CRONJOB_SCHEMA and the model dispatch (models don't pick models).
             reasoning_effort=a["reasoning_effort"],
-            failure_deliver=_resolve_cron_context_deliver(_normalize_deliver_param(a["failure_deliver"])))
+            failure_deliver=_resolve_cron_context_deliver(_normalize_deliver_param(a["failure_deliver"])),
+            owner_subject_id=owner_subject_id)
     except CronSchedulerRegistrationError as exc:
         _partial = exc.to_dict()
         return tool_error(_partial.pop("error"), success=False, **_partial)
@@ -872,7 +911,8 @@ def cronjob(
     reasoning_effort: Optional[str] = None,
     failure_deliver: Optional[Union[str, List[str]]] = None,
     task_id: str = None,
-    session_id: Optional[str] = None) -> str:
+    session_id: Optional[str] = None,
+    subscription_context: Optional[Dict[str, Any]] = None) -> str:
     """Unified cron job management tool."""
     a = dict(locals())
     del a["task_id"]  # unused but kept for handler signature compatibility
@@ -880,6 +920,8 @@ def cronjob(
         normalized = (action or "").strip().lower()
         handler = _JOBLESS_ACTIONS.get(normalized)
         if handler is not None:
+            if normalized == "create":
+                return handler(a, subscription_context=subscription_context)
             return handler(a)
         if not job_id:
             return tool_error(f"job_id is required for action '{normalized}'", success=False)
@@ -1014,6 +1056,7 @@ def _cronjob_handler(args, **kw):
         monitor_url=_mon_url,
         task_id=kw.get("task_id"),
         session_id=kw.get("session_id"),
+        subscription_context=kw.get("server_subscription_context"),
         **{key: args.get(key) for key in _HANDLER_FORWARDED_ARGS},
     )
 

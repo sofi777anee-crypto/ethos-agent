@@ -312,6 +312,11 @@ def _(rid, params: dict) -> dict:
     transport = current_transport() or _stdio_transport
     from .subscription_context import subscription_subject_id_for_transport
     subscription_subject_id = subscription_subject_id_for_transport(transport)
+    if session_model_override:
+        from .methods_config_set import _current_transport_has_subscription_feature, _is_flex_beta_model_pick
+        if (_is_flex_beta_model_pick(session_model_override.get("model"), session_model_override.get("provider"), None)
+                and not _current_transport_has_subscription_feature("beta_features")):
+            return _err(rid, 4006, "Flex Beta requires the beta_features entitlement on the authenticated account.")
     with _sessions_lock:
         _sessions[sid] = {
             "agent": None, "agent_error": None, "agent_ready": threading.Event(), "attached_images": [],

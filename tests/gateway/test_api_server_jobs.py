@@ -138,6 +138,44 @@ class TestCreateJob:
                 assert call_kwargs["origin"]["chat_id"] == "api"
                 assert call_kwargs["origin"]["forwarded_for"] == "203.0.113.11"
                 assert call_kwargs["origin"]["user_agent"] == "cron-client"
+                assert call_kwargs["owner_subject_id"] == "local"
+
+    @pytest.mark.asyncio
+    async def test_create_job_rejects_managed_runtime_without_subscription_context(self, adapter, monkeypatch):
+        app = _create_app(adapter)
+        mock_create = MagicMock(return_value=SAMPLE_JOB)
+        monkeypatch.setattr("ethos_cli.config.is_managed", lambda: True)
+        async with TestClient(TestServer(app)) as cli:
+            with patch(f"{_MOD}._CRON_AVAILABLE", True), patch(
+                f"{_MOD}._cron_create", mock_create
+            ):
+                resp = await cli.post("/api/jobs", json={
+                    "name": "managed-job", "schedule": "*/5 * * * *", "prompt": "do something",
+                })
+                assert resp.status == 403
+                assert "subscription context" in (await resp.json())["error"]
+                mock_create.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_create_job_returns_429_for_subscription_quota(self, adapter):
+        from ethos_cli.subscription_store import QuotaExceeded
+
+        app = _create_app(adapter)
+        quota_error = QuotaExceeded(
+            subject_id="local", plan="free", feature="scheduled_jobs", used=3, limit=3,
+        )
+        async with TestClient(TestServer(app)) as cli:
+            with patch(f"{_MOD}._CRON_AVAILABLE", True), patch(
+                f"{_MOD}._cron_create", side_effect=quota_error
+            ):
+                resp = await cli.post("/api/jobs", json={
+                    "name": "over-limit", "schedule": "*/5 * * * *", "prompt": "do something",
+                })
+                assert resp.status == 429
+                data = await resp.json()
+                assert data["feature"] == "scheduled_jobs"
+                assert data["plan"] == "free"
+                assert (data["used"], data["limit"]) == (3, 3)
 
 
     @pytest.mark.asyncio
@@ -556,4 +594,3 @@ class TestCronPromptScanParity:
                 data = await resp.json()
                 assert "Blocked" in data["error"] or "threat" in data["error"].lower()
                 mock_create.assert_not_called()
-

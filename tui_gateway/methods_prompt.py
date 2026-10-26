@@ -579,7 +579,16 @@ def _(rid, params: dict) -> dict:
     if has_truncation and isinstance(text, str):
         # A rewind replays what the transcript shows: re-expand a skill invocation or
         # `/work fix it` sends nine literal chars.
-        text = _expand_skill_invocation_for_replay(text, str(session.get("session_key") or ""))
+        skill_agent = session.get("agent")
+        subscription_context = None
+        if getattr(skill_agent, "_ethos_subscription_subject_id", None) and getattr(skill_agent, "_ethos_subscription_home", None):
+            subscription_context = {
+                "subject_id": str(skill_agent._ethos_subscription_subject_id),
+                "home": str(skill_agent._ethos_subscription_home),
+                "plan": str(getattr(skill_agent, "_ethos_subscription_plan", "free") or "free"),
+            }
+        text = _expand_skill_invocation_for_replay(
+            text, str(session.get("session_key") or ""), subscription_context=subscription_context)
     turn_isolation = _session_uses_compute_host(session, _load_dashboard_process_isolation_config())
     if internal_hosted_submit and turn_isolation:
         return _err(rid, 4121, "hosted room turns do not support isolated compute workers yet")

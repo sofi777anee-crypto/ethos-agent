@@ -33,6 +33,8 @@ from ethos_cli.web_routers.website_task_orchestrator import run_task
 from ethos_cli.web_routers import website_job_queue
 from ethos_cli.web_routers.website_browser_verifier import verify_preview, verify_published
 from ethos_cli.web_routers.tool_registry import execute_tool
+from ethos_cli.subscription_store import PLANS, get_state
+from ethos_cli.web_routers.subscriptions import _safe_subject_home, _subject
 
 router = APIRouter()
 _PROJECT_ID = re.compile(r"^[a-f0-9]{16,64}$")
@@ -110,6 +112,19 @@ def _owner_id(request: Request) -> str:
     return str((ticket_identity or {}).get("user_id") or "local").strip() or "local"
 
 
+def _require_website_creation(request: Request) -> None:
+    """Require an active account entitlement before changing a website project."""
+    subject_id, _subject_type = _subject(request)
+    state = get_state(_safe_subject_home(subject_id), subject_id)
+    plan = PLANS.get(state.plan)
+    if (
+        state.status not in {"active", "trialing"}
+        or plan is None
+        or "website_creation" not in plan.get("features", ())
+    ):
+        raise HTTPException(status_code=403, detail="website_creation subscription feature required")
+
+
 def _require_owned(project: Path, request: Request) -> dict[str, Any]:
     meta = _read_meta(project)
     if str(meta.get("owner_id") or "local") != _owner_id(request):
@@ -133,10 +148,15 @@ def _write_meta(project: Path, meta: dict[str, Any]) -> None:
 def _run_persisted_job(project: Path, kind: str, instruction: str, cancel_event: threading.Event | None = None) -> None:
     """Resume a persisted website job using the same bounded operations as the router."""
     meta = _read_meta(project)
+    subscription_subject_id = str(meta.get("owner_id") or "local")
+    subscription_session_id = f"website:{meta.get('id') or project.name}:recovered"
     try:
         if kind == "generate":
-            engine, generated = (run_task(project, instruction, _generate_site_files, cancel_event=cancel_event)
-                                 if cancel_event is not None else run_task(project, instruction, _generate_site_files))
+            engine, generated = run_task(
+                project, instruction, _generate_site_files, cancel_event=cancel_event,
+                subscription_subject_id=subscription_subject_id,
+                subscription_session_id=subscription_session_id,
+            )
             for relative, content in generated["files"].items():
                 target = _safe_file(project, relative)
                 target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -623,7 +643,11 @@ def _repair_preview_with_opencode(project: Path, failure: str, cancel_event: thr
         "Do not delete useful files, do not add dependencies unless necessary, keep all changes inside the project, and do not expose secrets. "
         f"Verification failure: {failure[:4000]}"
     )
-    run_task(project, instruction, _generate_site_files, existing=_current_source(project), cancel_event=cancel_event)
+    owner_id = str(_read_meta(project).get("owner_id") or "local")
+    run_task(
+        project, instruction, _generate_site_files, existing=_current_source(project), cancel_event=cancel_event,
+        subscription_subject_id=owner_id, subscription_session_id=f"website:{project.name}:preview-repair",
+    )
 
 
 @router.get("/api/website-projects")
@@ -641,6 +665,7 @@ async def list_projects(request: Request) -> dict[str, Any]:
 
 @router.post("/api/website-projects")
 async def create_project(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    _require_website_creation(request)
     prompt = str(body.get("prompt") or "موقع جديد").strip()[:1000]
     name = str(body.get("name") or prompt[:64] or "موقع جديد").strip()[:80]
     project_id = uuid.uuid4().hex
@@ -694,9 +719,19 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
             try:
                 is_first_generation = not (meta.get("versions") or []) and str(meta.get("prompt") or "") == instruction
                 if cancel_event is None:
-                    engine, generated = run_task(project, instruction, _generate_site_files, existing={} if is_first_generation else None, on_event=record_worker_event)
+                    engine, generated = run_task(
+                        project, instruction, _generate_site_files,
+                        existing={} if is_first_generation else None, on_event=record_worker_event,
+                        subscription_subject_id=owner_id,
+                        subscription_session_id=f"website:{project_id}:{job_ref.get('id') or 'generation'}",
+                    )
                 else:
-                    engine, generated = run_task(project, instruction, _generate_site_files, existing={} if is_first_generation else None, cancel_event=cancel_event, on_event=record_worker_event)
+                    engine, generated = run_task(
+                        project, instruction, _generate_site_files,
+                        existing={} if is_first_generation else None, cancel_event=cancel_event,
+                        on_event=record_worker_event, subscription_subject_id=owner_id,
+                        subscription_session_id=f"website:{project_id}:{job_ref.get('id') or 'generation'}",
+                    )
             except Exception as exc:
                 detail = str(exc)
                 if "Codex Responses stream" not in detail:
@@ -749,12 +784,14 @@ async def _run_generation(project_id: str, instruction: str, owner_id: str, *, b
 
 @router.post("/api/website-projects/{project_id}/generate")
 async def generate_project(request: Request, project_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    _require_website_creation(request)
     instruction = str(body.get("prompt") or body.get("message") or "أنشئ موقعًا احترافيًا").strip()[:4000]
     return await _run_generation(project_id, instruction, _owner_id(request), background=bool(body.get("background")))
 
 
 @router.post("/api/website-projects/{project_id}/agent-edit")
 async def agent_edit_project(request: Request, project_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    _require_website_creation(request)
     instruction = str(body.get("message") or body.get("prompt") or "").strip()[:4000]
     if not instruction:
         raise HTTPException(400, "Edit instruction is required")
@@ -798,6 +835,7 @@ async def get_project_events(request: Request, project_id: str) -> dict[str, Any
 
 @router.post("/api/website-projects/{project_id}/jobs/{job_id}/pause")
 async def pause_project_job(request: Request, project_id: str, job_id: str) -> dict[str, Any]:
+    _require_website_creation(request)
     project = _project_dir(project_id)
     meta = _require_owned(project, request)
     job = website_job_queue.get(job_id)
@@ -813,6 +851,7 @@ async def pause_project_job(request: Request, project_id: str, job_id: str) -> d
 
 @router.post("/api/website-projects/{project_id}/jobs/{job_id}/cancel")
 async def cancel_project_job(request: Request, project_id: str, job_id: str) -> dict[str, Any]:
+    _require_website_creation(request)
     project = _project_dir(project_id)
     meta = _require_owned(project, request)
     job = website_job_queue.get(job_id)
@@ -828,6 +867,7 @@ async def cancel_project_job(request: Request, project_id: str, job_id: str) -> 
 
 @router.post("/api/website-projects/{project_id}/jobs/{job_id}/resume")
 async def resume_project_job(request: Request, project_id: str, job_id: str) -> dict[str, Any]:
+    _require_website_creation(request)
     project = _project_dir(project_id)
     meta = _require_owned(project, request)
     job = website_job_queue.get(job_id)
@@ -842,6 +882,7 @@ async def resume_project_job(request: Request, project_id: str, job_id: str) -> 
 
 @router.post("/api/website-projects/{project_id}/jobs/{job_id}/retry")
 async def retry_project_job(request: Request, project_id: str, job_id: str) -> dict[str, Any]:
+    _require_website_creation(request)
     project = _project_dir(project_id)
     meta = _require_owned(project, request)
     old = website_job_queue.get(job_id)
@@ -944,6 +985,7 @@ async def read_project_file(request: Request, project_id: str, file_path: str) -
 
 @router.patch("/api/website-projects/{project_id}/files/{file_path:path}")
 async def write_project_file(request: Request, project_id: str, file_path: str, body: dict[str, Any]) -> dict[str, Any]:
+    _require_website_creation(request)
     project = _project_dir(project_id)
     _require_owned(project, request)
     target = _safe_file(project, file_path)
@@ -960,6 +1002,7 @@ async def write_project_file(request: Request, project_id: str, file_path: str, 
 
 @router.post("/api/website-projects/{project_id}/build")
 async def build_project(request: Request, project_id: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    _require_website_creation(request)
     project = _project_dir(project_id)
     meta = _require_owned(project, request)
     source = project / "source"
@@ -1123,6 +1166,7 @@ async def preview_project(request: Request, project_id: str, file_path: str = "i
 
 @router.post("/api/website-projects/{project_id}/deploy")
 async def deploy_project(request: Request, project_id: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    _require_website_creation(request)
     project = _project_dir(project_id)
     meta = _require_owned(project, request)
     if meta.get("status") not in {"Preview ready", "Published"}:
@@ -1193,6 +1237,7 @@ async def deploy_project(request: Request, project_id: str, body: dict[str, Any]
 
 @router.post("/api/website-projects/{project_id}/rollback")
 async def rollback_project(request: Request, project_id: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    _require_website_creation(request)
     project = _project_dir(project_id)
     meta = _require_owned(project, request)
     versions = meta.get("versions") or []

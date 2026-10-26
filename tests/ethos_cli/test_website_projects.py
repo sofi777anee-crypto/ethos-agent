@@ -8,10 +8,13 @@ import urllib.error
 
 import pytest
 from fastapi import FastAPI
+from fastapi import Request
 from fastapi.testclient import TestClient
 
 from ethos_cli.web_routers import website_projects
 from ethos_cli.web_routers import website_versions
+from ethos_cli.web_routers import subscriptions
+from ethos_cli.subscription_store import set_plan
 
 
 def test_generation_fallback_preserves_requested_brand_and_language(monkeypatch):
@@ -45,9 +48,17 @@ def test_fallback_brand_name_supports_arabic_prompt():
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(website_projects, "get_ethos_home", lambda: tmp_path)
+    monkeypatch.setattr(subscriptions, "get_process_ethos_home", lambda: tmp_path)
+    set_plan(tmp_path / "users" / "local", "local", "standard", duration_days=None)
     app = FastAPI()
     app.include_router(website_projects.router)
     app.include_router(website_versions.router)
+
+    @app.middleware("http")
+    async def authenticated_test_session(request: Request, call_next):
+        request.state.session = SimpleNamespace(user_id="local")
+        return await call_next(request)
+
     return TestClient(app)
 
 
@@ -67,6 +78,55 @@ def test_projects_are_isolated_and_buildable(client):
     assert preview.headers["x-content-type-options"] == "nosniff"
     assert preview.headers["cache-control"] == "no-store, max-age=0"
     assert client.get(f"/api/website-projects/{second['id']}/files/index.html").status_code == 200
+
+
+def test_free_account_cannot_create_or_mutate_but_can_read_existing_project(client, tmp_path):
+    project = client.post("/api/website-projects", json={"name": "existing", "prompt": "keep this site"}).json()
+    project_id = project["id"]
+    built = client.post(f"/api/website-projects/{project_id}/build").json()
+    version = built["active_version"]
+    original = client.get(f"/api/website-projects/{project_id}/files/index.html").json()["content"]
+
+    set_plan(tmp_path / "users" / "local", "local", "free", duration_days=None)
+
+    # Existing projects remain inspectable, including source, versions, and preview.
+    assert client.get("/api/website-projects").status_code == 200
+    assert client.get(f"/api/website-projects/{project_id}").status_code == 200
+    assert client.get(f"/api/website-projects/{project_id}/files/index.html").status_code == 200
+    assert client.get(f"/api/website-projects/{project_id}/versions").status_code == 200
+    assert client.get(f"/api/website-projects/{project_id}/preview/index.html").status_code == 200
+
+    protected = [
+        ("POST", "/api/website-projects", {"prompt": "body cannot grant access", "plan": "standard"}),
+        ("POST", f"/api/website-projects/{project_id}/generate", {"prompt": "new design"}),
+        ("POST", f"/api/website-projects/{project_id}/agent-edit", {"message": "change it"}),
+        ("PATCH", f"/api/website-projects/{project_id}/files/index.html", {"content": "tampered"}),
+        ("POST", f"/api/website-projects/{project_id}/build", {}),
+        ("POST", f"/api/website-projects/{project_id}/deploy", {}),
+        ("POST", f"/api/website-projects/{project_id}/rollback", {"version": version}),
+        ("PATCH", f"/api/website-projects/{project_id}/versions/{version}/label", {"label": "not allowed"}),
+        ("POST", f"/api/website-projects/{project_id}/versions/{version}/restore", None),
+        *[
+            ("POST", f"/api/website-projects/{project_id}/jobs/missing-job/{action}", None)
+            for action in ("pause", "cancel", "resume", "retry")
+        ],
+    ]
+    for method, path, body in protected:
+        response = client.request(method, path, json=body)
+        assert response.status_code == 403, f"{method} {path}: {response.status_code} {response.text}"
+
+    assert client.get(f"/api/website-projects/{project_id}/files/index.html").json()["content"] == original
+    assert client.get(f"/api/website-projects/{project_id}").json()["status"] == "Preview ready"
+
+
+def test_website_creation_requires_active_or_trialing_entitled_plan(client, tmp_path):
+    home = tmp_path / "users" / "local"
+    set_plan(home, "local", "standard", status="past_due", duration_days=None)
+    assert client.post("/api/website-projects", json={"prompt": "inactive"}).status_code == 403
+
+    set_plan(home, "local", "standard", status="trialing", duration_days=None)
+    created = client.post("/api/website-projects", json={"prompt": "trial"})
+    assert created.status_code == 200
 
 
 def test_metadata_writes_are_safe_when_background_transitions_overlap(tmp_path, monkeypatch):

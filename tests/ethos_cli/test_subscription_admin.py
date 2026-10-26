@@ -129,6 +129,10 @@ def test_operator_can_grant_credit_plan_without_checkout(tmp_path, monkeypatch):
     standard = next(plan for plan in plans.json()["plans"] if plan["id"] == "standard")
     assert standard["limits"]["daily_credits"] == 300
     assert standard["limits"]["monthly_credits"] == 4000
+    assert "slide_creation" not in standard["features"]
+    extended = next(plan for plan in plans.json()["plans"] if plan["id"] == "extended")
+    assert extended["limits"]["daily_credits"] == 1500
+    assert extended["limits"]["monthly_credits"] == 40000
     assert standard["payment_required"] is True
 
     granted = client.post(

@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from ethos_constants import get_ethos_home
 from tools.registry import registry, tool_error
+from tools.subscription_features import subscription_feature_enabled
 from ethos_cli.config import cfg_get
 from agent.skill_utils import (
     EXCLUDED_SKILL_DIRS as _EXCLUDED_SKILL_DIRS, is_skill_support_path as _is_skill_support_path)
@@ -234,7 +235,28 @@ def _sort_skills(skills: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return sorted(skills, key=lambda s: (s.get("category") or "", s["name"]))
 
 
-def skills_list(category: str = None, task_id: str = None) -> str:
+def _deep_research_enabled(subject_id=None, subscription_home=None, subscription_plan=None) -> bool:
+    # Direct internal callers and older non-account-scoped runtimes have no
+    # subscription context; retain their existing behavior. Model-tool handlers
+    # receive the server-pinned context and are gated against its current store.
+    if not (subject_id or subscription_home or subscription_plan):
+        return True
+    return subscription_feature_enabled(
+        "deep_research", subject_id=subject_id, subscription_home=subscription_home,
+        subscription_plan=subscription_plan)
+
+
+def _is_deep_research_name(name: Any) -> bool:
+    """Recognize the canonical skill through flat, categorized, or plugin-qualified names."""
+    value = str(name or "").replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+    value = value.rsplit(":", 1)[-1].lower()
+    return value in {"deep-research", "deep-research.md"}
+
+
+def skills_list(
+    category: str = None, task_id: str = None, subscription_subject_id=None,
+    subscription_home=None, subscription_plan=None,
+) -> str:
     """Tier 1 listing: name + description (+ category) only; ``task_id`` is handler parity."""
     try:
         _skills_dir().mkdir(parents=True, exist_ok=True)
@@ -249,6 +271,8 @@ def skills_list(category: str = None, task_id: str = None) -> str:
                 all_skills.append(plugin_skill)
         except Exception:
             logger.debug("Plugin skill listing failed", exc_info=True)
+        if not _deep_research_enabled(subscription_subject_id, subscription_home, subscription_plan):
+            all_skills = [s for s in all_skills if not _is_deep_research_name(s.get("name"))]
         if not all_skills:
             return _json({"success": True, "skills": [], "categories": [],
                           "message": "No skills found in skills/ directory."})
@@ -517,12 +541,18 @@ def _log_security_warnings(name: str, skill_md: Path, content: str, all_dirs, ac
 
 
 def skill_view(
-    name: str, file_path: str = None, task_id: str = None, preprocess: bool = True) -> str:
+    name: str, file_path: str = None, task_id: str = None, preprocess: bool = True,
+    subscription_subject_id=None, subscription_home=None, subscription_plan=None,
+) -> str:
     """View a skill (SKILL.md) or a file within its directory, as JSON. ``name`` is a skill name
     or path ("axolotl", "03-fine-tuning/axolotl"); "plugin:skill" resolves plugin-provided
     skills. ``preprocess`` applies the configured SKILL.md template / inline shell rendering;
     slash/preload callers render the message themselves."""
     try:
+        deep_research_allowed = _deep_research_enabled(
+            subscription_subject_id, subscription_home, subscription_plan)
+        if _is_deep_research_name(name) and not deep_research_allowed:
+            return _fail("The deep-research skill is not available on the current subscription plan.")
         # Validate before the ':' dispatch so a Windows drive path (C:\skills\foo) can't be
         # reinterpreted as a plugin namespace.
         if lookup_error := _skill_lookup_path_error(name):
@@ -531,6 +561,13 @@ def skill_view(
         if ":" in name:  # plugin registry; bare names use the flat-tree scan below
             served, local_category_name = _resolve_plugin_skill(name, file_path, task_id, preprocess)
             if served is not None:
+                if not deep_research_allowed:
+                    with suppress(Exception):
+                        served_payload = json.loads(served)
+                        if isinstance(served_payload, dict) and _is_deep_research_name(
+                                served_payload.get("name")):
+                            return _fail(
+                                "The deep-research skill is not available on the current subscription plan.")
                 return served
         # The fall-through form (namespace/bare) joins onto each search dir too; re-validate it
         # since `bare` is not namespace-checked.
@@ -541,6 +578,9 @@ def skill_view(
             name, local_category_name, project_dirs, all_dirs)
         if error is not None:
             return error
+        if not deep_research_allowed and _is_deep_research_name(
+                _safe_frontmatter(skill_md).get("name", skill_md.parent.name)):
+            return _fail("The deep-research skill is not available on the current subscription plan.")
         try:  # read once — reused for platform check and main content
             content = _read_skill_text(skill_md)
         except Exception as e:
@@ -633,7 +673,10 @@ SKILL_VIEW_SCHEMA = {
 
 registry.register(
     name="skills_list", toolset="skills", schema=SKILLS_LIST_SCHEMA,
-    handler=lambda args, **kw: skills_list(category=args.get("category"), task_id=kw.get("task_id")),
+    handler=lambda args, **kw: skills_list(
+        category=args.get("category"), task_id=kw.get("task_id"),
+        subscription_subject_id=kw.get("subscription_subject_id"),
+        subscription_home=kw.get("subscription_home"), subscription_plan=kw.get("subscription_plan")),
     check_fn=check_skills_requirements, emoji="📚")
 
 
@@ -645,7 +688,10 @@ def _skill_view_with_bump(args, **kw):
     task_id = kw.get("task_id")
     if (stub := _check_skill_view_dedup(task_id, name, args.get("file_path"))) is not None:
         return stub
-    result = skill_view(name, file_path=args.get("file_path"), task_id=task_id)
+    result = skill_view(
+        name, file_path=args.get("file_path"), task_id=task_id,
+        subscription_subject_id=kw.get("subscription_subject_id"),
+        subscription_home=kw.get("subscription_home"), subscription_plan=kw.get("subscription_plan"))
     with suppress(Exception):
         parsed = json.loads(result)
         if isinstance(parsed, dict) and parsed.get("success"):

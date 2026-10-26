@@ -2237,7 +2237,7 @@ def _resolve_cron_agent_setup(job: dict, job_id: str, job_name: str, jc) -> _Cro
 def _construct_cron_agent(AIAgent, job: dict, _cfg: dict, setup: _CronAgentSetup, *, workdir, session_id, session_db):
     runtime = setup.runtime
     pr = _cfg.get("provider_routing") or {}
-    return AIAgent(
+    agent = AIAgent(
         model=setup.model,
         api_key=runtime.get("api_key"),
         base_url=runtime.get("base_url"),
@@ -2269,6 +2269,20 @@ def _construct_cron_agent(AIAgent, job: dict, _cfg: dict, setup: _CronAgentSetup
         session_id=session_id,
         session_db=session_db,
     )
+    owner_subject_id = str(job.get("owner_subject_id") or "")
+    if owner_subject_id:
+        # The owner was stamped by the authenticated scheduling agent and is immutable in jobs.json.
+        # Resolve the current plan from the account ledger; never trust a job/model-supplied plan.
+        from ethos_constants import get_process_ethos_home
+        from ethos_cli.subscription_store import get_state, subscription_home_for_subject
+        subscription_home = subscription_home_for_subject(get_process_ethos_home(), owner_subject_id)
+        state = get_state(subscription_home, owner_subject_id)
+        agent._ethos_subscription_subject_id = owner_subject_id
+        agent._ethos_subscription_home = str(subscription_home)
+        agent._ethos_subscription_plan = state.plan
+        # Runtime resolution identifies whether this provider key is platform or user billed.
+        agent._credential_source = str(runtime.get("source") or "unknown")
+    return agent
 
 
 class _FireAudit:

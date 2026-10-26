@@ -55,6 +55,18 @@ def resolve_binary() -> str | None:
         "opencode",
         str(Path.home() / ".opencode" / "bin" / "opencode"),
     ])
+    # Node version managers install global CLI binaries under versioned NVM
+    # directories rather than on PATH in some service environments. Prefer the
+    # newest installed runtime when PATH has been intentionally minimized.
+    nvm_bins = Path.home() / ".nvm" / "versions" / "node"
+    try:
+        candidates.extend(
+            str(path / "bin" / "opencode")
+            for path in sorted(nvm_bins.iterdir(), reverse=True)
+            if (path / "bin" / "opencode").is_file()
+        )
+    except OSError:
+        pass
     for candidate in candidates:
         if not candidate:
             continue

@@ -228,6 +228,8 @@ class TestUnifiedCronjobTool:
         monkeypatch.setattr("cron.jobs.CRON_DIR", tmp_path / "cron")
         monkeypatch.setattr("cron.jobs.JOBS_FILE", tmp_path / "cron" / "jobs.json")
         monkeypatch.setattr("cron.jobs.OUTPUT_DIR", tmp_path / "cron" / "output")
+        monkeypatch.setattr("ethos_constants.get_process_ethos_home", lambda: tmp_path / "ethos-home")
+        monkeypatch.setattr("ethos_cli.config.is_managed", lambda: False)
 
     def test_create_and_list(self):
         created = json.loads(
@@ -245,6 +247,19 @@ class TestUnifiedCronjobTool:
         assert listing["count"] == 1
         assert listing["jobs"][0]["name"] == "Server Check"
         assert listing["jobs"][0]["state"] == "scheduled"
+        from cron.jobs import get_job
+        assert get_job(created["job_id"])["owner_subject_id"] == "local"
+
+    def test_managed_create_without_server_subscription_context_is_blocked(self, monkeypatch):
+        monkeypatch.setattr("ethos_cli.config.is_managed", lambda: True)
+        created = json.loads(cronjob(
+            action="create", prompt="Check server status", schedule="every 1h", name="Unowned",
+        ))
+
+        assert created["success"] is False
+        assert "subscription context" in created["error"].lower()
+        from cron.jobs import list_jobs
+        assert list_jobs(include_disabled=True) == []
 
     def test_create_with_natural_weekday_schedule(self):
         # The documented "every monday 9am" form must create a real cron job

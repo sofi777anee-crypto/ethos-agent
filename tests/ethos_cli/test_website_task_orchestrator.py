@@ -171,7 +171,7 @@ def test_opencode_desktop_tool_permissions_are_enabled(tmp_path, monkeypatch):
 def test_missing_opencode_is_generic_and_does_not_fallback(tmp_path, monkeypatch):
     monkeypatch.setattr(orchestrator.shutil, "which", lambda _binary: None)
     monkeypatch.setenv("OPENCODE_BIN", "/definitely/missing/opencode")
-    with pytest.raises(RuntimeError, match="not available"):
+    with pytest.raises(RuntimeError, match="غير متاح"):
         orchestrator.run_opencode(tmp_path, "create a Vue app")
 
 
@@ -179,6 +179,7 @@ def test_opencode_discovers_nvm_install_when_path_is_minimal(tmp_path, monkeypat
     nvm_binary = tmp_path / ".nvm" / "versions" / "node" / "v22.22.0" / "bin" / "opencode"
     nvm_binary.parent.mkdir(parents=True)
     nvm_binary.write_text("#!/bin/sh\n")
+    nvm_binary.chmod(0o755)
     monkeypatch.setattr(orchestrator.Path, "home", lambda: tmp_path)
     monkeypatch.setattr(orchestrator.shutil, "which", lambda _binary: None)
     monkeypatch.delenv("OPENCODE_BIN", raising=False)
@@ -188,7 +189,7 @@ def test_opencode_discovers_nvm_install_when_path_is_minimal(tmp_path, monkeypat
 def test_any_task_fails_explicitly_when_opencode_is_unavailable(tmp_path, monkeypatch):
     monkeypatch.setattr(orchestrator.shutil, "which", lambda _binary: None)
     monkeypatch.setenv("OPENCODE_BIN", "/definitely/missing/opencode")
-    with pytest.raises(RuntimeError, match="OpenCode is required"):
+    with pytest.raises(RuntimeError, match="غير متاح"):
         orchestrator.run_task(tmp_path, "change the title text", lambda *_args: {})
 
 
@@ -217,3 +218,41 @@ def test_worker_rejects_executable_output(tmp_path):
     script.chmod(0o700)
     with pytest.raises(RuntimeError, match="Executable website artifact"):
         orchestrator._validate_worker_files(source)
+
+
+def test_opencode_passes_subscription_identity_to_metered_proxy(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    source.mkdir()
+    captured = {}
+
+    class FakeProxyProcess:
+        def terminate(self):
+            pass
+
+        def wait(self, timeout=None):
+            return 0
+
+    monkeypatch.setattr(orchestrator, "_opencode_binary", lambda: "/usr/bin/opencode")
+    monkeypatch.setattr(
+        orchestrator, "_start_compat_proxy",
+        lambda **kwargs: (captured.update(proxy_kwargs=kwargs) or FakeProxyProcess(), 8765),
+    )
+
+    def fake_process(command, **kwargs):
+        captured.update(command=command, kwargs=kwargs)
+        (source / "index.html").write_text("<main>metered</main>")
+        return subprocess.CompletedProcess(command, 0, stdout="{}", stderr="")
+
+    monkeypatch.setattr(orchestrator, "_run_cancellable_process", fake_process)
+    result = orchestrator.run_opencode(
+        tmp_path, "create a website", subscription_subject_id="account-17",
+        subscription_session_id="website:project-17:generation-3",
+        runner=orchestrator.subprocess.run,
+    )
+
+    assert result["files"]["index.html"] == "<main>metered</main>"
+    assert captured["proxy_kwargs"] == {
+        "subscription_subject_id": "account-17",
+        "session_id": "website:project-17:generation-3",
+    }
+    assert "OPENAI_API_KEY" not in captured["kwargs"]["env"]

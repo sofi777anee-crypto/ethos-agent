@@ -124,6 +124,7 @@ def list_bundles() -> List[Dict[str, Any]]:
 
 def build_bundle_invocation_message(
     cmd_key: str, user_instruction: str = "", task_id: str | None = None, platform: str | None = None,
+    subscription_context: dict | None = None,
 ) -> Optional[Tuple[str, List[str], List[str]]]:
     """Build the user message for a bundle invocation: ``(message,
     loaded_skill_names, missing_skill_names)`` or ``None`` if the bundle wasn't
@@ -146,7 +147,8 @@ def build_bundle_invocation_message(
     bundle_name = info["name"]
     loaded_names, missing, disabled, skill_blocks = _load_skill_blocks(
         [(skill_id or "").strip() for skill_id in info["skills"]],
-        lambda identifier: _load_skill_payload(identifier, task_id=task_id),
+        lambda identifier: _load_skill_payload(
+            identifier, task_id=task_id, subscription_context=subscription_context),
         lambda _name: f'[Loaded as part of the "{bundle_name}" skill bundle.]',
         task_id,
         disabled_names=_disabled_skill_names(platform),

@@ -141,7 +141,9 @@ def _skill_scaffold_projection(content_text: str) -> str:
     return describe_skill_invocation(content_text, separator=" ") or ""
 
 
-def _expand_skill_invocation_for_replay(text: str, task_id: str) -> str:
+def _expand_skill_invocation_for_replay(
+    text: str, task_id: str, subscription_context: dict | None = None,
+) -> str:
     """Inverse of :func:`_skill_scaffold_projection`: rewind/regenerate hands back the projected invocation,
     and re-running it verbatim would drop the skill. Unchanged when not resolvable."""
     head, _, arg = (text or "").strip().partition(" ")
@@ -150,7 +152,9 @@ def _expand_skill_invocation_for_replay(text: str, task_id: str) -> str:
     try:
         from agent.skill_commands import build_skill_invocation_message, resolve_skill_command_key
         cmd_key = resolve_skill_command_key(head.lstrip("/"))
-        return text if cmd_key is None else (build_skill_invocation_message(cmd_key, arg.strip(), task_id=task_id) or text)
+        return text if cmd_key is None else (
+            build_skill_invocation_message(
+                cmd_key, arg.strip(), task_id=task_id, subscription_context=subscription_context) or text)
     except Exception:  # a skill that no longer resolves must not break the rewind
         logger.debug("skill re-expansion failed for replay", exc_info=True)
         return text

@@ -717,7 +717,7 @@ def test_prompt_submit_golden_transcript_matches_flag_off_and_on(monkeypatch):
     fixed_info = {"model": "gold-model", "provider": "gold-provider", "usage": {"total": 15}}
     usage = server._get_usage(_Agent())
     monkeypatch.setattr(server.threading, "Thread", _ImmediateThread)
-    monkeypatch.setattr(server, "_ensure_session_db_row", lambda _session: None)
+    monkeypatch.setattr(server, "_ensure_active_session_slot", lambda _sid, _session: None)
     monkeypatch.setattr(server, "_persist_branch_seed", lambda _session: None)
     monkeypatch.setattr(server, "_session_info", lambda _agent, _session=None: dict(fixed_info))
     monkeypatch.setattr(server, "make_stream_renderer", lambda _cols: None)
@@ -16273,6 +16273,10 @@ def test_model_options_propagates_list_exception(monkeypatch):
 def test_model_options_hides_unconfigured_providers_by_default(monkeypatch):
     from ethos_cli.inventory import ConfigContext
 
+    monkeypatch.setattr(
+        "tui_gateway.methods_config_set._current_transport_has_subscription_feature",
+        lambda _feature: True,
+    )
     calls = []
 
     monkeypatch.setattr(server, "_resolve_model", lambda: "")
@@ -16387,6 +16391,10 @@ def test_model_options_preserves_canonical_custom_row_after_agent_init(monkeypat
 
 
 def test_model_save_key_uses_credential_lifecycle_and_picker_context(monkeypatch):
+    monkeypatch.setattr(
+        "tui_gateway.methods_config_set._current_transport_has_subscription_feature",
+        lambda _feature: True,
+    )
     env_var = "TEST_PROVIDER_API_KEY"
     agent = object()
     picker_ctx = object()

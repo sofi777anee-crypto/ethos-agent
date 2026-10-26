@@ -86,7 +86,10 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
         );
       })
       .catch((reason: unknown) => {
-        if (active) setError(hideInternalProviderName(reason instanceof Error ? reason.message : "تعذر تحميل مزودي Flex."));
+        const raw = reason instanceof Error ? reason.message : "تعذر تحميل مزودي Flex.";
+        if (active) setError(/beta_features|Flex Beta requires/i.test(raw)
+          ? "ميزة Flex Beta متاحة حاليًا ضمن خطط Standard وCustom وExtended فقط."
+          : hideInternalProviderName(raw));
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -128,7 +131,9 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
       }
     } catch (reason: unknown) {
       const message = reason instanceof Error ? reason.message : "تعذر حفظ المفتاح.";
-      setError(hideInternalProviderName(secret ? message.split(secret).join("[مخفي]") : message));
+      setError(/beta_features|Flex Beta requires/i.test(message)
+        ? "ميزة Flex Beta متاحة حاليًا ضمن خطط Standard وCustom وExtended فقط."
+        : hideInternalProviderName(secret ? message.split(secret).join("[مخفي]") : message));
     } finally {
       setBusy(false);
     }

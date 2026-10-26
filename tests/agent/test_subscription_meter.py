@@ -29,7 +29,8 @@ def test_openrouter_cost_field_is_used_as_actual_usd():
     assert result.amount_usd == Decimal("0.0042")
 
 
-def test_platform_credential_call_reserves_then_settles_provider_usage(tmp_path):
+def test_platform_credential_call_reserves_then_settles_provider_usage(tmp_path, monkeypatch):
+    monkeypatch.setattr("ethos_cli.config.is_managed", lambda: True)
     home = tmp_path / "user-home"
     subject = "metered-user"
     set_plan(home, subject, "standard")
@@ -83,6 +84,51 @@ def test_user_owned_provider_key_is_exempt_from_ethos_credits(tmp_path):
     assert reserve_before_model_call(agent, 1200) is None
     assert getattr(agent, "_ethos_credit_reservation_id", None) is None
     assert credit_usage_summary(home, subject)["monthly"]["used_credits"] == 0
+
+
+def test_environment_credential_is_user_owned_in_self_managed_install(tmp_path, monkeypatch):
+    monkeypatch.setattr("ethos_cli.config.is_managed", lambda: False)
+    home = tmp_path / "user-home"
+    subject = "local-env-user"
+    set_plan(home, subject, "standard")
+    agent = SimpleNamespace(
+        _ethos_subscription_subject_id=subject,
+        _ethos_subscription_home=str(home),
+        _ethos_subscription_plan="standard",
+        _credential_source="env/config",
+        provider="openai",
+        model="gpt-4.1",
+        base_url="https://api.openai.com/v1",
+        api_key="user-env-key-not-persisted",
+        max_tokens=4096,
+        session_id="session-env-user",
+    )
+
+    assert reserve_before_model_call(agent, 1200) is None
+    assert getattr(agent, "_ethos_credit_reservation_id", None) is None
+    assert credit_usage_summary(home, subject)["monthly"]["used_credits"] == 0
+
+
+def test_environment_config_credential_is_metered_in_managed_install(tmp_path, monkeypatch):
+    monkeypatch.setattr("ethos_cli.config.is_managed", lambda: True)
+    home = tmp_path / "user-home"
+    subject = "managed-env-user"
+    set_plan(home, subject, "standard")
+    agent = SimpleNamespace(
+        _ethos_subscription_subject_id=subject,
+        _ethos_subscription_home=str(home),
+        _ethos_subscription_plan="standard",
+        _credential_source="env/config",
+        provider="openai",
+        model="gpt-4.1",
+        base_url="https://api.openai.com/v1",
+        api_key="platform-key-not-persisted",
+        max_tokens=4096,
+        session_id="session-managed-env",
+    )
+
+    assert reserve_before_model_call(agent, 1200) is None
+    assert agent._ethos_credit_reservation_id
 
 
 def test_unknown_credential_source_is_blocked_on_credit_plan(tmp_path):

@@ -1527,6 +1527,11 @@ def _resolve_sequential_dispatch(agent, ref: _ToolCallRef, messages: list) -> _S
                 tool_request_middleware_trace=list(middleware_trace),
                 enabled_toolsets=getattr(agent, "enabled_toolsets", None),
                 disabled_toolsets=getattr(agent, "disabled_toolsets", None),
+                server_subscription_context={
+                    "subject_id": getattr(agent, "_ethos_subscription_subject_id", None),
+                    "home": getattr(agent, "_ethos_subscription_home", None),
+                    "plan": getattr(agent, "_ethos_subscription_plan", None),
+                } if getattr(agent, "_ethos_subscription_subject_id", None) else None,
             )
 
     return _SequentialDispatch(
