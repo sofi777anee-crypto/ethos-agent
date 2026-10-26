@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { resumeOrCreateBubbleChatSession, type BubbleChatSessionGateway } from "./bubble-chat-session";
+import {
+  getBubbleChatPersistentSessionId,
+  resumeOrCreateBubbleChatSession,
+  type BubbleChatSessionGateway,
+} from "./bubble-chat-session";
 
-type SessionResponse = { session_id: string };
+type SessionResponse = { session_id: string; stored_session_id?: string; session_key?: string };
 
 describe("resumeOrCreateBubbleChatSession", () => {
   it("creates a session when there is no saved session", async () => {
@@ -83,5 +87,25 @@ describe("resumeOrCreateBubbleChatSession", () => {
       fallbackOnMissingStoredSession: true,
     })).rejects.toBe(connectionFailure);
     expect(methods).toEqual(["session.resume"]);
+  });
+});
+
+describe("getBubbleChatPersistentSessionId", () => {
+  it("prefers returned durable identifiers and preserves the requested durable key when omitted", () => {
+    expect(getBubbleChatPersistentSessionId({
+      session_id: "a1b2c3d4",
+      stored_session_id: "20261026_204501_abcdef",
+    }, null)).toBe("20261026_204501_abcdef");
+    expect(getBubbleChatPersistentSessionId({
+      session_id: "d4c3b2a1",
+      session_key: "20261026_204501_abcdef",
+    }, "legacy-runtime-id")).toBe("20261026_204501_abcdef");
+    expect(getBubbleChatPersistentSessionId({ session_id: "new-runtime-id" }, "stored-session-key"))
+      .toBe("stored-session-key");
+  });
+
+  it("never persists a stale runtime id after falling back to a fresh session", () => {
+    expect(getBubbleChatPersistentSessionId({ session_id: "fresh-runtime-id" }, "stale-runtime-id", true))
+      .toBeNull();
   });
 });

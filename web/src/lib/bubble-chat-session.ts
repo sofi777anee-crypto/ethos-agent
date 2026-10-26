@@ -8,6 +8,23 @@ export interface BubbleChatSessionBootstrap<T> {
   recoveredFromMissingSession: boolean;
 }
 
+export interface BubbleChatSessionIdentity {
+  session_id?: string | null;
+  stored_session_id?: string | null;
+  session_key?: string | null;
+}
+
+export function getBubbleChatPersistentSessionId(
+  response: BubbleChatSessionIdentity,
+  requestedSessionId: string | null,
+  recoveredFromMissingSession = false,
+): string | null {
+  const returnedId = [response.stored_session_id, response.session_key]
+    .find((value) => typeof value === "string" && value.trim());
+  if (returnedId) return returnedId.trim();
+  return recoveredFromMissingSession ? null : requestedSessionId;
+}
+
 function isSessionNotFoundError(error: unknown): boolean {
   const message = error instanceof Error
     ? error.message

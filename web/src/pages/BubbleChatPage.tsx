@@ -51,7 +51,7 @@ import { ProfileContext } from "@/contexts/profile-context";
 import { agentLifecycleReducer, initialAgentLifecycle, isAgentTaskActive, type AgentConnectionState, type AgentTaskStatus } from "@/lib/agent-lifecycle";
 import { disconnectGitHub, getGitHubConnectionStatus, getGitHubRepositories, startGitHubOAuth, type GitHubRepository } from "@/lib/github-connections";
 import { fileKind, formatFileSize, isPreviewablePath, recoveryHint, toolResultFailed, toolResultSummary, type ToolActivity } from "@/lib/bubble-chat-utils";
-import { resumeOrCreateBubbleChatSession } from "@/lib/bubble-chat-session";
+import { getBubbleChatPersistentSessionId, resumeOrCreateBubbleChatSession } from "@/lib/bubble-chat-session";
 import type { ChatMessage, PreviewState as SharedPreviewState } from "@/lib/bubble-chat-types";
 import { BubbleMessage } from "@/components/BubbleMessage";
 import { AgentDetailPanel } from "@/components/AgentDetailPanel";
@@ -72,6 +72,8 @@ type Message = ChatMessage;
 
 type SessionCreateResponse = {
   session_id?: string;
+  stored_session_id?: string;
+  session_key?: string;
   messages?: Array<{ role?: string; text?: unknown; content?: unknown; id?: string | number; tools?: unknown[]; tool_calls?: unknown[] }>;
   info?: { cwd?: string; reasoning_effort?: string };
 };
@@ -769,6 +771,10 @@ export default function BubbleChatPage() {
   const [resumableTask, setResumableTask] = useState(false);
   const [checkpoint, setCheckpoint] = useState<TaskCheckpoint | null>(null);
   const gatewayRef = useRef<GatewayClient | null>(null);
+  const sessionIdRef = useRef<string | null>(null);
+  const storedSessionIdRef = useRef<string | null>(null);
+  const resumeSessionRef = useRef<(() => Promise<void>) | null>(null);
+  const resumePromiseRef = useRef<Promise<void> | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
   const stickToBottomRef = useRef(true);
@@ -935,8 +941,11 @@ export default function BubbleChatPage() {
     const gateway = new GatewayClient();
     gatewayRef.current = gateway;
     let cancelled = false;
+    sessionIdRef.current = null;
+    storedSessionIdRef.current = null;
+    resumeSessionRef.current = null;
+    resumePromiseRef.current = null;
     const on = <P extends EventPayload>(type: string, handler: (event: GatewayEvent<P>) => void) => gateway.on<P>(type, (event) => { if (!cancelled && isEventForSession(event, sessionIdRef.current)) handler(event); });
-    const sessionIdRef = { current: null as string | null };
     let startupRetryTimer: number | null = null;
     let startupRetryAttempt = 0;
     let initializeGateway: () => Promise<void> = async () => {};
@@ -952,6 +961,43 @@ export default function BubbleChatPage() {
       }, delay);
     };
 
+    const resumeStoredSession = (): Promise<void> => {
+      if (resumePromiseRef.current) return resumePromiseRef.current;
+      const operation = Promise.resolve().then(async () => {
+        try {
+          const requestedSessionId = storedSessionIdRef.current || (() => {
+            try { return window.localStorage.getItem("ethos.bubbles.session"); } catch { return null; }
+          })();
+          if (!requestedSessionId) throw new Error("لا يوجد معرف دائم للمحادثة لاستعادتها. افتح سجل الجلسات واختر استئناف.");
+          setConnection("connecting");
+          const bootstrap = await resumeOrCreateBubbleChatSession<SessionCreateResponse>(gateway, {
+            requestedSessionId,
+            profile: scopedProfile || "default",
+            fallbackOnMissingStoredSession: false,
+          });
+          if (cancelled) return;
+          const response = bootstrap.response;
+          const runtimeId = response.session_id;
+          if (!runtimeId) throw new Error("استعادة المحادثة لم تُرجع معرف الجلسة النشط.");
+          const persistentId = getBubbleChatPersistentSessionId(response, requestedSessionId);
+          if (!persistentId) throw new Error("استعادة المحادثة لم تُرجع المفتاح الدائم للجلسة.");
+          sessionIdRef.current = runtimeId;
+          storedSessionIdRef.current = persistentId;
+          try { window.localStorage.setItem("ethos.bubbles.session", persistentId); } catch { /* the ref still supports this page */ }
+          setSessionId(runtimeId);
+          setError(null);
+          setLastConnectedAt(Date.now());
+          setConnection("ready");
+        } finally {
+          if (resumePromiseRef.current === operation) resumePromiseRef.current = null;
+          if (!cancelled) setReconnectBusy(false);
+        }
+      });
+      resumePromiseRef.current = operation;
+      return operation;
+    };
+    resumeSessionRef.current = resumeStoredSession;
+
     const offState = gateway.onState((state) => {
       if (cancelled) return;
       if (state === "open") {
@@ -960,12 +1006,20 @@ export default function BubbleChatPage() {
           startupRetryTimer = null;
         }
         startupRetryAttempt = 0;
-        setConnection("ready");
         setLastConnectedAt(Date.now());
-        setReconnectBusy(false);
-        // A brief ticket/WebSocket hiccup during startup is not an actionable
-        // chat error. Clear that transient banner once the first session opens.
-        if (!sessionIdRef.current) setError(null);
+        if (sessionIdRef.current) {
+          void resumeStoredSession().catch((reason: unknown) => {
+            if (cancelled) return;
+            setConnection("error");
+            setError(friendlyError(reason, "تعذر استعادة المحادثة بعد إعادة الاتصال."));
+          });
+        } else {
+          setConnection("connecting");
+          setReconnectBusy(false);
+          // A brief ticket/WebSocket hiccup during startup is not an actionable
+          // chat error. Clear that transient banner once the first session opens.
+          setError(null);
+        }
       } else if (state === "error" || state === "closed") {
         setReconnectBusy(false);
         // Startup failures are retried below with a fresh auth ticket.
@@ -1323,6 +1377,7 @@ export default function BubbleChatPage() {
     const offSecret = on<EventPayload>("secret.request", makeBlockingPrompt("secret"));
 
     initializeGateway = async () => {
+      setConnection("connecting");
       await gateway.connect();
       if (cancelled) return;
       setActiveGateway(gateway);
@@ -1341,6 +1396,22 @@ export default function BubbleChatPage() {
       if (!id) throw new Error("Gateway session bootstrap returned no session id");
       sessionIdRef.current = id;
       setSessionId(id);
+      const persistentId = getBubbleChatPersistentSessionId(
+        response,
+        requestedSessionId,
+        sessionBootstrap.recoveredFromMissingSession,
+      );
+      storedSessionIdRef.current = persistentId;
+      try {
+        if (persistentId) window.localStorage.setItem("ethos.bubbles.session", persistentId);
+        else window.localStorage.removeItem("ethos.bubbles.session");
+      } catch { /* storage is optional; the ref still supports this page */ }
+      if (sessionBootstrap.recoveredFromMissingSession) {
+        setError(friendlyError(
+          "saved session not found",
+          "تعذر استعادة المحادثة المحفوظة، فبدأت محادثة جديدة. يمكنك فتح السابقة من سجل الجلسات.",
+        ));
+      }
       setConnection("ready");
       startupRetryAttempt = 0;
       const savedCheckpoint = id ? readCheckpoint(id) : null;
@@ -1358,7 +1429,6 @@ export default function BubbleChatPage() {
           .catch(() => { /* server checkpoint is optional during upgrades */ });
       }
       autoRetryCountRef.current = savedCheckpoint?.retryCount ?? 0;
-      try { if (id) window.localStorage.setItem("ethos.bubbles.session", id); } catch { /* storage may be unavailable */ }
       const savedMode = id ? readAgentModeValue(sessionModeKey(id)) : null;
       const preferredMode = readAgentModeValue(AGENT_MODE_PREFERENCE_KEY);
       const modeResolution = resolveAgentMode({
@@ -1449,6 +1519,10 @@ export default function BubbleChatPage() {
       toolStartTimersRef.current = [];
       offState(); offError(); offStart(); offDelta(); offComplete(); offStatus(); offReasoning(); offInterim(); offToolStart(); offToolComplete(); offBrowserStreamStatus(); offBrowserStreamMetadata(); offBrowserStreamFrame(); offBrowserStreamAction(); offBackground(); offInfo(); offApproval(); offClarify(); offSudo(); offSecret();
       gateway.close();
+      if (resumeSessionRef.current === resumeStoredSession) resumeSessionRef.current = null;
+      resumePromiseRef.current = null;
+      sessionIdRef.current = null;
+      storedSessionIdRef.current = null;
       gatewayRef.current = null;
       setActiveGateway(null);
     };
@@ -2026,7 +2100,9 @@ export default function BubbleChatPage() {
         return { preflight, blocker: videoExecutionPreflightBlocker(preflight, false) };
       }
       await gateway.connect();
-      const tools = await gateway.request<{ sections?: Array<{ tools?: Array<{ name?: string }> }> }>("tools.show", { session_id: currentSessionId });
+      if (resumePromiseRef.current) await resumePromiseRef.current;
+      const activeSessionId = sessionIdRef.current || currentSessionId;
+      const tools = await gateway.request<{ sections?: Array<{ tools?: Array<{ name?: string }> }> }>("tools.show", { session_id: activeSessionId });
       const toolAvailable = videoToolIsAvailable(tools);
       return { preflight, blocker: videoExecutionPreflightBlocker(preflight, toolAvailable) };
     } catch {
@@ -2233,6 +2309,7 @@ export default function BubbleChatPage() {
       // briefly dropped. Reconnect before submitting so an attachment never
       // turns into the misleading generic "Ethos unavailable" error.
       await gateway.connect();
+      if (resumePromiseRef.current) await resumePromiseRef.current;
       const languageInstruction = executionTask
         ? "\n\nExecution-language preference: Write the execution plan and progress steps primarily in Arabic. Use English only when it is the correct technical term, such as tool names, commands, file paths, code, URLs, test output, or unavoidable API/status labels. Do not force-translate technical tokens, and do not change the language of the final answer unless the user asks."
         : "";
@@ -2251,7 +2328,9 @@ export default function BubbleChatPage() {
         : "";
       const retryInstruction = options.isAutoRetry && executionTask ? `\n\nThis is an automatic recovery attempt. ${options.recoveryHint || "Inspect the previous failure, choose a different safe approach, and verify the result."}` : "";
       const resumeInstruction = options.isResume && executionTask ? `\n\nResume from the saved checkpoint${checkpoint?.lastStep ? ` after step: ${checkpoint.lastStep}` : ""}${checkpoint?.videoPipeline ? `; video workflow=${checkpoint.videoPipeline}; recorded video stage=${checkpoint.videoStage || "unknown"}` : ""}. Inspect the current session state first; preserve completed work and continue only from the last verified state. Do not repeat completed media generation.` : "";
-      await gateway.request("prompt.submit", { session_id: sessionId, surface: "dashboard", execution_mode: turnExecutionMode, text: `${text || "Please inspect the attached file(s)."}${repositoryInstruction}${languageInstruction}${attachmentContext}${routeInstruction}${casualInstruction}${modeInstruction}${repairInstruction}${retryInstruction}${resumeInstruction}` });
+      const activeSessionId = sessionIdRef.current || sessionId;
+      if (!activeSessionId) throw new Error("لا توجد جلسة محادثة نشطة لإرسال الرسالة.");
+      await gateway.request("prompt.submit", { session_id: activeSessionId, surface: "dashboard", execution_mode: turnExecutionMode, text: `${text || "Please inspect the attached file(s)."}${repositoryInstruction}${languageInstruction}${attachmentContext}${routeInstruction}${casualInstruction}${modeInstruction}${repairInstruction}${retryInstruction}${resumeInstruction}` });
       setAttachments([]);
     }
     catch (reason: unknown) { setError(friendlyError(reason, "تعذر Send message.")); }
@@ -2297,8 +2376,13 @@ export default function BubbleChatPage() {
     setError(null);
     try {
       await gateway.connect();
-
-      setConnection("ready");
+      if (sessionIdRef.current) {
+        const resumeSession = resumeSessionRef.current;
+        if (!resumeSession) throw new Error("تعذر تهيئة استعادة المحادثة بعد إعادة الاتصال.");
+        await resumeSession();
+      } else {
+        setConnection("ready");
+      }
     } catch (reason: unknown) {
       setConnection("error");
       setError(friendlyError(reason, "تعذر إعادة الاتصال بـ Ethos."));

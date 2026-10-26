@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BUILTIN_ROUTES_CORE, buildRoutes } from "@/app-routes";
+import { BUILTIN_ROUTES_CORE, buildRoutes, chatRouteRedirect } from "@/app-routes";
 import type { PluginManifest } from "@/plugins";
 
 const manifest = (overrides: Partial<PluginManifest> = {}): PluginManifest => ({
@@ -16,6 +16,14 @@ const manifest = (overrides: Partial<PluginManifest> = {}): PluginManifest => ({
 });
 
 describe("dashboard route registry", () => {
+  it("preserves session-resume query parameters through the chat route redirect", () => {
+    expect(chatRouteRedirect("?resume=stored-session-id", "#transcript")).toEqual({
+      pathname: "/chat-bubbles",
+      search: "?resume=stored-session-id",
+      hash: "#transcript",
+    });
+  });
+
   it("keeps the built-in product routes and excludes admin-only paths", () => {
     const routes = buildRoutes(BUILTIN_ROUTES_CORE, []);
     const paths = routes.map((route) => route.path);

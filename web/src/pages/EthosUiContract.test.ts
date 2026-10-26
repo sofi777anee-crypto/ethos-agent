@@ -56,7 +56,8 @@ describe("Ethos chat UI contract", () => {
   });
 
   it("blocks executable video until video_generate is visible and returns a verified artifact", () => {
-    expect(page).toContain('"tools.show", { session_id: currentSessionId }');
+    expect(page).toContain("const activeSessionId = sessionIdRef.current || currentSessionId;");
+    expect(page).toContain('"tools.show", { session_id: activeSessionId }');
     expect(page).toContain("videoToolIsAvailable(tools)");
     expect(page).toContain("const proof = await videoGenerationProofRef.current");
     expect(page).toContain("videoStage: \"blocked\", videoQaStatus: \"blocked\"");

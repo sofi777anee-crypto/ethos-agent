@@ -1,5 +1,5 @@
 import { lazy, type ComponentType, type ReactNode } from "react";
-import { Navigate } from "react-router";
+import { Navigate, useLocation } from "react-router";
 import { PluginPage } from "@/plugins";
 import type { PluginManifest } from "@/plugins";
 
@@ -60,9 +60,14 @@ function isProductPath(path: string): boolean {
   return !BLOCKED_PRODUCT_PATHS.has(normalized);
 }
 
+export function chatRouteRedirect(search: string, hash: string) {
+  return { pathname: "/chat-bubbles", search, hash };
+}
+
 // Claims /chat while the persistent ChatPage host is mounted outside Routes.
 export function ChatRouteSink() {
-  return <Navigate to="/chat-bubbles" replace />;
+  const location = useLocation();
+  return <Navigate to={chatRouteRedirect(location.search, location.hash)} replace />;
 }
 
 export function buildRoutes(
