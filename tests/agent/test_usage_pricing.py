@@ -105,6 +105,28 @@ def test_deepseek_v4_pro_pricing_entry_exists():
     assert float(entry.cache_read_cost_per_million) == 0.003625
 
 
+def test_gpt_5_mini_manus_proxy_route_has_verified_official_pricing():
+    entry = get_pricing_entry(
+        "gpt-5-mini",
+        provider="openai-api",
+        base_url="https://api.manus.im/api/llm-proxy/v1",
+    )
+    assert entry is not None
+    assert entry.source == "official_docs_snapshot"
+    assert entry.input_cost_per_million == Decimal("0.25")
+    assert entry.cache_read_cost_per_million == Decimal("0.025")
+    assert entry.output_cost_per_million == Decimal("2.00")
+
+    estimated = estimate_usage_cost(
+        "gpt-5-mini",
+        CanonicalUsage(input_tokens=1_000_000, cache_read_tokens=1_000_000, output_tokens=1_000_000),
+        provider="openai-api",
+        base_url="https://api.manus.im/api/llm-proxy/v1",
+    )
+    assert estimated.status == "estimated"
+    assert estimated.amount_usd == Decimal("2.275")
+
+
 def test_bundled_pricing_skips_endpoint_metadata(monkeypatch):
     """An exact bundled price must not block on the provider's /models API."""
     monkeypatch.setattr(

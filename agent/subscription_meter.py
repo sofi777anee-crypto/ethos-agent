@@ -39,8 +39,33 @@ def _context(agent: Any) -> tuple[str, Path, str, str]:
     subject = str(getattr(agent, "_ethos_subscription_subject_id", "") or "")
     home = Path(str(getattr(agent, "_ethos_subscription_home", "") or "."))
     plan = str(getattr(agent, "_ethos_subscription_plan", "") or "")
-    credential_source = str(getattr(agent, "_credential_source", "unknown") or "unknown").strip().lower()
+    credential_source = _credential_source(agent)
     return subject, home, plan, credential_source
+
+
+def _credential_source(agent: Any) -> str:
+    """Resolve provenance from the dispatched pool entry when the caller omitted it."""
+    source = str(getattr(agent, "_credential_source", "") or "").strip().lower()
+    if source and source != "unknown":
+        return source
+
+    pool = getattr(agent, "_credential_pool", None)
+    if pool is not None:
+        entry_id = getattr(agent, "_credential_pool_entry_id", None)
+        if not entry_id:
+            try:
+                entry_id = pool.entry_id_for_api_key(getattr(agent, "api_key", None))
+            except Exception:
+                entry_id = None
+        if entry_id:
+            try:
+                entry = next((item for item in pool.entries() if getattr(item, "id", None) == entry_id), None)
+                source = str(getattr(entry, "source", "") or "").strip().lower()
+                if source:
+                    return source
+            except Exception:
+                pass
+    return source or "unknown"
 
 
 def _is_active(agent: Any) -> bool:
@@ -56,6 +81,32 @@ def _credential_billing_class(source: str) -> str | None:
     deployments the same sources are server-provided shared credentials and
     must be metered. Unknown managed-state errors remain fail-closed.
     """
+    source = str(source or "").strip().lower()
+    try:
+        from ethos_cli.config import load_config_readonly
+
+        billing = load_config_readonly().get("billing", {})
+        configured_sources = billing.get("platform_credential_sources", []) if isinstance(billing, dict) else []
+        if isinstance(configured_sources, str):
+            configured_sources = [configured_sources]
+        platform_overrides = {
+            str(item).strip().lower()
+            for item in configured_sources
+            if str(item).strip()
+        }
+    except Exception:
+        platform_overrides = set()
+    if source in platform_overrides:
+        return "platform"
+    # Credential-pool entries retain the environment variable name (e.g.
+    # ``env:OPENAI_API_KEY``). Normalize only after explicit platform overrides
+    # so a hosted deployment can meter selected shared credentials precisely.
+    if source.startswith("env:"):
+        source = "env"
+    elif source.startswith("config:"):
+        source = "config"
+    elif source.startswith("pool:"):
+        source = "pool"
     if source in _USER_BILLED_SOURCES:
         return "user"
     if source in _PLATFORM_BILLED_SOURCES:

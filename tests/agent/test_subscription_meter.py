@@ -143,6 +143,10 @@ def test_user_owned_provider_key_is_exempt_from_ethos_credits(tmp_path):
 
 def test_environment_credential_is_user_owned_in_self_managed_install(tmp_path, monkeypatch):
     monkeypatch.setattr("ethos_cli.config.is_managed", lambda: False)
+    monkeypatch.setattr(
+        "ethos_cli.config.load_config_readonly",
+        lambda: {"billing": {"platform_credential_sources": []}},
+    )
     home = tmp_path / "user-home"
     subject = "local-env-user"
     set_plan(home, subject, "standard")
@@ -150,7 +154,7 @@ def test_environment_credential_is_user_owned_in_self_managed_install(tmp_path, 
         _ethos_subscription_subject_id=subject,
         _ethos_subscription_home=str(home),
         _ethos_subscription_plan="standard",
-        _credential_source="env/config",
+        _credential_source="env:OPENAI_API_KEY",
         provider="openai",
         model="gpt-4.1",
         base_url="https://api.openai.com/v1",
@@ -162,6 +166,38 @@ def test_environment_credential_is_user_owned_in_self_managed_install(tmp_path, 
     assert reserve_before_model_call(agent, 1200) is None
     assert getattr(agent, "_ethos_credit_reservation_id", None) is None
     assert credit_usage_summary(home, subject)["monthly"]["used_credits"] == 0
+
+
+def test_explicit_platform_env_pool_source_is_metered_without_agent_source_field(tmp_path, monkeypatch):
+    monkeypatch.setattr("ethos_cli.config.is_managed", lambda: False)
+    monkeypatch.setattr(
+        "ethos_cli.config.load_config_readonly",
+        lambda: {"billing": {"platform_credential_sources": ["env:OPENAI_API_KEY"]}},
+    )
+    home = tmp_path / "user-home"
+    subject = "platform-env-pool-user"
+    set_plan(home, subject, "standard")
+    pool = SimpleNamespace(
+        entries=lambda: [SimpleNamespace(id="openai-entry", source="env:OPENAI_API_KEY")],
+        entry_id_for_api_key=lambda _key: "openai-entry",
+    )
+    agent = SimpleNamespace(
+        _ethos_subscription_subject_id=subject,
+        _ethos_subscription_home=str(home),
+        _ethos_subscription_plan="standard",
+        _credential_pool=pool,
+        _credential_pool_entry_id="openai-entry",
+        provider="openai",
+        model="gpt-4.1",
+        base_url="https://api.openai.com/v1",
+        api_key="platform-key-not-persisted",
+        max_tokens=4096,
+        session_id="platform-env-pool-session",
+    )
+
+    assert reserve_before_model_call(agent, 1200) is None
+    assert agent._ethos_credit_reservation_id
+    assert agent._ethos_credit_reservation_micros > 0
 
 
 def test_environment_config_credential_is_metered_in_managed_install(tmp_path, monkeypatch):

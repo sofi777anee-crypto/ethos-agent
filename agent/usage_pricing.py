@@ -185,6 +185,11 @@ _SNAPSHOTS: tuple[tuple[str, Optional[str], str, dict], ...] = (
         "gpt-4.1-nano": ("0.10", "0.40", "0.025"), "o3": ("10.00", "40.00", "2.50"),
         "o3-mini": ("1.10", "4.40", "0.55"),
     }),
+    # GPT-5 mini's current official model page gives input/output/cached-input
+    # rates. The Manus proxy adopts this model for stale proxy-only selections.
+    ("openai", "https://developers.openai.com/api/docs/models/gpt-5-mini", "openai-gpt-5-mini-2026-10-26", {
+        ("gpt-5-mini", "gpt-5-mini-2025-08-07"): ("0.25", "2.00", "0.025"),
+    }),
     # deepseek-chat / deepseek-reasoner are deprecated aliases of
     # deepseek-v4-flash's non-thinking / thinking modes — same rates.
     ("deepseek", "https://api-docs.deepseek.com/quick_start/pricing", "deepseek-pricing-2026-07", {

@@ -23,6 +23,11 @@ DEFAULT_CONFIG = {
     "providers": {},
     "fallback_providers": [],
     "credential_pool_strategies": {},
+    "billing": {
+        # Exact credential resolver sources owned by this platform and billed to plans.
+        # User-owned credentials remain exempt unless explicitly listed here.
+        "platform_credential_sources": [],
+    },
     "toolsets": ["ethos-cli"],
     # journal_mode: SQLite journal mode for every Ethos DB. "wal" default; use "delete" on
     # weak-fsync/shared filesystems where WAL is not crash-safe (macOS virtiofs, NFS, SMB).

@@ -1,8 +1,9 @@
 /** Authenticated user identity and account menu for the sidebar. */
 
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import { api, type AuthMeResponse, type SubscriptionStateResponse } from "@/lib/api";
-import { getSubscriptionDisplay } from "@/lib/subscription-display";
+import { getDailyCreditsDisplay, getSubscriptionDisplay } from "@/lib/subscription-display";
 import { cn } from "@/lib/utils";
 import {
   Bell,
@@ -73,21 +74,40 @@ export function AuthWidget({ className }: AuthWidgetProps) {
   useEffect(() => {
     if (!gated || !me) return;
     let cancelled = false;
-    void api
-      .getSubscriptionState()
-      .then((state) => {
-        if (!cancelled) setSubscriptionState(state);
-      })
-      .catch(() => {
-        if (!cancelled) setSubscriptionState(null);
-      })
-      .finally(() => {
-        if (!cancelled) setSubscriptionStatusReady(true);
-      });
+    let inFlight = false;
+    const refresh = () => {
+      if (cancelled || inFlight || document.visibilityState === "hidden") return;
+      inFlight = true;
+      void api
+        .getSubscriptionState()
+        .then((state) => {
+          if (!cancelled) setSubscriptionState(state);
+        })
+        .catch(() => {
+          // Keep the last successful value if a later refresh is temporarily unavailable.
+        })
+        .finally(() => {
+          inFlight = false;
+          if (!cancelled) setSubscriptionStatusReady(true);
+        });
+    };
+    const refreshWhenActive = () => {
+      if (document.visibilityState !== "hidden") refresh();
+    };
+
+    refresh();
+    const timer = window.setInterval(() => {
+      if (open) refresh();
+    }, 3_000);
+    document.addEventListener("visibilitychange", refreshWhenActive);
+    window.addEventListener("focus", refreshWhenActive);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshWhenActive);
+      window.removeEventListener("focus", refreshWhenActive);
     };
-  }, [gated, me]);
+  }, [gated, me, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -126,6 +146,7 @@ export function AuthWidget({ className }: AuthWidgetProps) {
   const label = me.display_name || me.email || truncateUserId(me.user_id);
   const providerLabel = me.provider || "Ethos";
   const planDisplay = getSubscriptionDisplay(subscriptionState, subscriptionStatusReady);
+  const dailyCreditsDisplay = getDailyCreditsDisplay(subscriptionState, subscriptionStatusReady);
 
   const handleLogout = () => {
     setOpen(false);
@@ -156,12 +177,18 @@ export function AuthWidget({ className }: AuthWidgetProps) {
                 {planDisplay.actionLabel}
               </a>
             </div>
-            <button type="button" className="ethos-account-credits" onClick={() => setOpen(false)}>
+            <Link
+              to="/subscription"
+              className="ethos-account-credits"
+              onClick={() => setOpen(false)}
+              title={dailyCreditsDisplay.title}
+              aria-label={dailyCreditsDisplay.title}
+            >
               <Sparkles className="h-4 w-4" aria-hidden="true" />
-              <span>Credits</span>
-              <span className="ethos-account-credit-count">300</span>
+              <span>Daily credits</span>
+              <span className="ethos-account-credit-count" aria-live="polite">{dailyCreditsDisplay.value}</span>
               <span aria-hidden="true" className="text-lg leading-none">›</span>
-            </button>
+            </Link>
           </div>
 
           <div className="ethos-account-links">
