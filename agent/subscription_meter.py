@@ -82,20 +82,35 @@ def _credential_billing_class(source: str) -> str | None:
     must be metered. Unknown managed-state errors remain fail-closed.
     """
     source = str(source or "").strip().lower()
+    process_managed: bool | None = None
     try:
-        from ethos_cli.config import load_config_readonly
+        from ethos_cli.config import is_managed, load_config_readonly
+        from ethos_constants import (
+            get_process_ethos_home,
+            reset_ethos_home_override,
+            set_ethos_home_override,
+        )
 
-        billing = load_config_readonly().get("billing", {})
-        configured_sources = billing.get("platform_credential_sources", []) if isinstance(billing, dict) else []
-        if isinstance(configured_sources, str):
-            configured_sources = [configured_sources]
-        platform_overrides = {
-            str(item).strip().lower()
-            for item in configured_sources
-            if str(item).strip()
-        }
+        # A dashboard turn runs inside the authenticated user's ETHOS_HOME. Billing
+        # provenance is installation policy, so never read it from that user's config.
+        home_token = set_ethos_home_override(get_process_ethos_home())
+        try:
+            config = load_config_readonly()
+            billing = config.get("billing", {}) if isinstance(config, dict) else {}
+            configured_sources = billing.get("platform_credential_sources", []) if isinstance(billing, dict) else []
+            if isinstance(configured_sources, str):
+                configured_sources = [configured_sources]
+            platform_overrides = {
+                str(item).strip().lower()
+                for item in configured_sources
+                if str(item).strip()
+            }
+            process_managed = bool(is_managed())
+        finally:
+            reset_ethos_home_override(home_token)
     except Exception:
         platform_overrides = set()
+        process_managed = None
     if source in platform_overrides:
         return "platform"
     # Credential-pool entries retain the environment variable name (e.g.
@@ -113,12 +128,9 @@ def _credential_billing_class(source: str) -> str | None:
         return "platform"
     if source not in _ENV_CONFIG_SOURCES:
         return None
-    try:
-        from ethos_cli.config import is_managed
-
-        return "platform" if is_managed() else "user"
-    except Exception:
+    if process_managed is None:
         return None
+    return "platform" if process_managed else "user"
 
 
 def _cost_result(agent: Any, input_tokens: int, output_tokens: int) -> CostResult:

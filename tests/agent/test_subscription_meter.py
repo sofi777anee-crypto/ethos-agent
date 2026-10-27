@@ -1,7 +1,7 @@
 from decimal import Decimal
 from types import SimpleNamespace
 
-from agent.subscription_meter import record_response_cost, reserve_before_model_call
+from agent.subscription_meter import _credential_billing_class, record_response_cost, reserve_before_model_call
 from agent.usage_pricing import estimate_usage_cost, normalize_usage
 from ethos_cli.subscription_store import credit_usage_summary, get_state, set_plan
 
@@ -31,6 +31,7 @@ def test_openrouter_cost_field_is_used_as_actual_usd():
 
 def test_platform_credential_call_reserves_then_settles_provider_usage(tmp_path, monkeypatch):
     monkeypatch.setattr("ethos_cli.config.is_managed", lambda: True)
+    monkeypatch.setattr("ethos_cli.config.load_config_readonly", lambda: {})
     home = tmp_path / "user-home"
     subject = "metered-user"
     set_plan(home, subject, "standard")
@@ -168,6 +169,29 @@ def test_environment_credential_is_user_owned_in_self_managed_install(tmp_path, 
     assert credit_usage_summary(home, subject)["monthly"]["used_credits"] == 0
 
 
+def test_platform_env_override_uses_process_config_during_user_scoped_turn(tmp_path, monkeypatch):
+    from ethos_constants import get_ethos_home, reset_ethos_home_override, set_ethos_home_override
+
+    process_home = tmp_path / "process-home"
+    user_home = tmp_path / "users" / "scoped-user"
+    configs = {
+        process_home: {"billing": {"platform_credential_sources": ["env:OPENAI_API_KEY"]}},
+        user_home: {"billing": {"platform_credential_sources": []}},
+    }
+    monkeypatch.setattr("ethos_constants.get_process_ethos_home", lambda: process_home)
+    monkeypatch.setattr("ethos_cli.config.is_managed", lambda: False)
+    monkeypatch.setattr(
+        "ethos_cli.config.load_config_readonly",
+        lambda: configs.get(get_ethos_home(), {}),
+    )
+    home_token = set_ethos_home_override(user_home)
+    try:
+        assert _credential_billing_class("env:OPENAI_API_KEY") == "platform"
+        assert get_ethos_home() == user_home
+    finally:
+        reset_ethos_home_override(home_token)
+
+
 def test_explicit_platform_env_pool_source_is_metered_without_agent_source_field(tmp_path, monkeypatch):
     monkeypatch.setattr("ethos_cli.config.is_managed", lambda: False)
     monkeypatch.setattr(
@@ -202,6 +226,7 @@ def test_explicit_platform_env_pool_source_is_metered_without_agent_source_field
 
 def test_environment_config_credential_is_metered_in_managed_install(tmp_path, monkeypatch):
     monkeypatch.setattr("ethos_cli.config.is_managed", lambda: True)
+    monkeypatch.setattr("ethos_cli.config.load_config_readonly", lambda: {})
     home = tmp_path / "user-home"
     subject = "managed-env-user"
     set_plan(home, subject, "standard")
