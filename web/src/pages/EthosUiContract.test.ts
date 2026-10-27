@@ -48,11 +48,22 @@ describe("Ethos chat UI contract", () => {
   });
 
   it("keeps ordinary questions text-only unless execution is requested", () => {
-    expect(page).toContain("Intent policy: interpret the user's actual meaning");
+    expect(page).toContain("Turn-scoped intent policy: interpret this user's actual message");
     expect(page).toContain("Do not call tools, create or modify files");
+    expect(page).toContain("this turn-only restriction must not block a later clear request");
     expect(page).toContain('surface: "dashboard", execution_mode: turnExecutionMode');
     expect(page).toContain("intentAllowsExecution(intent)");
     expect(page).not.toContain("requiresExecutionTools");
+  });
+
+  it("routes short follow-ups with context and persists clarifications through prompt.submit", () => {
+    expect(page).toContain("const intentContext = buildIntentContext(messages)");
+    expect(page).toContain("classifyTaskIntent(text, intentContext)");
+    expect(page).toContain("buildConversationLanguageInstruction(text, intentContext)");
+    expect(page).toContain("const needsIntentClarification =");
+    expect(page).toContain("intentClarificationInstruction");
+    expect(page).toContain("${intentClarificationInstruction}");
+    expect(page).not.toContain("id: `clarify-${Date.now()}`");
   });
 
   it("blocks executable video until video_generate is visible and returns a verified artifact", () => {

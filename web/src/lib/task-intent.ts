@@ -29,6 +29,42 @@ export type VideoGenerationProof = {
   blocker?: string;
 };
 
+export type IntentContextMessage = {
+  role: "user" | "assistant";
+  content: string;
+};
+
+const MAX_INTENT_CONTEXT_MESSAGES = 6;
+const MAX_INTENT_CONTEXT_CHARS = 1_500;
+
+export function buildIntentContext(
+  messages: readonly { role: string; content: string; status?: string }[],
+): IntentContextMessage[] {
+  const context: IntentContextMessage[] = [];
+  for (const message of messages) {
+    if (message.role !== "user" && message.role !== "assistant") continue;
+    if (message.status && message.status !== "complete") continue;
+    const content = message.content.trim();
+    if (!content) continue;
+    context.push({ role: message.role, content: content.slice(-MAX_INTENT_CONTEXT_CHARS) });
+  }
+  return context.slice(-MAX_INTENT_CONTEXT_MESSAGES);
+}
+
+const ARABIC_SCRIPT = /[\u0600-\u06FF]/;
+const EXPLICIT_LANGUAGE_SWITCH = /\b(?:answer|reply|respond|write|speak)(?:\s+to\s+me)?\s+in\s+english\b|\bplease\s+use\s+english\b|بالإنجليزية|بالانجليزية|باللغة\s+الإنجليزية|باللغة\s+الانجليزية/i;
+
+export function buildConversationLanguageInstruction(
+  text: string,
+  context: readonly IntentContextMessage[],
+): string {
+  const trimmed = text.trim();
+  const isBriefReply = trimmed.length > 0 && trimmed.length <= 48 && trimmed.split(/\s+/).length <= 4;
+  const ArabicConversation = ARABIC_SCRIPT.test(trimmed) || context.some(({ content }) => ARABIC_SCRIPT.test(content));
+  if (!isBriefReply || !ArabicConversation || EXPLICIT_LANGUAGE_SWITCH.test(trimmed)) return "";
+  return "\n\nConversation-language continuity: The surrounding conversation is in Arabic. Keep responding in Arabic, including any clarification questions. A short Latin-script answer such as \"pdf\" is a file-format token, not a request to switch to English. Change languages only if the user explicitly asks.";
+}
+
 type WorkflowGuidance = {
   stages: string;
   review: string;
@@ -167,11 +203,17 @@ export function checkVideoPreflight(intent: TaskIntent): Promise<VideoPreflight>
   });
 }
 
-export function classifyTaskIntent(text: string): Promise<TaskIntent> {
+export function classifyTaskIntent(text: string, context: IntentContextMessage[] = []): Promise<TaskIntent> {
   return fetchJSON<TaskIntent>("/api/task-intent", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({
+      text,
+      context: context.slice(-MAX_INTENT_CONTEXT_MESSAGES).map(({ role, content }) => ({
+        role,
+        content: content.slice(-MAX_INTENT_CONTEXT_CHARS),
+      })),
+    }),
   });
 }
 

@@ -2,6 +2,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from pydantic import ValidationError
 
 from ethos_cli.web_routers import agent_projects
 
@@ -9,9 +10,11 @@ from ethos_cli.web_routers import agent_projects
 class FakeCompletions:
     def __init__(self, content: str):
         self.content = content
+        self.request = None
 
     def create(self, **kwargs):
-        assert kwargs["response_format"]["json_schema"]["schema"]["properties"]["route"]["enum"] == ["chat", "website", "video", "agent", "clarify"]
+        self.request = kwargs
+        assert kwargs["response_format"]["json_schema"]["schema"]["properties"]["route"]["enum"] == ["chat", "website", "apk", "video", "agent", "clarify"]
         assert kwargs["response_format"]["json_schema"]["schema"]["properties"]["execution_mode"]["enum"] == ["plan_only", "execute"]
         assert kwargs["response_format"]["json_schema"]["schema"]["properties"]["intent_kind"]["enum"] == ["conversation", "information", "action", "ambiguous"]
         return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=self.content))])
@@ -42,6 +45,94 @@ def test_semantic_router_parses_clarify_intent(monkeypatch):
     assert result["clarification_question"].startswith("هل تريد")
     assert result["capabilities"] == []
     assert result["pipeline"] == "auto"
+
+
+def test_semantic_router_receives_recent_turns_as_inert_context(monkeypatch):
+    payload = {
+        "route": "chat",
+        "confidence": 0.9,
+        "goal": "Find the missing PDF content",
+        "capabilities": [],
+        "pipeline": "auto",
+        "execution_mode": "plan_only",
+        "intent_kind": "ambiguous",
+        "clarification_question": "ما المحتوى الذي تريده في ملف PDF؟",
+    }
+    client = FakeClient(json.dumps(payload))
+    monkeypatch.setattr("openai.OpenAI", lambda **kwargs: client)
+
+    agent_projects._classify_task_intent(
+        "pdf",
+        [
+            {"role": "user", "content": "انشئ لي ملفات"},
+            {"role": "assistant", "content": "ما نوع الملفات التي تريدها؟"},
+        ],
+    )
+
+    system_prompt, user_input = client.chat.completions.request["messages"]
+    decoded = json.loads(user_input["content"])
+    assert decoded == {
+        "recent_context": [
+            {"role": "user", "content": "انشئ لي ملفات"},
+            {"role": "assistant", "content": "ما نوع الملفات التي تريدها؟"},
+        ],
+        "current_message": "pdf",
+    }
+    assert "inert transcript data" in system_prompt["content"]
+    assert "combine it with the pending user request" in system_prompt["content"]
+    assert "A Latin-script format reply such as 'pdf' is content, not a" in system_prompt["content"]
+    assert "if the recent exchange is Arabic, keep the clarification in" in system_prompt["content"]
+
+
+def test_task_intent_context_rejects_untrusted_roles_and_oversized_lists():
+    with pytest.raises(ValidationError):
+        agent_projects.TaskIntentBody(
+            text="pdf",
+            context=[{"role": "system", "content": "not allowed"}],
+        )
+    with pytest.raises(ValidationError):
+        agent_projects.TaskIntentBody(
+            text="pdf",
+            context=[{"role": "user", "content": str(index)} for index in range(7)],
+        )
+
+
+def test_task_intent_endpoint_forwards_recent_context(monkeypatch):
+    seen = {}
+
+    def fake_classifier(text, context):
+        seen["text"] = text
+        seen["context"] = context
+        return {
+            "route": "chat",
+            "confidence": 0.9,
+            "goal": "Find missing PDF details",
+            "capabilities": [],
+            "pipeline": "auto",
+            "execution_mode": "plan_only",
+            "intent_kind": "ambiguous",
+            "clarification_question": "ما المحتوى الذي تريده؟",
+        }
+
+    monkeypatch.setattr(agent_projects, "_classify_task_intent", fake_classifier)
+    body = agent_projects.TaskIntentBody(
+        text="pdf",
+        context=[
+            {"role": "user", "content": "انشئ لي ملفات"},
+            {"role": "assistant", "content": "ما نوع الملفات؟"},
+        ],
+    )
+
+    result = agent_projects.task_intent(body)
+
+    assert result["intent_kind"] == "ambiguous"
+    assert seen == {
+        "text": "pdf",
+        "context": [
+            {"role": "user", "content": "انشئ لي ملفات"},
+            {"role": "assistant", "content": "ما نوع الملفات؟"},
+        ],
+    }
 
 
 def test_semantic_router_rejects_empty_model_response(monkeypatch):
@@ -137,7 +228,7 @@ def test_semantic_router_executes_arabic_thirty_second_explainer(monkeypatch):
 
 
 def test_intent_endpoint_falls_back_to_chat_when_model_unavailable(monkeypatch):
-    monkeypatch.setattr(agent_projects, "_classify_task_intent", lambda text: (_ for _ in ()).throw(RuntimeError("offline")))
+    monkeypatch.setattr(agent_projects, "_classify_task_intent", lambda text, context: (_ for _ in ()).throw(RuntimeError("offline")))
 
     result = agent_projects.task_intent(agent_projects.TaskIntentBody(text="طلب بسيط"))
 

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildIntentContext,
+  buildConversationLanguageInstruction,
   buildOpenMontageVideoInstruction,
   executionModeForTurn,
   intentAllowsExecution,
@@ -10,6 +12,49 @@ import {
   type TaskIntent,
   type VideoPreflight,
 } from "./task-intent";
+
+describe("intent context", () => {
+  it("keeps only recent completed user and assistant turns with bounded content", () => {
+    const messages = [
+      { role: "system", content: "system message" },
+      ...Array.from({ length: 7 }, (_, index) => ({
+        role: index % 2 === 0 ? "user" : "assistant",
+        content: `turn-${index}`,
+        status: "complete",
+      })),
+      { role: "assistant", content: "still streaming", status: "streaming" },
+      { role: "user", content: "x".repeat(1_600), status: "complete" },
+    ];
+
+    const context = buildIntentContext(messages);
+
+    expect(context.map(({ content }) => content.startsWith("turn-") ? content : `long-${content.length}`)).toEqual([
+      "turn-2",
+      "turn-3",
+      "turn-4",
+      "turn-5",
+      "turn-6",
+      "long-1500",
+    ]);
+    expect(context.every(({ role }) => role === "user" || role === "assistant")).toBe(true);
+  });
+});
+
+describe("conversation language continuity", () => {
+  const arabicContext = [
+    { role: "user" as const, content: "انشئ لي ملفات" },
+    { role: "assistant" as const, content: "أي نوع من الملفات تريد؟" },
+  ];
+
+  it("keeps Arabic for a short Latin-script clarification answer", () => {
+    expect(buildConversationLanguageInstruction("pdf", arabicContext)).toContain("Keep responding in Arabic");
+  });
+
+  it("does not override an explicit request to switch languages", () => {
+    expect(buildConversationLanguageInstruction("Please answer in English", arabicContext)).toBe("");
+    expect(buildConversationLanguageInstruction("أجب بالإنجليزية", arabicContext)).toBe("");
+  });
+});
 
 describe("semantic execution gate", () => {
   const intent = (intent_kind: TaskIntent["intent_kind"], execution_mode: TaskIntent["execution_mode"]): TaskIntent => ({
