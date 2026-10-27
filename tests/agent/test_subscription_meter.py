@@ -169,6 +169,15 @@ def test_environment_credential_is_user_owned_in_self_managed_install(tmp_path, 
     assert credit_usage_summary(home, subject)["monthly"]["used_credits"] == 0
 
 
+def test_named_custom_config_source_follows_install_billing_policy(monkeypatch):
+    monkeypatch.setattr("ethos_cli.config.load_config_readonly", lambda: {})
+    monkeypatch.setattr("ethos_cli.config.is_managed", lambda: False)
+    assert _credential_billing_class("config:local") == "user"
+
+    monkeypatch.setattr("ethos_cli.config.is_managed", lambda: True)
+    assert _credential_billing_class("config:local") == "platform"
+
+
 def test_platform_env_override_uses_process_config_during_user_scoped_turn(tmp_path, monkeypatch):
     from ethos_constants import get_ethos_home, reset_ethos_home_override, set_ethos_home_override
 

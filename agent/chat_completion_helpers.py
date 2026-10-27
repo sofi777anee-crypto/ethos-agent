@@ -2095,6 +2095,9 @@ def try_activate_fallback(agent, reason: "FailoverReason | None" = None) -> bool
         agent._config_context_length = None
         agent.model, agent.provider, agent.requested_provider = fb_model, fb_provider, fb_provider
         agent.base_url, agent.api_mode = fb_base_url, fb_api_mode
+        # The primary credential's provenance does not describe a different provider. Credential
+        # pools are resolved dynamically below; without a pool, unknown remains fail-closed.
+        agent._credential_source = "unknown"
         # reasoning_content echo opt-in travels with the active provider; restore_primary_runtime reverts it.
         agent._reasoning_echo_flag = bool(fb.get("reasoning_echo", False))
         if hasattr(agent, "_transport_cache"):

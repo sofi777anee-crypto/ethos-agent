@@ -251,7 +251,8 @@ _REQUEST_OPTION_MISSING = object()
 # vocabulary clamping happens downstream in agent.reasoning_effort.
 _REASONING_EFFORTS = frozenset({"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"})
 _RUNTIME_AGENT_OVERRIDE_KEYS = (
-    "api_key", "base_url", "provider", "api_mode", "command", "args", "credential_pool", "max_tokens")
+    "api_key", "base_url", "provider", "api_mode", "command", "args", "credential_pool",
+    "credential_source", "max_tokens")
 
 
 def _clean_request_string(value: Any) -> Optional[str]:
@@ -330,7 +331,9 @@ def _resolve_request_runtime_agent_kwargs(provider: str, target_model: Optional[
     return {
         **{k: runtime.get(k) for k in ("api_key", "base_url", "provider", "api_mode", "command")},
         "args": list(runtime.get("args") or []),
-        "credential_pool": runtime.get("credential_pool"), "max_tokens": max_tokens}
+        "credential_pool": runtime.get("credential_pool"),
+        "credential_source": runtime.get("source") if runtime.get("credential_pool") is None else "unknown",
+        "max_tokens": max_tokens}
 
 
 def _request_agent_overrides(
@@ -2089,6 +2092,8 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
                 value = _clean_request_string(route_cfg.get(key))
                 if value:
                     runtime_kwargs[key] = value
+                    if key == "api_key":
+                        runtime_kwargs["credential_source"] = "config:route"
             if route:
                 logger.debug(
                     "api_server request selection applied: model=%s provider=%s route_provider=%s request_provider=%s",

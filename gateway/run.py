@@ -2191,6 +2191,9 @@ def _runtime_agent_kwargs(runtime: dict) -> dict:
         "command": runtime.get("command"),
         "args": list(runtime.get("args") or []),
         "credential_pool": runtime.get("credential_pool"),
+        # Pool entry provenance is dynamic and must be read from the selected entry; other
+        # runtimes carry a non-secret source label (env/config/explicit) for subscription metering.
+        "credential_source": runtime.get("source") if runtime.get("credential_pool") is None else "unknown",
         "request_overrides": runtime.get("request_overrides")}
 
 

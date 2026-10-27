@@ -165,6 +165,7 @@ class TestFallbackCredentialIsolation:
         assert agent.api_mode == "codex_responses"
         assert agent._credential_pool is fallback_pool
         assert agent._credential_pool.provider == "openai-codex"
+        assert agent._credential_source == "unknown"
         assert agent._transport_cache == {}
 
 

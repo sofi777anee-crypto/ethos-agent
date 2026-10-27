@@ -280,7 +280,7 @@ def _anthropic_token_or_raise() -> str:
     return token
 
 
-def _host_derived_api_key(base_url: str) -> str:
+def _host_derived_api_key_env_var(base_url: str) -> str:
     """``<VENDOR>_API_KEY`` from the env, vendor = registrable hostname label (``api.deepseek.com``
     → ``deepseek``). Lookalike hosts pick the ATTACKER's label (api.deepseek.com.attacker.test →
     "attacker") so DEEPSEEK_API_KEY stays put. "" for IPs/loopback/single-label hosts and for
@@ -294,7 +294,33 @@ def _host_derived_api_key(base_url: str) -> str:
     sanitized = "".join(ch if ch.isalnum() else "_" for ch in labels[-2]).upper() if len(labels) >= 2 else ""
     if not sanitized or not sanitized[0].isalpha() or sanitized in ("OPENAI", "OPENROUTER", "OLLAMA"):
         return ""
-    return (_getenv(f"{sanitized}_API_KEY", "") or "").strip()
+    return f"{sanitized}_API_KEY"
+
+
+def _host_derived_api_key(base_url: str) -> str:
+    env_var = _host_derived_api_key_env_var(base_url)
+    return (_getenv(env_var, "") or "").strip() if env_var else ""
+
+
+def _host_gated_env_key_candidates_with_sources(base_url: str, *, ollama: bool) -> list[tuple[str, str]]:
+    """Return host-authorized API-key candidates paired with their environment-variable names."""
+    is_openai = (
+        base_url_host_matches(base_url, "openai.com")
+        or base_url_host_matches(base_url, "openai.azure.com")
+        or base_url_host_matches(base_url, "api.manus.im")
+    )
+    is_openrouter = base_url_host_matches(base_url, "openrouter.ai")
+    is_ollama = bool(ollama and base_url_host_matches(base_url, "ollama.com"))
+    derived_env = _host_derived_api_key_env_var(base_url)
+    candidates = []
+    if ollama:
+        candidates.append(("OLLAMA_API_KEY" if is_ollama else "", _getenv("OLLAMA_API_KEY", "").strip() if is_ollama else ""))
+    candidates.extend((
+        ("OPENAI_API_KEY" if is_openai else "", _getenv("OPENAI_API_KEY", "").strip() if is_openai else ""),
+        ("OPENROUTER_API_KEY" if is_openrouter else "", _getenv("OPENROUTER_API_KEY", "").strip() if is_openrouter else ""),
+        (derived_env, _getenv(derived_env, "").strip() if derived_env else ""),
+    ))
+    return candidates
 
 
 def _host_gated_env_key_candidates(base_url: str, *, ollama: bool) -> list:
@@ -306,15 +332,7 @@ def _host_gated_env_key_candidates(base_url: str, *, ollama: bool) -> list:
     # credential in this environment. Keep the allowlist host-based (rather
     # than matching URL text) so OPENAI_API_KEY is never leaked to arbitrary
     # custom endpoints.
-    is_openai = (
-        base_url_host_matches(base_url, "openai.com")
-        or base_url_host_matches(base_url, "openai.azure.com")
-        or base_url_host_matches(base_url, "api.manus.im")
-    )
-    candidates = [_getenv("OLLAMA_API_KEY", "").strip() if base_url_host_matches(base_url, "ollama.com") else ""] if ollama else []
-    return candidates + [_getenv("OPENAI_API_KEY", "").strip() if is_openai else "",
-                         _getenv("OPENROUTER_API_KEY", "").strip() if base_url_host_matches(base_url, "openrouter.ai") else "",
-                         _host_derived_api_key(base_url)]
+    return [value for _env_var, value in _host_gated_env_key_candidates_with_sources(base_url, ollama=ollama)]
 
 
 def _pool_entry_api_key(entry: Any) -> str:

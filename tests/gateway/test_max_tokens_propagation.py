@@ -95,3 +95,39 @@ def test_per_provider_max_output_tokens_fallback(isolated_home):
     assert kw["max_tokens"] == 12000
 
 
+def test_custom_provider_key_env_provenance_reaches_agent_kwargs(isolated_home, monkeypatch):
+    """The selected key's env-var source must survive gateway construction for billing."""
+    write_cfg, fresh_gateway = isolated_home
+    monkeypatch.setenv("ETHOS_TEST_PROVIDER_KEY", "test-key-not-logged")
+    write_cfg(
+        """
+        model:
+          default: gpt-4.1
+          provider: sandbox
+        providers:
+          sandbox:
+            api: https://api.manus.im/api/llm-proxy/v1
+            key_env: ETHOS_TEST_PROVIDER_KEY
+            default_model: gpt-4.1
+        """
+    )
+    grun = fresh_gateway()
+
+    kwargs = grun._resolve_runtime_agent_kwargs()
+
+    assert kwargs["credential_source"] == "env:ETHOS_TEST_PROVIDER_KEY"
+    assert "test-key-not-logged" not in kwargs["credential_source"]
+
+
+def test_pooled_runtime_defers_provenance_to_selected_pool_entry(isolated_home):
+    """A pool entry's own source must remain authoritative for platform billing overrides."""
+    _write_cfg, fresh_gateway = isolated_home
+    grun = fresh_gateway()
+
+    kwargs = grun._runtime_agent_kwargs({
+        "api_key": "test-key-not-logged",
+        "credential_pool": object(),
+        "source": "pool:custom:provider",
+    })
+
+    assert kwargs["credential_source"] == "unknown"

@@ -419,6 +419,14 @@ def _custom_runtime(rp, base_url: str, api_key: Any, api_mode: Optional[str], **
                        api_key or "no-key-required", **extra)
 
 
+def _select_credential(candidates, rp) -> tuple[Any, str]:
+    """Return the first usable credential and its non-secret provenance label."""
+    for api_key, source in candidates:
+        if rp.has_usable_secret(api_key):
+            return api_key, source
+    return "", "unknown"
+
+
 def _resolve_direct_alias_runtime(requested_provider: str, explicit_api_key: Optional[str],
                                   explicit_base_url: str) -> Dict[str, Any]:
     """Bare ``custom`` + explicit base_url (e.g. a ``model_aliases:`` direct alias)."""
@@ -432,9 +440,15 @@ def _resolve_direct_alias_runtime(requested_provider: str, explicit_api_key: Opt
         return pool_result
     # OLLAMA_API_KEY gets its own gate here: without it a `model_aliases:` entry pointing at
     # Ollama Cloud resolved no key at all.
-    candidates = [(explicit_api_key or "").strip(), *rp._host_gated_env_key_candidates(base_url, ollama=True)]
-    api_key = next((c for c in candidates if rp.has_usable_secret(c)), "")
-    return _custom_runtime(rp, base_url, api_key, None, source="direct-alias", requested_provider=requested_provider)
+    candidates = [((explicit_api_key or "").strip(), "explicit")]
+    candidates.extend(
+        (value, f"env:{env_var}" if env_var else "env")
+        for env_var, value in rp._host_gated_env_key_candidates_with_sources(base_url, ollama=True)
+    )
+    api_key, source = _select_credential(candidates, rp)
+    if source == "unknown" and rp._loopback_hostname(base_url_hostname(base_url)):
+        source = "local-offline"
+    return _custom_runtime(rp, base_url, api_key, None, source=source, requested_provider=requested_provider)
 
 
 def _opencode_family_for_custom(requested_provider: str, base_url: str) -> Optional[str]:
@@ -490,13 +504,27 @@ def _resolve_named_custom_runtime(*, requested_provider: str, explicit_api_key: 
         _apply_custom_provider_extras(custom_provider, target_model, pool_result)
         return pool_result
     explicit_key = (explicit_api_key or "").strip()
-    candidates = [
-        explicit_key,
-        _clean(custom_provider.get("api_key", "")),
-        rp._getenv(_clean(custom_provider.get("key_env", "")), "").strip(),
-        *rp._host_gated_env_key_candidates(base_url, ollama=False),
-    ]
-    api_key: Any = next((c for c in candidates if rp.has_usable_secret(c)), "")
+    key_env = _clean(custom_provider.get("key_env", ""))
+    env_key = rp._getenv(key_env, "").strip() if key_env else ""
+    config_identity = str(custom_provider.get("provider_key") or custom_provider.get("name") or requested_provider)
+    if config_identity.lower().startswith("custom:"):
+        config_identity = config_identity.split(":", 1)[1]
+    config_source = f"config:{custom_provider_slug(str(config_identity)).split(':', 1)[1]}"
+    candidates = [(explicit_key, "explicit")]
+    configured_key = _clean(custom_provider.get("api_key", ""))
+    # Preserve resolver precedence: explicit key, configured api_key, key_env, then host fallbacks.
+    # New-style providers expose the resolved key_env value as api_key too, so label that value
+    # with its actual environment source rather than as an inline config credential.
+    if configured_key:
+        configured_source = f"env:{key_env}" if key_env and configured_key == env_key else config_source
+        candidates.append((configured_key, configured_source))
+    if key_env:
+        candidates.append((env_key, f"env:{key_env}"))
+    candidates.extend(
+        (value, f"env:{env_var}" if env_var else "env")
+        for env_var, value in rp._host_gated_env_key_candidates_with_sources(base_url, ollama=False)
+    )
+    api_key, source = _select_credential(candidates, rp)
     # ``key_cmd`` credentials are minted per request (short-lived bearers would go stale
     # mid-session); both wire clients accept a callable api_key (the Entra ID contract). An
     # explicit --api-key still wins as the one-off recovery escape hatch.
@@ -506,8 +534,11 @@ def _resolve_named_custom_runtime(*, requested_provider: str, explicit_api_key: 
         token_provider = build_command_token_provider(key_cmd, str(custom_provider.get("name", requested_provider) or "custom"))
         if token_provider is not None:
             api_key = token_provider
+            source = "command"
+    if source == "unknown" and rp._loopback_hostname(base_url_hostname(base_url)):
+        source = "local-offline"
     result = _custom_runtime(rp, base_url, api_key, custom_provider.get("api_mode"),
-                             source=f"custom_provider:{custom_provider.get('name', requested_provider)}",
+                             source=source,
                              requested_provider=requested_provider)
     _apply_custom_provider_extras(custom_provider, target_model, result)
     # OpenCode-family custom providers (opencode-go/zen names, or opencode.ai hosts) serve models

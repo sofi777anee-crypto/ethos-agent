@@ -679,7 +679,7 @@ def test_named_custom_provider_uses_saved_credentials(monkeypatch):
     assert resolved["api_key"] == "local-provider-key"
     assert resolved["requested_provider"] == "local"
     assert resolved["capabilities"] == {"openai_native_compaction": True}
-    assert resolved["source"] == "custom_provider:Local"
+    assert resolved["source"] == "config:local"
 
 
 def test_named_custom_provider_filters_capabilities_at_lookup_boundary(monkeypatch):
@@ -805,6 +805,25 @@ def test_named_custom_provider_same_url_uses_matching_key_env_and_api_mode(monke
     assert resolved["api_mode"] == "anthropic_messages"
     assert resolved["requested_provider"] == "custom:claude"
     assert resolved["model"] == "claude-opus-4-8"
+    assert resolved["source"] == "env:CLAUDE_KEY"
+
+
+def test_named_custom_provider_host_environment_source_is_preserved(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "manus-test-key")
+    monkeypatch.setattr(
+        rp,
+        "load_config",
+        lambda: {
+            "custom_providers": [
+                {"name": "Manus Proxy", "base_url": "https://api.manus.im/api/llm-proxy/v1"}
+            ]
+        },
+    )
+
+    resolved = rp.resolve_runtime_provider(requested="custom:manus-proxy")
+
+    assert resolved["api_key"] == "manus-test-key"
+    assert resolved["source"] == "env:OPENAI_API_KEY"
 
 
 def test_named_custom_provider_falls_back_to_openai_api_key(monkeypatch):

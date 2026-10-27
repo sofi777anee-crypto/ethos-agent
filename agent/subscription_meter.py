@@ -44,7 +44,7 @@ def _context(agent: Any) -> tuple[str, Path, str, str]:
 
 
 def _credential_source(agent: Any) -> str:
-    """Resolve provenance from the dispatched pool entry when the caller omitted it."""
+    """Use the runtime's non-secret source label, or resolve the dispatched pool entry if unknown."""
     source = str(getattr(agent, "_credential_source", "") or "").strip().lower()
     if source and source != "unknown":
         return source
