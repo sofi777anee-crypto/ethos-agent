@@ -182,22 +182,34 @@ void main() {
       'payload': {
         'tool_id': 'tool-1',
         'name': 'functions.exec',
-        'description': 'جار البحث',
+        'description': 'جار البحث عن مصادر موثوقة…',
       },
     });
+    await tester.pumpAndSettle();
+    expect(find.text('جار البحث عن مصادر موثوقة…'), findsOneWidget);
+
     for (var index = 2; index <= 6; index++) {
       runtime.emit({
         'type': 'tool.start',
         'payload': {
           'tool_id': 'tool-$index',
           'name': 'functions.read',
-          'description': 'خطوة تنفيذ $index',
+          'description': index == 2
+              ? List.filled(20, 'يفحص ملفات المشروع').join(' ')
+              : 'خطوة تنفيذ $index',
         },
       });
     }
     runtime.emit({
+      'type': 'tool.start',
+      'payload': {'tool_id': 'tool-7', 'name': 'functions.web_search'},
+    });
+    runtime.emit({
       'type': 'tool.complete',
-      'payload': {'tool_id': 'tool-1', 'summary': 'اكتمل البحث'},
+      'payload': {
+        'tool_id': 'tool-1',
+        'summary': 'عثر على مصادر موثوقة للموضوع',
+      },
     });
     runtime.emit({
       'type': 'approval.request',
@@ -210,16 +222,33 @@ void main() {
     expect(find.text('خطوات التنفيذ'), findsOneWidget);
     expect(find.byKey(const Key('execution-steps-toggle')), findsOneWidget);
     expect(find.byKey(const Key('execution-step-icon-tool-1')), findsOneWidget);
-    expect(find.text('جار البحث'), findsOneWidget);
+    expect(find.text('عثر على مصادر موثوقة للموضوع'), findsOneWidget);
+    expect(find.text('جار البحث عن مصادر موثوقة…'), findsNothing);
     expect(find.text('خطوة تنفيذ 6'), findsOneWidget);
+    final absentDescription = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const Key('execution-step-tool-7')),
+        matching: find.byType(Text),
+      ),
+    );
+    expect(absentDescription.data, isEmpty);
+    expect(find.text('يبحث عن المعلومات…'), findsNothing);
+    final compactedTitle = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const Key('execution-step-tool-2')),
+        matching: find.byType(Text),
+      ),
+    );
+    expect(compactedTitle.data!.runes.length, lessThanOrEqualTo(100));
+    expect(compactedTitle.data, endsWith('…'));
     await tester.ensureVisible(find.byKey(const Key('execution-steps-toggle')));
     await tester.tap(find.byKey(const Key('execution-steps-toggle')));
     await tester.pumpAndSettle();
-    expect(find.text('جار البحث'), findsNothing);
+    expect(find.text('عثر على مصادر موثوقة للموضوع'), findsNothing);
     await tester.ensureVisible(find.byKey(const Key('execution-steps-toggle')));
     await tester.tap(find.byKey(const Key('execution-steps-toggle')));
     await tester.pumpAndSettle();
-    expect(find.text('جار البحث'), findsOneWidget);
+    expect(find.text('عثر على مصادر موثوقة للموضوع'), findsOneWidget);
     expect(find.text('موافقتك مطلوبة'), findsOneWidget);
     await tester.tap(find.text('السماح'));
     await tester.pumpAndSettle();

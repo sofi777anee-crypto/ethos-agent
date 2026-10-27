@@ -646,20 +646,16 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _executionStepRow(ChatToolProgress tool) {
     final title = _executionStepTitle(tool);
-    final status = tool.failed
-        ? 'فشلت'
-        : tool.running
-        ? 'قيد التنفيذ'
-        : 'اكتملت';
     return Semantics(
-      label: '${tool.name}: $title، $status',
+      label: title.isEmpty ? null : title,
+      excludeSemantics: title.isEmpty,
       child: Padding(
         key: Key('execution-step-${tool.id}'),
         padding: const EdgeInsetsDirectional.fromSTEB(10, 5, 10, 5),
         child: Row(
           children: [
             Tooltip(
-              message: '${tool.name} • $status',
+              message: tool.name,
               child: Container(
                 key: Key('execution-step-icon-${tool.id}'),
                 width: 24,
@@ -703,9 +699,24 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   String _executionStepTitle(ChatToolProgress tool) {
-    if (tool.detail.trim().isNotEmpty) return tool.detail.trim();
+    final detail = tool.detail.trim();
     final summary = tool.summary?.trim() ?? '';
-    return summary.isNotEmpty ? summary : tool.name;
+    final preferred = tool.running ? detail : summary;
+    final secondary = tool.running ? summary : detail;
+    final title = preferred.isNotEmpty
+        ? preferred
+        : secondary.isNotEmpty
+        ? secondary
+        : '';
+    return _compactExecutionTitle(title);
+  }
+
+  String _compactExecutionTitle(String value) {
+    final normalized = value.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (normalized.isEmpty) return '';
+    final runes = normalized.runes.toList(growable: false);
+    if (runes.length <= 100) return normalized;
+    return '${String.fromCharCodes(runes.take(99))}…';
   }
 
   IconData _executionStepIcon(ChatToolProgress tool) {
