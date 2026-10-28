@@ -245,7 +245,8 @@ def _transport_choice(attempt: dict, *, pattern_key: str, description: str):
 
 def _consent(choice, unresolved: str) -> str:
     """Map an approval choice to an elicitation verdict; *unresolved* is the no-answer outcome."""
-    if choice in ("once", "session", "always"):
+    # The Ethos Android approval card sends ``allow`` for its per-plan consent button.
+    if choice in ("once", "session", "always", "allow"):
         return "accept"
     return unresolved if choice == "timeout" else "decline"
 

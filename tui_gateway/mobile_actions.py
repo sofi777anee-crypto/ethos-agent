@@ -121,8 +121,11 @@ def _find_mobile_session(session_key: str) -> tuple[str, dict[str, Any]]:
         raise MobileActionError("The phone is not connected to this chat session.")
     if record.get("mobile_accessibility_enabled") is not True:
         raise MobileActionError(
-            "خدمة التحكم غير مفعّلة. افتح الإعدادات داخل Ethos واختر «التحكم في الهاتف» ثم فعّل خدمة Ethos في Android. "
-            "بعد الرجوع إلى المحادثة ستتحدث الحالة تلقائيًا؛ لم تُرسل خطة ولم يُطلب الإذن بتنفيذها."
+            "خدمة Ethos لإمكانية الوصول غير مفعّلة؛ لذلك لم تُعرض خطة موافقة ولم يُرسل أي إجراء. "
+            "التفعيل يدوي فقط: في تطبيق Ethos افتح الإعدادات > التحكم في الهاتف > فتح إعدادات Android؛ "
+            "ثم في Android افتح إمكانية الوصول (Accessibility)، وابحث عن Ethos أو «Ethos — تنفيذ إجراءات الهاتف بموافقتك» "
+            "وفعّل الخدمة يدويًا. قد يختلف اسم القسم بين الأجهزة. ارجع إلى المحادثة لتحديث الحالة؛ "
+            "لا يستطيع Ethos تفعيل الخدمة من المحادثة."
         )
     return runtime_id, record
 

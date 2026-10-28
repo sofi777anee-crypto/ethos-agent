@@ -81,6 +81,46 @@ def test_mobile_tool_denial_never_dispatches_to_phone(monkeypatch):
     assert "لم يوافق المستخدم" in result
 
 
+@pytest.mark.parametrize(
+    ("gateway_choice", "expected_dispatch"), [("allow", True), ("deny", False)]
+)
+def test_mobile_tool_maps_android_approval_choice_before_dispatch(
+    monkeypatch, gateway_choice, expected_dispatch
+):
+    import tools.mobile_action_tool as tool
+    import tools.approval_prompt as approval_prompt
+    from tools import approval
+
+    context = SimpleNamespace(
+        get_current_session_key=lambda default="": "session-A",
+        _is_gateway_approval_context=lambda: True,
+    )
+    monkeypatch.setitem(sys.modules, "tools.approval_context", context)
+    monkeypatch.setattr(approval_prompt, "_ctx", context)
+    monkeypatch.setattr(approval, "_gateway_notify_cb", lambda _key: lambda _data: None)
+    monkeypatch.setattr(
+        approval_prompt._gw,
+        "_await_gateway_decision",
+        lambda *_args, **_kwargs: {"resolved": True, "choice": gateway_choice},
+    )
+    monkeypatch.setattr(tool, "ensure_mobile_session", lambda _key: None)
+    dispatch_calls = []
+    monkeypatch.setattr(
+        tool,
+        "request_mobile_plan",
+        lambda session_key, steps: dispatch_calls.append((session_key, steps))
+        or {"status": "succeeded", "steps_completed": 1},
+    )
+
+    result = tool.mobile_execute_plan(
+        "افتح الإعدادات", [{"action": "launch_app", "app": "Settings"}]
+    )
+
+    assert bool(dispatch_calls) is expected_dispatch
+    if not expected_dispatch:
+        assert "لم يوافق المستخدم" in result
+
+
 def test_mobile_tool_dispatches_only_after_exact_plan_is_accepted(monkeypatch):
     import tools.mobile_action_tool as tool
 
@@ -296,7 +336,9 @@ def test_mobile_session_without_accessibility_is_rejected_before_consent(monkeyp
         SimpleNamespace(_find_live_session_by_key=lambda key: ("runtime-A", record)),
         raising=False,
     )
-    with pytest.raises(mobile_actions.MobileActionError, match="لم تُرسل خطة"):
+    with pytest.raises(mobile_actions.MobileActionError, match="لم تُعرض خطة موافقة") as exc:
         mobile_actions.ensure_mobile_session("session-A")
+    assert "التحكم في الهاتف" in str(exc.value)
+    assert "لا يستطيع Ethos تفعيل الخدمة من المحادثة" in str(exc.value)
     record["mobile_accessibility_enabled"] = True
     mobile_actions.ensure_mobile_session("session-A")
