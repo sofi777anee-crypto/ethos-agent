@@ -43,6 +43,7 @@ class MainActivity : FlutterActivity() {
     private var authGeneration = 0L
     @Volatile private var chatGeneration = 0L
     @Volatile private var chatSocket: EthosChatSocket? = null
+    @Volatile private var activeChatRuntimeSessionId: String? = null
     private var authEvents: EventChannel.EventSink? = null
     private var chatEvents: EventChannel.EventSink? = null
     private var pendingAttachmentResult: MethodChannel.Result? = null
@@ -106,6 +107,18 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.data?.let(::handleOAuthCallback)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val sessionId = activeChatRuntimeSessionId ?: return
+        val socket = chatSocket ?: return
+        runCatching {
+            socket.updateMobileAccessibility(
+                sessionId,
+                EthosAutomationAccessibilityService.isEnabled(applicationContext),
+            )
+        }
     }
 
     @Deprecated("Deprecated in Android, retained for the system document picker callback")
@@ -197,6 +210,15 @@ class MainActivity : FlutterActivity() {
             "pickAndUploadAttachment" -> pickAndUploadAttachment(result)
             "respondApproval" -> respondApproval(call, result)
             "respondClarify" -> respondClarify(call, result)
+            "executeMobilePlan" -> executeMobilePlan(call, result)
+            "respondMobileAction" -> respondMobileAction(call, result)
+            "isAccessibilityServiceEnabled" -> result.success(
+                EthosAutomationAccessibilityService.isEnabled(applicationContext),
+            )
+            "openAccessibilitySettings" -> {
+                startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                result.success(true)
+            }
             else -> result.notImplemented()
         }
     }
@@ -368,6 +390,14 @@ class MainActivity : FlutterActivity() {
                     }
 
                     override fun onSessionCreated(result: SessionCreateResult) {
+                        if (generation != chatGeneration) return
+                        activeChatRuntimeSessionId = result.sessionId
+                        runCatching {
+                            socket.updateMobileAccessibility(
+                                result.sessionId,
+                                EthosAutomationAccessibilityService.isEnabled(applicationContext),
+                            )
+                        }
                         emitChatEvent(
                             generation,
                             mapOf(
@@ -382,6 +412,7 @@ class MainActivity : FlutterActivity() {
                         val allowed = setOf(
                             "tool_id", "name", "description", "context", "summary", "failed",
                             "request_id", "command", "risk", "question", "question_id",
+                            "action_id", "steps",
                         )
                         val payload = event.rawPayload.filterKeys { it in allowed }
                         emitChatEvent(
@@ -511,6 +542,47 @@ class MainActivity : FlutterActivity() {
             result.success(true)
         } catch (_: Exception) {
             result.error("clarify_failed", "تعذر إرسال التوضيح.", null)
+        }
+    }
+
+    private fun executeMobilePlan(call: MethodCall, result: MethodChannel.Result) {
+        val rawSteps = call.argument<List<Map<String, Any?>>>("steps")
+        if (rawSteps.isNullOrEmpty() || rawSteps.size > 8) {
+            result.error("invalid_mobile_plan", "خطة الهاتف غير صالحة.", null)
+            return
+        }
+        runtimeExecutor.execute {
+            try {
+                val response = EthosAutomationAccessibilityService.executePlan(rawSteps)
+                runOnUiThread { result.success(response) }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    result.error(
+                        "mobile_automation_unavailable",
+                        error.message?.take(240) ?: "خدمة التحكم غير مفعّلة على هذا الهاتف.",
+                        null,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun respondMobileAction(call: MethodCall, result: MethodChannel.Result) {
+        val sessionId = call.argument<String>("sessionId")?.trim()
+        val actionId = call.argument<String>("actionId")?.trim()
+        val raw = call.argument<Map<*, *>>("result")
+        if (sessionId.isNullOrBlank() || actionId.isNullOrBlank() || raw == null) {
+            result.error("invalid_mobile_action_result", "نتيجة إجراء الهاتف غير صالحة.", null)
+            return
+        }
+        val safe = raw.entries.mapNotNull { (key, value) ->
+            if (key is String) key to value else null
+        }.toMap()
+        try {
+            (chatSocket ?: error("Chat is not open")).respondMobileAction(sessionId, actionId, safe)
+            result.success(true)
+        } catch (_: Exception) {
+            result.error("mobile_action_response_failed", "تعذر إرسال نتيجة الهاتف إلى المحادثة.", null)
         }
     }
 
@@ -664,6 +736,7 @@ class MainActivity : FlutterActivity() {
 
     private fun closeActiveChat() {
         chatGeneration += 1
+        activeChatRuntimeSessionId = null
         chatSocket?.close()
         chatSocket = null
     }

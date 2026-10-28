@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ethos_accessibility_service_description">تُستخدم هذه الخدمة فقط لتنفيذ الخطوات التي وافقت عليها صراحةً من محادثة Ethos، مثل فتح تطبيق أو النقر على نص ظاهر. لا تُفعّل الخدمة نفسها نيابةً عنك، ولا تحفظ محتوى الشاشة أو ترفعه باستمرار.</string>
+</resources>

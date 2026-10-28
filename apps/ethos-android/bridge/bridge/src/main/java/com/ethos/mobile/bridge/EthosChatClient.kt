@@ -111,6 +111,26 @@ class EthosChatSocket(
         return id
     }
 
+    fun respondMobileAction(sessionId: String, actionId: String, result: Map<String, Any?>): String {
+        require(sessionId.isNotBlank() && actionId.isNotBlank()) { "sessionId and actionId are required" }
+        val id = ids.getAndIncrement().toString()
+        val params = JSONObject()
+            .put("session_id", sessionId)
+            .put("action_id", actionId)
+            .put("result", JSONObject(result))
+        send(id, "mobile.action.respond", params)
+        return id
+    }
+
+    fun updateMobileAccessibility(sessionId: String, enabled: Boolean): String {
+        require(sessionId.isNotBlank()) { "sessionId is required" }
+        val id = ids.getAndIncrement().toString()
+        send(id, "mobile.capabilities.update", JSONObject()
+            .put("session_id", sessionId)
+            .put("accessibility_enabled", enabled))
+        return id
+    }
+
     fun close() {
         socket.close(1000, "client closed")
     }
@@ -163,7 +183,14 @@ private fun JSONObject.toMap(): Map<String, Any?> = keys().asSequence().associat
     when (val value = get(key)) {
         JSONObject.NULL -> null
         is JSONObject -> value.toMap()
-        is JSONArray -> (0 until value.length()).map { index -> value.get(index) }
+        is JSONArray -> (0 until value.length()).map { index -> value.get(index).toSafeValue() }
         else -> value
     }
+}
+
+private fun Any?.toSafeValue(): Any? = when (this) {
+    JSONObject.NULL -> null
+    is JSONObject -> toMap()
+    is JSONArray -> (0 until length()).map { index -> get(index).toSafeValue() }
+    else -> this
 }

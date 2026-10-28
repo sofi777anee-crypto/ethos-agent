@@ -107,6 +107,16 @@ abstract interface class MobileRuntimeBridge {
     required String answer,
     String? questionId,
   });
+  Future<Map<Object?, Object?>> executeMobilePlan(
+    List<Map<String, Object?>> steps,
+  );
+  Future<void> respondMobileAction({
+    required String sessionId,
+    required String actionId,
+    required Map<String, Object?> result,
+  });
+  Future<bool> isAccessibilityServiceEnabled();
+  Future<void> openAccessibilitySettings();
 }
 
 class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
@@ -303,6 +313,50 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
         'questionId': questionId,
       },
     );
+  }
+
+  @override
+  Future<Map<Object?, Object?>> executeMobilePlan(
+    List<Map<String, Object?>> steps,
+  ) async {
+    final response = await _methodChannel.invokeMapMethod<Object?, Object?>(
+      'executeMobilePlan',
+      <String, Object?>{'steps': steps},
+    );
+    if (response == null) {
+      throw PlatformException(
+        code: 'mobile_action_result_missing',
+        message: 'لم يُرجع الهاتف نتيجة تنفيذ الخطة.',
+      );
+    }
+    return response;
+  }
+
+  @override
+  Future<void> respondMobileAction({
+    required String sessionId,
+    required String actionId,
+    required Map<String, Object?> result,
+  }) async {
+    await _methodChannel.invokeMethod<Object?>(
+      'respondMobileAction',
+      <String, Object?>{
+        'sessionId': sessionId,
+        'actionId': actionId,
+        'result': result,
+      },
+    );
+  }
+
+  @override
+  Future<bool> isAccessibilityServiceEnabled() async {
+    return await _methodChannel.invokeMethod<bool>('isAccessibilityServiceEnabled') ??
+        false;
+  }
+
+  @override
+  Future<void> openAccessibilitySettings() async {
+    await _methodChannel.invokeMethod<Object?>('openAccessibilitySettings');
   }
 }
 

@@ -66,6 +66,15 @@ class SettingsScreen extends StatelessWidget {
                   _AccountMenuItem(Icons.power_outlined, 'التكاملات'),
                 ]),
                 const SizedBox(height: 28),
+                _menuGroup(context, [
+                  _AccountMenuItem(
+                    Icons.accessibility_new_rounded,
+                    'التحكم في الهاتف',
+                    value: 'تفعيل يدوي',
+                    onTap: () => _explainAndOpenAccessibilitySettings(context),
+                  ),
+                ]),
+                const SizedBox(height: 28),
                 _menuGroup(context, const [
                   _AccountMenuItem(Icons.email_outlined, 'البريد الإلكتروني'),
                   _AccountMenuItem(Icons.phone_iphone_outlined, 'الهاتف'),
@@ -356,6 +365,40 @@ class SettingsScreen extends StatelessWidget {
         onTap: onLogout,
       ),
     );
+  }
+
+  Future<void> _explainAndOpenAccessibilitySettings(
+    BuildContext context,
+  ) async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('صلاحية التحكم في الهاتف'),
+        content: const Text(
+          'تسمح هذه الخدمة لـEthos بتنفيذ خطوات واجهة محدودة على هاتفك، مثل فتح تطبيق أو النقر على نص ظاهر. '
+          'لا تُفعّل تلقائياً؛ عليك تشغيلها يدوياً في Android. لا تُرسل الشاشة أو تُستخدم الخدمة لأي خطوة '
+          'حتى يطلب الوكيل موافقتك على خطة محددة. امنحها فقط إذا كنت تثق بهذا الخادم والتطبيق.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('ليس الآن'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('فتح إعدادات Android'),
+          ),
+        ],
+      ),
+    );
+    if (accepted != true || !context.mounted) return;
+    try {
+      await controller.openAccessibilitySettings();
+    } catch (_) {
+      if (context.mounted) {
+        _showMessage(context, 'تعذر فتح إعدادات إمكانية الوصول في Android.');
+      }
+    }
   }
 
   void _showAccountDetails(BuildContext context) {

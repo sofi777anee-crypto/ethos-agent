@@ -191,6 +191,15 @@ TOOLSETS = {
         _core_without("text_to_speech", "clarify", "computer_use", kanban=False),
     ),
     "ethos-cli": _bundle("Full interactive CLI toolset - all default tools plus cronjob management"),
+    "mobile_device": _ts(
+        "On-device Android UI actions routed to the authenticated Ethos mobile chat; exact plan consent is required.",
+        ["mobile_execute_plan"],
+    ),
+    "ethos-mobile": _ts(
+        "Ethos Android app toolset - standard agent tools plus session-bound, user-approved phone actions.",
+        _ETHOS_CORE_TOOLS,
+        includes=["mobile_device"],
+    ),
 
     # Mirrors ethos-cli; `ethos tools` platform config filters it down and
     # _get_platform_tools() drops _DEFAULT_OFF_TOOLSETS unless user-enabled.

@@ -177,6 +177,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('رد مباشر'), findsOneWidget);
 
+    final mobileActionEvent = {
+      'type': 'mobile.action.request',
+      'sessionId': 'active-session-1',
+      'payload': {
+        'action_id': 'mobile-action-1',
+        'steps': [
+          {'action': 'press_back'},
+        ],
+      },
+    };
+    runtime.emit(mobileActionEvent);
+    await tester.pumpAndSettle();
+    expect(runtime.mobilePlanCalls, 1);
+    expect(runtime.mobileActionResponses.single['status'], 'succeeded');
+
+    runtime.emit(mobileActionEvent);
+    await tester.pumpAndSettle();
+    expect(runtime.mobilePlanCalls, 1);
+    expect(runtime.mobileActionResponses, hasLength(2));
+
     runtime.emit({
       'type': 'tool.start',
       'payload': {
@@ -534,6 +554,9 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
   final sentMessages = <String>[];
   final sentAttachments = <String>[];
   final approvalChoices = <String>[];
+  final mobileActionResponses = <Map<String, Object?>>[];
+  int mobilePlanCalls = 0;
+  bool accessibilityEnabled = true;
   int pickerCalls = 0;
 
   @override
@@ -631,6 +654,32 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
     required String answer,
     String? questionId,
   }) async {}
+
+  @override
+  Future<Map<Object?, Object?>> executeMobilePlan(
+    List<Map<String, Object?>> steps,
+  ) async {
+    mobilePlanCalls += 1;
+    return <Object?, Object?>{
+      'status': 'succeeded',
+      'steps_completed': steps.length,
+    };
+  }
+
+  @override
+  Future<void> respondMobileAction({
+    required String sessionId,
+    required String actionId,
+    required Map<String, Object?> result,
+  }) async {
+    mobileActionResponses.add(result);
+  }
+
+  @override
+  Future<bool> isAccessibilityServiceEnabled() async => accessibilityEnabled;
+
+  @override
+  Future<void> openAccessibilitySettings() async {}
 
   void emit(Map<Object?, Object?> event) => _events.add(event);
 }

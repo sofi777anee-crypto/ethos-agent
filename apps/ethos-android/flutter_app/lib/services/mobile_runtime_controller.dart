@@ -77,6 +77,9 @@ class MobileRuntimeController extends ChangeNotifier {
   String? _error;
   PendingChatApproval? _approval;
   PendingChatClarification? _clarification;
+  final Set<String> _mobileActionsInFlight = <String>{};
+  final Map<String, Map<String, Object?>> _mobileActionResults =
+      <String, Map<String, Object?>>{};
   int _chatGeneration = 0;
   bool _disposed = false;
 
@@ -134,6 +137,12 @@ class MobileRuntimeController extends ChangeNotifier {
     plan: plan,
     durationDays: durationDays,
   );
+
+  Future<bool> isAccessibilityServiceEnabled() =>
+      _bridge.isAccessibilityServiceEnabled();
+
+  Future<void> openAccessibilitySettings() =>
+      _bridge.openAccessibilitySettings();
 
   Future<void> loadSessions() async {
     _loadingSessions = true;
@@ -405,6 +414,9 @@ class MobileRuntimeController extends ChangeNotifier {
         );
       case 'clarify.expire':
         _clarification = null;
+      case 'mobile.action.request':
+        unawaited(_handleMobileActionRequest(event, payload));
+        _status = 'تمت الموافقة؛ يجري تنفيذ الخطة على الهاتف…';
       case 'rpc_result':
         if (event['status'] == 'streaming') {
           _typing = true;
@@ -423,6 +435,86 @@ class MobileRuntimeController extends ChangeNotifier {
         _loadingChat = false;
         _typing = false;
         _error = event['message']?.toString() ?? 'تعذر الاتصال بالمحادثة.';
+    }
+    _notify();
+  }
+
+  Future<void> _handleMobileActionRequest(
+    Map<Object?, Object?> event,
+    Map<Object?, Object?> payload,
+  ) async {
+    final actionId = _payloadString(payload, 'action_id');
+    final sessionId = event['sessionId']?.toString();
+    if (actionId == null || sessionId == null || sessionId.isEmpty) return;
+    if (_activeSessionId != sessionId) return;
+
+    final previous = _mobileActionResults[actionId];
+    if (previous != null) {
+      try {
+        await _bridge.respondMobileAction(
+          sessionId: sessionId,
+          actionId: actionId,
+          result: previous,
+        );
+      } catch (_) {
+        // Replaying a completed request must never execute its effects a second time.
+      }
+      return;
+    }
+    if (!_mobileActionsInFlight.add(actionId)) return;
+
+    Map<String, Object?> response;
+    try {
+      final rawSteps = payload['steps'];
+      if (rawSteps is! List || rawSteps.isEmpty || rawSteps.length > 8) {
+        throw StateError('خطة إجراءات الهاتف غير صالحة.');
+      }
+      final steps = rawSteps.whereType<Map>().map((raw) {
+        return raw.map<String, Object?>((key, value) =>
+            MapEntry<String, Object?>(key.toString(), value));
+      }).toList(growable: false);
+      if (steps.length != rawSteps.length) {
+        throw StateError('تحتوي الخطة على إجراء غير صالح.');
+      }
+      final result = await _bridge.executeMobilePlan(steps);
+      response = result.map<String, Object?>(
+        (key, value) => MapEntry<String, Object?>(key.toString(), value),
+      );
+      if (!const {'succeeded', 'failed', 'cancelled'}.contains(
+        response['status'],
+      )) {
+        response = <String, Object?>{
+          'status': 'failed',
+          'steps_completed': 0,
+          'error': 'لم يُرجع الهاتف حالة تنفيذ معروفة.',
+        };
+      }
+    } catch (error) {
+      final message = error.toString().replaceFirst('Exception: ', '');
+      response = <String, Object?>{
+        'status': 'failed',
+        'steps_completed': 0,
+        'error': message.length > 240 ? message.substring(0, 240) : message,
+      };
+    }
+
+    _mobileActionResults[actionId] = response;
+    if (_mobileActionResults.length > 32) {
+      _mobileActionResults.remove(_mobileActionResults.keys.first);
+    }
+    _mobileActionsInFlight.remove(actionId);
+    try {
+      await _bridge.respondMobileAction(
+        sessionId: sessionId,
+        actionId: actionId,
+        result: response,
+      );
+      _status = response['status'] == 'succeeded'
+          ? 'اكتملت إجراءات الهاتف.'
+          : 'توقفت إجراءات الهاتف؛ أُرسلت النتيجة للوكيل.';
+    } catch (_) {
+      _status = 'نُفذت الخطة محلياً لكن تعذر إرسال نتيجتها إلى المحادثة.';
+      _error = _status;
     }
     _notify();
   }

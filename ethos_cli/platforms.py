@@ -13,6 +13,7 @@ class PlatformInfo(NamedTuple):
 # Ordered so that TUI menus are deterministic.
 PLATFORMS: OrderedDict[str, PlatformInfo] = OrderedDict([
     ("cli",            PlatformInfo(label="🖥️  CLI",            default_toolset="ethos-cli")),
+    ("mobile",         PlatformInfo(label="📱 Ethos Android",   default_toolset="ethos-mobile")),
     ("telegram",       PlatformInfo(label="📱 Telegram",        default_toolset="ethos-telegram")),
     ("discord",        PlatformInfo(label="💬 Discord",         default_toolset="ethos-discord")),
     ("slack",          PlatformInfo(label="💼 Slack",           default_toolset="ethos-slack")),
