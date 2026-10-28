@@ -42,6 +42,21 @@ def test_mobile_tool_is_registered_only_in_mobile_toolset():
     assert "mobile_execute_plan" not in resolve_toolset("ethos-cli", include_registry=False)
 
 
+def test_mobile_gateway_surface_adds_phone_actions_only_for_mobile():
+    from tui_gateway.server import _gui_surface_toolsets
+
+    assert "mobile_device" in _gui_surface_toolsets("mobile")
+    assert "mobile_device" not in _gui_surface_toolsets("cli")
+    assert "mobile_device" not in _gui_surface_toolsets("desktop")
+
+
+def test_mobile_action_tool_is_not_deferred_when_mobile_surface_is_enabled():
+    import tools.mobile_action_tool  # noqa: F401
+    from tools.tool_search import is_deferrable_tool_name
+
+    assert not is_deferrable_tool_name("mobile_execute_plan")
+
+
 def test_mobile_tool_denial_never_dispatches_to_phone(monkeypatch):
     import tools.mobile_action_tool as tool
 

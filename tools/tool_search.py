@@ -115,9 +115,9 @@ def _core_tool_names() -> frozenset[str]:
         return frozenset()
 
 
-# Session-gated GUI toolsets: off ``_ETHOS_CORE_TOOLS`` so non-GUI clients never pay
-# their schema; once enabled they stay direct unless the deferral list names them.
-_DIRECT_SURFACE_TOOLSETS = frozenset({"desktop_ui", "project"})
+# Session-gated GUI/mobile surface toolsets: off ``_ETHOS_CORE_TOOLS`` so unrelated
+# clients never pay their schema; once enabled they stay direct unless explicitly deferred.
+_DIRECT_SURFACE_TOOLSETS = frozenset({"desktop_ui", "project", "mobile_device"})
 
 # Event-triggered core tools deferred BY DEFAULT (a catalog stub suffices); the ``defer``
 # config replaces this wholesale ([] = everything eager). POST-rename names. ``clarify``

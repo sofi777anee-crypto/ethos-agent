@@ -103,7 +103,7 @@ def test_manus_wire_mode_routes_send_message_to_prompt_submit() -> None:
         "message": "hello Ethos",
         "session_id": "s1",
         "text": "hello Ethos",
-        "surface": "dashboard",
+        "surface": "mobile",
     }
 
 

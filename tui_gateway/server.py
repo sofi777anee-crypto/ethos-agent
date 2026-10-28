@@ -1757,10 +1757,15 @@ def _load_tool_progress_mode() -> str:
 
 
 def _gui_surface_toolsets(platform: str) -> set[str]:
-    """Toolsets that exist because of the CLIENT (both off ``_ETHOS_CORE_TOOLS``; this is the one gate).
-    ``platform`` is the SESSION's source, never a process env var: the desktop may drive a URL/cloud
-    backend where ``ETHOS_DESKTOP`` is unset (AGENTS.md surface rule)."""
-    return {"project", "desktop_ui"} if platform == "desktop" else {"project"}
+    """Toolsets that exist because of the client surface (outside ``_ETHOS_CORE_TOOLS``).
+    ``platform`` is the SESSION's source, never a process env var: desktop and mobile clients may drive a
+    URL/cloud backend where ``ETHOS_DESKTOP`` is unset (AGENTS.md surface rule)."""
+    toolsets = {"project"}
+    if platform == "desktop":
+        toolsets.add("desktop_ui")
+    elif platform == "mobile":
+        toolsets.add("mobile_device")
+    return toolsets
 
 
 def _tui_notice(text: str) -> None:

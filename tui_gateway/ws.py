@@ -289,7 +289,7 @@ def _adapt_inbound_request(req: dict, wire_mode: str | None) -> dict:
             if params.get(key) is not None:
                 params["text"] = params[key]
                 break
-    params.setdefault("surface", "dashboard")
+    params.setdefault("surface", "mobile")
     return {**req, "method": "prompt.submit", "params": params}
 
 
