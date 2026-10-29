@@ -89,6 +89,7 @@ abstract interface class MobileRuntimeBridge {
   });
   Future<void> openChat({String? sessionId});
   Future<void> closeChat();
+  Future<void> openExternalUrl(String url);
   Future<MobileUploadedAttachment?> pickAndUploadAttachment();
   Future<void> sendMessage(
     String sessionId,
@@ -251,6 +252,14 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
   }
 
   @override
+  Future<void> openExternalUrl(String url) async {
+    await _methodChannel.invokeMethod<Object?>(
+      'openExternalUrl',
+      <String, Object?>{'url': url},
+    );
+  }
+
+  @override
   Future<MobileUploadedAttachment?> pickAndUploadAttachment() async {
     final response = await _methodChannel.invokeMapMethod<Object?, Object?>(
       'pickAndUploadAttachment',
@@ -350,7 +359,9 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
 
   @override
   Future<bool> isAccessibilityServiceEnabled() async {
-    return await _methodChannel.invokeMethod<bool>('isAccessibilityServiceEnabled') ??
+    return await _methodChannel.invokeMethod<bool>(
+          'isAccessibilityServiceEnabled',
+        ) ??
         false;
   }
 

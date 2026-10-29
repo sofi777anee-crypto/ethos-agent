@@ -10,6 +10,7 @@ import 'services/mobile_auth_bridge.dart';
 import 'services/mobile_runtime_bridge.dart';
 import 'services/mobile_runtime_controller.dart';
 import 'theme/app_theme.dart';
+import 'widgets/ethos_startup_screen.dart';
 
 class EthosMobileApp extends StatefulWidget {
   const EthosMobileApp({this.authBridge, this.runtimeBridge, super.key});
@@ -27,6 +28,7 @@ class _EthosMobileAppState extends State<EthosMobileApp>
   late final AuthController _authController;
   MobileRuntimeController? _runtimeController;
   String? _lastShownError;
+  bool _authBootComplete = false;
 
   @override
   void initState() {
@@ -47,6 +49,7 @@ class _EthosMobileAppState extends State<EthosMobileApp>
 
   void _onAuthChanged() {
     if (!mounted) return;
+    if (!_authController.busy) _authBootComplete = true;
     _syncRuntimeController();
     setState(() {});
     final error = _authController.snapshot.error;
@@ -98,7 +101,9 @@ class _EthosMobileAppState extends State<EthosMobileApp>
         textDirection: TextDirection.rtl,
         child: child ?? const SizedBox.shrink(),
       ),
-      home: auth.signedIn
+      home: !_authBootComplete
+          ? const EthosStartupScreen()
+          : auth.signedIn
           ? HomeShell(
               runtimeController: _runtimeController!,
               onLogout: _authController.signOut,

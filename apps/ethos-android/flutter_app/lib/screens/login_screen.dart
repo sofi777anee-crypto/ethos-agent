@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../widgets/ethos_brand_mark.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
@@ -60,21 +61,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Align(
-                    child: Container(
-                      width: 76,
-                      height: 76,
-                      decoration: BoxDecoration(
-                        color: EthosColors.accentStrong,
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: const Icon(
-                        Icons.auto_awesome_rounded,
-                        color: Colors.white,
-                        size: 36,
-                      ),
-                    ),
-                  ),
+                  const Align(child: EthosBrandMark(width: 112)),
                   const SizedBox(height: 28),
                   Text(
                     'مرحباً بك في Ethos',

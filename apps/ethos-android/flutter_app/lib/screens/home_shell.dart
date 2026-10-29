@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/mobile_runtime_controller.dart';
-import '../theme/app_theme.dart';
+import '../widgets/ethos_brand_mark.dart';
 import 'chat_screen.dart';
 import 'explore_screen.dart';
 import 'sessions_screen.dart';
@@ -89,19 +89,7 @@ class _HomeShellState extends State<HomeShell> {
                   padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
                   child: Row(
                     children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: EthosColors.accentStrong,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.auto_awesome_rounded,
-                          color: Colors.white,
-                          size: 20,
-                        ),
-                      ),
+                      const EthosBrandMark(width: 40),
                       const SizedBox(width: 12),
                       Text(
                         'Ethos',
@@ -141,19 +129,7 @@ class _HomeShellState extends State<HomeShell> {
             : AppBar(
                 title: Row(
                   children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: EthosColors.accentStrong,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        Icons.auto_awesome_rounded,
-                        color: Colors.white,
-                        size: 18,
-                      ),
-                    ),
+                    const EthosBrandMark(width: 34),
                     const SizedBox(width: 10),
                     const Text('Ethos'),
                     const Spacer(),

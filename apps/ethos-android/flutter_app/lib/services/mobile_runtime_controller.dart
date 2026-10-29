@@ -144,6 +144,8 @@ class MobileRuntimeController extends ChangeNotifier {
   Future<void> openAccessibilitySettings() =>
       _bridge.openAccessibilitySettings();
 
+  Future<void> openExternalUrl(String url) => _bridge.openExternalUrl(url);
+
   Future<void> loadSessions() async {
     _loadingSessions = true;
     _notify();
@@ -469,10 +471,14 @@ class MobileRuntimeController extends ChangeNotifier {
       if (rawSteps is! List || rawSteps.isEmpty || rawSteps.length > 8) {
         throw StateError('خطة إجراءات الهاتف غير صالحة.');
       }
-      final steps = rawSteps.whereType<Map>().map((raw) {
-        return raw.map<String, Object?>((key, value) =>
-            MapEntry<String, Object?>(key.toString(), value));
-      }).toList(growable: false);
+      final steps = rawSteps
+          .whereType<Map>()
+          .map((raw) {
+            return raw.map<String, Object?>(
+              (key, value) => MapEntry<String, Object?>(key.toString(), value),
+            );
+          })
+          .toList(growable: false);
       if (steps.length != rawSteps.length) {
         throw StateError('تحتوي الخطة على إجراء غير صالح.');
       }
@@ -480,9 +486,11 @@ class MobileRuntimeController extends ChangeNotifier {
       response = result.map<String, Object?>(
         (key, value) => MapEntry<String, Object?>(key.toString(), value),
       );
-      if (!const {'succeeded', 'failed', 'cancelled'}.contains(
-        response['status'],
-      )) {
+      if (!const {
+        'succeeded',
+        'failed',
+        'cancelled',
+      }.contains(response['status'])) {
         response = <String, Object?>{
           'status': 'failed',
           'steps_completed': 0,

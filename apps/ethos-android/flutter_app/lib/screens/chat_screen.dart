@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../services/mobile_runtime_controller.dart';
 import 'subscription_sheet.dart';
 import '../theme/app_theme.dart';
+import '../widgets/linked_message_text.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({required this.controller, super.key});
@@ -492,6 +493,10 @@ class _ChatScreenState extends State<ChatScreen> {
             }
             final message = state.messages[index];
             final color = message.fromUser ? _chatInk : Colors.white;
+            final messageStyle = TextStyle(
+              height: 1.5,
+              color: message.fromUser ? Colors.white : _chatInk,
+            );
             return Align(
               alignment: message.fromUser
                   ? Alignment.centerRight
@@ -510,13 +515,13 @@ class _ChatScreenState extends State<ChatScreen> {
                       ? null
                       : Border.all(color: _chatBorder),
                 ),
-                child: SelectableText(
-                  message.text,
-                  style: TextStyle(
-                    height: 1.5,
-                    color: message.fromUser ? Colors.white : _chatInk,
-                  ),
-                ),
+                child: message.fromUser
+                    ? SelectableText(message.text, style: messageStyle)
+                    : LinkedMessageText(
+                        text: message.text,
+                        style: messageStyle,
+                        onOpenUrl: _openMessageUrl,
+                      ),
               ),
             );
           },
@@ -543,6 +548,17 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
       ],
     );
+  }
+
+  Future<void> _openMessageUrl(String url) async {
+    try {
+      await widget.controller.openExternalUrl(url);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر فتح الرابط في المتصفح.')),
+      );
+    }
   }
 
   void _scheduleConversationScroll(MobileRuntimeController state) {

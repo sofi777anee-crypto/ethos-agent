@@ -550,6 +550,7 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
   int subscriptionGrants = 0;
   bool closed = false;
   String? openedSession;
+  String? openedExternalUrl;
   int openChatCalls = 0;
   final sentMessages = <String>[];
   final sentAttachments = <String>[];
@@ -615,6 +616,11 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
   @override
   Future<void> closeChat() async {
     closed = true;
+  }
+
+  @override
+  Future<void> openExternalUrl(String url) async {
+    openedExternalUrl = url;
   }
 
   @override

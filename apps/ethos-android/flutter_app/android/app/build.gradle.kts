@@ -4,18 +4,15 @@ plugins {
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Android plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
-
 android {
     // Keep the generated Kotlin namespace so MainActivity resolves correctly.
     namespace = "com.ethos.ethos_mobile"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
     defaultConfig {
         applicationId = "com.ethos.mobile"
         minSdk = 26
@@ -23,7 +20,6 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
-
     buildTypes {
         release {
             proguardFiles(
@@ -35,17 +31,16 @@ android {
         }
     }
 }
-
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
-
 flutter {
     source = "../.."
 }
-
 dependencies {
+    implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.core:core-splashscreen:1.0.1")
     implementation(project(":ethos-bridge"))
 }

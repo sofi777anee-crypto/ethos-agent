@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.ethos.mobile.bridge.AndroidAuthStateStore
 import com.ethos.mobile.bridge.AndroidTokenStore
 import com.ethos.mobile.bridge.EthosChatListener
@@ -99,6 +101,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         intent?.data?.let(::handleOAuthCallback)
     }
@@ -207,6 +210,7 @@ class MainActivity : FlutterActivity() {
                 result.success(null)
             }
             "sendMessage" -> sendChatMessage(call, result)
+            "openExternalUrl" -> openExternalUrl(call, result)
             "pickAndUploadAttachment" -> pickAndUploadAttachment(result)
             "respondApproval" -> respondApproval(call, result)
             "respondClarify" -> respondClarify(call, result)
@@ -781,11 +785,59 @@ class MainActivity : FlutterActivity() {
                     .apply()
             }
             val authorizeUrl = EthosAuthClient(serverUrl).authorizationUrl(pkce = pkce)
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authorizeUrl)))
+            launchBrowser(Uri.parse(authorizeUrl))
             result.success(mapOf("pending" to true, "serverUrl" to serverUrl))
         } catch (_: Exception) {
             synchronized(authLock) { authStateStore.clearPending() }
             result.error("login_start_failed", "تعذر بدء تسجيل الدخول.", null)
+        }
+    }
+
+    private fun openExternalUrl(call: MethodCall, result: MethodChannel.Result) {
+        val rawUrl = call.argument<String>("url")?.trim()
+        val uri = rawUrl?.takeIf(String::isNotEmpty)?.let {
+            runCatching { Uri.parse(it) }.getOrNull()
+        }
+        if (uri == null || !isSafeHttpUri(uri)) {
+            result.error("invalid_url", "يفتح Ethos روابط HTTP أو HTTPS فقط.", null)
+            return
+        }
+        try {
+            launchBrowser(uri)
+            result.success(true)
+        } catch (_: Exception) {
+            result.error("browser_unavailable", "تعذر فتح الرابط في المتصفح.", null)
+        }
+    }
+
+    private fun isSafeHttpUri(uri: Uri): Boolean {
+        val scheme = uri.scheme?.lowercase()
+        return (scheme == "http" || scheme == "https") &&
+            !uri.host.isNullOrBlank() &&
+            uri.encodedUserInfo.isNullOrEmpty()
+    }
+
+    private fun launchBrowser(uri: Uri) {
+        val screenHeight = resources.displayMetrics.heightPixels
+        val minimumHeight = (480 * resources.displayMetrics.density).toInt()
+        val initialHeight = (screenHeight * 0.88f).toInt()
+            .coerceAtLeast(minimumHeight)
+            .coerceAtMost(screenHeight)
+        val customTab = CustomTabsIntent.Builder()
+            .setToolbarColor(getColor(R.color.ethos_browser_toolbar))
+            .setShowTitle(false)
+            .setUrlBarHidingEnabled(false)
+            .setInitialActivityHeightPx(
+                initialHeight,
+                CustomTabsIntent.ACTIVITY_HEIGHT_ADJUSTABLE,
+            )
+            .setStartAnimations(this, R.anim.custom_tab_enter, R.anim.custom_tab_stay)
+            .setExitAnimations(this, R.anim.custom_tab_stay, R.anim.custom_tab_exit)
+            .build()
+        try {
+            customTab.launchUrl(this, uri)
+        } catch (_: android.content.ActivityNotFoundException) {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
         }
     }
 
