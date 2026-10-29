@@ -491,6 +491,51 @@ async def test_dashboard_cron_mutations_notify_selected_profile_provider(
 
 
 @pytest.mark.asyncio
+async def test_list_cron_runs_aggregates_recent_runs_with_profile_and_job_names(
+    isolated_profiles,
+):
+    from datetime import datetime, timezone
+
+    created = []
+    for profile in ("default", "worker_alpha"):
+        job = _web_server_cron._call_cron_for_profile(
+            profile,
+            "create_job",
+            prompt=f"run for {profile}",
+            schedule="every 1h",
+            name=f"mobile-{profile}",
+        )
+        db = _rt_cron._open_session_db_for_profile(profile, read_only=False)
+        try:
+            run_time = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+            session_id = f"cron_{job['id']}_{run_time}"
+            db.create_session(session_id=session_id, source="cron")
+            db.append_message(session_id, role="user", content=f"run for {profile}")
+            db.append_message(session_id, role="assistant", content="completed")
+            db.end_session(session_id, "completed")
+            created.append((profile, job, session_id))
+        finally:
+            db.close()
+
+    deleted_profile, deleted_job, _deleted_session_id = created[0]
+    _web_server_cron._call_cron_for_profile(
+        deleted_profile, "remove_job", deleted_job["id"]
+    )
+
+    result = await _rt_cron.list_cron_runs(profile="all", limit=50)
+
+    assert result["limit"] == 50
+    assert {run["id"] for run in result["runs"]} == {
+        session_id for _profile, _job, session_id in created
+    }
+    assert {(run["profile"], run["job_name"]) for run in result["runs"]} == {
+        (profile, job["id"] if job is deleted_job else job["name"])
+        for profile, job, _session_id in created
+    }
+    assert all(run["preview"] for run in result["runs"])
+
+
+@pytest.mark.asyncio
 async def test_blueprint_instantiation_notifies_selected_profile_provider(
     isolated_profiles,
     monkeypatch,

@@ -6,6 +6,7 @@ import '../services/mobile_runtime_controller.dart';
 import '../theme/app_theme.dart';
 import 'chat_screen.dart';
 import 'explore_screen.dart';
+import 'scheduled_tasks_screen.dart';
 import 'sessions_screen.dart';
 import 'settings_screen.dart';
 import 'tasks_screen.dart';
@@ -37,6 +38,7 @@ class _HomeShellState extends State<HomeShell> {
   static const _tasksIndex = 1;
   static const _sessionsIndex = 2;
   static const _settingsIndex = 4;
+  static const _scheduledTasksIndex = 5;
 
   int _index = _tasksIndex;
   int _previousIndex = _tasksIndex;
@@ -69,11 +71,16 @@ class _HomeShellState extends State<HomeShell> {
       SettingsScreen(
         onLogout: widget.onLogout,
         onClose: _closeAccount,
+        onOpenScheduledTasks: _openScheduledTasks,
         controller: widget.runtimeController,
         serverUrl: widget.serverUrl,
         userId: widget.userId,
         displayName: widget.displayName,
         email: widget.email,
+      ),
+      ScheduledTasksScreen(
+        controller: widget.runtimeController,
+        onBack: _closeScheduledTasks,
       ),
     ];
 
@@ -136,7 +143,8 @@ class _HomeShellState extends State<HomeShell> {
         appBar:
             _index == _agentIndex ||
                 _index == _tasksIndex ||
-                _index == _settingsIndex
+                _index == _settingsIndex ||
+                _index == _scheduledTasksIndex
             ? null
             : AppBar(
                 title: Row(
@@ -167,7 +175,10 @@ class _HomeShellState extends State<HomeShell> {
         body: SafeArea(
           child: IndexedStack(index: _index, children: pages),
         ),
-        bottomNavigationBar: _index < _sessionsIndex || _index == _settingsIndex
+        bottomNavigationBar:
+            _index < _sessionsIndex ||
+                _index == _settingsIndex ||
+                _index == _scheduledTasksIndex
             ? null
             : NavigationBar(
                 selectedIndex: _index - _sessionsIndex,
@@ -214,6 +225,15 @@ class _HomeShellState extends State<HomeShell> {
           ? _tasksIndex
           : _previousIndex,
     );
+  }
+
+  void _openScheduledTasks() {
+    unawaited(widget.runtimeController.refreshCronOverview());
+    setState(() => _index = _scheduledTasksIndex);
+  }
+
+  void _closeScheduledTasks() {
+    setState(() => _index = _settingsIndex);
   }
 
   void _startNewTask() {

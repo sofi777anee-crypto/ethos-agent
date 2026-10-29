@@ -7,6 +7,7 @@ class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
     required this.onLogout,
     required this.onClose,
+    required this.onOpenScheduledTasks,
     required this.controller,
     this.serverUrl,
     this.userId,
@@ -17,6 +18,7 @@ class SettingsScreen extends StatelessWidget {
 
   final VoidCallback onLogout;
   final VoidCallback onClose;
+  final VoidCallback onOpenScheduledTasks;
   final MobileRuntimeController controller;
   final String? serverUrl;
   final String? userId;
@@ -52,11 +54,24 @@ class SettingsScreen extends StatelessWidget {
                 const SizedBox(height: 28),
                 _planAndBalanceCard(context, controller),
                 const SizedBox(height: 28),
-                _menuGroup(context, const [
-                  _AccountMenuItem(Icons.schedule_outlined, 'المهام المجدولة'),
-                  _AccountMenuItem(Icons.lightbulb_outline_rounded, 'معرفة'),
-                  _AccountMenuItem(Icons.mail_outline_rounded, 'Mail Ethos'),
-                  _AccountMenuItem(Icons.storage_outlined, 'قواعد البيانات'),
+                _menuGroup(context, [
+                  _AccountMenuItem(
+                    Icons.schedule_outlined,
+                    'المهام المجدولة',
+                    onTap: onOpenScheduledTasks,
+                  ),
+                  const _AccountMenuItem(
+                    Icons.lightbulb_outline_rounded,
+                    'معرفة',
+                  ),
+                  const _AccountMenuItem(
+                    Icons.mail_outline_rounded,
+                    'Mail Ethos',
+                  ),
+                  const _AccountMenuItem(
+                    Icons.storage_outlined,
+                    'قواعد البيانات',
+                  ),
                   _AccountMenuItem(
                     Icons.credit_card_outlined,
                     'مساحة السحابية',

@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 
+import 'mobile_cron_models.dart';
 import 'mobile_subscription_models.dart';
 
 class MobileSession {
@@ -79,6 +80,14 @@ abstract interface class MobileRuntimeBridge {
   Future<List<MobileSession>> listSessions();
   Future<List<MobileChatMessage>> loadHistory(String sessionId);
   Future<MobileSubscriptionOverview> loadSubscriptionOverview();
+  Future<MobileCronOverview> loadCronOverview();
+  Future<void> createCronJob({
+    required String name,
+    required String schedule,
+    required String prompt,
+  });
+  Future<void> setCronJobPaused(String jobId, bool paused);
+  Future<void> deleteCronJob(String jobId);
   Future<MobileSubscriptionAdminAccount> lookupSubscriptionAccount(
     String identifier,
   );
@@ -124,19 +133,24 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
     MethodChannel? methodChannel,
     EventChannel? eventChannel,
     MethodChannel? subscriptionMethodChannel,
+    MethodChannel? cronMethodChannel,
   }) : _methodChannel = methodChannel ?? const MethodChannel(_chatChannel),
        _eventChannel = eventChannel ?? const EventChannel(_chatEventsChannel),
        _subscriptionMethodChannel =
            subscriptionMethodChannel ??
-           const MethodChannel(_subscriptionChannel);
+           const MethodChannel(_subscriptionChannel),
+       _cronMethodChannel =
+           cronMethodChannel ?? const MethodChannel(_cronChannel);
 
   static const _chatChannel = 'com.ethos.mobile/chat';
   static const _chatEventsChannel = 'com.ethos.mobile/chat_events';
   static const _subscriptionChannel = 'com.ethos.mobile/subscription';
+  static const _cronChannel = 'com.ethos.mobile/cron';
 
   final MethodChannel _methodChannel;
   final EventChannel _eventChannel;
   final MethodChannel _subscriptionMethodChannel;
+  final MethodChannel _cronMethodChannel;
 
   @override
   Stream<Map<Object?, Object?>> get chatEvents => _eventChannel
@@ -194,6 +208,48 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
       );
     }
     return MobileSubscriptionOverview.fromChannelMap(response);
+  }
+
+  @override
+  Future<MobileCronOverview> loadCronOverview() async {
+    final response = await _cronMethodChannel.invokeMapMethod<Object?, Object?>(
+      'loadCronOverview',
+    );
+    if (response == null) {
+      throw PlatformException(
+        code: 'cron_response_missing',
+        message: 'لم يُرجع الخادم بيانات المهام المجدولة.',
+      );
+    }
+    return MobileCronOverview.fromChannelMap(response);
+  }
+
+  @override
+  Future<void> createCronJob({
+    required String name,
+    required String schedule,
+    required String prompt,
+  }) async {
+    await _cronMethodChannel.invokeMapMethod<Object?, Object?>(
+      'createCronJob',
+      <String, Object?>{'name': name, 'schedule': schedule, 'prompt': prompt},
+    );
+  }
+
+  @override
+  Future<void> setCronJobPaused(String jobId, bool paused) async {
+    await _cronMethodChannel.invokeMapMethod<Object?, Object?>(
+      'setCronJobPaused',
+      <String, Object?>{'jobId': jobId, 'paused': paused},
+    );
+  }
+
+  @override
+  Future<void> deleteCronJob(String jobId) async {
+    await _cronMethodChannel.invokeMapMethod<Object?, Object?>(
+      'deleteCronJob',
+      <String, Object?>{'jobId': jobId},
+    );
   }
 
   @override
@@ -350,7 +406,9 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
 
   @override
   Future<bool> isAccessibilityServiceEnabled() async {
-    return await _methodChannel.invokeMethod<bool>('isAccessibilityServiceEnabled') ??
+    return await _methodChannel.invokeMethod<bool>(
+          'isAccessibilityServiceEnabled',
+        ) ??
         false;
   }
 

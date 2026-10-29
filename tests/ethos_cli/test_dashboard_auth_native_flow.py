@@ -401,6 +401,8 @@ def test_bearer_authenticates_gated_route_without_cookie(gated_client):
         json={"code": code, "code_verifier": verifier},
     ).json()
     at = tokens["access_token"]
+    gated_client.cookies.clear()
+    assert not gated_client.cookies
 
     # /api/auth/me is gated; a cookieless request with the bearer must pass
     # and identify the user.
@@ -410,6 +412,50 @@ def test_bearer_authenticates_gated_route_without_cookie(gated_client):
     )
     assert r.status_code == 200, r.text
     assert r.json()["user_id"] == "stub-user-1"
+
+
+def test_mobile_bearer_can_manage_cron_jobs_and_read_execution_history(gated_client):
+    verifier, challenge = _make_pkce()
+    code, _state = _walk_mobile_login(gated_client, challenge=challenge)
+    tokens = gated_client.post(
+        "/auth/mobile/token",
+        json={"code": code, "code_verifier": verifier},
+    ).json()
+    headers = {"Authorization": f"Bearer {tokens['access_token']}"}
+    gated_client.cookies.clear()
+    assert not gated_client.cookies
+
+    created = gated_client.post(
+        "/api/cron/jobs",
+        headers=headers,
+        json={
+            "name": "mobile-auth-regression",
+            "schedule": "every 1h",
+            "prompt": "Create a scheduled task without running it.",
+        },
+    )
+    assert created.status_code == 200, created.text
+    job = created.json()
+    job_id = job["id"]
+    assert job["owner_subject_id"] == "stub-user-1"
+
+    jobs = gated_client.get("/api/cron/jobs?profile=all", headers=headers)
+    assert jobs.status_code == 200, jobs.text
+    assert any(item["id"] == job_id for item in jobs.json())
+
+    history = gated_client.get("/api/cron/runs?profile=all&limit=50", headers=headers)
+    assert history.status_code == 200, history.text
+    assert history.json()["runs"] == []
+
+    paused = gated_client.post(f"/api/cron/jobs/{job_id}/pause", headers=headers)
+    assert paused.status_code == 200, paused.text
+    assert paused.json()["enabled"] is False
+    resumed = gated_client.post(f"/api/cron/jobs/{job_id}/resume", headers=headers)
+    assert resumed.status_code == 200, resumed.text
+    assert resumed.json()["enabled"] is True
+    deleted = gated_client.delete(f"/api/cron/jobs/{job_id}", headers=headers)
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json()["ok"] is True
 
 
 def test_compat_terminal_ticket_accepts_mobile_bearer(gated_client):

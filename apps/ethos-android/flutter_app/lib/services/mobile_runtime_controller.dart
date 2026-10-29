@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'mobile_cron_models.dart';
 import 'mobile_runtime_bridge.dart';
 import 'mobile_subscription_models.dart';
 
@@ -108,6 +109,48 @@ class MobileRuntimeController extends ChangeNotifier {
   MobileSubscriptionOverview? get subscriptionOverview => _subscriptionOverview;
   bool get loadingSubscription => _loadingSubscription;
   String? get subscriptionError => _subscriptionError;
+
+  MobileCronOverview _cronOverview = const MobileCronOverview();
+  bool _loadingCronOverview = false;
+  String? _cronError;
+
+  MobileCronOverview get cronOverview => _cronOverview;
+  bool get loadingCronOverview => _loadingCronOverview;
+  String? get cronError => _cronError;
+
+  Future<void> refreshCronOverview() async {
+    if (_loadingCronOverview || _disposed) return;
+    _loadingCronOverview = true;
+    _cronError = null;
+    _notify();
+    try {
+      _cronOverview = await _bridge.loadCronOverview();
+    } catch (_) {
+      _cronError = 'تعذر تحميل المهام المجدولة؛ تحقق من اتصال الخادم.';
+    } finally {
+      _loadingCronOverview = false;
+      _notify();
+    }
+  }
+
+  Future<void> createCronJob({
+    required String name,
+    required String schedule,
+    required String prompt,
+  }) async {
+    await _bridge.createCronJob(name: name, schedule: schedule, prompt: prompt);
+    await refreshCronOverview();
+  }
+
+  Future<void> setCronJobPaused(String jobId, bool paused) async {
+    await _bridge.setCronJobPaused(jobId, paused);
+    await refreshCronOverview();
+  }
+
+  Future<void> deleteCronJob(String jobId) async {
+    await _bridge.deleteCronJob(jobId);
+    await refreshCronOverview();
+  }
 
   Future<void> refreshSubscription() async {
     if (_loadingSubscription || _disposed) return;
@@ -469,10 +512,14 @@ class MobileRuntimeController extends ChangeNotifier {
       if (rawSteps is! List || rawSteps.isEmpty || rawSteps.length > 8) {
         throw StateError('خطة إجراءات الهاتف غير صالحة.');
       }
-      final steps = rawSteps.whereType<Map>().map((raw) {
-        return raw.map<String, Object?>((key, value) =>
-            MapEntry<String, Object?>(key.toString(), value));
-      }).toList(growable: false);
+      final steps = rawSteps
+          .whereType<Map>()
+          .map((raw) {
+            return raw.map<String, Object?>(
+              (key, value) => MapEntry<String, Object?>(key.toString(), value),
+            );
+          })
+          .toList(growable: false);
       if (steps.length != rawSteps.length) {
         throw StateError('تحتوي الخطة على إجراء غير صالح.');
       }
@@ -480,9 +527,11 @@ class MobileRuntimeController extends ChangeNotifier {
       response = result.map<String, Object?>(
         (key, value) => MapEntry<String, Object?>(key.toString(), value),
       );
-      if (!const {'succeeded', 'failed', 'cancelled'}.contains(
-        response['status'],
-      )) {
+      if (!const {
+        'succeeded',
+        'failed',
+        'cancelled',
+      }.contains(response['status'])) {
         response = <String, Object?>{
           'status': 'failed',
           'steps_completed': 0,
