@@ -101,8 +101,16 @@ class MobileChatController(
             update { it.copy(connected = false, typing = false, status = "انقطع الاتصال") }
         }
 
-        override fun onFailure(error: Throwable) {
-            update { it.copy(connected = false, typing = false, loadingSession = false, error = error.message ?: "تعذر الاتصال") }
+        override fun onFailure(error: Throwable, responseCode: Int?) {
+            val diagnostic = responseCode?.let { "HTTP $it" } ?: error.javaClass.simpleName
+            update {
+                it.copy(
+                    connected = false,
+                    typing = false,
+                    loadingSession = false,
+                    error = "تعذر الاتصال بخادم المحادثة ($diagnostic).",
+                )
+            }
         }
         })
     }

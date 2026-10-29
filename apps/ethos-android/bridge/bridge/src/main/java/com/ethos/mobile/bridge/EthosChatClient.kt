@@ -38,7 +38,17 @@ interface EthosChatListener {
     fun onRpcResult(id: String, result: JSONObject) {}
     fun onRpcError(id: String?, code: Int, message: String) {}
     fun onClosed(code: Int, reason: String) {}
-    fun onFailure(error: Throwable) {}
+    fun onFailure(error: Throwable, responseCode: Int? = null) {}
+}
+
+internal fun mobileChatWebSocketUrl(baseUrl: String): String {
+    val normalized = baseUrl.trim().trimEnd('/')
+    val websocketBase = when {
+        normalized.startsWith("https://", ignoreCase = true) -> "wss://${normalized.substring(8)}"
+        normalized.startsWith("http://", ignoreCase = true) -> "ws://${normalized.substring(7)}"
+        else -> throw IllegalArgumentException("Server URL must start with http:// or https://")
+    }
+    return "$websocketBase/api/chat/events"
 }
 
 /** WebSocket client for /api/chat/events. Owns no tokens; the host app supplies them. */
@@ -50,7 +60,7 @@ class EthosChatSocket(
         .pingInterval(20, TimeUnit.SECONDS)
         .build(),
 ) {
-    private val wsUrl = baseUrl.trimEnd('/').replaceFirst("^http", "ws") + "/api/chat/events"
+    private val wsUrl = mobileChatWebSocketUrl(baseUrl)
     private val request = Request.Builder()
         .url(wsUrl)
         .header("Authorization", "Bearer $bearerToken")
@@ -72,7 +82,7 @@ class EthosChatSocket(
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            listener.onFailure(t)
+            listener.onFailure(t, response?.code)
         }
     })
 

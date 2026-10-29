@@ -464,8 +464,21 @@ class MainActivity : FlutterActivity() {
                         emitChatEvent(generation, mapOf("type" to "closed", "code" to code))
                     }
 
-                    override fun onFailure(error: Throwable) {
-                        emitChatEvent(generation, mapOf("type" to "error", "message" to "تعذر الاتصال بخادم المحادثة."))
+                    override fun onFailure(error: Throwable, responseCode: Int?) {
+                        val diagnostic = when {
+                            responseCode != null -> "HTTP $responseCode"
+                            error is java.net.UnknownHostException -> "تعذر العثور على الخادم؛ تحقق من العنوان والإنترنت"
+                            error is javax.net.ssl.SSLException -> "فشل اتصال HTTPS الآمن"
+                            error is java.net.SocketTimeoutException -> "انتهت مهلة الاتصال"
+                            else -> "خطأ ${error.javaClass.simpleName.take(40)}"
+                        }
+                        emitChatEvent(
+                            generation,
+                            mapOf(
+                                "type" to "error",
+                                "message" to "تعذر الاتصال بخادم المحادثة: $diagnostic.",
+                            ),
+                        )
                     }
                 },
             )
