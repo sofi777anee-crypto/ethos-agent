@@ -136,6 +136,10 @@ void main() {
   testWidgets('sessions can be opened and chat responses stream into the UI', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(393, 873);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final auth = _FakeAuthBridge(
       initial: const AuthSnapshot(
         signedIn: true,
@@ -232,6 +236,7 @@ void main() {
         'summary': 'عثر على مصادر موثوقة للموضوع',
       },
     });
+    runtime.emit({'type': 'sessionNewMessage', 'text': 'الرد النهائي'});
     runtime.emit({
       'type': 'approval.request',
       'payload': {
@@ -241,9 +246,13 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(find.text('خطوات التنفيذ'), findsOneWidget);
-    expect(find.byKey(const Key('execution-steps-toggle')), findsOneWidget);
+    expect(
+      find.byKey(const Key('execution-steps-toggle-turn-1')),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('execution-step-icon-tool-1')), findsOneWidget);
     expect(find.text('عثر على مصادر موثوقة للموضوع'), findsOneWidget);
+    expect(find.text('الرد النهائي'), findsOneWidget);
     expect(find.text('جار البحث عن مصادر موثوقة…'), findsNothing);
     expect(find.text('خطوة تنفيذ 6'), findsOneWidget);
     final absentDescription = tester.widget<Text>(
@@ -252,8 +261,18 @@ void main() {
         matching: find.byType(Text),
       ),
     );
-    expect(absentDescription.data, isEmpty);
+    expect(absentDescription.data, 'web search');
     expect(find.text('يبحث عن المعلومات…'), findsNothing);
+    final userRect = tester.getRect(find.byKey(const Key('chat-message-1')));
+    final stepsHeaderRect = tester.getRect(
+      find.byKey(const Key('execution-steps-toggle-turn-1')),
+    );
+    final lastStepRect = tester.getRect(
+      find.byKey(const Key('execution-step-tool-7')),
+    );
+    final replyRect = tester.getRect(find.byKey(const Key('chat-message-2')));
+    expect(userRect.bottom, lessThan(stepsHeaderRect.top));
+    expect(lastStepRect.bottom, lessThan(replyRect.top));
     final compactedTitle = tester.widget<Text>(
       find.descendant(
         of: find.byKey(const Key('execution-step-tool-2')),
@@ -262,12 +281,16 @@ void main() {
     );
     expect(compactedTitle.data!.runes.length, lessThanOrEqualTo(100));
     expect(compactedTitle.data, endsWith('…'));
-    await tester.ensureVisible(find.byKey(const Key('execution-steps-toggle')));
-    await tester.tap(find.byKey(const Key('execution-steps-toggle')));
+    await tester.ensureVisible(
+      find.byKey(const Key('execution-steps-toggle-turn-1')),
+    );
+    await tester.tap(find.byKey(const Key('execution-steps-toggle-turn-1')));
     await tester.pumpAndSettle();
-    expect(find.text('عثر على مصادر موثوقة للموضوع'), findsNothing);
-    await tester.ensureVisible(find.byKey(const Key('execution-steps-toggle')));
-    await tester.tap(find.byKey(const Key('execution-steps-toggle')));
+    expect(find.text('عثر על مصادر موثوقة للموضوع'), findsNothing);
+    await tester.ensureVisible(
+      find.byKey(const Key('execution-steps-toggle-turn-1')),
+    );
+    await tester.tap(find.byKey(const Key('execution-steps-toggle-turn-1')));
     await tester.pumpAndSettle();
     expect(find.text('عثر على مصادر موثوقة للموضوع'), findsOneWidget);
     expect(find.text('موافقتك مطلوبة'), findsOneWidget);

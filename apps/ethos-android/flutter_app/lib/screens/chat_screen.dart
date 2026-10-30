@@ -1,10 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/mobile_chat_models.dart';
 import '../services/mobile_runtime_controller.dart';
 import 'subscription_sheet.dart';
 import '../theme/app_theme.dart';
 import '../widgets/linked_message_text.dart';
+
+class _ChatTimelineEntry {
+  const _ChatTimelineEntry.message(this.message, this.messageIndex)
+    : steps = null,
+      stepsKey = null;
+
+  const _ChatTimelineEntry.steps(this.steps, this.stepsKey)
+    : message = null,
+      messageIndex = null;
+
+  final MobileChatMessage? message;
+  final int? messageIndex;
+  final List<ChatToolProgress>? steps;
+  final String? stepsKey;
+}
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({required this.controller, super.key});
@@ -479,25 +495,37 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _messageList(MobileRuntimeController state) {
-    final hasExecutionSteps = state.tools.isNotEmpty;
+    final timeline = <_ChatTimelineEntry>[];
+    for (var index = 0; index < state.messages.length; index++) {
+      final message = state.messages[index];
+      timeline.add(_ChatTimelineEntry.message(message, index));
+      if (message.fromUser && message.executionSteps.isNotEmpty) {
+        timeline.add(
+          _ChatTimelineEntry.steps(message.executionSteps, 'turn-$index'),
+        );
+      }
+    }
     return Stack(
       children: [
         ListView.builder(
           key: const PageStorageKey('ethos-chat-messages'),
           controller: _messageScrollController,
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
-          itemCount: state.messages.length + (hasExecutionSteps ? 1 : 0),
+          itemCount: timeline.length,
           itemBuilder: (context, index) {
-            if (index == state.messages.length) {
-              return _toolProgress(state.tools);
+            final entry = timeline[index];
+            final steps = entry.steps;
+            if (steps != null) {
+              return _toolProgress(steps, groupKey: entry.stepsKey!);
             }
-            final message = state.messages[index];
+            final message = entry.message!;
             final color = message.fromUser ? _chatInk : Colors.white;
             final messageStyle = TextStyle(
               height: 1.5,
               color: message.fromUser ? Colors.white : _chatInk,
             );
             return Align(
+              key: Key('chat-message-${entry.messageIndex}'),
               alignment: message.fromUser
                   ? Alignment.centerRight
                   : Alignment.centerLeft,
@@ -568,6 +596,17 @@ class _ChatScreenState extends State<ChatScreen> {
           message.text.length,
           message.streaming,
           message.fromUser,
+          Object.hashAll(
+            message.executionSteps.map(
+              (tool) => Object.hash(
+                tool.id,
+                tool.running,
+                tool.failed,
+                tool.summary,
+                tool.detail,
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -612,7 +651,10 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  Widget _toolProgress(List<ChatToolProgress> tools) {
+  Widget _toolProgress(
+    List<ChatToolProgress> tools, {
+    required String groupKey,
+  }) {
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(6, 18, 6, 12),
       child: Column(
@@ -621,7 +663,7 @@ class _ChatScreenState extends State<ChatScreen> {
           Material(
             color: Colors.transparent,
             child: InkWell(
-              key: const Key('execution-steps-toggle'),
+              key: Key('execution-steps-toggle-$groupKey'),
               borderRadius: BorderRadius.circular(10),
               onTap: () => setState(
                 () => _executionStepsExpanded = !_executionStepsExpanded,
@@ -723,8 +765,13 @@ class _ChatScreenState extends State<ChatScreen> {
         ? preferred
         : secondary.isNotEmpty
         ? secondary
-        : '';
+        : _toolDisplayName(tool.name);
     return _compactExecutionTitle(title);
+  }
+
+  String _toolDisplayName(String rawName) {
+    final shortName = rawName.split('.').last.replaceAll('_', ' ').trim();
+    return shortName.isEmpty ? 'خطوة تنفيذ' : shortName;
   }
 
   String _compactExecutionTitle(String value) {

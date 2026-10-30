@@ -1,7 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 
 import 'mobile_cron_models.dart';
+import 'mobile_chat_models.dart';
 import 'mobile_subscription_models.dart';
+
+export 'mobile_chat_models.dart';
 
 class MobileSession {
   const MobileSession({
@@ -41,18 +46,6 @@ class MobileSession {
       active: map['is_active'] == true || map['active'] == true,
     );
   }
-}
-
-class MobileChatMessage {
-  const MobileChatMessage({
-    required this.fromUser,
-    required this.text,
-    this.streaming = false,
-  });
-
-  final bool fromUser;
-  final String text;
-  final bool streaming;
 }
 
 class MobileUploadedAttachment {
@@ -179,23 +172,80 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
     );
     final rows = response?['messages'];
     if (rows is! List) return const [];
-    return rows
-        .whereType<Map>()
-        .map((row) {
-          final message = Map<Object?, Object?>.from(row);
-          final text = (message['content'] ?? message['text'] ?? '')
-              .toString()
-              .trim();
-          final role = (message['role'] ?? message['sender'] ?? '')
-              .toString()
-              .toLowerCase();
-          return MobileChatMessage(
-            fromUser: role == 'user' || role == 'human',
-            text: text,
-          );
-        })
-        .where((message) => message.text.isNotEmpty)
-        .toList(growable: false);
+    final messages = <MobileChatMessage>[];
+    final lastUserIndexes = <int>[];
+    final toolOwners = <String, int>{};
+    final resultRows = <Map<Object?, Object?>>[];
+
+    for (final row in rows.whereType<Map>()) {
+      final message = Map<Object?, Object?>.from(row);
+      final role = (message['role'] ?? message['sender'] ?? '')
+          .toString()
+          .toLowerCase();
+      if (role == 'tool') {
+        resultRows.add(message);
+        continue;
+      }
+
+      final isUser = role == 'user' || role == 'human';
+      final calls = _readToolCalls(message['tool_calls']);
+      if (!isUser && calls.isNotEmpty) {
+        final owner = lastUserIndexes.isEmpty ? null : lastUserIndexes.last;
+        if (owner != null) {
+          for (final call in calls) {
+            final id = _firstString(call, const ['id', 'tool_call_id']);
+            final name = _safeToolName(call);
+            if (id == null) continue;
+            final label = _displayToolName(name);
+            toolOwners[id] = owner;
+            final previous = messages[owner];
+            messages[owner] = previous.copyWith(
+              executionSteps: [
+                ...previous.executionSteps,
+                ChatToolProgress(
+                  id: id,
+                  name: name,
+                  detail: label,
+                  summary: 'قيد التنفيذ: $label',
+                  running: true,
+                ),
+              ],
+            );
+          }
+        }
+      }
+
+      final text = (message['content'] ?? message['text'] ?? '')
+          .toString()
+          .trim();
+      if (text.isEmpty) continue;
+      messages.add(MobileChatMessage(fromUser: isUser, text: text));
+      if (isUser) lastUserIndexes.add(messages.length - 1);
+    }
+
+    for (final result in resultRows) {
+      final id = _firstString(result, const ['tool_call_id', 'toolCallId']);
+      final owner = id == null ? null : toolOwners[id];
+      if (id == null || owner == null) continue;
+      final isError = _toolResultFailed(result);
+      final prior = messages[owner];
+      messages[owner] = prior.copyWith(
+        executionSteps: prior.executionSteps
+            .map(
+              (step) => step.id == id
+                  ? step.copyWith(
+                      summary: isError
+                          ? 'تعذرت: ${step.detail}'
+                          : 'اكتملت: ${step.detail}',
+                      running: false,
+                      failed: isError,
+                    )
+                  : step,
+            )
+            .toList(growable: false),
+      );
+    }
+    return messages;
   }
 
   @override
@@ -448,6 +498,92 @@ String? _firstString(Map<Object?, Object?> map, List<String> keys) {
     if (value != null && value.isNotEmpty && value != 'null') return value;
   }
   return null;
+}
+
+List<Map<Object?, Object?>> _readToolCalls(Object? raw) {
+  Object? value = raw;
+  if (value is String) {
+    try {
+      value = jsonDecode(value);
+    } on FormatException {
+      return const [];
+    }
+  }
+  if (value is! List) return const [];
+  return value
+      .whereType<Map>()
+      .map((call) => Map<Object?, Object?>.from(call))
+      .toList(growable: false);
+}
+
+String _safeToolName(Map<Object?, Object?> call) {
+  final function = call['function'];
+  final functionMap = function is Map
+      ? Map<Object?, Object?>.from(function)
+      : const <Object?, Object?>{};
+  final rawName =
+      _firstString(call, const ['name', 'tool_name']) ??
+      _firstString(functionMap, const ['name']);
+  if (rawName == null) return 'أداة';
+  final safeName = rawName.replaceAll(RegExp(r'[^\w.-]'), '');
+  if (safeName.isEmpty) return 'أداة';
+  return safeName.length > 48 ? safeName.substring(0, 48) : safeName;
+}
+
+String _displayToolName(String name) {
+  final shortName = name.split('.').last.toLowerCase();
+  if (shortName.contains('mobile_execute_plan')) return 'تنفيذ إجراءات الهاتف';
+  if (shortName.contains('search')) return 'البحث عن معلومات';
+  if (shortName.contains('browser') || shortName == 'fetch') {
+    return 'فتح صفحة ويب';
+  }
+  if (shortName.contains('read')) return 'قراءة محتوى';
+  if (shortName.contains('write') || shortName.contains('edit')) {
+    return 'تعديل محتوى';
+  }
+  if (shortName.contains('exec') || shortName.contains('shell')) {
+    return 'تنفيذ أداة';
+  }
+  return shortName.replaceAll('_', ' ');
+}
+
+bool _toolResultFailed(Map<Object?, Object?> result) {
+  if (result['is_error'] == true || result['isError'] == true) return true;
+  final status = (result['status'] ?? result['state'] ?? '')
+      .toString()
+      .toLowerCase();
+  if (const {'error', 'failed', 'failure'}.contains(status)) return true;
+  final content = result['content'];
+  if (content is Map) {
+    final map = Map<Object?, Object?>.from(content);
+    if (map['is_error'] == true || map['isError'] == true) return true;
+    final nestedStatus = (map['status'] ?? map['state'] ?? '')
+        .toString()
+        .toLowerCase();
+    return const {'error', 'failed', 'failure'}.contains(nestedStatus);
+  }
+  if (content is String) {
+    final normalized = content.trimLeft().toLowerCase();
+    if (normalized.startsWith('error:') ||
+        normalized.startsWith('failed:') ||
+        normalized.startsWith('failure:')) {
+      return true;
+    }
+    try {
+      final decoded = jsonDecode(content);
+      if (decoded is Map) {
+        final map = Map<Object?, Object?>.from(decoded);
+        if (map['is_error'] == true || map['isError'] == true) return true;
+        final nestedStatus = (map['status'] ?? map['state'] ?? '')
+            .toString()
+            .toLowerCase();
+        return const {'error', 'failed', 'failure'}.contains(nestedStatus);
+      }
+    } on FormatException {
+      return false;
+    }
+  }
+  return false;
 }
 
 int? _readInt(Map<Object?, Object?> map, String key) {

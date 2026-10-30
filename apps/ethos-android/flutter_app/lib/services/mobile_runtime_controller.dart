@@ -32,24 +32,6 @@ class PendingChatClarification {
   final String? questionId;
 }
 
-class ChatToolProgress {
-  const ChatToolProgress({
-    required this.id,
-    required this.name,
-    required this.detail,
-    required this.running,
-    this.failed = false,
-    this.summary,
-  });
-
-  final String id;
-  final String name;
-  final String detail;
-  final String? summary;
-  final bool running;
-  final bool failed;
-}
-
 class MobileRuntimeController extends ChangeNotifier {
   MobileRuntimeController({MobileRuntimeBridge? bridge})
     : _bridge = bridge ?? MethodChannelMobileRuntimeBridge() {
@@ -64,10 +46,10 @@ class MobileRuntimeController extends ChangeNotifier {
 
   List<MobileSession> _sessions = const [];
   List<MobileChatMessage> _messages = const [];
-  List<ChatToolProgress> _tools = const [];
   List<MobileUploadedAttachment> _attachments = const [];
   String? _activeSessionId;
   String? _storedSessionId;
+  int? _activeTurnUserMessageIndex;
   bool _loadingSessions = false;
   bool _loadingChat = false;
   bool _connected = false;
@@ -86,7 +68,9 @@ class MobileRuntimeController extends ChangeNotifier {
 
   List<MobileSession> get sessions => _sessions;
   List<MobileChatMessage> get messages => _messages;
-  List<ChatToolProgress> get tools => _tools;
+  List<ChatToolProgress> get tools => _messages
+      .expand((message) => message.executionSteps)
+      .toList(growable: false);
   List<MobileUploadedAttachment> get attachments => _attachments;
   String? get activeSessionId => _activeSessionId;
   bool get hasResumableSession =>
@@ -208,7 +192,7 @@ class MobileRuntimeController extends ChangeNotifier {
     _activeSessionId = null;
     _storedSessionId = sessionId;
     _messages = const [];
-    _tools = const [];
+    _activeTurnUserMessageIndex = null;
     _approval = null;
     _clarification = null;
     _connected = false;
@@ -242,6 +226,9 @@ class MobileRuntimeController extends ChangeNotifier {
         return;
       }
       _messages = history;
+      _activeTurnUserMessageIndex = history.isNotEmpty && history.last.fromUser
+          ? history.length - 1
+          : null;
       _notify();
     } catch (_) {
       // Live resume can still work if history is unavailable.
@@ -301,10 +288,12 @@ class MobileRuntimeController extends ChangeNotifier {
 
     _busy = true;
     _error = null;
+    final userMessageIndex = _messages.length;
     _messages = [
       ..._messages,
       MobileChatMessage(fromUser: true, text: visibleText),
     ];
+    _activeTurnUserMessageIndex = userMessageIndex;
     _typing = true;
     _status = 'جار إرسال الرسالة…';
     _notify();
@@ -316,6 +305,7 @@ class MobileRuntimeController extends ChangeNotifier {
       _messages = _messages.length > 1
           ? _messages.sublist(0, _messages.length - 1)
           : const [];
+      _activeTurnUserMessageIndex = null;
       _typing = false;
       _error = 'تعذر إرسال الرسالة؛ تحقق من الاتصال.';
     } finally {
@@ -392,7 +382,7 @@ class MobileRuntimeController extends ChangeNotifier {
         _activeSessionId = null;
         _storedSessionId = null;
         _messages = const [];
-        _tools = const [];
+        _activeTurnUserMessageIndex = null;
         _loadingChat = true;
         _status = 'تعذر استعادة الجلسة؛ جار بدء محادثة جديدة…';
         _error = null;
@@ -406,10 +396,8 @@ class MobileRuntimeController extends ChangeNotifier {
       case 'statusUpdate':
         _status = text;
       case 'tool.start':
-        final id =
-            _payloadString(payload, 'tool_id') ?? 'tool-${_tools.length}';
-        _tools = [
-          ..._tools.where((tool) => tool.id != id),
+        final id = _payloadString(payload, 'tool_id') ?? 'tool-${tools.length}';
+        _upsertToolStep(
           ChatToolProgress(
             id: id,
             name: _payloadString(payload, 'name') ?? 'أداة الوكيل',
@@ -419,25 +407,18 @@ class MobileRuntimeController extends ChangeNotifier {
                 '',
             running: true,
           ),
-        ];
+        );
       case 'tool.complete':
         final id = _payloadString(payload, 'tool_id');
-        _tools = _tools
-            .map(
-              (tool) => tool.id == id
-                  ? ChatToolProgress(
-                      id: tool.id,
-                      name: tool.name,
-                      detail: tool.detail,
-                      summary:
-                          _payloadString(payload, 'summary') ??
-                          (text.isNotEmpty ? text : null),
-                      running: false,
-                      failed: payload['failed'] == true,
-                    )
-                  : tool,
-            )
-            .toList(growable: false);
+        if (id != null) {
+          _completeToolStep(
+            id,
+            summary:
+                _payloadString(payload, 'summary') ??
+                (text.isNotEmpty ? text : null),
+            failed: payload['failed'] == true,
+          );
+        }
       case 'approval.request':
         _approval = PendingChatApproval(
           requestId: _payloadString(payload, 'request_id') ?? '',
@@ -578,6 +559,7 @@ class MobileRuntimeController extends ChangeNotifier {
         fromUser: false,
         text: last.text + delta,
         streaming: true,
+        executionSteps: last.executionSteps,
       );
     } else {
       messages.add(
@@ -597,10 +579,62 @@ class MobileRuntimeController extends ChangeNotifier {
     }
     messages.add(MobileChatMessage(fromUser: false, text: finalText));
     _messages = messages;
+    _activeTurnUserMessageIndex = null;
     _typing = false;
     _status = '';
     unawaited(loadSessions());
     unawaited(refreshSubscription());
+  }
+
+  int? _toolOwnerIndex() {
+    final active = _activeTurnUserMessageIndex;
+    if (active != null &&
+        active >= 0 &&
+        active < _messages.length &&
+        _messages[active].fromUser) {
+      return active;
+    }
+    if (_messages.isNotEmpty && _messages.last.fromUser) {
+      return _messages.length - 1;
+    }
+    return null;
+  }
+
+  void _upsertToolStep(ChatToolProgress step) {
+    final owner = _toolOwnerIndex();
+    if (owner == null) return;
+    final message = _messages[owner];
+    final steps = [...message.executionSteps];
+    final index = steps.indexWhere((item) => item.id == step.id);
+    if (index < 0) {
+      steps.add(step);
+    } else {
+      steps[index] = step;
+    }
+    final messages = [..._messages];
+    messages[owner] = message.copyWith(executionSteps: steps);
+    _messages = messages;
+  }
+
+  void _completeToolStep(
+    String id, {
+    required String? summary,
+    required bool failed,
+  }) {
+    final owner = _toolOwnerIndex();
+    if (owner == null) return;
+    final message = _messages[owner];
+    final steps = [...message.executionSteps];
+    final index = steps.indexWhere((item) => item.id == id);
+    if (index < 0) return;
+    steps[index] = steps[index].copyWith(
+      summary: summary,
+      running: false,
+      failed: failed,
+    );
+    final messages = [..._messages];
+    messages[owner] = message.copyWith(executionSteps: steps);
+    _messages = messages;
   }
 
   String? _payloadString(Map<Object?, Object?> payload, String key) {
