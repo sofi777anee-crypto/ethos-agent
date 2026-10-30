@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:ethos_mobile/app.dart';
 import 'package:ethos_mobile/services/mobile_auth_bridge.dart';
+import 'package:ethos_mobile/services/mobile_cron_models.dart';
 import 'package:ethos_mobile/services/mobile_runtime_bridge.dart';
 import 'package:ethos_mobile/services/mobile_subscription_models.dart';
 import 'package:flutter/material.dart';
@@ -364,6 +365,166 @@ void main() {
     expect(runtime.closed, isTrue);
   });
 
+  testWidgets(
+    'scheduled tasks show both tabs and create/manage real schedule payloads',
+    (tester) async {
+      tester.view.physicalSize = const Size(393, 873);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final auth = _FakeAuthBridge(
+        initial: const AuthSnapshot(
+          signedIn: true,
+          serverUrl: 'https://ethos.example',
+          userId: 'user-123',
+        ),
+      );
+      final runtime = _FakeRuntimeBridge(sessions: []);
+      await tester.pumpWidget(
+        EthosMobileApp(authBridge: auth, runtimeBridge: runtime),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('tasks-account-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('المهام المجدولة'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('scheduled-page-title')), findsOneWidget);
+      expect(find.byKey(const Key('scheduled-tab-runs')), findsOneWidget);
+      expect(find.byKey(const Key('scheduled-tab-jobs')), findsOneWidget);
+      expect(find.text('لا توجد عمليات تشغيل بعد'), findsOneWidget);
+      expect(find.byKey(const Key('scheduled-create-button')), findsOneWidget);
+      expect(runtime.cronLoads, greaterThan(0));
+
+      await tester.tap(find.byKey(const Key('scheduled-tab-jobs')));
+      await tester.pumpAndSettle();
+      expect(find.text('لا توجد مهام مجدولة بعد'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('scheduled-create-button')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('cron-name-field')),
+        'ملخص الصباح',
+      );
+      await tester.enterText(
+        find.byKey(const Key('cron-schedule-field')),
+        'every day at 9am',
+      );
+      await tester.enterText(
+        find.byKey(const Key('cron-prompt-field')),
+        'أرسل ملخصاً موجزاً للأخبار.',
+      );
+      await tester.ensureVisible(find.byKey(const Key('cron-create-submit')));
+      await tester.tap(find.byKey(const Key('cron-create-submit')));
+      await tester.pumpAndSettle();
+
+      expect(runtime.cronCreates, 1);
+      expect(runtime.lastCronName, 'ملخص الصباح');
+      expect(runtime.lastCronSchedule, 'every day at 9am');
+      expect(runtime.lastCronPrompt, 'أرسل ملخصاً موجزاً للأخبار.');
+      expect(find.byKey(const Key('scheduled-job-job-1')), findsOneWidget);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('scheduled-job-job-1')),
+          matching: find.byType(PopupMenuButton<String>),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إيقاف مؤقت'));
+      await tester.pumpAndSettle();
+      expect(runtime.cronPauseCalls, contains(('job-1', true)));
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('scheduled-job-job-1')),
+          matching: find.byType(PopupMenuButton<String>),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('حذف الجدولة'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'حذف'));
+      await tester.pumpAndSettle();
+      expect(runtime.cronDeletes, contains('job-1'));
+      expect(find.byKey(const Key('scheduled-job-job-1')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('scheduled-tab-runs')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('scheduled-run-cron_job-1_001')),
+        findsOneWidget,
+      );
+      expect(find.text('ملخص الصباح'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'scheduled task load errors remain visible when another tab has cached data',
+    (tester) async {
+      tester.view.physicalSize = const Size(393, 873);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final auth = _FakeAuthBridge(
+        initial: const AuthSnapshot(
+          signedIn: true,
+          serverUrl: 'https://ethos.example',
+          userId: 'user-123',
+        ),
+      );
+      final runtime = _FakeRuntimeBridge(sessions: [])
+        ..cronOverview = const MobileCronOverview(
+          jobs: [
+            MobileCronJob(
+              id: 'cached-job',
+              name: 'مهمة محفوظة',
+              schedule: 'every 1h',
+              prompt: 'أرسل الملخص',
+              enabled: true,
+            ),
+          ],
+        );
+      await tester.pumpWidget(
+        EthosMobileApp(authBridge: auth, runtimeBridge: runtime),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('tasks-account-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('المهام المجدولة'));
+      await tester.pumpAndSettle();
+      expect(find.text('لا توجد عمليات تشغيل بعد'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('scheduled-tab-jobs')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('scheduled-job-cached-job')), findsOneWidget);
+
+      runtime.failCronLoads = true;
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('scheduled-job-cached-job')),
+          matching: find.byType(PopupMenuButton<String>),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إيقاف مؤقت'));
+      await tester.pumpAndSettle();
+      expect(runtime.cronPauseCalls, contains(('cached-job', true)));
+
+      await tester.tap(find.byKey(const Key('scheduled-tab-runs')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('تعذر تحميل المهام المجدولة؛ تحقق من اتصال الخادم.'),
+        findsOneWidget,
+      );
+      expect(find.text('إعادة المحاولة'), findsOneWidget);
+    },
+  );
+
   testWidgets('admin subscription grants require confirmation', (tester) async {
     tester.view.physicalSize = const Size(393, 873);
     tester.view.devicePixelRatio = 1;
@@ -545,9 +706,18 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
       StreamController<Map<Object?, Object?>>.broadcast();
   List<MobileSession> sessions;
   MobileSubscriptionOverview subscription = _defaultSubscription;
+  MobileCronOverview cronOverview = const MobileCronOverview();
   int subscriptionLoads = 0;
   int subscriptionLookups = 0;
   int subscriptionGrants = 0;
+  int cronLoads = 0;
+  bool failCronLoads = false;
+  int cronCreates = 0;
+  String? lastCronName;
+  String? lastCronSchedule;
+  String? lastCronPrompt;
+  final cronPauseCalls = <(String, bool)>[];
+  final cronDeletes = <String>[];
   bool closed = false;
   String? openedSession;
   String? openedExternalUrl;
@@ -575,6 +745,74 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
   Future<MobileSubscriptionOverview> loadSubscriptionOverview() async {
     subscriptionLoads += 1;
     return subscription;
+  }
+
+  @override
+  Future<MobileCronOverview> loadCronOverview() async {
+    cronLoads += 1;
+    if (failCronLoads) throw StateError('cron unavailable');
+    return cronOverview;
+  }
+
+  @override
+  Future<void> createCronJob({
+    required String name,
+    required String schedule,
+    required String prompt,
+  }) async {
+    cronCreates += 1;
+    lastCronName = name;
+    lastCronSchedule = schedule;
+    lastCronPrompt = prompt;
+    cronOverview = MobileCronOverview(
+      jobs: [
+        MobileCronJob(
+          id: 'job-1',
+          name: name,
+          schedule: schedule,
+          prompt: prompt,
+          enabled: true,
+        ),
+      ],
+      runs: const [
+        MobileCronRun(
+          id: 'cron_job-1_001',
+          jobId: 'job-1',
+          jobName: 'ملخص الصباح',
+          preview: 'أُرسل الملخص المجدول.',
+          startedAt: 1800000000,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<void> setCronJobPaused(String jobId, bool paused) async {
+    cronPauseCalls.add((jobId, paused));
+    cronOverview = MobileCronOverview(
+      jobs: cronOverview.jobs
+          .map(
+            (job) => MobileCronJob(
+              id: job.id,
+              name: job.name,
+              schedule: job.schedule,
+              prompt: job.prompt,
+              enabled: !paused,
+              state: paused ? 'paused' : 'scheduled',
+            ),
+          )
+          .toList(growable: false),
+      runs: cronOverview.runs,
+    );
+  }
+
+  @override
+  Future<void> deleteCronJob(String jobId) async {
+    cronDeletes.add(jobId);
+    cronOverview = MobileCronOverview(
+      jobs: cronOverview.jobs.where((job) => job.id != jobId).toList(),
+      runs: cronOverview.runs,
+    );
   }
 
   @override

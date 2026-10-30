@@ -88,6 +88,8 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler(::handleChatMethod)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SUBSCRIPTION_CHANNEL)
             .setMethodCallHandler(::handleSubscriptionMethod)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CRON_CHANNEL)
+            .setMethodCallHandler(::handleCronMethod)
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, CHAT_EVENTS_CHANNEL)
             .setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
@@ -303,6 +305,96 @@ class MainActivity : FlutterActivity() {
                             "تعذر الاتصال بخدمة الاشتراك الآمنة.",
                             null,
                         )
+                    } else {
+                        result.error("auth_changed", "تغيّرت جلسة الدخول؛ أعد المحاولة.", null)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleCronMethod(call: MethodCall, result: MethodChannel.Result) {
+        val auth = currentAuth()
+        if (auth == null) {
+            result.error("not_signed_in", "سجّل الدخول أولاً لإدارة المهام المجدولة.", null)
+            return
+        }
+        when (call.method) {
+            "loadCronOverview" -> runCronRequest(auth, result) { client ->
+                client.loadOverview(auth.accessToken)
+            }
+            "createCronJob" -> {
+                val name = call.argument<String>("name")?.trim()
+                val schedule = call.argument<String>("schedule")?.trim()
+                val prompt = call.argument<String>("prompt")?.trim()
+                if (name.isNullOrEmpty() || name.length > 200 || schedule.isNullOrEmpty() ||
+                    prompt.isNullOrEmpty() || prompt.length > 5000
+                ) {
+                    result.error("invalid_cron_job", "أدخل اسماً وتعليمات وموعداً صالحاً للمهمة.", null)
+                    return
+                }
+                runCronRequest(auth, result) { client ->
+                    client.createJob(auth.accessToken, name, schedule, prompt)
+                }
+            }
+            "setCronJobPaused" -> {
+                val jobId = call.argument<String>("jobId")?.trim()
+                val paused = call.argument<Boolean>("paused")
+                if (jobId.isNullOrEmpty() || paused == null) {
+                    result.error("invalid_cron_job", "تعذر تحديد المهمة أو حالتها.", null)
+                    return
+                }
+                runCronRequest(auth, result) { client ->
+                    client.setPaused(auth.accessToken, jobId, paused)
+                }
+            }
+            "deleteCronJob" -> {
+                val jobId = call.argument<String>("jobId")?.trim()
+                if (jobId.isNullOrEmpty()) {
+                    result.error("invalid_cron_job", "تعذر تحديد المهمة المطلوب حذفها.", null)
+                    return
+                }
+                runCronRequest(auth, result) { client ->
+                    client.deleteJob(auth.accessToken, jobId)
+                }
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun runCronRequest(
+        auth: AuthSnapshot,
+        result: MethodChannel.Result,
+        request: (MobileCronClient) -> JSONObject,
+    ) {
+        runtimeExecutor.execute {
+            if (!isAuthCurrent(auth.generation)) {
+                runOnUiThread {
+                    result.error("auth_changed", "تغيّرت جلسة الدخول؛ أعد المحاولة.", null)
+                }
+                return@execute
+            }
+            try {
+                val payload = request(MobileCronClient(auth.serverUrl))
+                runOnUiThread {
+                    if (isAuthCurrent(auth.generation)) result.success(payload.toSafeValue())
+                    else result.error("auth_changed", "تغيّرت جلسة الدخول؛ أعد المحاولة.", null)
+                }
+            } catch (error: MobileCronHttpException) {
+                val (code, message) = when (error.statusCode) {
+                    401 -> "auth_expired" to "انتهت جلسة الدخول؛ سجّل الدخول مجدداً ثم أعد المحاولة."
+                    403 -> "cron_forbidden" to "لا تملك صلاحية إدارة المهام المجدولة على هذا الخادم."
+                    404 -> "cron_job_not_found" to "لم يُعثر على المهمة المطلوبة."
+                    else -> "cron_request_failed" to "تعذر إكمال طلب المهام المجدولة؛ تحقق من الخادم وحاول مجدداً."
+                }
+                runOnUiThread {
+                    if (isAuthCurrent(auth.generation)) result.error(code, message, null)
+                    else result.error("auth_changed", "تغيّرت جلسة الدخول؛ أعد المحاولة.", null)
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (isAuthCurrent(auth.generation)) {
+                        result.error("cron_request_failed", "تعذر الاتصال بخدمة المهام المجدولة الآمنة.", null)
                     } else {
                         result.error("auth_changed", "تغيّرت جلسة الدخول؛ أعد المحاولة.", null)
                     }
@@ -1003,6 +1095,7 @@ class MainActivity : FlutterActivity() {
         const val CHAT_CHANNEL = "com.ethos.mobile/chat"
         const val CHAT_EVENTS_CHANNEL = "com.ethos.mobile/chat_events"
         const val SUBSCRIPTION_CHANNEL = "com.ethos.mobile/subscription"
+        const val CRON_CHANNEL = "com.ethos.mobile/cron"
         const val PREFS = "ethos_mobile_app"
         const val KEY_SERVER = "server_url"
         const val FILE_PICK_REQUEST = 9341

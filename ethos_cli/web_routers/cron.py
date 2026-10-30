@@ -137,6 +137,82 @@ def _list_cron_job_runs_sync(job_id: str, profile: Optional[str] = None, limit: 
         db.close()
 
 
+def _cron_job_id_from_run_session(session_id: str) -> Optional[str]:
+    if not session_id.startswith("cron_"):
+        return None
+    remainder = session_id[len("cron_"):]
+    parts = remainder.rsplit("_", 2)
+    if (len(parts) == 3 and parts[0] and len(parts[1]) == 8 and len(parts[2]) == 6
+            and parts[1].isdigit() and parts[2].isdigit()):
+        return parts[0]
+    # Older test/imported histories may use one numeric timestamp suffix.
+    legacy = remainder.rsplit("_", 1)
+    if len(legacy) == 2 and legacy[0] and legacy[1].isdigit():
+        return legacy[0]
+    return None
+
+
+def _list_cron_runs_sync(profile: str = "all", limit: int = 50):
+    """Recent run sessions across cron jobs in the selected profile scope."""
+    try:
+        limit_n = max(1, min(int(limit), 100))
+    except (TypeError, ValueError):
+        limit_n = 50
+
+    requested = (profile or "all").strip()
+    if requested.lower() == "all":
+        profiles = [
+            str(item.get("name") or "")
+            for item in _cron_profile_dicts()
+            if str(item.get("name") or "")
+        ]
+    else:
+        profiles = [requested]
+
+    runs: List[Dict[str, Any]] = []
+    for profile_name in profiles:
+        try:
+            jobs = _call_cron_for_profile(profile_name, "list_jobs", True)
+            job_names = {
+                str(job.get("id")): str(job.get("name") or job.get("id"))
+                for job in (jobs or [])
+                if job.get("id")
+            }
+            db = _open_session_db_for_profile(profile_name, read_only=True)
+            try:
+                history = db.list_sessions_rich(
+                    source="cron",
+                    limit=limit_n,
+                    include_archived=True,
+                    compact_rows=True,
+                )
+                now = time.time()
+                for run in history:
+                    session_id = str(run.get("id") or "")
+                    job_id = _cron_job_id_from_run_session(session_id)
+                    if not job_id:
+                        continue
+                    row = dict(run)
+                    row["is_active"] = row.get("ended_at") is None and (
+                        now - row.get("last_active", row.get("started_at", 0))
+                    ) < 300
+                    row["archived"] = bool(row.get("archived"))
+                    row["job_id"] = job_id
+                    row["job_name"] = job_names.get(job_id) or row.get("title") or job_id
+                    row["profile"] = profile_name
+                    runs.append(row)
+            finally:
+                db.close()
+        except Exception:
+            _log.exception("Failed to list cron runs for profile %s", profile_name)
+
+    runs.sort(
+        key=lambda row: (row.get("started_at") or row.get("last_active") or 0, row.get("id") or ""),
+        reverse=True,
+    )
+    return {"runs": runs[:limit_n], "limit": limit_n}
+
+
 _EXECUTION_FIELDS = {"prompt", "skill", "skills", "script", "no_agent"}
 
 
@@ -221,6 +297,11 @@ async def get_cron_job(job_id: str, profile: Optional[str] = None):
 @router.get("/api/cron/jobs/{job_id}/runs")
 async def list_cron_job_runs(job_id: str, profile: Optional[str] = None, limit: int = 20):
     return await _run_cron_dashboard_io(_list_cron_job_runs_sync, job_id, profile, limit)
+
+
+@router.get("/api/cron/runs")
+async def list_cron_runs(profile: str = "all", limit: int = 50):
+    return await _run_cron_dashboard_io(_list_cron_runs_sync, profile, limit)
 
 
 @router.post("/api/cron/jobs")
