@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -18,7 +20,7 @@ class _ChatTypingIndicatorState extends State<_ChatTypingIndicator>
     with SingleTickerProviderStateMixin {
   late final AnimationController _animation = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 900),
+    duration: const Duration(milliseconds: 1900),
   )..repeat();
 
   @override
@@ -31,38 +33,128 @@ class _ChatTypingIndicatorState extends State<_ChatTypingIndicator>
   Widget build(BuildContext context) {
     return Align(
       alignment: Alignment.centerLeft,
-      child: Container(
+      child: Semantics(
         key: const Key('chat-typing-indicator'),
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: _ChatScreenState._chatBorder),
-        ),
-        child: AnimatedBuilder(
-          animation: _animation,
-          builder: (context, _) => Row(
-            mainAxisSize: MainAxisSize.min,
-            children: List.generate(3, (index) {
-              final phase = (_animation.value - index * 0.2) % 1.0;
-              final pulse = (1 - (phase - 0.5).abs() * 2).clamp(0.0, 1.0);
-              return Padding(
-                padding: EdgeInsets.only(left: index == 0 ? 0 : 4),
-                child: Opacity(
-                  opacity: 0.35 + pulse * 0.65,
-                  child: const CircleAvatar(
-                    radius: 3,
-                    backgroundColor: _ChatScreenState._chatMuted,
-                  ),
+        label: 'الوكيل يفكر',
+        liveRegion: true,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: _ChatScreenState._chatBorder),
+          ),
+          child: AnimatedBuilder(
+            animation: _animation,
+            builder: (context, _) {
+              final wave = (math.sin(_animation.value * math.pi * 2) + 1) / 2;
+              return SizedBox(
+                width: 28,
+                height: 28,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF397FF4)
+                                .withValues(alpha: 0.16 + wave * 0.12),
+                            blurRadius: 7 + wave * 3,
+                            spreadRadius: 0.5,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Transform.rotate(
+                      angle: _animation.value * math.pi * 2,
+                      child: CustomPaint(
+                        size: const Size(28, 28),
+                        painter: _OrbRingPainter(),
+                      ),
+                    ),
+                    Transform.scale(
+                      scale: 0.97 + wave * 0.03,
+                      child: Container(
+                        width: 20,
+                        height: 20,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: RadialGradient(
+                            center: Alignment(-0.38, -0.48),
+                            radius: 0.95,
+                            colors: [
+                              Color(0xFFEAFBFF),
+                              Color(0xFF8DDEFF),
+                              Color(0xFF438FFF),
+                              Color(0xFF3567DF),
+                            ],
+                            stops: [0, 0.3, 0.72, 1],
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Color(0x44316FEF),
+                              blurRadius: 5,
+                              offset: Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                        child: Align(
+                          alignment: const Alignment(-0.35, -0.42),
+                          child: Container(
+                            width: 5,
+                            height: 3,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               );
-            }),
+            },
           ),
         ),
       ),
     );
   }
+}
+
+class _OrbRingPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+    paint.color = const Color(0x8858BFFF);
+    canvas.drawArc(
+      rect.deflate(1.5),
+      -math.pi * 0.84,
+      math.pi * 0.58,
+      false,
+      paint,
+    );
+    paint.color = const Color(0x4478A7FF);
+    canvas.drawArc(
+      rect.deflate(1.5),
+      math.pi * 0.02,
+      math.pi * 0.42,
+      false,
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _OrbRingPainter oldDelegate) => false;
 }
 
 class _ChatTimelineEntry {
@@ -554,6 +646,12 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _messageList(MobileRuntimeController state) {
+    final assistantHasStartedReply =
+        state.messages.isNotEmpty &&
+        !state.messages.last.fromUser &&
+        state.messages.last.streaming;
+    final showThinkingOrb =
+        state.typing && state.tools.isEmpty && !assistantHasStartedReply;
     final timeline = <_ChatTimelineEntry>[];
     for (var index = 0; index < state.messages.length; index++) {
       final message = state.messages[index];
@@ -570,12 +668,9 @@ class _ChatScreenState extends State<ChatScreen> {
           key: const PageStorageKey('ethos-chat-messages'),
           controller: _messageScrollController,
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
-          itemCount:
-              timeline.length + (state.typing && state.tools.isEmpty ? 1 : 0),
+          itemCount: timeline.length + (showThinkingOrb ? 1 : 0),
           itemBuilder: (context, index) {
-            if (state.typing &&
-                state.tools.isEmpty &&
-                index == timeline.length) {
+            if (showThinkingOrb && index == timeline.length) {
               return const _ChatTypingIndicator();
             }
             final entry = timeline[index];

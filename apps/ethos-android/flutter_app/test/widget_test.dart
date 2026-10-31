@@ -258,6 +258,7 @@ void main() {
     runtime.emit({'type': 'chatDelta', 'text': 'رد مباشر'});
     await tester.pump(const Duration(milliseconds: 120));
     expect(find.text('رد مباشر'), findsOneWidget);
+    expect(find.byKey(const Key('chat-typing-indicator')), findsNothing);
 
     final mobileActionEvent = {
       'type': 'mobile.action.request',
