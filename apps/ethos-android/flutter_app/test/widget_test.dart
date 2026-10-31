@@ -245,8 +245,10 @@ void main() {
     expect(find.text('ملاحظات.txt'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, 'حلل النتائج');
     await tester.tap(find.byTooltip('إرسال الرسالة'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 120));
     expect(runtime.sentMessages, contains('حلل النتائج'));
+    expect(find.byKey(const Key('chat-typing-indicator')), findsOneWidget);
+    expect(find.text('بانتظار تأكيد الخادم…'), findsNothing);
     expect(
       runtime.sentAttachments,
       contains('/home/alice/.ethos-uploads/mobile-file.txt'),
@@ -254,7 +256,7 @@ void main() {
     expect(find.text('ملاحظات.txt'), findsNothing);
 
     runtime.emit({'type': 'chatDelta', 'text': 'رد مباشر'});
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 120));
     expect(find.text('رد مباشر'), findsOneWidget);
 
     final mobileActionEvent = {
@@ -268,12 +270,12 @@ void main() {
       },
     };
     runtime.emit(mobileActionEvent);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 120));
     expect(runtime.mobilePlanCalls, 1);
     expect(runtime.mobileActionResponses.single['status'], 'succeeded');
 
     runtime.emit(mobileActionEvent);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 120));
     expect(runtime.mobilePlanCalls, 1);
     expect(runtime.mobileActionResponses, hasLength(2));
 

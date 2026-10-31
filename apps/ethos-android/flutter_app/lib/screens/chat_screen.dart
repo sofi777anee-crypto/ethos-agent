@@ -7,6 +7,64 @@ import 'subscription_sheet.dart';
 import '../theme/app_theme.dart';
 import '../widgets/linked_message_text.dart';
 
+class _ChatTypingIndicator extends StatefulWidget {
+  const _ChatTypingIndicator();
+
+  @override
+  State<_ChatTypingIndicator> createState() => _ChatTypingIndicatorState();
+}
+
+class _ChatTypingIndicatorState extends State<_ChatTypingIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _animation = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _animation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        key: const Key('chat-typing-indicator'),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: _ChatScreenState._chatBorder),
+        ),
+        child: AnimatedBuilder(
+          animation: _animation,
+          builder: (context, _) => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: List.generate(3, (index) {
+              final phase = (_animation.value - index * 0.2) % 1.0;
+              final pulse = (1 - (phase - 0.5).abs() * 2).clamp(0.0, 1.0);
+              return Padding(
+                padding: EdgeInsets.only(left: index == 0 ? 0 : 4),
+                child: Opacity(
+                  opacity: 0.35 + pulse * 0.65,
+                  child: const CircleAvatar(
+                    radius: 3,
+                    backgroundColor: _ChatScreenState._chatMuted,
+                  ),
+                ),
+              );
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ChatTimelineEntry {
   const _ChatTimelineEntry.message(this.message, this.messageIndex)
     : steps = null,
@@ -114,13 +172,14 @@ class _ChatScreenState extends State<ChatScreen> {
                   _clarificationCard(state.clarification!),
                 if (state.error != null) _errorBanner(state.error!),
                 if (state.tools.isEmpty &&
-                    (state.status.isNotEmpty || state.typing))
+                    !state.typing &&
+                    state.status.isNotEmpty)
                   Align(
                     alignment: Alignment.centerRight,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(18, 4, 18, 6),
                       child: Text(
-                        state.status.isEmpty ? 'الوكيل يفكر…' : state.status,
+                        state.status,
                         style: const TextStyle(color: _chatMuted, fontSize: 12),
                       ),
                     ),
@@ -511,8 +570,14 @@ class _ChatScreenState extends State<ChatScreen> {
           key: const PageStorageKey('ethos-chat-messages'),
           controller: _messageScrollController,
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
-          itemCount: timeline.length,
+          itemCount:
+              timeline.length + (state.typing && state.tools.isEmpty ? 1 : 0),
           itemBuilder: (context, index) {
+            if (state.typing &&
+                state.tools.isEmpty &&
+                index == timeline.length) {
+              return const _ChatTypingIndicator();
+            }
             final entry = timeline[index];
             final steps = entry.steps;
             if (steps != null) {
@@ -544,23 +609,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       : Border.all(color: _chatBorder),
                 ),
                 child: message.fromUser
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SelectableText(message.text, style: messageStyle),
-                          if (message.pendingDelivery) ...[
-                            const SizedBox(height: 4),
-                            const Text(
-                              'بانتظار تأكيد الخادم…',
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ],
-                      )
+                    ? SelectableText(message.text, style: messageStyle)
                     : LinkedMessageText(
                         text: message.text,
                         style: messageStyle,
