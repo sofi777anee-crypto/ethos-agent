@@ -93,7 +93,7 @@ abstract interface class MobileRuntimeBridge {
   Future<void> closeChat();
   Future<void> openExternalUrl(String url);
   Future<MobileUploadedAttachment?> pickAndUploadAttachment();
-  Future<void> sendMessage(
+  Future<String> sendMessage(
     String sessionId,
     String message, {
     List<MobileUploadedAttachment> attachments = const [],
@@ -179,6 +179,7 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
 
     for (final row in rows.whereType<Map>()) {
       final message = Map<Object?, Object?>.from(row);
+      if (message['display_kind']?.toString() == 'hidden') continue;
       final role = (message['role'] ?? message['sender'] ?? '')
           .toString()
           .toLowerCase();
@@ -188,6 +189,7 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
       }
 
       final isUser = role == 'user' || role == 'human';
+      if (!isUser && role != 'assistant') continue;
       final calls = _readToolCalls(message['tool_calls']);
       if (!isUser && calls.isNotEmpty) {
         final owner = lastUserIndexes.isEmpty ? null : lastUserIndexes.last;
@@ -215,9 +217,7 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
         }
       }
 
-      final text = (message['content'] ?? message['text'] ?? '')
-          .toString()
-          .trim();
+      final text = _displayMessageContent(message).trim();
       if (text.isEmpty) continue;
       messages.add(MobileChatMessage(fromUser: isUser, text: text));
       if (isUser) lastUserIndexes.add(messages.length - 1);
@@ -382,16 +382,28 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
   }
 
   @override
-  Future<void> sendMessage(
+  Future<String> sendMessage(
     String sessionId,
     String message, {
     List<MobileUploadedAttachment> attachments = const [],
   }) async {
-    await _methodChannel.invokeMethod<Object?>('sendMessage', <String, Object?>{
-      'sessionId': sessionId,
-      'message': message,
-      'attachments': attachments.map((attachment) => attachment.path).toList(),
-    });
+    final requestId = await _methodChannel.invokeMethod<String>(
+      'sendMessage',
+      <String, Object?>{
+        'sessionId': sessionId,
+        'message': message,
+        'attachments': attachments
+            .map((attachment) => attachment.path)
+            .toList(),
+      },
+    );
+    if (requestId == null || requestId.isEmpty) {
+      throw PlatformException(
+        code: 'send_request_id_missing',
+        message: 'لم يُرجع الهاتف معرّف طلب الإرسال.',
+      );
+    }
+    return requestId;
   }
 
   @override
@@ -498,6 +510,33 @@ String? _firstString(Map<Object?, Object?> map, List<String> keys) {
     if (value != null && value.isNotEmpty && value != 'null') return value;
   }
   return null;
+}
+
+String _displayMessageContent(Map<Object?, Object?> message) {
+  final content =
+      (message['display_content'] ??
+              message['content'] ??
+              message['text'] ??
+              '')
+          .toString();
+  const attachmentHeader = 'المرفقات المرفوعة والمتاحة للفحص:';
+  final headerIndex = content.indexOf(attachmentHeader);
+  if (headerIndex < 0) return content;
+
+  final visibleText = content.substring(0, headerIndex).trimRight();
+  final names = content
+      .substring(headerIndex + attachmentHeader.length)
+      .split('\n')
+      .map((line) => line.trim().replaceFirst(RegExp(r'^[-*]\s*'), ''))
+      .where((line) => line.isNotEmpty)
+      .map((path) => path.replaceAll('\\', '/').split('/').last.trim())
+      .where((name) => name.isNotEmpty && name != '.' && name != '..')
+      .toList(growable: false);
+  if (names.isEmpty) return visibleText;
+  if (visibleText == 'يرجى فحص الملف المرفق.') {
+    return 'يرجى فحص الملف المرفق: ${names.join('، ')}';
+  }
+  return '$visibleText\n\nالمرفقات: ${names.join('، ')}';
 }
 
 List<Map<Object?, Object?>> _readToolCalls(Object? raw) {

@@ -38,25 +38,33 @@ class MobileChatMessage {
   const MobileChatMessage({
     required this.fromUser,
     required this.text,
+    this.localId,
     this.streaming = false,
+    this.pendingDelivery = false,
     this.executionSteps = const [],
   });
 
   final bool fromUser;
   final String text;
+  final String? localId;
   final bool streaming;
+  final bool pendingDelivery;
   final List<ChatToolProgress> executionSteps;
 
   MobileChatMessage copyWith({
     bool? fromUser,
     String? text,
+    String? localId,
     bool? streaming,
+    bool? pendingDelivery,
     List<ChatToolProgress>? executionSteps,
   }) {
     return MobileChatMessage(
       fromUser: fromUser ?? this.fromUser,
       text: text ?? this.text,
+      localId: localId ?? this.localId,
       streaming: streaming ?? this.streaming,
+      pendingDelivery: pendingDelivery ?? this.pendingDelivery,
       executionSteps: executionSteps ?? this.executionSteps,
     );
   }

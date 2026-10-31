@@ -544,7 +544,23 @@ class _ChatScreenState extends State<ChatScreen> {
                       : Border.all(color: _chatBorder),
                 ),
                 child: message.fromUser
-                    ? SelectableText(message.text, style: messageStyle)
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SelectableText(message.text, style: messageStyle),
+                          if (message.pendingDelivery) ...[
+                            const SizedBox(height: 4),
+                            const Text(
+                              'بانتظار تأكيد الخادم…',
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ],
+                      )
                     : LinkedMessageText(
                         text: message.text,
                         style: messageStyle,
@@ -596,6 +612,7 @@ class _ChatScreenState extends State<ChatScreen> {
           message.text.length,
           message.streaming,
           message.fromUser,
+          message.pendingDelivery,
           Object.hashAll(
             message.executionSteps.map(
               (tool) => Object.hash(

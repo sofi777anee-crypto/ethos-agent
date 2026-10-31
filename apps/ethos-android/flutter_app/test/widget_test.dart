@@ -4,11 +4,86 @@ import 'package:ethos_mobile/app.dart';
 import 'package:ethos_mobile/services/mobile_auth_bridge.dart';
 import 'package:ethos_mobile/services/mobile_cron_models.dart';
 import 'package:ethos_mobile/services/mobile_runtime_bridge.dart';
+import 'package:ethos_mobile/services/mobile_runtime_controller.dart';
 import 'package:ethos_mobile/services/mobile_subscription_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'RPC rejection removes only its optimistic message; late tools are ignored',
+    () async {
+      final runtime = _FakeRuntimeBridge(sessions: []);
+      final controller = MobileRuntimeController(bridge: runtime);
+      await controller.openChat();
+      await Future<void>.delayed(Duration.zero);
+
+      await controller.send('رسالة مرفوضة');
+      expect(controller.messages.last.text, 'رسالة مرفوضة');
+      expect(controller.messages.last.pendingDelivery, isTrue);
+      runtime.emit({
+        'type': 'rpc_error',
+        'id': 'send-1',
+        'message': 'الخادم مشغول',
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        controller.messages.any((message) => message.text == 'رسالة مرفوضة'),
+        isFalse,
+      );
+
+      await controller.send('رسالة مقبولة');
+      expect(controller.messages.last.pendingDelivery, isTrue);
+      runtime.emit({
+        'type': 'rpc_result',
+        'id': 'send-2',
+        'status': 'streaming',
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.messages.last.pendingDelivery, isFalse);
+      runtime.emit({'type': 'sessionNewMessage', 'text': 'تم الرد'});
+      runtime.emit({
+        'type': 'tool.start',
+        'payload': {'tool_id': 'late-tool', 'name': 'functions.read'},
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.messages.last.text, 'تم الرد');
+      expect(
+        controller.messages
+            .firstWhere((message) => message.fromUser)
+            .executionSteps,
+        isEmpty,
+      );
+
+      controller.dispose();
+      await runtime.disposeEvents();
+    },
+  );
+
+  test('history is loaded before the resumed live socket is opened', () async {
+    final runtime = _FakeRuntimeBridge(sessions: []);
+    runtime.historyCompleter = Completer<List<MobileChatMessage>>();
+    final controller = MobileRuntimeController(bridge: runtime);
+    final opening = controller.openChat(sessionId: 'stored-session-1');
+    await Future<void>.delayed(Duration.zero);
+    expect(runtime.openChatCalls, 0);
+
+    runtime.historyCompleter!.complete(const [
+      MobileChatMessage(fromUser: true, text: 'رسالة محفوظة'),
+      MobileChatMessage(fromUser: false, text: 'رد محفوظ'),
+    ]);
+    await opening;
+    await Future<void>.delayed(Duration.zero);
+    expect(runtime.openChatCalls, 1);
+    expect(controller.messages.map((message) => message.text), [
+      'رسالة محفوظة',
+      'رد محفوظ',
+    ]);
+
+    controller.dispose();
+    await runtime.disposeEvents();
+  });
+
   testWidgets('first launch shows Arabic Ethos sign-in and server field', (
     tester,
   ) async {
@@ -745,7 +820,9 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
   String? openedSession;
   String? openedExternalUrl;
   int openChatCalls = 0;
+  Completer<List<MobileChatMessage>>? historyCompleter;
   final sentMessages = <String>[];
+  final sentRequestIds = <String>[];
   final sentAttachments = <String>[];
   final approvalChoices = <String>[];
   final mobileActionResponses = <Map<String, Object?>>[];
@@ -760,9 +837,10 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
   Future<List<MobileSession>> listSessions() async => sessions;
 
   @override
-  Future<List<MobileChatMessage>> loadHistory(String sessionId) async => const [
-    MobileChatMessage(fromUser: true, text: 'الرسالة السابقة'),
-  ];
+  Future<List<MobileChatMessage>> loadHistory(String sessionId) async {
+    return historyCompleter?.future ??
+        const [MobileChatMessage(fromUser: true, text: 'الرسالة السابقة')];
+  }
 
   @override
   Future<MobileSubscriptionOverview> loadSubscriptionOverview() async {
@@ -895,14 +973,19 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
   }
 
   @override
-  Future<void> sendMessage(
+  Future<String> sendMessage(
     String sessionId,
     String message, {
     List<MobileUploadedAttachment> attachments = const [],
   }) async {
     sentMessages.add(message);
     sentAttachments.addAll(attachments.map((attachment) => attachment.path));
+    final id = 'send-${sentMessages.length}';
+    sentRequestIds.add(id);
+    return id;
   }
+
+  Future<void> disposeEvents() => _events.close();
 
   @override
   Future<void> respondApproval({

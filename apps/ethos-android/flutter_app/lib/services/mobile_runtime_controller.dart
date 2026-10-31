@@ -32,6 +32,16 @@ class PendingChatClarification {
   final String? questionId;
 }
 
+class _PendingChatSend {
+  const _PendingChatSend({
+    required this.localMessageId,
+    required this.attachments,
+  });
+
+  final String localMessageId;
+  final List<MobileUploadedAttachment> attachments;
+}
+
 class MobileRuntimeController extends ChangeNotifier {
   MobileRuntimeController({MobileRuntimeBridge? bridge})
     : _bridge = bridge ?? MethodChannelMobileRuntimeBridge() {
@@ -63,6 +73,13 @@ class MobileRuntimeController extends ChangeNotifier {
   final Set<String> _mobileActionsInFlight = <String>{};
   final Map<String, Map<String, Object?>> _mobileActionResults =
       <String, Map<String, Object?>>{};
+  final Map<String, _PendingChatSend> _pendingSendRequests =
+      <String, _PendingChatSend>{};
+  final Map<String, Map<Object?, Object?>> _earlySendErrors =
+      <String, Map<Object?, Object?>>{};
+  final Map<String, Map<Object?, Object?>> _earlySendResults =
+      <String, Map<Object?, Object?>>{};
+  int _localMessageSequence = 0;
   int _chatGeneration = 0;
   bool _disposed = false;
 
@@ -193,6 +210,9 @@ class MobileRuntimeController extends ChangeNotifier {
     _storedSessionId = sessionId;
     _messages = const [];
     _activeTurnUserMessageIndex = null;
+    _pendingSendRequests.clear();
+    _earlySendErrors.clear();
+    _earlySendResults.clear();
     _approval = null;
     _clarification = null;
     _connected = false;
@@ -204,11 +224,11 @@ class MobileRuntimeController extends ChangeNotifier {
     _error = null;
     _notify();
 
-    if (sessionId != null) {
-      unawaited(_loadHistory(sessionId, generation));
-    }
-
     try {
+      if (sessionId != null) {
+        await _loadHistory(sessionId, generation);
+      }
+      if (_disposed || generation != _chatGeneration) return;
       await _bridge.openChat(sessionId: sessionId);
     } catch (_) {
       if (_disposed || generation != _chatGeneration) return;
@@ -279,32 +299,56 @@ class MobileRuntimeController extends ChangeNotifier {
         sessionId == null ||
         !_connected ||
         _busy ||
+        _typing ||
         _uploadingAttachment) {
       return;
     }
+    final attachmentNames = attachments.map((item) => item.name).join('، ');
     final visibleText = clean.isEmpty
-        ? 'يرجى فحص الملف المرفق: ${attachments.map((item) => item.name).join("، ")}'
-        : clean;
+        ? 'يرجى فحص الملف المرفق: $attachmentNames'
+        : attachments.isEmpty
+        ? clean
+        : '$clean\n\nالمرفقات: $attachmentNames';
+    final localMessageId = 'local-${++_localMessageSequence}';
 
     _busy = true;
     _error = null;
     final userMessageIndex = _messages.length;
     _messages = [
       ..._messages,
-      MobileChatMessage(fromUser: true, text: visibleText),
+      MobileChatMessage(
+        fromUser: true,
+        text: visibleText,
+        localId: localMessageId,
+        pendingDelivery: true,
+      ),
     ];
     _activeTurnUserMessageIndex = userMessageIndex;
     _typing = true;
     _status = 'جار إرسال الرسالة…';
     _notify();
     try {
-      await _bridge.sendMessage(sessionId, clean, attachments: attachments);
+      final requestId = await _bridge.sendMessage(
+        sessionId,
+        clean,
+        attachments: attachments,
+      );
       _attachments = const [];
-      _status = 'جار تنفيذ الطلب…';
+      _pendingSendRequests[requestId] = _PendingChatSend(
+        localMessageId: localMessageId,
+        attachments: attachments,
+      );
+      final earlyError = _earlySendErrors.remove(requestId);
+      if (earlyError != null) {
+        _rejectPendingSend(requestId);
+      } else {
+        if (_earlySendResults.remove(requestId) != null) {
+          _acceptPendingSend(requestId);
+        }
+        _status = 'جار تنفيذ الطلب…';
+      }
     } catch (_) {
-      _messages = _messages.length > 1
-          ? _messages.sublist(0, _messages.length - 1)
-          : const [];
+      _removeLocalMessage(localMessageId);
       _activeTurnUserMessageIndex = null;
       _typing = false;
       _error = 'تعذر إرسال الرسالة؛ تحقق من الاتصال.';
@@ -360,6 +404,12 @@ class MobileRuntimeController extends ChangeNotifier {
 
   void _handleEvent(Map<Object?, Object?> event) {
     if (_disposed) return;
+    final eventSessionId = _payloadString(event, 'sessionId');
+    if (eventSessionId != null &&
+        _activeSessionId != null &&
+        eventSessionId != _activeSessionId) {
+      return;
+    }
     final type = event['type']?.toString() ?? '';
     final text = event['text']?.toString() ?? '';
     final payload = event['payload'] is Map
@@ -383,6 +433,9 @@ class MobileRuntimeController extends ChangeNotifier {
         _storedSessionId = null;
         _messages = const [];
         _activeTurnUserMessageIndex = null;
+        _pendingSendRequests.clear();
+        _earlySendErrors.clear();
+        _earlySendResults.clear();
         _loadingChat = true;
         _status = 'تعذر استعادة الجلسة؛ جار بدء محادثة جديدة…';
         _error = null;
@@ -444,11 +497,31 @@ class MobileRuntimeController extends ChangeNotifier {
         unawaited(_handleMobileActionRequest(event, payload));
         _status = 'تمت الموافقة؛ يجري تنفيذ الخطة على الهاتف…';
       case 'rpc_result':
+        final requestId = _payloadString(event, 'id');
+        if (requestId != null) {
+          if (_pendingSendRequests.containsKey(requestId)) {
+            _acceptPendingSend(requestId);
+          } else {
+            if (_earlySendResults.length >= 32) {
+              _earlySendResults.remove(_earlySendResults.keys.first);
+            }
+            _earlySendResults[requestId] = event;
+          }
+        }
         if (event['status'] == 'streaming') {
           _typing = true;
           _status = 'جار تنفيذ الطلب…';
         }
       case 'rpc_error':
+        final requestId = _payloadString(event, 'id');
+        if (requestId != null && !_pendingSendRequests.containsKey(requestId)) {
+          if (_earlySendErrors.length >= 32) {
+            _earlySendErrors.remove(_earlySendErrors.keys.first);
+          }
+          _earlySendErrors[requestId] = event;
+        } else if (requestId != null) {
+          _rejectPendingSend(requestId);
+        }
         _typing = false;
         _loadingChat = false;
         _error = event['message']?.toString() ?? 'تعذر تنفيذ الطلب.';
@@ -552,6 +625,7 @@ class MobileRuntimeController extends ChangeNotifier {
   }
 
   void _appendDelta(String delta) {
+    _confirmActiveTurnSend();
     final messages = [..._messages];
     final last = messages.isEmpty ? null : messages.last;
     if (last != null && !last.fromUser && last.streaming) {
@@ -571,6 +645,7 @@ class MobileRuntimeController extends ChangeNotifier {
   }
 
   void _finishAssistant(String finalText) {
+    _confirmActiveTurnSend();
     final messages = [..._messages];
     if (messages.isNotEmpty &&
         !messages.last.fromUser &&
@@ -594,10 +669,57 @@ class MobileRuntimeController extends ChangeNotifier {
         _messages[active].fromUser) {
       return active;
     }
-    if (_messages.isNotEmpty && _messages.last.fromUser) {
-      return _messages.length - 1;
-    }
     return null;
+  }
+
+  void _acceptPendingSend(String requestId) {
+    final pending = _pendingSendRequests.remove(requestId);
+    if (pending == null) return;
+    final index = _messages.indexWhere(
+      (message) => message.localId == pending.localMessageId,
+    );
+    if (index < 0) return;
+    final messages = [..._messages];
+    messages[index] = messages[index].copyWith(pendingDelivery: false);
+    _messages = messages;
+  }
+
+  void _rejectPendingSend(String requestId) {
+    final pending = _pendingSendRequests.remove(requestId);
+    if (pending == null) return;
+    _removeLocalMessage(pending.localMessageId);
+    if (_attachments.isEmpty && pending.attachments.isNotEmpty) {
+      _attachments = pending.attachments;
+    }
+    _activeTurnUserMessageIndex = null;
+  }
+
+  void _removeLocalMessage(String localMessageId) {
+    final index = _messages.indexWhere(
+      (message) => message.localId == localMessageId,
+    );
+    if (index < 0) return;
+    _messages = [
+      ..._messages.where((message) => message.localId != localMessageId),
+    ];
+    final active = _activeTurnUserMessageIndex;
+    if (active == index) {
+      _activeTurnUserMessageIndex = null;
+    } else if (active != null && active > index) {
+      _activeTurnUserMessageIndex = active - 1;
+    }
+  }
+
+  void _confirmActiveTurnSend() {
+    final index = _toolOwnerIndex();
+    if (index == null || !_messages[index].pendingDelivery) return;
+    final localId = _messages[index].localId;
+    final messages = [..._messages];
+    messages[index] = messages[index].copyWith(pendingDelivery: false);
+    _messages = messages;
+    _pendingSendRequests.removeWhere(
+      (_, pending) => pending.localMessageId == localId,
+    );
   }
 
   void _upsertToolStep(ChatToolProgress step) {

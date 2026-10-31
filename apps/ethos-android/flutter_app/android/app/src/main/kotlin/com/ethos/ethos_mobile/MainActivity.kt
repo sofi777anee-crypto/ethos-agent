@@ -607,8 +607,8 @@ class MainActivity : FlutterActivity() {
                     append(attachments.joinToString("\n") { "- $it" })
                 }
             }
-            socket.sendMessage(sessionId, message)
-            result.success(true)
+            val requestId = socket.sendMessage(sessionId, message)
+            result.success(requestId)
         } catch (_: Exception) {
             result.error("send_failed", "تعذر إرسال الرسالة؛ تحقق من الاتصال.", null)
         }
