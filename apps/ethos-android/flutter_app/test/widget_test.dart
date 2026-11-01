@@ -248,7 +248,21 @@ void main() {
     await tester.pump(const Duration(milliseconds: 120));
     expect(runtime.sentMessages, contains('حلل النتائج'));
     expect(find.byKey(const Key('chat-typing-indicator')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('chat-typing-indicator')),
+        matching: find.byType(Opacity),
+      ),
+      findsNWidgets(3),
+    );
     expect(find.text('بانتظار تأكيد الخادم…'), findsNothing);
+    final userBubble = tester.widget<Container>(
+      find.descendant(
+        of: find.byKey(const Key('chat-message-1')),
+        matching: find.byType(Container),
+      ),
+    );
+    expect(userBubble.decoration, isNotNull);
     expect(
       runtime.sentAttachments,
       contains('/home/alice/.ethos-uploads/mobile-file.txt'),
@@ -259,6 +273,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 120));
     expect(find.text('رد مباشر'), findsOneWidget);
     expect(find.byKey(const Key('chat-typing-indicator')), findsNothing);
+    final assistantTextContainer = tester.widget<Container>(
+      find.descendant(
+        of: find.byKey(const Key('chat-message-2')),
+        matching: find.byType(Container),
+      ),
+    );
+    expect(assistantTextContainer.decoration, isNull);
 
     final mobileActionEvent = {
       'type': 'mobile.action.request',

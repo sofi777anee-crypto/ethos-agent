@@ -20,7 +20,7 @@ class _ChatTypingIndicatorState extends State<_ChatTypingIndicator>
     with SingleTickerProviderStateMixin {
   late final AnimationController _animation = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1900),
+    duration: const Duration(milliseconds: 900),
   )..repeat();
 
   @override
@@ -37,124 +37,58 @@ class _ChatTypingIndicatorState extends State<_ChatTypingIndicator>
         key: const Key('chat-typing-indicator'),
         label: 'الوكيل يفكر',
         liveRegion: true,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: _ChatScreenState._chatBorder),
-          ),
-          child: AnimatedBuilder(
-            animation: _animation,
-            builder: (context, _) {
-              final wave = (math.sin(_animation.value * math.pi * 2) + 1) / 2;
-              return SizedBox(
-                width: 28,
-                height: 28,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Container(
-                      width: 22,
-                      height: 22,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFF397FF4)
-                                .withValues(alpha: 0.16 + wave * 0.12),
-                            blurRadius: 7 + wave * 3,
-                            spreadRadius: 0.5,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Transform.rotate(
-                      angle: _animation.value * math.pi * 2,
-                      child: CustomPaint(
-                        size: const Size(28, 28),
-                        painter: _OrbRingPainter(),
-                      ),
-                    ),
-                    Transform.scale(
-                      scale: 0.97 + wave * 0.03,
-                      child: Container(
-                        width: 20,
-                        height: 20,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: RadialGradient(
-                            center: Alignment(-0.38, -0.48),
-                            radius: 0.95,
-                            colors: [
-                              Color(0xFFEAFBFF),
-                              Color(0xFF8DDEFF),
-                              Color(0xFF438FFF),
-                              Color(0xFF3567DF),
-                            ],
-                            stops: [0, 0.3, 0.72, 1],
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Color(0x44316FEF),
-                              blurRadius: 5,
-                              offset: Offset(0, 1),
-                            ),
-                          ],
-                        ),
-                        child: Align(
-                          alignment: const Alignment(-0.35, -0.42),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: SizedBox(
+            width: 34,
+            height: 34,
+            child: AnimatedBuilder(
+              animation: _animation,
+              builder: (context, _) {
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: List.generate(3, (index) {
+                    final phase = (_animation.value + index * 0.2) % 1;
+                    final lift = math.max(0.0, math.sin(phase * math.pi * 2));
+                    final glow = 0.32 + lift * 0.68;
+                    return Padding(
+                      padding: EdgeInsets.only(left: index == 0 ? 0 : 5),
+                      child: Transform.translate(
+                        offset: Offset(0, -3.5 * lift),
+                        child: Opacity(
+                          opacity: glow,
                           child: Container(
-                            width: 5,
-                            height: 3,
+                            width: 7,
+                            height: 7,
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.9),
-                              borderRadius: BorderRadius.circular(99),
+                              color: Color.lerp(
+                                const Color(0xFF83C9FF),
+                                const Color(0xFF2878F0),
+                                lift,
+                              ),
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFF438FFF)
+                                      .withValues(alpha: 0.12 + lift * 0.30),
+                                  blurRadius: 3 + lift * 3,
+                                ),
+                              ],
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              );
-            },
+                    );
+                  }),
+                );
+              },
+            ),
           ),
         ),
       ),
     );
   }
-}
-
-class _OrbRingPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
-      ..strokeCap = StrokeCap.round;
-    paint.color = const Color(0x8858BFFF);
-    canvas.drawArc(
-      rect.deflate(1.5),
-      -math.pi * 0.84,
-      math.pi * 0.58,
-      false,
-      paint,
-    );
-    paint.color = const Color(0x4478A7FF);
-    canvas.drawArc(
-      rect.deflate(1.5),
-      math.pi * 0.02,
-      math.pi * 0.42,
-      false,
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _OrbRingPainter oldDelegate) => false;
 }
 
 class _ChatTimelineEntry {
@@ -650,7 +584,7 @@ class _ChatScreenState extends State<ChatScreen> {
         state.messages.isNotEmpty &&
         !state.messages.last.fromUser &&
         state.messages.last.streaming;
-    final showThinkingOrb =
+    final showTypingDots =
         state.typing && state.tools.isEmpty && !assistantHasStartedReply;
     final timeline = <_ChatTimelineEntry>[];
     for (var index = 0; index < state.messages.length; index++) {
@@ -668,9 +602,9 @@ class _ChatScreenState extends State<ChatScreen> {
           key: const PageStorageKey('ethos-chat-messages'),
           controller: _messageScrollController,
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
-          itemCount: timeline.length + (showThinkingOrb ? 1 : 0),
+          itemCount: timeline.length + (showTypingDots ? 1 : 0),
           itemBuilder: (context, index) {
-            if (showThinkingOrb && index == timeline.length) {
+            if (showTypingDots && index == timeline.length) {
               return const _ChatTypingIndicator();
             }
             final entry = timeline[index];
@@ -679,16 +613,28 @@ class _ChatScreenState extends State<ChatScreen> {
               return _toolProgress(steps, groupKey: entry.stepsKey!);
             }
             final message = entry.message!;
-            final color = message.fromUser ? _chatInk : Colors.white;
             final messageStyle = TextStyle(
               height: 1.5,
               color: message.fromUser ? Colors.white : _chatInk,
             );
+            if (!message.fromUser) {
+              return Align(
+                key: Key('chat-message-${entry.messageIndex}'),
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: LinkedMessageText(
+                    text: message.text,
+                    style: messageStyle,
+                    onOpenUrl: _openMessageUrl,
+                  ),
+                ),
+              );
+            }
             return Align(
               key: Key('chat-message-${entry.messageIndex}'),
-              alignment: message.fromUser
-                  ? Alignment.centerRight
-                  : Alignment.centerLeft,
+              alignment: Alignment.centerRight,
               child: Container(
                 constraints: const BoxConstraints(maxWidth: 600),
                 margin: const EdgeInsets.only(bottom: 10),
@@ -697,19 +643,10 @@ class _ChatScreenState extends State<ChatScreen> {
                   vertical: 12,
                 ),
                 decoration: BoxDecoration(
-                  color: color,
+                  color: _chatInk,
                   borderRadius: BorderRadius.circular(18),
-                  border: message.fromUser
-                      ? null
-                      : Border.all(color: _chatBorder),
                 ),
-                child: message.fromUser
-                    ? SelectableText(message.text, style: messageStyle)
-                    : LinkedMessageText(
-                        text: message.text,
-                        style: messageStyle,
-                        onOpenUrl: _openMessageUrl,
-                      ),
+                child: SelectableText(message.text, style: messageStyle),
               ),
             );
           },
