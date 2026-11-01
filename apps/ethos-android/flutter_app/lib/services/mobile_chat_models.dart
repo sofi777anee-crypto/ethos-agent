@@ -3,6 +3,7 @@ class ChatToolProgress {
     required this.id,
     required this.name,
     required this.detail,
+    this.context = '',
     this.summary,
     this.running = false,
     this.failed = false,
@@ -11,6 +12,7 @@ class ChatToolProgress {
   final String id;
   final String name;
   final String detail;
+  final String context;
   final String? summary;
   final bool running;
   final bool failed;
@@ -19,6 +21,7 @@ class ChatToolProgress {
     String? id,
     String? name,
     String? detail,
+    String? context,
     String? summary,
     bool? running,
     bool? failed,
@@ -27,6 +30,7 @@ class ChatToolProgress {
       id: id ?? this.id,
       name: name ?? this.name,
       detail: detail ?? this.detail,
+      context: context ?? this.context,
       summary: summary ?? this.summary,
       running: running ?? this.running,
       failed: failed ?? this.failed,

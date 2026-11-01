@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../services/mobile_chat_models.dart';
 import '../services/mobile_runtime_controller.dart';
+import '../widgets/execution_preview.dart';
 import 'subscription_sheet.dart';
 import '../theme/app_theme.dart';
 import '../widgets/linked_message_text.dart';
@@ -1015,6 +1016,10 @@ class _ChatScreenState extends State<ChatScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (state.typing ||
+                state.busy ||
+                state.tools.any((tool) => tool.running))
+              ExecutionPreview(controller: state),
             Row(
               children: [
                 Flexible(

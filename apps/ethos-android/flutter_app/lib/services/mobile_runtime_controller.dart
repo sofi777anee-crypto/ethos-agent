@@ -449,16 +449,26 @@ class MobileRuntimeController extends ChangeNotifier {
       case 'statusUpdate':
         _status = text;
       case 'tool.start':
+      case 'tool.progress':
         final id = _payloadString(payload, 'tool_id') ?? 'tool-${tools.length}';
+        final existingIndex = tools.indexWhere((tool) => tool.id == id);
+        final existing = existingIndex < 0 ? null : tools[existingIndex];
         _upsertToolStep(
           ChatToolProgress(
             id: id,
-            name: _payloadString(payload, 'name') ?? 'أداة الوكيل',
+            name:
+                _payloadString(payload, 'name') ??
+                existing?.name ??
+                'أداة الوكيل',
             detail:
                 _payloadString(payload, 'description') ??
-                _payloadString(payload, 'context') ??
+                existing?.detail ??
                 '',
+            context:
+                _payloadString(payload, 'context') ?? existing?.context ?? '',
+            summary: existing?.summary,
             running: true,
+            failed: existing?.failed ?? false,
           ),
         );
       case 'tool.complete':

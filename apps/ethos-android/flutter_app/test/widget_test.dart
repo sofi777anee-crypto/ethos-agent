@@ -6,6 +6,7 @@ import 'package:ethos_mobile/services/mobile_cron_models.dart';
 import 'package:ethos_mobile/services/mobile_runtime_bridge.dart';
 import 'package:ethos_mobile/services/mobile_runtime_controller.dart';
 import 'package:ethos_mobile/services/mobile_subscription_models.dart';
+import 'package:ethos_mobile/screens/chat_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -182,6 +183,103 @@ void main() {
       await tester.tap(find.text('المهام'));
       await tester.pumpAndSettle();
       expect(find.text('خطة إطلاق المشروع'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'execution preview updates live and closes with button or downward swipe',
+    (tester) async {
+      tester.view.physicalSize = const Size(393, 873);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final runtime = _FakeRuntimeBridge(sessions: []);
+      final controller = MobileRuntimeController(bridge: runtime);
+      addTearDown(controller.dispose);
+      addTearDown(runtime.disposeEvents);
+      await controller.openChat(sessionId: 'stored-session-1');
+      await tester.pump();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: ChatScreen(controller: controller)),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+
+      runtime.emit({
+        'type': 'tool.start',
+        'payload': {
+          'tool_id': 'preview-terminal',
+          'name': 'functions.exec',
+          'description': 'يفحص ملفات المشروع',
+          'context': 'python3 -m pytest tests/ethos_cli',
+        },
+      });
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(const Key('execution-preview-mini')), findsOneWidget);
+      expect(find.text('مباشر · يفحص ملفات المشروع'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('execution-preview-mini')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('execution-preview-sheet')), findsOneWidget);
+      var liveBody = tester.widget<SelectableText>(
+        find.byKey(const Key('execution-preview-live-content')),
+      );
+      expect(liveBody.data, contains('نشاط الطرفية'));
+      expect(liveBody.data, contains('يفحص ملفات المشروع'));
+      expect(liveBody.data, contains('python3 -m pytest tests/ethos_cli'));
+
+      runtime.emit({
+        'type': 'tool.start',
+        'payload': {
+          'tool_id': 'preview-browser',
+          'name': 'functions.web_search',
+          'description': 'يفتح صفحة نتائج البحث',
+          'context': 'ethos scheduled tasks',
+        },
+      });
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('التصفح والبحث'), findsOneWidget);
+      liveBody = tester.widget<SelectableText>(
+        find.byKey(const Key('execution-preview-live-content')),
+      );
+      expect(liveBody.data, contains('يفتح صفحة نتائج البحث'));
+      expect(liveBody.data, contains('ethos scheduled tasks'));
+      expect(
+        liveBody.data,
+        contains('لا يرسل الخادم حالياً لقطة شاشة للمتصفح'),
+      );
+
+      runtime.emit({
+        'type': 'tool.progress',
+        'payload': {
+          'tool_id': 'preview-browser',
+          'name': 'functions.web_search',
+          'description': 'يعرض تحديثاً جديداً للبحث',
+          'context': 'النتيجة 2 من 5',
+        },
+      });
+      await tester.pump(const Duration(milliseconds: 400));
+      liveBody = tester.widget<SelectableText>(
+        find.byKey(const Key('execution-preview-live-content')),
+      );
+      expect(liveBody.data, contains('يعرض تحديثاً جديداً للبحث'));
+      expect(liveBody.data, contains('النتيجة 2 من 5'));
+
+      await tester.tap(find.byKey(const Key('execution-preview-close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('execution-preview-sheet')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('execution-preview-mini')));
+      await tester.pumpAndSettle();
+      final sheet = find.byKey(const Key('execution-preview-sheet'));
+      await tester.drag(
+        find.byKey(const Key('execution-preview-drag-handle')),
+        const Offset(0, 100),
+      );
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
     },
   );
 
