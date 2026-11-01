@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 void main() {
   group('parseChatLinkSegments', () {
@@ -88,6 +89,68 @@ void main() {
       expect(javascript.every((segment) => !segment.isLink), isTrue);
     });
   });
+
+  test(
+    'localizes Markdown links but leaves inline and fenced code untouched',
+    () {
+      const url = 'https://youtube.com/watch?v=abc';
+      const source = '**شاهد** $url.\n`$url`\n\n```text\n$url\n```';
+
+      final rendered = localizeMarkdownLinks(source, languageCode: 'ar');
+
+      expect(rendered, contains('**شاهد** [يوتيوب]($url).'));
+      expect(rendered, contains('`$url`'));
+      expect(rendered, contains('```text\n$url\n```'));
+    },
+  );
+
+  testWidgets(
+    'renders Markdown emphasis and lists as formatted selectable text',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: LinkedMessageText(
+              text: '# عنوان\n\n**نص عريض** و *مائل*\n\n- عنصر أول\n- عنصر ثان',
+              style: const TextStyle(color: Colors.black, fontSize: 16),
+              onOpenUrl: (_) async {},
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(MarkdownBody), findsOneWidget);
+      final spans = <TextSpan>[];
+      void collect(InlineSpan span) {
+        if (span is! TextSpan) return;
+        spans.add(span);
+        for (final child in span.children ?? const <InlineSpan>[]) {
+          collect(child);
+        }
+      }
+
+      for (final selectable in tester.widgetList<SelectableText>(
+        find.byType(SelectableText),
+      )) {
+        final span = selectable.textSpan;
+        if (span != null) collect(span);
+      }
+
+      expect(spans.any((span) => span.text == 'عنوان'), isTrue);
+      expect(
+        spans.any(
+          (span) =>
+              span.text == 'نص عريض' &&
+              span.style?.fontWeight == FontWeight.bold,
+        ),
+        isTrue,
+      );
+      expect(
+        spans.any((span) => span.text?.contains('عنصر أول') ?? false),
+        isTrue,
+      );
+    },
+  );
 
   testWidgets('tapping the localized site name opens the original HTTPS URL', (
     tester,
