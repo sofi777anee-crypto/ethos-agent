@@ -99,10 +99,15 @@ class EthosChatSocket(
         return id
     }
 
-    fun sendMessage(sessionId: String, message: String): String {
+    fun sendMessage(
+        sessionId: String,
+        message: String,
+        onRequestId: ((String) -> Unit)? = null,
+    ): String {
         require(sessionId.isNotBlank()) { "sessionId is required" }
         require(message.isNotBlank()) { "message is required" }
         val id = ids.getAndIncrement().toString()
+        onRequestId?.invoke(id)
         send(id, "sendMessage", JSONObject().put("sessionId", sessionId).put("message", message))
         return id
     }

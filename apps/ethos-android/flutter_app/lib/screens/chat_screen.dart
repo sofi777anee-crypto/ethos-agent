@@ -198,9 +198,9 @@ class _ChatScreenState extends State<ChatScreen> {
                 if (state.clarification != null)
                   _clarificationCard(state.clarification!),
                 if (state.error != null) _errorBanner(state.error!),
-                if (state.tools.isEmpty &&
-                    !state.typing &&
-                    state.status.isNotEmpty)
+                if (state.status.isNotEmpty &&
+                    (!state.connected ||
+                        (state.tools.isEmpty && !state.typing)))
                   Align(
                     alignment: Alignment.centerRight,
                     child: Padding(

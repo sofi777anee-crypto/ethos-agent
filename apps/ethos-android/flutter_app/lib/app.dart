@@ -41,10 +41,16 @@ class _EthosMobileAppState extends State<EthosMobileApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _authController.load();
-      final runtime = _runtimeController;
-      if (runtime != null) unawaited(runtime.refreshSubscription());
+      unawaited(_resumeAfterBackground());
     }
+  }
+
+  Future<void> _resumeAfterBackground() async {
+    await _authController.load();
+    final runtime = _runtimeController;
+    if (runtime == null) return;
+    unawaited(runtime.refreshSubscription());
+    runtime.reconnectIfNeeded();
   }
 
   void _onAuthChanged() {

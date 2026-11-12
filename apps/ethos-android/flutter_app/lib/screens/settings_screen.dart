@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../services/mobile_runtime_controller.dart';
@@ -42,7 +44,7 @@ class SettingsScreen extends StatelessWidget {
           _AccountHeader(
             onClose: onClose,
             onNotifications: () =>
-                _showMessage(context, 'لا توجد إشعارات جديدة.'),
+                unawaited(controller.openNotificationSettings()),
           ),
           Expanded(
             child: ListView(

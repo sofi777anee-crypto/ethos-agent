@@ -43,16 +43,25 @@ class _PendingChatSend {
 }
 
 class MobileRuntimeController extends ChangeNotifier {
-  MobileRuntimeController({MobileRuntimeBridge? bridge})
-    : _bridge = bridge ?? MethodChannelMobileRuntimeBridge() {
+  MobileRuntimeController({
+    MobileRuntimeBridge? bridge,
+    Duration Function(int attempt)? reconnectDelay,
+  }) : _bridge = bridge ?? MethodChannelMobileRuntimeBridge(),
+       _reconnectDelay = reconnectDelay ?? _defaultReconnectDelay {
     _eventSubscription = _bridge.chatEvents.listen(
       _handleEvent,
-      onError: (_) => _setError('انقطع تدفق أحداث المحادثة.'),
+      onError: (_) => _handleTransportFailure('انقطع تدفق أحداث المحادثة.'),
     );
   }
 
   final MobileRuntimeBridge _bridge;
+  final Duration Function(int attempt) _reconnectDelay;
   late final StreamSubscription<Map<Object?, Object?>> _eventSubscription;
+  Timer? _reconnectTimer;
+  bool _chatRequested = false;
+  bool _openingChat = false;
+  String? _requestedSessionId;
+  int _reconnectAttempt = 0;
 
   List<MobileSession> _sessions = const [];
   List<MobileChatMessage> _messages = const [];
@@ -188,6 +197,8 @@ class MobileRuntimeController extends ChangeNotifier {
   Future<void> openAccessibilitySettings() =>
       _bridge.openAccessibilitySettings();
 
+  Future<void> openNotificationSettings() => _bridge.openNotificationSettings();
+
   Future<void> openExternalUrl(String url) => _bridge.openExternalUrl(url);
 
   Future<void> loadSessions() async {
@@ -205,6 +216,16 @@ class MobileRuntimeController extends ChangeNotifier {
   }
 
   Future<void> openChat({String? sessionId}) async {
+    _chatRequested = true;
+    _requestedSessionId = sessionId;
+    _cancelReconnect();
+    _reconnectAttempt = 0;
+    await _openChatOnce(sessionId: sessionId);
+  }
+
+  Future<void> _openChatOnce({String? sessionId}) async {
+    if (_disposed || _openingChat) return;
+    _openingChat = true;
     final generation = ++_chatGeneration;
     _activeSessionId = null;
     _storedSessionId = sessionId;
@@ -234,8 +255,12 @@ class MobileRuntimeController extends ChangeNotifier {
       if (_disposed || generation != _chatGeneration) return;
       _loadingChat = false;
       _connected = false;
-      _error = 'تعذر فتح المحادثة؛ تحقق من تسجيل الدخول والاتصال.';
+      _error = null;
+      _status = 'تعذر الاتصال؛ سيُعاد المحاولة تلقائياً…';
+      _scheduleReconnect();
       _notify();
+    } finally {
+      _openingChat = false;
     }
   }
 
@@ -257,8 +282,19 @@ class MobileRuntimeController extends ChangeNotifier {
 
   Future<void> newChat() => openChat();
 
-  Future<void> reconnectChat() =>
-      openChat(sessionId: _storedSessionId ?? _activeSessionId);
+  Future<void> reconnectChat() async {
+    _chatRequested = true;
+    _requestedSessionId =
+        _storedSessionId ?? _activeSessionId ?? _requestedSessionId;
+    _cancelReconnect();
+    await _openChatOnce(sessionId: _requestedSessionId);
+  }
+
+  void reconnectIfNeeded() {
+    if (_disposed || !_chatRequested || _connected || _openingChat) return;
+    _cancelReconnect();
+    _scheduleReconnect(immediate: true);
+  }
 
   Future<void> pickAndUploadAttachment() async {
     if (_uploadingAttachment || _attachments.length >= 5) {
@@ -418,6 +454,8 @@ class MobileRuntimeController extends ChangeNotifier {
 
     switch (type) {
       case 'connected':
+        _cancelReconnect();
+        _reconnectAttempt = 0;
         _connected = true;
         _status = 'متصل';
         _error = null;
@@ -538,12 +576,22 @@ class MobileRuntimeController extends ChangeNotifier {
       case 'closed':
         _connected = false;
         _typing = false;
-        _status = 'انقطع الاتصال';
+        _status = 'انقطع الاتصال؛ جار استعادة المحادثة تلقائياً…';
+        _scheduleReconnect();
       case 'error':
         _connected = false;
         _loadingChat = false;
         _typing = false;
-        _error = event['message']?.toString() ?? 'تعذر الاتصال بالمحادثة.';
+        final responseCode = int.tryParse(
+          event['responseCode']?.toString() ?? '',
+        );
+        if (responseCode == 401 || responseCode == 403) {
+          _cancelReconnect();
+          _error = 'انتهت صلاحية الدخول إلى الخادم؛ أعد تسجيل الدخول ثم استأنف المحادثة.';
+          _status = 'تحتاج إلى تسجيل الدخول مجدداً';
+        } else {
+          _handleTransportFailure('تعذر الاتصال بخادم المحادثة.');
+        }
     }
     _notify();
   }
@@ -774,10 +822,47 @@ class MobileRuntimeController extends ChangeNotifier {
     return value == null || value.isEmpty || value == 'null' ? null : value;
   }
 
-  void _setError(String message) {
+  void _handleTransportFailure(String message) {
     if (_disposed) return;
-    _error = message;
+    _connected = false;
+    _loadingChat = false;
+    _typing = false;
+    if (_chatRequested) {
+      _error = null;
+      _status = 'انقطع الاتصال؛ سيحاول Ethos استعادة المحادثة تلقائياً…';
+      _scheduleReconnect();
+    } else {
+      _error = message;
+    }
     _notify();
+  }
+
+  void _scheduleReconnect({bool immediate = false}) {
+    if (_disposed || !_chatRequested || _connected || _reconnectTimer != null) {
+      return;
+    }
+    final attempt = ++_reconnectAttempt;
+    final delay = immediate ? Duration.zero : _reconnectDelay(attempt);
+    _status = 'جار استعادة الاتصال بالمحادثة…';
+    _reconnectTimer = Timer(delay, () {
+      _reconnectTimer = null;
+      if (_disposed || !_chatRequested || _connected) return;
+      final sessionId =
+          _storedSessionId ?? _activeSessionId ?? _requestedSessionId;
+      _requestedSessionId = sessionId;
+      unawaited(_openChatOnce(sessionId: sessionId));
+    });
+  }
+
+  void _cancelReconnect() {
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+  }
+
+  static Duration _defaultReconnectDelay(int attempt) {
+    final exponent = (attempt - 1).clamp(0, 5).toInt();
+    final seconds = 1 << exponent;
+    return Duration(seconds: seconds > 30 ? 30 : seconds);
   }
 
   void _notify() {
@@ -787,6 +872,8 @@ class MobileRuntimeController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _chatRequested = false;
+    _cancelReconnect();
     _chatGeneration += 1;
     unawaited(_eventSubscription.cancel());
     unawaited(_closeQuietly());

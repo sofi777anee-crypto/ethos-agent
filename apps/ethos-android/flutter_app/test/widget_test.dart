@@ -85,6 +85,70 @@ void main() {
     await runtime.disposeEvents();
   });
 
+  test('chat socket loss automatically resumes the same session', () async {
+    final runtime = _FakeRuntimeBridge(sessions: []);
+    final controller = MobileRuntimeController(
+      bridge: runtime,
+      reconnectDelay: (_) => const Duration(milliseconds: 5),
+    );
+    await controller.openChat(sessionId: 'stored-session-1');
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.connected, isTrue);
+    await controller.send('تابع المهمة الطويلة');
+    runtime.emit({'type': 'rpc_result', 'id': 'send-1', 'status': 'streaming'});
+    await Future<void>.delayed(Duration.zero);
+    expect(runtime.sentMessages, ['تابع المهمة الطويلة']);
+
+    runtime.emit({'type': 'closed'});
+    await Future<void>.delayed(const Duration(milliseconds: 35));
+
+    expect(runtime.openChatCalls, 2);
+    expect(runtime.openedSession, 'stored-session-1');
+    expect(controller.connected, isTrue);
+    expect(runtime.sentMessages, ['تابع المهمة الطويلة']);
+    controller.dispose();
+    await runtime.disposeEvents();
+  });
+
+  test('failed chat opening retries and app resume bypasses backoff', () async {
+    final runtime = _FakeRuntimeBridge(sessions: [])..failOpenChatAttempts = 1;
+    final controller = MobileRuntimeController(
+      bridge: runtime,
+      reconnectDelay: (_) => const Duration(milliseconds: 5),
+    );
+    await controller.openChat(sessionId: 'stored-session-1');
+    await Future<void>.delayed(const Duration(milliseconds: 35));
+    expect(runtime.openChatCalls, 2);
+    expect(controller.connected, isTrue);
+
+    runtime.emit({'type': 'closed'});
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    controller.reconnectIfNeeded();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(runtime.openChatCalls, 3);
+    expect(runtime.openedSession, 'stored-session-1');
+
+    controller.dispose();
+    await runtime.disposeEvents();
+  });
+
+  test('expired chat auth is surfaced without a retry loop', () async {
+    final runtime = _FakeRuntimeBridge(sessions: []);
+    final controller = MobileRuntimeController(
+      bridge: runtime,
+      reconnectDelay: (_) => const Duration(milliseconds: 5),
+    );
+    await controller.openChat(sessionId: 'stored-session-1');
+    await Future<void>.delayed(Duration.zero);
+    runtime.emit({'type': 'error', 'responseCode': 401});
+    await Future<void>.delayed(const Duration(milliseconds: 35));
+
+    expect(runtime.openChatCalls, 1);
+    expect(controller.error, contains('انتهت صلاحية الدخول'));
+    controller.dispose();
+    await runtime.disposeEvents();
+  });
+
   testWidgets('first launch shows Arabic Ethos sign-in and server field', (
     tester,
   ) async {
@@ -573,6 +637,9 @@ void main() {
     expect(find.byKey(const Key('account-avatar-initial')), findsOneWidget);
     expect(find.text('285'), findsOneWidget);
     expect(find.text('Mail Ethos'), findsOneWidget);
+    await tester.tap(find.byTooltip('الإشعارات'));
+    await tester.pump();
+    expect(runtime.notificationSettingsOpened, isTrue);
     await tester.drag(
       find.byKey(const Key('account-scroll-list')),
       const Offset(0, -2200),
@@ -939,9 +1006,11 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
   final cronPauseCalls = <(String, bool)>[];
   final cronDeletes = <String>[];
   bool closed = false;
+  bool notificationSettingsOpened = false;
   String? openedSession;
   String? openedExternalUrl;
   int openChatCalls = 0;
+  int failOpenChatAttempts = 0;
   Completer<List<MobileChatMessage>>? historyCompleter;
   final sentMessages = <String>[];
   final sentRequestIds = <String>[];
@@ -1066,6 +1135,10 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
   Future<void> openChat({String? sessionId}) async {
     openChatCalls += 1;
     openedSession = sessionId;
+    if (failOpenChatAttempts > 0) {
+      failOpenChatAttempts -= 1;
+      throw StateError('simulated socket opening failure');
+    }
     _events.add({'type': 'connected'});
     _events.add({
       'type': 'session_created',
@@ -1152,6 +1225,11 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
 
   @override
   Future<void> openAccessibilitySettings() async {}
+
+  @override
+  Future<void> openNotificationSettings() async {
+    notificationSettingsOpened = true;
+  }
 
   void emit(Map<Object?, Object?> event) => _events.add(event);
 }

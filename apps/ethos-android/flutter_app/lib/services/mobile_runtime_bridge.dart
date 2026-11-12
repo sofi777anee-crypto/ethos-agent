@@ -120,6 +120,7 @@ abstract interface class MobileRuntimeBridge {
   });
   Future<bool> isAccessibilityServiceEnabled();
   Future<void> openAccessibilitySettings();
+  Future<void> openNotificationSettings();
 }
 
 class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
@@ -486,6 +487,11 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
   @override
   Future<void> openAccessibilitySettings() async {
     await _methodChannel.invokeMethod<Object?>('openAccessibilitySettings');
+  }
+
+  @override
+  Future<void> openNotificationSettings() async {
+    await _methodChannel.invokeMethod<Object?>('openNotificationSettings');
   }
 }
 

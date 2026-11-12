@@ -1,12 +1,17 @@
 package com.ethos.ethos_mobile
 
 import android.app.Activity
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.app.ActivityCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.content.ContextCompat
 import com.ethos.mobile.bridge.AndroidAuthStateStore
 import com.ethos.mobile.bridge.AndroidTokenStore
 import com.ethos.mobile.bridge.EthosChatListener
@@ -46,6 +51,7 @@ class MainActivity : FlutterActivity() {
     @Volatile private var chatGeneration = 0L
     @Volatile private var chatSocket: EthosChatSocket? = null
     @Volatile private var activeChatRuntimeSessionId: String? = null
+    @Volatile private var activeAgentSendRequestId: String? = null
     private var authEvents: EventChannel.EventSink? = null
     private var chatEvents: EventChannel.EventSink? = null
     private var pendingAttachmentResult: MethodChannel.Result? = null
@@ -105,6 +111,8 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        EthosBackgroundService.ensureNotificationChannels(this)
+        requestNotificationPermissionOnFirstLaunch()
         intent?.data?.let(::handleOAuthCallback)
     }
 
@@ -116,6 +124,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        EthosBackgroundService.setAppForeground(this, true)
         val sessionId = activeChatRuntimeSessionId ?: return
         val socket = chatSocket ?: return
         runCatching {
@@ -124,6 +133,11 @@ class MainActivity : FlutterActivity() {
                 EthosAutomationAccessibilityService.isEnabled(applicationContext),
             )
         }
+    }
+
+    override fun onPause() {
+        EthosBackgroundService.setAppForeground(this, false)
+        super.onPause()
     }
 
     @Deprecated("Deprecated in Android, retained for the system document picker callback")
@@ -164,7 +178,9 @@ class MainActivity : FlutterActivity() {
         pendingAttachmentAuth = null
         authExecutor.shutdownNow()
         runtimeExecutor.shutdownNow()
-        closeActiveChat()
+        if (!EthosBackgroundService.isTurnActive(applicationContext)) {
+            closeActiveChat()
+        }
         super.onDestroy()
     }
 
@@ -193,6 +209,8 @@ class MainActivity : FlutterActivity() {
                     tokenStore.clear()
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(KEY_SERVER).apply()
                 }
+                activeAgentSendRequestId = null
+                EthosBackgroundService.stop(applicationContext)
                 closeActiveChat()
                 val signedOut = mapOf("signedIn" to false, "pending" to false)
                 authEvents?.success(signedOut)
@@ -213,6 +231,13 @@ class MainActivity : FlutterActivity() {
             }
             "sendMessage" -> sendChatMessage(call, result)
             "openExternalUrl" -> openExternalUrl(call, result)
+            "openNotificationSettings" -> {
+                startActivity(
+                    Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName),
+                )
+                result.success(null)
+            }
             "pickAndUploadAttachment" -> pickAndUploadAttachment(result)
             "respondApproval" -> respondApproval(call, result)
             "respondClarify" -> respondClarify(call, result)
@@ -505,6 +530,11 @@ class MainActivity : FlutterActivity() {
                     }
 
                     override fun onEvent(event: MobileEvent) {
+                        if (generation != chatGeneration) return
+                        if (event.type == "sessionNewMessage") {
+                            activeAgentSendRequestId = null
+                            EthosBackgroundService.completeTurn(applicationContext)
+                        }
                         val allowed = setOf(
                             "tool_id", "name", "description", "context", "summary", "failed",
                             "request_id", "command", "risk", "question", "question_id",
@@ -524,6 +554,8 @@ class MainActivity : FlutterActivity() {
                     }
 
                     override fun onRpcResult(id: String, result: JSONObject) {
+                        if (generation != chatGeneration) return
+                        if (id == activeAgentSendRequestId) activeAgentSendRequestId = null
                         emitChatEvent(
                             generation,
                             mapOf("type" to "rpc_result", "id" to id, "status" to result.optString("status")),
@@ -531,6 +563,11 @@ class MainActivity : FlutterActivity() {
                     }
 
                     override fun onRpcError(id: String?, code: Int, message: String) {
+                        if (generation != chatGeneration) return
+                        if (id != null && id == activeAgentSendRequestId) {
+                            activeAgentSendRequestId = null
+                            EthosBackgroundService.stop(applicationContext)
+                        }
                         if (code == 4007 && requestedSession != null &&
                             recoveredMissingSession.compareAndSet(false, true)
                         ) {
@@ -573,6 +610,7 @@ class MainActivity : FlutterActivity() {
                             mapOf(
                                 "type" to "error",
                                 "message" to "تعذر الاتصال بخادم المحادثة: $diagnostic.",
+                                "responseCode" to responseCode,
                             ),
                         )
                     }
@@ -600,6 +638,7 @@ class MainActivity : FlutterActivity() {
         }
         try {
             val socket = chatSocket ?: error("Chat is not open")
+            EthosBackgroundService.startTurn(applicationContext)
             val message = buildString {
                 append(text.ifBlank { "يرجى فحص الملف المرفق." })
                 if (attachments.isNotEmpty()) {
@@ -607,9 +646,13 @@ class MainActivity : FlutterActivity() {
                     append(attachments.joinToString("\n") { "- $it" })
                 }
             }
-            val requestId = socket.sendMessage(sessionId, message)
+            val requestId = socket.sendMessage(sessionId, message) { id ->
+                activeAgentSendRequestId = id
+            }
             result.success(requestId)
         } catch (_: Exception) {
+            activeAgentSendRequestId = null
+            EthosBackgroundService.stop(applicationContext)
             result.error("send_failed", "تعذر إرسال الرسالة؛ تحقق من الاتصال.", null)
         }
     }
@@ -1053,6 +1096,27 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun requestNotificationPermissionOnFirstLaunch() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val preferences = getSharedPreferences(PREFS, MODE_PRIVATE)
+        if (preferences.getBoolean(KEY_NOTIFICATION_PERMISSION_REQUESTED, false)) return
+        preferences.edit().putBoolean(KEY_NOTIFICATION_PERMISSION_REQUESTED, true).apply()
+        if (ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+        ) return
+        window.decorView.post {
+            if (!isFinishing) {
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    NOTIFICATION_PERMISSION_REQUEST,
+                )
+            }
+        }
+    }
+
     private fun authStatePayload(): Map<String, Any?> = synchronized(authLock) {
         val tokens: EthosTokens? = tokenStore.load()
         val serverUrl = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_SERVER, null)
@@ -1098,6 +1162,8 @@ class MainActivity : FlutterActivity() {
         const val CRON_CHANNEL = "com.ethos.mobile/cron"
         const val PREFS = "ethos_mobile_app"
         const val KEY_SERVER = "server_url"
+        const val KEY_NOTIFICATION_PERMISSION_REQUESTED = "notification_permission_requested"
+        const val NOTIFICATION_PERMISSION_REQUEST = 9342
         const val FILE_PICK_REQUEST = 9341
         const val MAX_ATTACHMENT_BYTES = 25L * 1024 * 1024
         val ALLOWED_ATTACHMENT_EXTENSIONS = setOf(
