@@ -50,6 +50,13 @@ _MOBILE_ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024
 _MOBILE_ATTACHMENT_MAX_FILES = 100
 _MOBILE_ATTACHMENT_STORAGE_MAX_BYTES = 256 * 1024 * 1024
 _MOBILE_ATTACHMENT_LOCKS: dict[str, asyncio.Lock] = {}
+_MOBILE_TEXT_PREVIEW_MAX_BYTES = 512 * 1024
+_MOBILE_TEXT_PREVIEW_EXTENSIONS = frozenset({
+    ".c", ".conf", ".cpp", ".css", ".csv", ".go", ".graphql", ".h", ".hpp",
+    ".html", ".java", ".js", ".json", ".jsx", ".kt", ".lua", ".md", ".mjs",
+    ".py", ".rb", ".rs", ".sh", ".sql", ".toml", ".ts", ".tsx", ".txt",
+    ".xml", ".yaml", ".yml", ".zsh",
+})
 _MOBILE_ATTACHMENT_EXTENSIONS = frozenset({
     ".bmp", ".csv", ".docx", ".gif", ".jpeg", ".jpg", ".json", ".md",
     ".pdf", ".png", ".txt", ".webp", ".xlsx",
@@ -469,6 +476,41 @@ async def read_managed_file(request: Request, path: str):
         "data_url": f"data:{mime_type};base64,{encoded}",
         **_managed_response_meta(policy),
     }
+
+
+@router.get("/api/files/metadata")
+async def get_managed_file_metadata(request: Request, path: str):
+    """Return safe display metadata for one file without reading its contents."""
+    policy, target, display_path, max_bytes, mime_type = _managed_readable_file(request, path)
+    size = _managed_file_size(target, max_bytes)
+    return {
+        "name": target.name,
+        "path": display_path,
+        "size": size,
+        "mime_type": mime_type,
+        **_managed_response_meta(policy),
+    }
+
+
+@router.get("/api/files/text-preview")
+async def get_managed_file_text_preview(request: Request, path: str):
+    """Read a bounded UTF-8 preview for text-like files only."""
+    _policy, target, _display_path, max_bytes, mime_type = _managed_readable_file(request, path)
+    size = _managed_file_size(target, max_bytes)
+    if not mime_type.startswith("text/") and target.suffix.lower() not in _MOBILE_TEXT_PREVIEW_EXTENSIONS:
+        raise HTTPException(status_code=415, detail="Text preview is not supported for this file")
+    try:
+        with target.open("rb") as handle:
+            data = handle.read(_MOBILE_TEXT_PREVIEW_MAX_BYTES + 1)
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="File is not readable")
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Could not read file: {exc}")
+    if b"\x00" in data[:4096]:
+        raise HTTPException(status_code=415, detail="Binary content is not supported")
+    truncated = len(data) > _MOBILE_TEXT_PREVIEW_MAX_BYTES
+    text = data[:_MOBILE_TEXT_PREVIEW_MAX_BYTES].decode("utf-8", errors="replace")
+    return {"text": text, "size": size, "truncated": truncated}
 
 
 def _managed_file_response(

@@ -152,6 +152,52 @@ def test_preview_is_inline_and_download_remains_attachment(forced_files_client):
     assert download.headers["content-disposition"].startswith("attachment;")
 
 
+def test_file_metadata_returns_safe_display_fields_and_rejects_sensitive_paths(forced_files_client):
+    client, root = forced_files_client
+    file_path = root / "out" / "random.txt"
+    file_path.parent.mkdir(parents=True)
+    file_path.write_bytes(b"hello file")
+
+    response = client.get("/api/files/metadata", params={"path": str(file_path)})
+    assert response.status_code == 200
+    assert response.json()["name"] == "random.txt"
+    assert response.json()["path"] == str(file_path)
+    assert response.json()["size"] == len(b"hello file")
+    assert response.json()["mime_type"] == "text/plain"
+
+    secret = root / "out" / ".env"
+    secret.write_text("API_KEY=secret", encoding="utf-8")
+    assert client.get("/api/files/metadata", params={"path": str(secret)}).status_code == 403
+
+    del client.headers[web_server._SESSION_HEADER_NAME]
+    assert client.get("/api/files/metadata", params={"path": str(file_path)}).status_code == 401
+
+
+def test_text_preview_is_bounded_and_rejects_binary_files(forced_files_client):
+    client, root = forced_files_client
+    text_file = root / "out" / "random.txt"
+    text_file.parent.mkdir(parents=True)
+    text_file.write_text("سطر أول\nسطر ثانٍ", encoding="utf-8")
+    response = client.get("/api/files/text-preview", params={"path": str(text_file)})
+    assert response.status_code == 200
+    assert response.json()["text"] == "سطر أول\nسطر ثانٍ"
+    assert response.json()["truncated"] is False
+
+    large_text = root / "out" / "large.txt"
+    large_text.write_bytes(b"a" * (512 * 1024 + 10))
+    bounded = client.get("/api/files/text-preview", params={"path": str(large_text)})
+    assert bounded.status_code == 200
+    assert len(bounded.json()["text"]) == 512 * 1024
+    assert bounded.json()["size"] == 512 * 1024 + 10
+    assert bounded.json()["truncated"] is True
+
+    binary_file = root / "out" / "document.pdf"
+    binary_file.write_bytes(b"%PDF-1.7\x00binary")
+    assert client.get(
+        "/api/files/text-preview", params={"path": str(binary_file)}
+    ).status_code == 415
+
+
 def test_preview_resolves_agent_visible_image_cache_alias(local_files_client):
     client, home = local_files_client
     image_path = home / ".ethos" / "cache" / "images" / "sunset.png"

@@ -5,10 +5,10 @@ import 'package:flutter/services.dart';
 
 import '../services/mobile_chat_models.dart';
 import '../services/mobile_runtime_controller.dart';
+import '../widgets/agent_file_card.dart';
 import '../widgets/execution_preview.dart';
 import 'subscription_sheet.dart';
 import '../theme/app_theme.dart';
-import '../widgets/linked_message_text.dart';
 
 class _ChatTypingIndicator extends StatefulWidget {
   const _ChatTypingIndicator();
@@ -625,10 +625,12 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: Container(
                   constraints: const BoxConstraints(maxWidth: 600),
                   margin: const EdgeInsets.only(bottom: 10),
-                  child: LinkedMessageText(
+                  child: AgentAssistantContent(
                     text: message.text,
                     style: messageStyle,
                     onOpenUrl: _openMessageUrl,
+                    controller: widget.controller,
+                    streaming: message.streaming,
                   ),
                 ),
               );

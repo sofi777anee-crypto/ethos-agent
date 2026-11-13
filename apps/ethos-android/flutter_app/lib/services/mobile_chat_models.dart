@@ -73,3 +73,47 @@ class MobileChatMessage {
     );
   }
 }
+
+class MobileAgentFile {
+  const MobileAgentFile({
+    required this.name,
+    required this.path,
+    required this.size,
+    required this.mimeType,
+  });
+
+  final String name;
+  final String path;
+  final int size;
+  final String mimeType;
+
+  factory MobileAgentFile.fromMap(Map<Object?, Object?> map) {
+    final parsedSize = int.tryParse(map['size']?.toString() ?? '') ?? 0;
+    return MobileAgentFile(
+      name: map['name']?.toString() ?? 'ملف الوكيل',
+      path: map['path']?.toString() ?? '',
+      size: parsedSize,
+      mimeType: map['mime_type']?.toString() ?? 'application/octet-stream',
+    );
+  }
+}
+
+class MobileAgentFilePreview {
+  const MobileAgentFilePreview({
+    required this.text,
+    required this.size,
+    required this.truncated,
+  });
+
+  final String text;
+  final int size;
+  final bool truncated;
+
+  factory MobileAgentFilePreview.fromMap(Map<Object?, Object?> map) {
+    return MobileAgentFilePreview(
+      text: map['text']?.toString() ?? '',
+      size: int.tryParse(map['size']?.toString() ?? '') ?? 0,
+      truncated: map['truncated'] == true,
+    );
+  }
+}

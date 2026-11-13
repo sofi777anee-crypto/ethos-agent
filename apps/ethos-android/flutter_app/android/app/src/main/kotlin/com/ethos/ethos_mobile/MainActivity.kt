@@ -1,15 +1,20 @@
 package com.ethos.ethos_mobile
 
 import android.app.Activity
+import android.app.DownloadManager
 import android.Manifest
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.app.ActivityCompat
+import androidx.core.content.FileProvider
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.content.ContextCompat
 import com.ethos.mobile.bridge.AndroidAuthStateStore
@@ -29,6 +34,8 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -56,6 +63,9 @@ class MainActivity : FlutterActivity() {
     private var chatEvents: EventChannel.EventSink? = null
     private var pendingAttachmentResult: MethodChannel.Result? = null
     private var pendingAttachmentAuth: AuthSnapshot? = null
+    private var pendingAgentDownloadResult: MethodChannel.Result? = null
+    private var pendingAgentDownloadAuth: AuthSnapshot? = null
+    private var pendingAgentDownloadPath: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -122,6 +132,32 @@ class MainActivity : FlutterActivity() {
         intent.data?.let(::handleOAuthCallback)
     }
 
+    @Deprecated("Deprecated in Android, retained for runtime permission callbacks")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != AGENT_FILE_DOWNLOAD_PERMISSION_REQUEST) return
+        val result = pendingAgentDownloadResult
+        val auth = pendingAgentDownloadAuth
+        val path = pendingAgentDownloadPath
+        pendingAgentDownloadResult = null
+        pendingAgentDownloadAuth = null
+        pendingAgentDownloadPath = null
+        if (result == null) return
+        if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED || auth == null || path.isNullOrBlank()) {
+            result.error("download_permission_denied", "لزم إذن التخزين لتنزيل الملف على هذا الإصدار من Android.", null)
+            return
+        }
+        if (!isAuthCurrent(auth.generation)) {
+            result.error("auth_changed", "تغيّرت حالة تسجيل الدخول.", null)
+            return
+        }
+        enqueueAgentFileDownload(auth, path, result)
+    }
+
     override fun onResume() {
         super.onResume()
         EthosBackgroundService.setAppForeground(this, true)
@@ -176,6 +212,10 @@ class MainActivity : FlutterActivity() {
         pendingAttachmentResult?.error("activity_closed", "أُغلق التطبيق قبل اكتمال رفع الملف.", null)
         pendingAttachmentResult = null
         pendingAttachmentAuth = null
+        pendingAgentDownloadResult?.error("activity_closed", "أُغلق التطبيق قبل بدء تنزيل الملف.", null)
+        pendingAgentDownloadResult = null
+        pendingAgentDownloadAuth = null
+        pendingAgentDownloadPath = null
         authExecutor.shutdownNow()
         runtimeExecutor.shutdownNow()
         if (!EthosBackgroundService.isTurnActive(applicationContext)) {
@@ -231,6 +271,10 @@ class MainActivity : FlutterActivity() {
             }
             "sendMessage" -> sendChatMessage(call, result)
             "openExternalUrl" -> openExternalUrl(call, result)
+            "getAgentFileMetadata" -> getAgentFileMetadata(call, result)
+            "readAgentFilePreview" -> readAgentFilePreview(call, result)
+            "downloadAgentFile" -> downloadAgentFile(call, result)
+            "shareAgentFile" -> shareAgentFile(call, result)
             "openNotificationSettings" -> {
                 startActivity(
                     Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -880,6 +924,226 @@ class MainActivity : FlutterActivity() {
         authGeneration == generation && tokenStore.load() != null
     }
 
+    private fun getAgentFileMetadata(call: MethodCall, result: MethodChannel.Result) =
+        requestAgentFileJson(call, "metadata", result)
+
+    private fun readAgentFilePreview(call: MethodCall, result: MethodChannel.Result) =
+        requestAgentFileJson(call, "text-preview", result)
+
+    private fun requestAgentFileJson(
+        call: MethodCall,
+        endpoint: String,
+        result: MethodChannel.Result,
+    ) {
+        val path = call.argument<String>("path")?.trim()
+        if (path.isNullOrBlank()) {
+            result.error("invalid_agent_file", "مسار الملف غير صالح.", null)
+            return
+        }
+        val auth = currentAuth()
+        if (auth == null) {
+            result.error("not_signed_in", "سجّل الدخول أولاً للوصول إلى الملف.", null)
+            return
+        }
+        runtimeExecutor.execute {
+            try {
+                val payload = agentFileJson(auth, endpoint, path)
+                runOnUiThread {
+                    if (isAuthCurrent(auth.generation)) result.success(payload.toSafeValue())
+                    else result.error("auth_changed", "تغيّرت حالة تسجيل الدخول.", null)
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    result.error("agent_file_unavailable", "تعذر الوصول إلى الملف أو معاينته.", null)
+                }
+            }
+        }
+    }
+
+    private fun agentFileJson(auth: AuthSnapshot, endpoint: String, path: String): JSONObject {
+        val uri = Uri.parse("${auth.serverUrl.trimEnd('/')}/api/files/$endpoint")
+            .buildUpon().appendQueryParameter("path", path).build()
+        val connection = (URL(uri.toString()).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            instanceFollowRedirects = false
+            setRequestProperty("Authorization", "Bearer ${auth.accessToken}")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) throw IOException("Agent file request failed: $status")
+            return JSONObject(body)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun downloadAgentFile(call: MethodCall, result: MethodChannel.Result) {
+        val path = call.argument<String>("path")?.trim()
+        if (path.isNullOrBlank()) {
+            result.error("invalid_agent_file", "مسار الملف غير صالح.", null)
+            return
+        }
+        val auth = currentAuth()
+        if (auth == null) {
+            result.error("not_signed_in", "سجّل الدخول أولاً لتنزيل الملف.", null)
+            return
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            if (pendingAgentDownloadResult != null) {
+                result.error("download_in_progress", "هناك تنزيل آخر بانتظار الإذن.", null)
+                return
+            }
+            pendingAgentDownloadResult = result
+            pendingAgentDownloadAuth = auth
+            pendingAgentDownloadPath = path
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                AGENT_FILE_DOWNLOAD_PERMISSION_REQUEST,
+            )
+            return
+        }
+        enqueueAgentFileDownload(auth, path, result)
+    }
+
+    private fun enqueueAgentFileDownload(
+        auth: AuthSnapshot,
+        path: String,
+        result: MethodChannel.Result,
+    ) {
+        runtimeExecutor.execute {
+            try {
+                val metadata = agentFileJson(auth, "metadata", path)
+                val name = safeAgentFileName(metadata.optString("name"))
+                val uri = Uri.parse("${auth.serverUrl.trimEnd('/')}/api/files/download")
+                    .buildUpon().appendQueryParameter("path", metadata.optString("path", path)).build()
+                val request = DownloadManager.Request(uri)
+                    .setTitle(name)
+                    .setDescription("تنزيل ملف أنشأه Ethos")
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setAllowedOverMetered(true)
+                    .setAllowedOverRoaming(false)
+                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+                request.addRequestHeader("Authorization", "Bearer ${auth.accessToken}")
+                metadata.optString("mime_type").takeIf(String::isNotBlank)?.let(request::setMimeType)
+                val downloadId = (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                runOnUiThread {
+                    if (isAuthCurrent(auth.generation)) result.success(downloadId)
+                    else result.error("auth_changed", "تغيّرت حالة تسجيل الدخول.", null)
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    result.error("agent_file_download_failed", "تعذر بدء تنزيل الملف.", null)
+                }
+            }
+        }
+    }
+
+    private fun shareAgentFile(call: MethodCall, result: MethodChannel.Result) {
+        val path = call.argument<String>("path")?.trim()
+        if (path.isNullOrBlank()) {
+            result.error("invalid_agent_file", "مسار الملف غير صالح.", null)
+            return
+        }
+        val auth = currentAuth()
+        if (auth == null) {
+            result.error("not_signed_in", "سجّل الدخول أولاً لمشاركة الملف.", null)
+            return
+        }
+        runtimeExecutor.execute {
+            var cachedFile: File? = null
+            try {
+                val metadata = agentFileJson(auth, "metadata", path)
+                val name = safeAgentFileName(metadata.optString("name"))
+                if (metadata.optLong("size", 0L) > MAX_AGENT_SHARE_BYTES) {
+                    throw IOException("File exceeds the share size limit")
+                }
+                val readyFile = downloadAgentFileToCache(auth, metadata.optString("path", path), name)
+                cachedFile = readyFile
+                val mimeType = metadata.optString("mime_type")
+                    .takeIf(String::isNotBlank) ?: "application/octet-stream"
+                runOnUiThread {
+                    try {
+                        if (!isAuthCurrent(auth.generation)) {
+                            result.error("auth_changed", "تغيّرت حالة تسجيل الدخول.", null)
+                            return@runOnUiThread
+                        }
+                        val contentUri = FileProvider.getUriForFile(
+                            this, "$packageName.files", readyFile,
+                        )
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = mimeType
+                            putExtra(Intent.EXTRA_STREAM, contentUri)
+                            clipData = ClipData.newUri(contentResolver, name, contentUri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(Intent.createChooser(sendIntent, "مشاركة $name"))
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.error("agent_file_share_failed", "تعذر مشاركة الملف.", null)
+                    }
+                }
+            } catch (_: Exception) {
+                cachedFile?.delete()
+                runOnUiThread {
+                    result.error("agent_file_share_failed", "تعذر تجهيز الملف للمشاركة.", null)
+                }
+            }
+        }
+    }
+
+    private fun downloadAgentFileToCache(auth: AuthSnapshot, path: String, name: String): File {
+        val uri = Uri.parse("${auth.serverUrl.trimEnd('/')}/api/files/download")
+            .buildUpon().appendQueryParameter("path", path).build()
+        val connection = (URL(uri.toString()).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 180_000
+            instanceFollowRedirects = false
+            setRequestProperty("Authorization", "Bearer ${auth.accessToken}")
+        }
+        val targetDirectory = File(cacheDir, "agent-shares").apply { mkdirs() }
+        val target = File(targetDirectory, "${UUID.randomUUID()}-$name")
+        try {
+            if (!targetDirectory.isDirectory) throw IOException("Could not create share cache")
+            if (connection.responseCode !in 200..299) throw IOException("Agent file download failed")
+            connection.inputStream.use { input ->
+                target.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    var totalBytes = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        totalBytes += read
+                        if (totalBytes > MAX_AGENT_SHARE_BYTES) {
+                            throw IOException("File exceeds the share size limit")
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                }
+            }
+            return target
+        } catch (error: Exception) {
+            target.delete()
+            throw error
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun safeAgentFileName(value: String): String = value
+        .substringAfterLast('/')
+        .replace(Regex("[\\\\/\\x00-\\x1f]"), "_")
+        .take(180)
+        .ifBlank { "ethos-file" }
+
     private fun emitChatEvent(generation: Long, payload: Map<String, Any?>) {
         runOnUiThread {
             if (generation == chatGeneration) chatEvents?.success(payload)
@@ -1165,7 +1429,9 @@ class MainActivity : FlutterActivity() {
         const val KEY_NOTIFICATION_PERMISSION_REQUESTED = "notification_permission_requested"
         const val NOTIFICATION_PERMISSION_REQUEST = 9342
         const val FILE_PICK_REQUEST = 9341
+        const val AGENT_FILE_DOWNLOAD_PERMISSION_REQUEST = 9343
         const val MAX_ATTACHMENT_BYTES = 25L * 1024 * 1024
+        const val MAX_AGENT_SHARE_BYTES = 100L * 1024 * 1024
         val ALLOWED_ATTACHMENT_EXTENSIONS = setOf(
             "bmp", "csv", "docx", "gif", "jpeg", "jpg", "json", "md", "pdf", "png", "txt", "webp", "xlsx",
         )

@@ -558,6 +558,42 @@ void main() {
     await tester.tap(find.text('السماح'));
     await tester.pumpAndSettle();
     expect(runtime.approvalChoices, contains('allow'));
+
+    runtime.emit({
+      'type': 'sessionNewMessage',
+      'text': 'تم إنشاء الملف: `/workspace/random.txt`',
+    });
+    await tester.pumpAndSettle();
+    final fileCard = find.byKey(
+      const Key('agent-file-card-/workspace/random.txt'),
+    );
+    expect(fileCard, findsOneWidget);
+    expect(find.text('random.txt'), findsOneWidget);
+    await tester.ensureVisible(fileCard);
+    await tester.tap(fileCard);
+    await tester.pumpAndSettle();
+    expect(find.text('محتوى الملف'), findsOneWidget);
+    await tester.tap(find.byTooltip('تنزيل الملف'));
+    await tester.pumpAndSettle();
+    expect(runtime.downloadedAgentFiles, contains('/workspace/random.txt'));
+    await tester.tap(find.byTooltip('مشاركة الملف'));
+    await tester.pumpAndSettle();
+    expect(runtime.sharedAgentFiles, contains('/workspace/random.txt'));
+
+    Navigator.of(tester.element(find.byTooltip('رجوع'))).pop();
+    await tester.pumpAndSettle();
+    final outputPaths = List.generate(
+      30,
+      (index) => '/workspace/result-$index.txt',
+    );
+    runtime.emit({
+      'type': 'sessionNewMessage',
+      'text': outputPaths.map((path) => 'الملف: `$path`').join('\n'),
+    });
+    await tester.pumpAndSettle();
+    for (final path in outputPaths) {
+      expect(find.byKey(Key('agent-file-card-$path')), findsOneWidget);
+    }
   });
 
   testWidgets('subscription details show live credit usage and no checkout', (
@@ -1165,6 +1201,36 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
       path: '/home/alice/.ethos-uploads/mobile-file.txt',
       size: 20,
     );
+  }
+
+  final downloadedAgentFiles = <String>[];
+  final sharedAgentFiles = <String>[];
+
+  @override
+  Future<MobileAgentFile> getAgentFileMetadata(String path) async =>
+      MobileAgentFile(
+        name: path.split('/').last,
+        path: path,
+        size: 119,
+        mimeType: 'text/plain',
+      );
+
+  @override
+  Future<MobileAgentFilePreview> readAgentFilePreview(String path) async =>
+      const MobileAgentFilePreview(
+        text: 'محتوى الملف',
+        size: 119,
+        truncated: false,
+      );
+
+  @override
+  Future<void> downloadAgentFile(String path) async {
+    downloadedAgentFiles.add(path);
+  }
+
+  @override
+  Future<void> shareAgentFile(String path) async {
+    sharedAgentFiles.add(path);
   }
 
   @override

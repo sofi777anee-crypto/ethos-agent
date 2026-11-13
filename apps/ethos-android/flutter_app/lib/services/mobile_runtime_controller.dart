@@ -320,6 +320,17 @@ class MobileRuntimeController extends ChangeNotifier {
     }
   }
 
+  Future<MobileAgentFile> getAgentFileMetadata(String path) =>
+      _bridge.getAgentFileMetadata(path);
+
+  Future<MobileAgentFilePreview> readAgentFilePreview(String path) =>
+      _bridge.readAgentFilePreview(path);
+
+  Future<void> downloadAgentFile(String path) =>
+      _bridge.downloadAgentFile(path);
+
+  Future<void> shareAgentFile(String path) => _bridge.shareAgentFile(path);
+
   void removeAttachment(MobileUploadedAttachment attachment) {
     _attachments = _attachments
         .where((item) => item.path != attachment.path)

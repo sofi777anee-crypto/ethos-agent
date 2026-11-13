@@ -93,6 +93,10 @@ abstract interface class MobileRuntimeBridge {
   Future<void> closeChat();
   Future<void> openExternalUrl(String url);
   Future<MobileUploadedAttachment?> pickAndUploadAttachment();
+  Future<MobileAgentFile> getAgentFileMetadata(String path);
+  Future<MobileAgentFilePreview> readAgentFilePreview(String path);
+  Future<void> downloadAgentFile(String path);
+  Future<void> shareAgentFile(String path);
   Future<String> sendMessage(
     String sessionId,
     String message, {
@@ -380,6 +384,52 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
       );
     }
     return attachment;
+  }
+
+  @override
+  Future<MobileAgentFile> getAgentFileMetadata(String path) async {
+    final response = await _methodChannel.invokeMapMethod<Object?, Object?>(
+      'getAgentFileMetadata',
+      <String, Object?>{'path': path},
+    );
+    if (response == null) {
+      throw PlatformException(
+        code: 'agent_file_metadata_missing',
+        message: 'تعذر قراءة بيانات الملف.',
+      );
+    }
+    return MobileAgentFile.fromMap(response);
+  }
+
+  @override
+  Future<MobileAgentFilePreview> readAgentFilePreview(String path) async {
+    final response = await _methodChannel.invokeMapMethod<Object?, Object?>(
+      'readAgentFilePreview',
+      <String, Object?>{'path': path},
+    );
+    if (response == null) {
+      throw PlatformException(
+        code: 'agent_file_preview_missing',
+        message: 'تعذر معاينة محتوى الملف.',
+      );
+    }
+    return MobileAgentFilePreview.fromMap(response);
+  }
+
+  @override
+  Future<void> downloadAgentFile(String path) async {
+    await _methodChannel.invokeMethod<Object?>(
+      'downloadAgentFile',
+      <String, Object?>{'path': path},
+    );
+  }
+
+  @override
+  Future<void> shareAgentFile(String path) async {
+    await _methodChannel.invokeMethod<Object?>(
+      'shareAgentFile',
+      <String, Object?>{'path': path},
+    );
   }
 
   @override
