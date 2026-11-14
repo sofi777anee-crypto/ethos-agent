@@ -46,6 +46,7 @@ class MobileChatMessage {
     this.streaming = false,
     this.pendingDelivery = false,
     this.executionSteps = const [],
+    this.artifactPaths = const [],
   });
 
   final bool fromUser;
@@ -54,6 +55,7 @@ class MobileChatMessage {
   final bool streaming;
   final bool pendingDelivery;
   final List<ChatToolProgress> executionSteps;
+  final List<String> artifactPaths;
 
   MobileChatMessage copyWith({
     bool? fromUser,
@@ -62,6 +64,7 @@ class MobileChatMessage {
     bool? streaming,
     bool? pendingDelivery,
     List<ChatToolProgress>? executionSteps,
+    List<String>? artifactPaths,
   }) {
     return MobileChatMessage(
       fromUser: fromUser ?? this.fromUser,
@@ -70,6 +73,7 @@ class MobileChatMessage {
       streaming: streaming ?? this.streaming,
       pendingDelivery: pendingDelivery ?? this.pendingDelivery,
       executionSteps: executionSteps ?? this.executionSteps,
+      artifactPaths: artifactPaths ?? this.artifactPaths,
     );
   }
 }

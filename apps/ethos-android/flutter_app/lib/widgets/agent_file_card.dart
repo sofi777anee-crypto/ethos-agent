@@ -12,6 +12,7 @@ class AgentAssistantContent extends StatelessWidget {
     required this.onOpenUrl,
     required this.controller,
     this.streaming = false,
+    this.artifactPaths = const [],
     super.key,
   });
 
@@ -20,13 +21,34 @@ class AgentAssistantContent extends StatelessWidget {
   final Future<void> Function(String url) onOpenUrl;
   final MobileRuntimeController controller;
   final bool streaming;
+  final List<String> artifactPaths;
 
   @override
   Widget build(BuildContext context) {
-    final references = streaming
+    final parsedReferences = streaming
         ? const <AgentFileReference>[]
         : extractAgentFileReferences(text);
-    if (references.isEmpty) {
+    final uniqueArtifactPaths = artifactPaths
+        .where((path) => path.trim().isNotEmpty)
+        .toSet()
+        .toList(growable: false);
+    final artifactNames = uniqueArtifactPaths
+        .map((path) => path.replaceAll('\\', '/').split('/').last.toLowerCase())
+        .toSet();
+    final references = parsedReferences
+        .where(
+          (reference) =>
+              !uniqueArtifactPaths.contains(reference.path) &&
+              !artifactNames.contains(
+                reference.path
+                    .replaceAll('\\', '/')
+                    .split('/')
+                    .last
+                    .toLowerCase(),
+              ),
+        )
+        .toList(growable: false);
+    if (references.isEmpty && uniqueArtifactPaths.isEmpty) {
       return LinkedMessageText(text: text, style: style, onOpenUrl: onOpenUrl);
     }
     final children = <Widget>[];
@@ -55,6 +77,9 @@ class AgentAssistantContent extends StatelessWidget {
           onOpenUrl: onOpenUrl,
         ),
       );
+    }
+    for (final path in uniqueArtifactPaths) {
+      children.add(AgentFileCard(path: path, controller: controller));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

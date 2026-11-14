@@ -631,6 +631,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     onOpenUrl: _openMessageUrl,
                     controller: widget.controller,
                     streaming: message.streaming,
+                    artifactPaths: message.artifactPaths,
                   ),
                 ),
               );

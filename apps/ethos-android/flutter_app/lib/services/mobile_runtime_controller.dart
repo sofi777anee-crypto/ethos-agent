@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -61,6 +62,8 @@ class MobileRuntimeController extends ChangeNotifier {
   bool _chatRequested = false;
   bool _openingChat = false;
   String? _requestedSessionId;
+  final Set<String> _retiredActiveSessionIds = <String>{};
+  final Set<String> _retiredStoredSessionIds = <String>{};
   int _reconnectAttempt = 0;
 
   List<MobileSession> _sessions = const [];
@@ -88,6 +91,9 @@ class MobileRuntimeController extends ChangeNotifier {
       <String, Map<Object?, Object?>>{};
   final Map<String, Map<Object?, Object?>> _earlySendResults =
       <String, Map<Object?, Object?>>{};
+  final Set<String> _turnArtifactPaths = <String>{};
+  final Set<String> _knownAgentArtifactPaths = <String>{};
+  String _lastUserRequest = '';
   int _localMessageSequence = 0;
   int _chatGeneration = 0;
   bool _disposed = false;
@@ -216,6 +222,14 @@ class MobileRuntimeController extends ChangeNotifier {
   }
 
   Future<void> openChat({String? sessionId}) async {
+    final resumesCurrentSession =
+        sessionId != null &&
+        (sessionId == _activeSessionId || sessionId == _storedSessionId);
+    if (!resumesCurrentSession) {
+      _turnArtifactPaths.clear();
+      _knownAgentArtifactPaths.clear();
+      _lastUserRequest = '';
+    }
     _chatRequested = true;
     _requestedSessionId = sessionId;
     _cancelReconnect();
@@ -225,6 +239,8 @@ class MobileRuntimeController extends ChangeNotifier {
 
   Future<void> _openChatOnce({String? sessionId}) async {
     if (_disposed || _openingChat) return;
+    _rememberCurrentSessionIds();
+    _requestedSessionId = sessionId;
     _openingChat = true;
     final generation = ++_chatGeneration;
     _activeSessionId = null;
@@ -271,6 +287,11 @@ class MobileRuntimeController extends ChangeNotifier {
         return;
       }
       _messages = history;
+      _knownAgentArtifactPaths.addAll(
+        history
+            .where((message) => !message.fromUser)
+            .expand((message) => message.artifactPaths),
+      );
       _activeTurnUserMessageIndex = history.isNotEmpty && history.last.fromUser
           ? history.length - 1
           : null;
@@ -351,6 +372,7 @@ class MobileRuntimeController extends ChangeNotifier {
       return;
     }
     final attachmentNames = attachments.map((item) => item.name).join('، ');
+    _lastUserRequest = clean;
     final visibleText = clean.isEmpty
         ? 'يرجى فحص الملف المرفق: $attachmentNames'
         : attachments.isEmpty
@@ -451,13 +473,42 @@ class MobileRuntimeController extends ChangeNotifier {
 
   void _handleEvent(Map<Object?, Object?> event) {
     if (_disposed) return;
+    final type = event['type']?.toString() ?? '';
     final eventSessionId = _payloadString(event, 'sessionId');
-    if (eventSessionId != null &&
-        _activeSessionId != null &&
-        eventSessionId != _activeSessionId) {
+    final eventStoredSessionId = _payloadString(event, 'storedSessionId');
+    if (type == 'session_created') {
+      if (_requestedSessionId != null) {
+        // A resume can attach to a still-live runtime and legitimately reuse its active ID.
+        // The Android bridge filters callbacks from superseded sockets by chatGeneration.
+        if (eventStoredSessionId != _requestedSessionId) return;
+      } else {
+        if (eventStoredSessionId == null || eventSessionId == null) return;
+        if (_retiredStoredSessionIds.contains(eventStoredSessionId) ||
+            _retiredActiveSessionIds.contains(eventSessionId)) {
+          return;
+        }
+      }
+    } else if (eventSessionId != null &&
+        (_activeSessionId == null || eventSessionId != _activeSessionId)) {
       return;
     }
-    final type = event['type']?.toString() ?? '';
+    const sessionScopedEvents = {
+      'assistantTyping',
+      'chatDelta',
+      'assistantOpening',
+      'sessionNewMessage',
+      'tool.start',
+      'tool.complete',
+      'executionStep',
+    };
+    if (_activeSessionId == null && sessionScopedEvents.contains(type)) {
+      return;
+    }
+    if (eventSessionId == null && _activeSessionId == null && _loadingChat) {
+      if (type != 'session_created' && type != 'connected') {
+        return;
+      }
+    }
     final text = event['text']?.toString() ?? '';
     final payload = event['payload'] is Map
         ? Map<Object?, Object?>.from(event['payload'] as Map)
@@ -478,9 +529,13 @@ class MobileRuntimeController extends ChangeNotifier {
         _status = '';
         _error = null;
       case 'session_recovery':
+        _rememberCurrentSessionIds();
         _activeSessionId = null;
         _storedSessionId = null;
         _messages = const [];
+        _turnArtifactPaths.clear();
+        _knownAgentArtifactPaths.clear();
+        _lastUserRequest = '';
         _activeTurnUserMessageIndex = null;
         _pendingSendRequests.clear();
         _earlySendErrors.clear();
@@ -495,6 +550,14 @@ class MobileRuntimeController extends ChangeNotifier {
         if (text.isNotEmpty) _appendDelta(text);
       case 'sessionNewMessage':
         if (text.isNotEmpty) _finishAssistant(text);
+      case 'assistantOpening':
+        final opening = _payloadString(payload, 'text') ?? text;
+        if (opening.isNotEmpty) {
+          _sealAssistantOpening(
+            opening,
+            alreadyStreamed: payload['already_streamed'] == true,
+          );
+        }
       case 'statusUpdate':
         _status = text;
       case 'tool.start':
@@ -521,6 +584,7 @@ class MobileRuntimeController extends ChangeNotifier {
           ),
         );
       case 'tool.complete':
+        _captureWrittenArtifact(payload);
         final id = _payloadString(payload, 'tool_id');
         if (id != null) {
           _completeToolStep(
@@ -605,6 +669,21 @@ class MobileRuntimeController extends ChangeNotifier {
         }
     }
     _notify();
+  }
+
+  void _rememberCurrentSessionIds() {
+    if (_activeSessionId != null) {
+      _retiredActiveSessionIds.add(_activeSessionId!);
+    }
+    if (_storedSessionId != null) {
+      _retiredStoredSessionIds.add(_storedSessionId!);
+    }
+    while (_retiredActiveSessionIds.length > 32) {
+      _retiredActiveSessionIds.remove(_retiredActiveSessionIds.first);
+    }
+    while (_retiredStoredSessionIds.length > 32) {
+      _retiredStoredSessionIds.remove(_retiredStoredSessionIds.first);
+    }
   }
 
   Future<void> _handleMobileActionRequest(
@@ -713,6 +792,22 @@ class MobileRuntimeController extends ChangeNotifier {
     _typing = true;
   }
 
+  void _sealAssistantOpening(String opening, {required bool alreadyStreamed}) {
+    _confirmActiveTurnSend();
+    final messages = [..._messages];
+    final last = messages.isEmpty ? null : messages.last;
+    if (last != null && !last.fromUser && last.streaming && alreadyStreamed) {
+      messages[messages.length - 1] = last.copyWith(
+        text: last.text.isEmpty ? opening : last.text,
+        streaming: false,
+      );
+    } else {
+      messages.add(MobileChatMessage(fromUser: false, text: opening));
+    }
+    _messages = messages;
+    _typing = true;
+  }
+
   void _finishAssistant(String finalText) {
     _confirmActiveTurnSend();
     final messages = [..._messages];
@@ -721,13 +816,146 @@ class MobileRuntimeController extends ChangeNotifier {
         messages.last.streaming) {
       messages.removeLast();
     }
-    messages.add(MobileChatMessage(fromUser: false, text: finalText));
+    final artifacts = <String>{..._turnArtifactPaths};
+    _knownAgentArtifactPaths.addAll(_turnArtifactPaths);
+    _turnArtifactPaths.clear();
+    if (artifacts.isEmpty && _isFileDeliveryRequest(_lastUserRequest)) {
+      artifacts.addAll(_selectPreviouslyCreatedFiles(_lastUserRequest));
+    }
+    messages.add(
+      MobileChatMessage(
+        fromUser: false,
+        text: finalText,
+        artifactPaths: artifacts.toList(growable: false),
+      ),
+    );
+    _lastUserRequest = '';
     _messages = messages;
     _activeTurnUserMessageIndex = null;
     _typing = false;
     _status = '';
     unawaited(loadSessions());
     unawaited(refreshSubscription());
+  }
+
+  void _captureWrittenArtifact(Map<Object?, Object?> payload) {
+    final toolName = _payloadString(payload, 'name');
+    if (payload['failed'] == true) return;
+    final args = _objectMap(payload['args']);
+    var result = _objectMap(payload['result']);
+    if (result.isEmpty && payload['result'] is String) {
+      try {
+        result = _objectMap(jsonDecode(payload['result']! as String));
+      } on FormatException {
+        return;
+      }
+    }
+    if (result.isEmpty || _artifactResultFailed(result)) return;
+
+    final paths = <String>{};
+    final modified = result['files_modified'];
+    if (modified is List) {
+      paths.addAll(
+        modified
+            .map((path) => path?.toString().trim() ?? '')
+            .where((path) => path.isNotEmpty),
+      );
+    }
+    if (toolName == 'write_file') {
+      final resolved = result['resolved_path']?.toString().trim();
+      if (resolved != null && resolved.isNotEmpty) paths.add(resolved);
+      if (paths.isEmpty) {
+        final requestedPath = _payloadString(args, 'path');
+        if (requestedPath != null) paths.add(requestedPath);
+      }
+    } else if (paths.isEmpty) {
+      return;
+    }
+    _turnArtifactPaths.addAll(paths.where((path) => !path.contains('\u0000')));
+  }
+
+  List<String> _selectPreviouslyCreatedFiles(String request) {
+    final paths = _knownAgentArtifactPaths.toList(growable: false);
+    if (paths.isEmpty) return const [];
+    final normalizedRequest = request.toLowerCase();
+    final explicitlyNamed = paths
+        .where((path) {
+          final name = path.split(RegExp(r'[/\\]')).last.toLowerCase();
+          return name.isNotEmpty &&
+              _containsExactFileName(normalizedRequest, name);
+        })
+        .toList(growable: false);
+    if (explicitlyNamed.isNotEmpty) return explicitlyNamed;
+    final asksForMany = RegExp(
+      r'\b(all|every|them|files)\b|كل|جميع|كافة|الملفات',
+      caseSensitive: false,
+    ).hasMatch(request);
+    return asksForMany ? paths : <String>[paths.last];
+  }
+
+  static bool _containsExactFileName(String request, String name) {
+    var searchFrom = 0;
+    while (searchFrom < request.length) {
+      final start = request.indexOf(name, searchFrom);
+      if (start < 0) return false;
+      final end = start + name.length;
+      final before = start == 0 ? '' : request[start - 1];
+      final after = end == request.length ? '' : request[end];
+      const boundaryChars = '()[]{}"\'`<>.,،;:!?؟';
+      final validBefore =
+          before.isEmpty ||
+          before.trim().isEmpty ||
+          boundaryChars.contains(before);
+      final validAfter =
+          after.isEmpty ||
+          after.trim().isEmpty ||
+          boundaryChars.contains(after);
+      if (validBefore && validAfter) return true;
+      searchFrom = start + 1;
+    }
+    return false;
+  }
+
+  static bool _isFileDeliveryRequest(String request) => RegExp(
+    r'ارسل|أرسل|سل[ّ]?م?ني|سل[من]ي|سلمه|سلّمه|هات|اعطني|أعطني|ابعث|حمّل|حمل|نزّل|نزل|send|share|give me|download|attach',
+    caseSensitive: false,
+  ).hasMatch(request);
+
+  static Map<Object?, Object?> _objectMap(Object? value) => value is Map
+      ? Map<Object?, Object?>.from(value)
+      : const <Object?, Object?>{};
+
+  static bool _artifactResultFailed(Map<Object?, Object?> result) {
+    bool failed(Map<Object?, Object?> value) {
+      if (value['is_error'] == true || value['isError'] == true) return true;
+      if (value['success'] == false || value['ok'] == false) return true;
+      final error = value['error'];
+      if (error != null && error.toString().trim().isNotEmpty) return true;
+      final status = (value['status'] ?? value['state'] ?? '')
+          .toString()
+          .toLowerCase();
+      return const {
+        'error',
+        'failed',
+        'failure',
+        'cancelled',
+        'canceled',
+        'denied',
+      }.contains(status);
+    }
+
+    if (failed(result)) return true;
+    final content = result['content'];
+    if (content is Map) return failed(_objectMap(content));
+    if (content is String) {
+      try {
+        final nested = _objectMap(jsonDecode(content));
+        return nested.isNotEmpty && failed(nested);
+      } on FormatException {
+        return false;
+      }
+    }
+    return false;
   }
 
   int? _toolOwnerIndex() {

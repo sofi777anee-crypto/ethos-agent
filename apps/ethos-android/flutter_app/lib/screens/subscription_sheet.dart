@@ -327,6 +327,12 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
             'عمليات بتكلفة تقديرية: ${overview.estimatedEventsDaily} اليوم · ${overview.estimatedEventsMonthly} خلال الدورة',
             style: const TextStyle(color: _muted, fontSize: 11, height: 1.4),
           ),
+          const SizedBox(height: 7),
+          const Text(
+            'الرصيد يقيس تكلفة استخدام اعتماد Ethos. لا يُخصم عند استخدام مفتاحك الشخصي أو اشتراكك لدى مزود النموذج، لأن المزود يحاسبك مباشرة. تُحدّث الأرقام بعد تسجيل تكلفة الرد.',
+            key: Key('subscription-credit-billing-explanation'),
+            style: TextStyle(color: _muted, fontSize: 11, height: 1.5),
+          ),
           const Divider(height: 22, color: _line),
           Row(
             children: [

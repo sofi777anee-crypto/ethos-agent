@@ -180,6 +180,7 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
     final messages = <MobileChatMessage>[];
     final lastUserIndexes = <int>[];
     final toolOwners = <String, int>{};
+    final toolNames = <String, String>{};
     final resultRows = <Map<Object?, Object?>>[];
 
     for (final row in rows.whereType<Map>()) {
@@ -205,6 +206,7 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
             if (id == null) continue;
             final label = _displayToolName(name);
             toolOwners[id] = owner;
+            toolNames[id] = name;
             final previous = messages[owner];
             messages[owner] = previous.copyWith(
               executionSteps: [
@@ -228,6 +230,7 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
       if (isUser) lastUserIndexes.add(messages.length - 1);
     }
 
+    final artifactsByOwner = <int, Set<String>>{};
     for (final result in resultRows) {
       final id = _firstString(result, const ['tool_call_id', 'toolCallId']);
       final owner = id == null ? null : toolOwners[id];
@@ -248,6 +251,51 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
                   : step,
             )
             .toList(growable: false),
+      );
+      if (!isError) {
+        final resultMap = _toolResultContentMap(result['content']);
+        if (resultMap.isNotEmpty && resultMap['error'] == null) {
+          final paths = <String>{};
+          final modified = resultMap['files_modified'];
+          if (modified is List) {
+            paths.addAll(
+              modified
+                  .map((path) => path?.toString().trim() ?? '')
+                  .where((path) => path.isNotEmpty),
+            );
+          }
+          final resolved = resultMap['resolved_path']?.toString().trim();
+          if (resolved != null &&
+              resolved.isNotEmpty &&
+              toolNames[id]?.endsWith('write_file') == true) {
+            paths.add(resolved);
+          }
+          if (paths.isNotEmpty) {
+            artifactsByOwner.putIfAbsent(owner, () => <String>{}).addAll(paths);
+          }
+        }
+      }
+    }
+
+    for (final entry in artifactsByOwner.entries) {
+      var nextUserIndex = messages.length;
+      for (final index in lastUserIndexes) {
+        if (index > entry.key) {
+          nextUserIndex = index;
+          break;
+        }
+      }
+      var targetIndex = -1;
+      for (var index = entry.key + 1; index < nextUserIndex; index++) {
+        if (!messages[index].fromUser) targetIndex = index;
+      }
+      if (targetIndex < 0) continue;
+      final message = messages[targetIndex];
+      messages[targetIndex] = message.copyWith(
+        artifactPaths: <String>{
+          ...message.artifactPaths,
+          ...entry.value,
+        }.toList(growable: false),
       );
     }
     return messages;
@@ -611,6 +659,19 @@ List<Map<Object?, Object?>> _readToolCalls(Object? raw) {
       .toList(growable: false);
 }
 
+Map<Object?, Object?> _toolResultContentMap(Object? raw) {
+  if (raw is Map) return Map<Object?, Object?>.from(raw);
+  if (raw is! String) return const <Object?, Object?>{};
+  try {
+    final decoded = jsonDecode(raw);
+    return decoded is Map
+        ? Map<Object?, Object?>.from(decoded)
+        : const <Object?, Object?>{};
+  } on FormatException {
+    return const <Object?, Object?>{};
+  }
+}
+
 String _safeToolName(Map<Object?, Object?> call) {
   final function = call['function'];
   final functionMap = function is Map
@@ -643,19 +704,28 @@ String _displayToolName(String name) {
 }
 
 bool _toolResultFailed(Map<Object?, Object?> result) {
-  if (result['is_error'] == true || result['isError'] == true) return true;
-  final status = (result['status'] ?? result['state'] ?? '')
-      .toString()
-      .toLowerCase();
-  if (const {'error', 'failed', 'failure'}.contains(status)) return true;
-  final content = result['content'];
-  if (content is Map) {
-    final map = Map<Object?, Object?>.from(content);
+  bool failedMap(Map<Object?, Object?> map) {
     if (map['is_error'] == true || map['isError'] == true) return true;
-    final nestedStatus = (map['status'] ?? map['state'] ?? '')
+    if (map['success'] == false || map['ok'] == false) return true;
+    final error = map['error'];
+    if (error != null && error.toString().trim().isNotEmpty) return true;
+    final status = (map['status'] ?? map['state'] ?? '')
         .toString()
         .toLowerCase();
-    return const {'error', 'failed', 'failure'}.contains(nestedStatus);
+    return const {
+      'error',
+      'failed',
+      'failure',
+      'cancelled',
+      'canceled',
+      'denied',
+    }.contains(status);
+  }
+
+  if (failedMap(result)) return true;
+  final content = result['content'];
+  if (content is Map) {
+    return failedMap(Map<Object?, Object?>.from(content));
   }
   if (content is String) {
     final normalized = content.trimLeft().toLowerCase();
@@ -667,12 +737,7 @@ bool _toolResultFailed(Map<Object?, Object?> result) {
     try {
       final decoded = jsonDecode(content);
       if (decoded is Map) {
-        final map = Map<Object?, Object?>.from(decoded);
-        if (map['is_error'] == true || map['isError'] == true) return true;
-        final nestedStatus = (map['status'] ?? map['state'] ?? '')
-            .toString()
-            .toLowerCase();
-        return const {'error', 'failed', 'failure'}.contains(nestedStatus);
+        return failedMap(Map<Object?, Object?>.from(decoded));
       }
     } on FormatException {
       return false;

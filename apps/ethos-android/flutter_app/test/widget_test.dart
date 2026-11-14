@@ -85,6 +85,58 @@ void main() {
     await runtime.disposeEvents();
   });
 
+  test(
+    'ignores prior-session artifact events while another session restores',
+    () async {
+      final runtime = _FakeRuntimeBridge(sessions: []);
+      final controller = MobileRuntimeController(bridge: runtime);
+      await controller.openChat(sessionId: 'stored-session-1');
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.activeSessionId, 'active-session-1');
+      final oldActiveSessionId = controller.activeSessionId!;
+
+      runtime.historyCompleter = Completer<List<MobileChatMessage>>();
+      final opening = controller.openChat(sessionId: 'stored-session-2');
+      await Future<void>.delayed(Duration.zero);
+      runtime.emit({
+        'type': 'tool.complete',
+        'sessionId': oldActiveSessionId,
+        'payload': {
+          'name': 'write_file',
+          'args': {'path': '/workspace/old-session.txt'},
+          'result': {
+            'resolved_path': '/workspace/old-session.txt',
+            'files_modified': ['/workspace/old-session.txt'],
+          },
+        },
+      });
+      runtime.emit({
+        'type': 'session_created',
+        'sessionId': oldActiveSessionId,
+        'storedSessionId': 'stored-session-1',
+      });
+      await Future<void>.delayed(Duration.zero);
+      runtime.historyCompleter!.complete(const []);
+      await opening;
+      await Future<void>.delayed(Duration.zero);
+      final newActiveSessionId = controller.activeSessionId!;
+      expect(newActiveSessionId, isNot(oldActiveSessionId));
+
+      await controller.send('سلمني الملف');
+      runtime.emit({
+        'type': 'sessionNewMessage',
+        'sessionId': newActiveSessionId,
+        'text': 'لا يوجد ملف في هذه الجلسة.',
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.messages.last.artifactPaths, isEmpty);
+      expect(controller.messages.last.text, 'لا يوجد ملف في هذه الجلسة.');
+
+      controller.dispose();
+      await runtime.disposeEvents();
+    },
+  );
+
   test('chat socket loss automatically resumes the same session', () async {
     final runtime = _FakeRuntimeBridge(sessions: []);
     final controller = MobileRuntimeController(
@@ -94,6 +146,7 @@ void main() {
     await controller.openChat(sessionId: 'stored-session-1');
     await Future<void>.delayed(Duration.zero);
     expect(controller.connected, isTrue);
+    final activeSessionBeforeReconnect = controller.activeSessionId;
     await controller.send('تابع المهمة الطويلة');
     runtime.emit({'type': 'rpc_result', 'id': 'send-1', 'status': 'streaming'});
     await Future<void>.delayed(Duration.zero);
@@ -105,6 +158,7 @@ void main() {
     expect(runtime.openChatCalls, 2);
     expect(runtime.openedSession, 'stored-session-1');
     expect(controller.connected, isTrue);
+    expect(controller.activeSessionId, activeSessionBeforeReconnect);
     expect(runtime.sentMessages, ['تابع المهمة الطويلة']);
     controller.dispose();
     await runtime.disposeEvents();
@@ -443,9 +497,13 @@ void main() {
     );
     expect(assistantTextContainer.decoration, isNull);
 
+    final activeSessionId = tester
+        .widget<ChatScreen>(find.byType(ChatScreen))
+        .controller
+        .activeSessionId;
     final mobileActionEvent = {
       'type': 'mobile.action.request',
-      'sessionId': 'active-session-1',
+      'sessionId': activeSessionId,
       'payload': {
         'action_id': 'mobile-action-1',
         'steps': [
@@ -582,6 +640,60 @@ void main() {
 
     Navigator.of(tester.element(find.byTooltip('رجوع'))).pop();
     await tester.pumpAndSettle();
+    const structuredPath = '/workspace/created-by-write-tool.txt';
+    runtime.emit({
+      'type': 'tool.complete',
+      'payload': {
+        'tool_id': 'write-file-1',
+        'name': 'write_file',
+        'args': {'path': 'created-by-write-tool.txt'},
+        'result': {
+          'resolved_path': structuredPath,
+          'files_modified': [structuredPath],
+          'bytes_written': 18,
+        },
+      },
+    });
+    runtime.emit({
+      'type': 'sessionNewMessage',
+      'text': 'تم إنشاء الملف المطلوب: `$structuredPath`',
+    });
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('agent-file-card-$structuredPath')),
+      findsOneWidget,
+    );
+    final chat = tester.widget<ChatScreen>(find.byType(ChatScreen));
+    await chat.controller.send('سلّمني الملف');
+    await tester.pumpAndSettle();
+    expect(runtime.sentMessages.last, 'سلّمني الملف');
+    runtime.emit({'type': 'sessionNewMessage', 'text': 'تفضل.'});
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('agent-file-card-$structuredPath')),
+      findsNWidgets(2),
+    );
+    const failedPath = '/workspace/failed-write.txt';
+    runtime.emit({
+      'type': 'tool.complete',
+      'payload': {
+        'tool_id': 'write-file-failed-status',
+        'name': 'write_file',
+        'args': {'path': failedPath},
+        'result': {
+          'success': false,
+          'resolved_path': failedPath,
+          'files_modified': [failedPath],
+        },
+      },
+    });
+    runtime.emit({
+      'type': 'sessionNewMessage',
+      'text': 'لم يكتمل إنشاء الملف.',
+    });
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('agent-file-card-$failedPath')), findsNothing);
+
     final outputPaths = List.generate(
       30,
       (index) => '/workspace/result-$index.txt',
@@ -594,6 +706,45 @@ void main() {
     for (final path in outputPaths) {
       expect(find.byKey(Key('agent-file-card-$path')), findsOneWidget);
     }
+    runtime.emit({
+      'type': 'tool.complete',
+      'payload': {
+        'tool_id': 'patch-similar-files',
+        'name': 'patch',
+        'args': const {},
+        'result': {
+          'files_modified': ['/workspace/a.txt', '/workspace/notes-a.txt'],
+        },
+      },
+    });
+    runtime.emit({'type': 'sessionNewMessage', 'text': 'تم إعداد الملفين.'});
+    await tester.pumpAndSettle();
+    final chatForAmbiguousName = tester.widget<ChatScreen>(
+      find.byType(ChatScreen),
+    );
+    await chatForAmbiguousName.controller.send('سلمني a.txt');
+    await tester.pumpAndSettle();
+    runtime.emit({'type': 'sessionNewMessage', 'text': 'تفضل.'});
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('agent-file-card-/workspace/a.txt')),
+      findsNWidgets(2),
+    );
+    expect(
+      find.byKey(const Key('agent-file-card-/workspace/notes-a.txt')),
+      findsOneWidget,
+    );
+
+    const openingText = 'سأنشئ الملف المطلوب وأتحقق من ظهوره.';
+    runtime.emit({'type': 'chatDelta', 'text': openingText});
+    runtime.emit({
+      'type': 'assistantOpening',
+      'payload': {'text': openingText, 'already_streamed': true},
+    });
+    runtime.emit({'type': 'sessionNewMessage', 'text': 'تم إنشاء الملف.'});
+    await tester.pumpAndSettle();
+    expect(find.text(openingText), findsOneWidget);
+    expect(find.text('تم إنشاء الملف.'), findsOneWidget);
   });
 
   testWidgets('subscription details show live credit usage and no checkout', (
@@ -626,6 +777,10 @@ void main() {
     expect(find.byKey(const Key('subscription-current-plan')), findsOneWidget);
     expect(find.text('استخدام الرصيد'), findsOneWidget);
     expect(find.text('285 متبقي'), findsOneWidget);
+    expect(
+      find.byKey(const Key('subscription-credit-billing-explanation')),
+      findsOneWidget,
+    );
     expect(
       find.byKey(const Key('subscription-admin-identifier')),
       findsNothing,
@@ -1046,6 +1201,9 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
   String? openedSession;
   String? openedExternalUrl;
   int openChatCalls = 0;
+  int createdSessionCount = 0;
+  int activeSessionCount = 0;
+  final activeSessionIdsByStoredSession = <String, String>{};
   int failOpenChatAttempts = 0;
   Completer<List<MobileChatMessage>>? historyCompleter;
   final sentMessages = <String>[];
@@ -1175,11 +1333,24 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
       failOpenChatAttempts -= 1;
       throw StateError('simulated socket opening failure');
     }
+    final requestedNumber = RegExp(r'^stored-session-(\d+)$')
+        .firstMatch(sessionId ?? '')
+        ?.group(1);
+    final parsedNumber = int.tryParse(requestedNumber ?? '');
+    if (parsedNumber != null && parsedNumber > createdSessionCount) {
+      createdSessionCount = parsedNumber;
+    }
+    final storedSessionId =
+        sessionId ?? 'stored-session-${++createdSessionCount}';
+    final activeSessionId = activeSessionIdsByStoredSession.putIfAbsent(
+      storedSessionId,
+      () => 'active-session-${++activeSessionCount}',
+    );
     _events.add({'type': 'connected'});
     _events.add({
       'type': 'session_created',
-      'sessionId': 'active-session-1',
-      'storedSessionId': sessionId ?? 'stored-session-1',
+      'sessionId': activeSessionId,
+      'storedSessionId': storedSessionId,
     });
   }
 

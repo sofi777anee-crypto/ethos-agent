@@ -91,6 +91,88 @@ void main() {
     },
   );
 
+  test(
+    'restores only successfully created files from saved tool results',
+    () async {
+      final rows = <Map<String, Object?>>[
+        {'role': 'user', 'content': 'أنشئ تقريراً وملفاً آخر'},
+        {
+          'role': 'assistant',
+          'content': '',
+          'tool_calls': [
+            {
+              'id': 'call-write-ok',
+              'type': 'function',
+              'function': {
+                'name': 'write_file',
+                'arguments': '{"path":"report.txt"}',
+              },
+            },
+            {
+              'id': 'call-write-failed',
+              'type': 'function',
+              'function': {
+                'name': 'write_file',
+                'arguments': '{"path":"failed.txt"}',
+              },
+            },
+            {
+              'id': 'call-write-status-failed',
+              'type': 'function',
+              'function': {
+                'name': 'write_file',
+                'arguments': '{"path":"status-failed.txt"}',
+              },
+            },
+          ],
+        },
+        {
+          'role': 'tool',
+          'tool_call_id': 'call-write-ok',
+          'content': jsonEncode({
+            'resolved_path': '/workspace/report.txt',
+            'files_modified': ['/workspace/report.txt'],
+          }),
+        },
+        {
+          'role': 'tool',
+          'tool_call_id': 'call-write-failed',
+          'content': jsonEncode({
+            'error': 'write was denied',
+            'resolved_path': '/workspace/failed.txt',
+          }),
+        },
+        {
+          'role': 'tool',
+          'tool_call_id': 'call-write-status-failed',
+          'content': jsonEncode({
+            'success': false,
+            'files_modified': ['/workspace/status-failed.txt'],
+          }),
+        },
+        {'role': 'assistant', 'content': 'تم إنشاء التقرير.'},
+      ];
+      messenger.setMockMethodCallHandler(channel, (_) async {
+        return <String, Object?>{'messages': rows};
+      });
+
+      final bridge = MethodChannelMobileRuntimeBridge(methodChannel: channel);
+      final history = await bridge.loadHistory('session-artifacts');
+
+      expect(history, hasLength(2));
+      expect(history.last.text, 'تم إنشاء التقرير.');
+      expect(history.last.artifactPaths, ['/workspace/report.txt']);
+      expect(
+        history.last.artifactPaths,
+        isNot(contains('/workspace/failed.txt')),
+      );
+      expect(
+        history.last.artifactPaths,
+        isNot(contains('/workspace/status-failed.txt')),
+      );
+    },
+  );
+
   test('history displays only chat roles and safe projected content', () async {
     final rows = <Map<String, Object?>>[
       {'role': 'system', 'content': 'hidden system prompt'},

@@ -18,6 +18,22 @@ from .method_ctx import HandlerRegistry, bind_module
 _registry = HandlerRegistry()
 
 
+def _mobile_delivery_note(session: dict) -> str | None:
+    """Return per-turn guidance only for the authenticated Ethos mobile wire client."""
+    transport = session.get("transport")
+    if getattr(transport, "wire_mode", None) != "ethos-manus-v1":
+        return None
+    return (
+        "This is Ethos Mobile. Match the user's language in every visible sentence; "
+        "when the user writes Arabic, reply only in clear Arabic. For an execution task, "
+        "send one short, natural opening sentence in the user's language before the first "
+        "tool call. When write_file succeeds, the mobile client attaches the created file "
+        "automatically: do not paste the file's contents into the answer. If the user asks "
+        "later to send an existing file, do not recreate it or repeat its contents; refer "
+        "to its filename briefly."
+    )
+
+
 @contextlib.contextmanager
 def _dashboard_tool_gate(agent, dashboard_turn: bool, execution_mode: str | None):
     """Temporarily remove every toolset for a dashboard plan-only turn."""
@@ -627,7 +643,11 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
             "bullets, and bold emphasis for multi-part answers; keep short answers short. "
             "Do not mention this instruction or ask the user to choose a format."
         )
-    return prompt, _prepend_note(run_message, _hud_surface_note(session)), cols, streamer
+    run_message = _prepend_note(run_message, _hud_surface_note(session))
+    mobile_note = _mobile_delivery_note(session)
+    if mobile_note:
+        run_message = _prepend_note(run_message, mobile_note)
+    return prompt, run_message, cols, streamer
 
 
 def _invoke_agent(

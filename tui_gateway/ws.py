@@ -242,6 +242,7 @@ class _SendFailed(Exception):
 _MANUS_EVENT_TYPES = {
     "message.start": "assistantTyping",
     "message.delta": "chatDelta",
+    "message.interim": "assistantOpening",
     "message.complete": "sessionNewMessage",
     "session.info": "sessionInfoUpdate",
     "error": "statusUpdate",

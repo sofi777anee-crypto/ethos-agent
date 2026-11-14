@@ -81,6 +81,23 @@ def test_manus_wire_mode_maps_streaming_chat_event() -> None:
     assert mapped["params"]["payload"]["text"] == "hi"
 
 
+def test_manus_wire_mode_preserves_interim_assistant_opening() -> None:
+    frame = {
+        "jsonrpc": "2.0",
+        "method": "event",
+        "params": {
+            "type": "message.interim",
+            "payload": {"text": "سأراجع الملف الآن.", "already_streamed": True},
+        },
+    }
+    mapped = _adapt_outbound_frame(frame, "ethos-manus-v1")
+
+    assert mapped["params"]["type"] == "assistantOpening"
+    assert mapped["params"]["sourceType"] == "message.interim"
+    assert mapped["params"]["payload"]["text"] == "سأراجع الملف الآن."
+    assert mapped["params"]["payload"]["already_streamed"] is True
+
+
 def test_manus_wire_mode_does_not_change_rpc_responses_or_default_events() -> None:
     response = {"jsonrpc": "2.0", "result": {"ok": True}, "id": 7}
     event = {"jsonrpc": "2.0", "method": "event", "params": {"type": "gateway.ready"}}
