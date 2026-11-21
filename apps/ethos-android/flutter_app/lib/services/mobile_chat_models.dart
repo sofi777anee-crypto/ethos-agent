@@ -129,12 +129,16 @@ class MobileModelProvider {
     required this.models,
     this.authenticated = false,
     this.authType = '',
+    this.keyEnv = '',
   });
   final String slug;
   final String name;
   final List<String> models;
   final bool authenticated;
   final String authType;
+  final String keyEnv;
+
+  bool get supportsApiKey => authType == 'api_key' || keyEnv.isNotEmpty;
 
   factory MobileModelProvider.fromMap(Map<Object?, Object?> map) =>
       MobileModelProvider(
@@ -146,6 +150,7 @@ class MobileModelProvider {
         authenticated: map['authenticated'] == true,
         authType:
             map['auth_type']?.toString() ?? map['authType']?.toString() ?? '',
+        keyEnv: map['key_env']?.toString() ?? map['keyEnv']?.toString() ?? '',
       );
 }
 
@@ -158,6 +163,21 @@ class MobileModelOptions {
   final List<MobileModelProvider> providers;
   final String model;
   final String provider;
+
+  List<MobileModelProvider> get flexProviders => providers
+      .where((item) => item.supportsApiKey)
+      .toList(growable: false);
+
+  MobileModelProvider? get preferredFlexProvider {
+    final eligible = flexProviders;
+    for (final item in eligible) {
+      if (item.slug == provider) return item;
+    }
+    for (final item in eligible) {
+      if (item.authenticated && item.models.isNotEmpty) return item;
+    }
+    return eligible.isEmpty ? null : eligible.first;
+  }
 
   factory MobileModelOptions.fromMap(Map<Object?, Object?> map) =>
       MobileModelOptions(
@@ -175,4 +195,18 @@ class MobileModelOptions {
         model: map['model']?.toString() ?? '',
         provider: map['provider']?.toString() ?? '',
       );
+}
+
+String mobileFlexErrorMessage(Object error, {String? secret}) {
+  final message = error.toString();
+  if (RegExp(
+    r'beta_features|Flex Beta requires',
+    caseSensitive: false,
+  ).hasMatch(message)) {
+    return 'ميزة Flex Beta متاحة حاليًا ضمن خطط Standard وCustom وExtended فقط.';
+  }
+  final cleaned = message.replaceFirst('Exception: ', '');
+  return secret == null || secret.isEmpty
+      ? cleaned
+      : cleaned.replaceAll(secret, '[مخفي]');
 }

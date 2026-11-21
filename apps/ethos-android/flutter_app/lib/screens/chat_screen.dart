@@ -424,7 +424,8 @@ class _ChatScreenState extends State<ChatScreen> {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(error.toString().replaceFirst('Exception: ', '')),
+            content: Text(mobileFlexErrorMessage(error)),
+            duration: const Duration(seconds: 5),
           ),
         );
     }

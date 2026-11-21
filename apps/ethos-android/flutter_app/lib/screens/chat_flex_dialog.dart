@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/mobile_chat_models.dart';
 import '../services/mobile_runtime_controller.dart';
 
 class FlexDialog extends StatefulWidget {
@@ -30,32 +31,30 @@ class _FlexDialogState extends State<FlexDialog> {
     super.dispose();
   }
 
-  List<dynamic> get _providers =>
-      widget.controller.modelOptions?.providers
-          .where(
-            (provider) =>
-                provider.authType.isEmpty || provider.authType == 'api_key',
-          )
-          .toList() ??
-      const [];
+  List<MobileModelProvider> get _providers =>
+      widget.controller.modelOptions?.flexProviders ?? const [];
 
-  dynamic get _provider {
-    final matches = _providers
-        .where((item) => item.slug == _providerSlug)
-        .toList();
-    return matches.isEmpty ? null : matches.first;
+  MobileModelProvider? get _provider {
+    for (final item in _providers) {
+      if (item.slug == _providerSlug) return item;
+    }
+    return null;
   }
 
   void _selectFirstProvider() {
-    final providers = _providers;
-    if (providers.isEmpty) return;
-    final currentMatches = providers
-        .where((item) => item.slug == widget.controller.modelOptions?.provider)
-        .toList();
-    final current = currentMatches.isEmpty ? null : currentMatches.first;
-    final selected = current ?? providers.first;
+    final options = widget.controller.modelOptions;
+    final selected = options?.preferredFlexProvider;
+    if (selected == null) return;
     _providerSlug = selected.slug;
-    _model = selected.models.isEmpty ? '' : selected.models.first;
+    final currentModel = options?.model ?? '';
+    if (selected.slug == options?.provider &&
+        selected.models.contains(currentModel)) {
+      _model = currentModel;
+    } else if (selected.models.isNotEmpty) {
+      _model = selected.models.first;
+    } else {
+      _model = '';
+    }
   }
 
   Future<void> _saveKey() async {
@@ -76,7 +75,7 @@ class _FlexDialogState extends State<FlexDialog> {
           ? ''
           : provider.models.first;
     } catch (error) {
-      _error = error.toString().replaceFirst('Exception: ', '');
+      _error = mobileFlexErrorMessage(error, secret: _key.text.trim());
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -97,7 +96,7 @@ class _FlexDialogState extends State<FlexDialog> {
       if (mounted)
         setState(() {
           _busy = false;
-          _error = error.toString().replaceFirst('Exception: ', '');
+          _error = mobileFlexErrorMessage(error);
         });
     }
   }
@@ -114,7 +113,7 @@ class _FlexDialogState extends State<FlexDialog> {
       if (mounted)
         setState(() {
           _busy = false;
-          _error = error.toString().replaceFirst('Exception: ', '');
+          _error = mobileFlexErrorMessage(error);
         });
     }
   }
