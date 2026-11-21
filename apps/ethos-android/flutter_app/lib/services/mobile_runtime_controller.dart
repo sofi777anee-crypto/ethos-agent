@@ -125,8 +125,22 @@ class MobileRuntimeController extends ChangeNotifier {
   String get selectedModel => _selectedModel;
   bool get flexActive => _flexActive;
 
+  String _serverModelForLabel(String label) {
+    switch (label) {
+      case 'Ethos 1.0':
+        return 'anthropic/claude-sonnet-5 --provider nous';
+      case 'Ethos 1.0 Max':
+        return 'openai/gpt-6-astra --provider nous';
+      case 'Ethos 1.0 Lite':
+      default:
+        // Keep the default path away from the entitlement-gated Flex Beta IDs.
+        return 'z-ai/glm-5.2 --provider nous';
+    }
+  }
+
   Future<void> selectChatModel(String label) async {
     if (label == 'Ethos Flex') return;
+    await _bridge.setChatModel(_serverModelForLabel(label));
     _selectedModel = label;
     _flexActive = false;
     _notify();
@@ -165,7 +179,7 @@ class MobileRuntimeController extends ChangeNotifier {
     final base = _flexBaseModel;
     if (base == null || base.isEmpty)
       throw StateError('لا يوجد نموذج افتراضي محفوظ لهذه المحادثة.');
-    await _bridge.setChatModel(base);
+    await _bridge.setChatModel(_serverModelForLabel(base));
     _selectedModel = base;
     _flexActive = false;
     _flexBaseModel = null;
@@ -321,6 +335,13 @@ class MobileRuntimeController extends ChangeNotifier {
       }
       if (_disposed || generation != _chatGeneration) return;
       await _bridge.openChat(sessionId: sessionId);
+      if (!_flexActive) {
+        try {
+          await _bridge.setChatModel(_serverModelForLabel(_selectedModel));
+        } catch (error) {
+          _error = error.toString().replaceFirst('Exception: ', '');
+        }
+      }
     } catch (_) {
       if (_disposed || generation != _chatGeneration) return;
       _loadingChat = false;
