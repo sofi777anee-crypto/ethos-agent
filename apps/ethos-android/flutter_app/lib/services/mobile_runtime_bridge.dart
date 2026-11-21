@@ -125,6 +125,12 @@ abstract interface class MobileRuntimeBridge {
   Future<bool> isAccessibilityServiceEnabled();
   Future<void> openAccessibilitySettings();
   Future<void> openNotificationSettings();
+  Future<MobileModelOptions> loadModelOptions({bool refresh = false});
+  Future<MobileModelProvider> saveModelKey({
+    required String slug,
+    required String apiKey,
+  });
+  Future<void> setChatModel(String value);
 }
 
 class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
@@ -503,6 +509,46 @@ class MethodChannelMobileRuntimeBridge implements MobileRuntimeBridge {
       );
     }
     return requestId;
+  }
+
+  @override
+  Future<MobileModelOptions> loadModelOptions({bool refresh = false}) async {
+    final response = await _methodChannel.invokeMapMethod<Object?, Object?>(
+      'modelOptions',
+      <String, Object?>{'refresh': refresh},
+    );
+    if (response == null)
+      throw PlatformException(
+        code: 'model_options_missing',
+        message: 'تعذر تحميل خيارات النماذج.',
+      );
+    return MobileModelOptions.fromMap(response);
+  }
+
+  @override
+  Future<MobileModelProvider> saveModelKey({
+    required String slug,
+    required String apiKey,
+  }) async {
+    final response = await _methodChannel.invokeMapMethod<Object?, Object?>(
+      'saveModelKey',
+      <String, Object?>{'slug': slug, 'apiKey': apiKey},
+    );
+    final provider = response?['provider'];
+    if (provider is! Map)
+      throw PlatformException(
+        code: 'model_key_missing',
+        message: 'لم يُرجع الخادم المزوّد بعد حفظ المفتاح.',
+      );
+    return MobileModelProvider.fromMap(Map<Object?, Object?>.from(provider));
+  }
+
+  @override
+  Future<void> setChatModel(String value) async {
+    await _methodChannel.invokeMethod<Object?>(
+      'setChatModel',
+      <String, Object?>{'value': value},
+    );
   }
 
   @override

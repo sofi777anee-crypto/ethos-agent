@@ -270,6 +270,9 @@ class MainActivity : FlutterActivity() {
                 result.success(null)
             }
             "sendMessage" -> sendChatMessage(call, result)
+            "modelOptions" -> modelOptions(call, result)
+            "saveModelKey" -> saveModelKey(call, result)
+            "setChatModel" -> setChatModel(call, result)
             "openExternalUrl" -> openExternalUrl(call, result)
             "getAgentFileMetadata" -> getAgentFileMetadata(call, result)
             "readAgentFilePreview" -> readAgentFilePreview(call, result)
@@ -698,6 +701,48 @@ class MainActivity : FlutterActivity() {
             activeAgentSendRequestId = null
             EthosBackgroundService.stop(applicationContext)
             result.error("send_failed", "تعذر إرسال الرسالة؛ تحقق من الاتصال.", null)
+        }
+    }
+
+    private fun modelOptions(call: MethodCall, result: MethodChannel.Result) {
+        val socket = chatSocket
+        if (socket == null) { result.error("chat_not_open", "افتح المحادثة قبل إعداد Flex.", null); return }
+        runChatConfigurationRequest(result) {
+            socket.request("model.options", JSONObject()
+                .put("include_unconfigured", true)
+                .put("refresh", call.argument<Boolean>("refresh") ?: false))
+        }
+    }
+
+    private fun saveModelKey(call: MethodCall, result: MethodChannel.Result) {
+        val slug = call.argument<String>("slug")?.trim().orEmpty()
+        val apiKey = call.argument<String>("apiKey")?.trim().orEmpty()
+        if (slug.isBlank() || apiKey.isBlank()) { result.error("invalid_model_key", "اختر مزوّداً وأدخل مفتاح API.", null); return }
+        val socket = chatSocket
+        if (socket == null) { result.error("chat_not_open", "افتح المحادثة قبل إعداد Flex.", null); return }
+        runChatConfigurationRequest(result) {
+            socket.request("model.save_key", JSONObject().put("slug", slug).put("api_key", apiKey))
+        }
+    }
+
+    private fun setChatModel(call: MethodCall, result: MethodChannel.Result) {
+        val value = call.argument<String>("value")?.trim().orEmpty()
+        if (value.isBlank()) { result.error("invalid_model", "لم يتم تحديد نموذج صالح.", null); return }
+        val socket = chatSocket
+        if (socket == null) { result.error("chat_not_open", "افتح المحادثة قبل تغيير النموذج.", null); return }
+        runChatConfigurationRequest(result) {
+            socket.request("config.set", JSONObject().put("key", "model").put("value", value).put("confirm_expensive_model", true))
+        }
+    }
+
+    private fun runChatConfigurationRequest(result: MethodChannel.Result, request: () -> JSONObject) {
+        runtimeExecutor.execute {
+            try {
+                val payload = request().toSafeValue()
+                runOnUiThread { result.success(payload) }
+            } catch (error: Exception) {
+                runOnUiThread { result.error("model_request_failed", error.message ?: "تعذر تحديث إعداد النموذج.", null) }
+            }
         }
     }
 

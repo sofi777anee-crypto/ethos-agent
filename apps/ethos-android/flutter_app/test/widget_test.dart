@@ -245,7 +245,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('agent-tab')));
     await tester.pumpAndSettle();
-    expect(find.text('Ethos 2.0 Lite'), findsOneWidget);
+    expect(find.text('Ethos 1.0 Lite'), findsOneWidget);
     expect(find.byKey(const Key('model-selector')), findsOneWidget);
     expect(find.text('285'), findsOneWidget);
     expect(find.byKey(const Key('credit-balance')), findsOneWidget);
@@ -282,7 +282,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('new-task-button')));
       await tester.pumpAndSettle();
-      expect(find.text('Ethos 2.0 Lite'), findsOneWidget);
+      expect(find.text('Ethos 1.0 Lite'), findsOneWidget);
       expect(runtime.openChatCalls, 1);
       expect(runtime.openedSession, isNull);
 
@@ -1467,6 +1467,25 @@ class _FakeRuntimeBridge implements MobileRuntimeBridge {
   Future<void> openNotificationSettings() async {
     notificationSettingsOpened = true;
   }
+
+  @override
+  Future<MobileModelOptions> loadModelOptions({bool refresh = false}) async =>
+      const MobileModelOptions(providers: []);
+
+  @override
+  Future<MobileModelProvider> saveModelKey({
+    required String slug,
+    required String apiKey,
+  }) async => MobileModelProvider(
+    slug: slug,
+    name: slug,
+    models: const [],
+    authenticated: true,
+    authType: 'api_key',
+  );
+
+  @override
+  Future<void> setChatModel(String value) async {}
 
   void emit(Map<Object?, Object?> event) => _events.add(event);
 }

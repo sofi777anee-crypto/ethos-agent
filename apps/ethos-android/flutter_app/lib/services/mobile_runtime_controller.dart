@@ -117,6 +117,60 @@ class MobileRuntimeController extends ChangeNotifier {
   String? get error => _error;
   PendingChatApproval? get approval => _approval;
   PendingChatClarification? get clarification => _clarification;
+  MobileModelOptions? _modelOptions;
+  String _selectedModel = 'Ethos 1.0 Lite';
+  String? _flexBaseModel;
+  bool _flexActive = false;
+  MobileModelOptions? get modelOptions => _modelOptions;
+  String get selectedModel => _selectedModel;
+  bool get flexActive => _flexActive;
+
+  Future<void> selectChatModel(String label) async {
+    if (label == 'Ethos Flex') return;
+    _selectedModel = label;
+    _flexActive = false;
+    _notify();
+  }
+
+  Future<void> loadFlexOptions({bool refresh = false}) async {
+    _modelOptions = await _bridge.loadModelOptions(refresh: refresh);
+    _notify();
+  }
+
+  Future<void> saveFlexKey({
+    required String slug,
+    required String apiKey,
+  }) async {
+    final provider = await _bridge.saveModelKey(slug: slug, apiKey: apiKey);
+    final providers = (_modelOptions?.providers ?? const [])
+        .map((item) => item.slug == provider.slug ? provider : item)
+        .toList();
+    _modelOptions = MobileModelOptions(
+      providers: providers,
+      model: _modelOptions?.model ?? '',
+      provider: _modelOptions?.provider ?? '',
+    );
+    _notify();
+  }
+
+  Future<void> activateFlex(String model, String provider) async {
+    if (!_flexActive) _flexBaseModel = _selectedModel;
+    await _bridge.setChatModel('$model --provider $provider');
+    _selectedModel = 'Ethos Flex';
+    _flexActive = true;
+    _notify();
+  }
+
+  Future<void> resetFlex() async {
+    final base = _flexBaseModel;
+    if (base == null || base.isEmpty)
+      throw StateError('لا يوجد نموذج افتراضي محفوظ لهذه المحادثة.');
+    await _bridge.setChatModel(base);
+    _selectedModel = base;
+    _flexActive = false;
+    _flexBaseModel = null;
+    _notify();
+  }
 
   MobileSubscriptionOverview? _subscriptionOverview;
   bool _loadingSubscription = false;

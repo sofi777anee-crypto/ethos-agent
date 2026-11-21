@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../services/mobile_chat_models.dart';
 import '../services/mobile_runtime_controller.dart';
+import 'chat_flex_dialog.dart';
 import '../widgets/agent_file_card.dart';
 import '../widgets/execution_preview.dart';
 import 'subscription_sheet.dart';
@@ -124,7 +125,6 @@ class _ChatScreenState extends State<ChatScreen> {
     'أنشئ تطبيقاً لتتبع العادات',
     'صورة جديدة',
   ];
-  static const _modelLabel = 'Ethos 2.0 Lite';
   static const _chatCanvas = Color(0xFFEAEAEB);
   static const _chatInk = Color(0xFF303033);
   static const _chatMuted = Color(0xFF929396);
@@ -276,7 +276,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 120),
                   child: Text(
-                    _modelLabel,
+                    widget.controller.selectedModel,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -361,18 +361,73 @@ class _ChatScreenState extends State<ChatScreen> {
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
-        child: ListTile(
-          leading: const Icon(Icons.auto_awesome_rounded),
-          title: const Directionality(
-            textDirection: TextDirection.ltr,
-            child: Text(_modelLabel),
-          ),
-          subtitle: const Text('النموذج المحدد حالياً'),
-          trailing: const Icon(Icons.check_rounded, color: _chatMuted),
-          onTap: () => Navigator.of(sheetContext).pop(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final model in const [
+              'Ethos 1.0 Lite',
+              'Ethos 1.0',
+              'Ethos 1.0 Max',
+            ])
+              ListTile(
+                leading: const Icon(Icons.auto_awesome_rounded),
+                title: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(model),
+                ),
+                subtitle: Text(
+                  model == 'Ethos 1.0 Lite'
+                      ? 'خفيف للمهام اليومية'
+                      : model == 'Ethos 1.0 Max'
+                      ? 'للعمل المتقدم'
+                      : 'النموذج المتوازن',
+                ),
+                trailing: widget.controller.selectedModel == model
+                    ? const Icon(Icons.check_rounded, color: _chatMuted)
+                    : null,
+                onTap: () async {
+                  Navigator.of(sheetContext).pop();
+                  await widget.controller.selectChatModel(model);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.key_rounded, color: Colors.deepPurple),
+              title: const Directionality(
+                textDirection: TextDirection.ltr,
+                child: Text('Ethos Flex'),
+              ),
+              subtitle: const Text('استخدم مفتاح API ومزوّدك الخاص'),
+              trailing: widget.controller.flexActive
+                  ? const Icon(Icons.check_rounded, color: Colors.deepPurple)
+                  : const Icon(Icons.chevron_left_rounded),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _showFlexDialog();
+              },
+            ),
+          ],
         ),
       ),
     );
+  }
+
+  Future<void> _showFlexDialog() async {
+    try {
+      await widget.controller.loadFlexOptions();
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (_) => FlexDialog(controller: widget.controller),
+      );
+    } catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.toString().replaceFirst('Exception: ', '')),
+          ),
+        );
+    }
   }
 
   Widget _emptyConversation(MobileRuntimeController state) {

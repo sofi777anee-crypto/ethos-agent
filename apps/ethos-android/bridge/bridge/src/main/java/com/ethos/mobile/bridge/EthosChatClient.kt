@@ -7,6 +7,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
@@ -66,6 +67,7 @@ class EthosChatSocket(
         .header("Authorization", "Bearer $bearerToken")
         .build()
     private val ids = AtomicLong(1)
+    private val pendingRequests = java.util.concurrent.ConcurrentHashMap<String, CompletableFuture<JSONObject>>()
     private val socket: WebSocket = client.newWebSocket(request, object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) = listener.onConnected()
 
@@ -146,6 +148,18 @@ class EthosChatSocket(
         return id
     }
 
+    fun request(method: String, params: JSONObject, timeoutSeconds: Long = 30): JSONObject {
+        val id = ids.getAndIncrement().toString()
+        val future = CompletableFuture<JSONObject>()
+        pendingRequests[id] = future
+        try {
+            send(id, method, params)
+            return future.get(timeoutSeconds, TimeUnit.SECONDS)
+        } finally {
+            pendingRequests.remove(id)
+        }
+    }
+
     fun close() {
         socket.close(1000, "client closed")
     }
@@ -162,11 +176,15 @@ class EthosChatSocket(
         val id = frame.optString("id").ifBlank { null }
         if (frame.has("error")) {
             val error = frame.optJSONObject("error") ?: JSONObject()
+            if (id != null) pendingRequests.remove(id)?.completeExceptionally(
+                IllegalStateException(error.optString("message", "Unknown error")),
+            )
             listener.onRpcError(id, error.optInt("code", -32000), error.optString("message", "Unknown error"))
             return
         }
         if (frame.has("result") && id != null) {
             val result = frame.optJSONObject("result") ?: JSONObject()
+            pendingRequests[id]?.complete(result)
             if (result.has("session_id")) {
                 listener.onSessionCreated(SessionCreateResult(
                     sessionId = result.getString("session_id"),

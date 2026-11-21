@@ -121,3 +121,58 @@ class MobileAgentFilePreview {
     );
   }
 }
+
+class MobileModelProvider {
+  const MobileModelProvider({
+    required this.slug,
+    required this.name,
+    required this.models,
+    this.authenticated = false,
+    this.authType = '',
+  });
+  final String slug;
+  final String name;
+  final List<String> models;
+  final bool authenticated;
+  final String authType;
+
+  factory MobileModelProvider.fromMap(Map<Object?, Object?> map) =>
+      MobileModelProvider(
+        slug: map['slug']?.toString() ?? '',
+        name: map['name']?.toString() ?? map['slug']?.toString() ?? '',
+        models: (map['models'] is List)
+            ? (map['models'] as List).map((item) => item.toString()).toList()
+            : const [],
+        authenticated: map['authenticated'] == true,
+        authType:
+            map['auth_type']?.toString() ?? map['authType']?.toString() ?? '',
+      );
+}
+
+class MobileModelOptions {
+  const MobileModelOptions({
+    required this.providers,
+    this.model = '',
+    this.provider = '',
+  });
+  final List<MobileModelProvider> providers;
+  final String model;
+  final String provider;
+
+  factory MobileModelOptions.fromMap(Map<Object?, Object?> map) =>
+      MobileModelOptions(
+        providers: (map['providers'] is List)
+            ? (map['providers'] as List)
+                  .whereType<Map>()
+                  .map(
+                    (row) => MobileModelProvider.fromMap(
+                      Map<Object?, Object?>.from(row),
+                    ),
+                  )
+                  .where((item) => item.slug.isNotEmpty)
+                  .toList()
+            : const [],
+        model: map['model']?.toString() ?? '',
+        provider: map['provider']?.toString() ?? '',
+      );
+}
