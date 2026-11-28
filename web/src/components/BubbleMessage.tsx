@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Bot, Check, Copy, RotateCw, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { friendlyError, isTechnicalProviderError } from "@/lib/user-facing-errors";
-import { downloadablePaths, dropRepeatedLines, localizedToolStep, type StepLanguage } from "@/lib/bubble-chat-utils";
+import { downloadablePaths, dropRepeatedLines, localizedToolStep, stripOpening, type StepLanguage } from "@/lib/bubble-chat-utils";
 import type { ChatMessage } from "@/lib/bubble-chat-types";
 import { ToolActivityTimeline } from "@/components/ToolActivityTimeline";
 
@@ -24,7 +24,8 @@ export function BubbleMessage({ message, onCopy, onRetry, statusText, renderAssi
     ? friendlyError(message.content).message
     : message.content;
   const opening = isAgent ? (message.opening ?? "").trim() : "";
-  const withoutOpening = opening && rawContent.trim().startsWith(opening) ? rawContent.trim().slice(opening.length).trimStart() : rawContent;
+  // The streamed body can repeat the opening sentence; drop every copy so it only shows above the steps.
+  const withoutOpening = stripOpening(rawContent, opening);
   const displayContent = isAgent ? dropRepeatedLines(withoutOpening) : message.content;
   const outputPaths = isAgent ? downloadablePaths(displayContent) : [];
   const hasFailedTool = (message.tools ?? []).some((tool) => tool.status === "failed");

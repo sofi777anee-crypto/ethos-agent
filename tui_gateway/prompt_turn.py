@@ -600,9 +600,11 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
     session["planning_required"] = plan_required
     if plan_required:
         planning_note = (
-            "This is an execution task. Before using any tool, send exactly one standalone "
-            "first assistant message in the user's language, preferably Arabic when the "
-            "user writes Arabic. Match the concise Manus style: one natural sentence only, "
+            "This is an execution task. Before using any tool, write one short opening sentence "
+            "in the user's language, preferably Arabic when the user writes Arabic. This opening "
+            "is NOT the final answer: it is only a preface, and you must keep working in the same "
+            "turn. After the opening, call the tools needed to finish the task, then end the turn "
+            "with the final result message. Match the concise Manus style for the opening: one natural sentence only, "
             "usually 8-18 words, saying what you will do and the immediate success check. "
             "For example: 'سأنشئ الملف المطلوب بكلمة نجاح، ثم أقرأه للتأكد من أن محتواه مطابق.' "
             "Do not add a heading, plan label, numbered list, explanation, rationale, "
@@ -611,7 +613,7 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
             "Do not apologize, discuss the conversation, diagnose your own behavior, say "
             "'معك حق', mention prompts, agents, models, hidden instructions, or internal "
             "debugging, and do not claim completion. Do not call a tool before this message. "
-            "After sending this one brief, continue executing automatically without waiting "
+            "After the opening, continue executing automatically without waiting "
             "for user confirmation. During execution, send an interim update only when the "
             "task enters a meaningful new phase or a material finding changes the plan; make "
             "it natural, explain the significance, and do not narrate every tool call or "

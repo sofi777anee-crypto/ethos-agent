@@ -177,3 +177,10 @@ export function dropRepeatedLines(content: string): string {
   }
   return kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
+
+/** Remove every copy of the opening sentence from the streamed body, then trim the leading gap. */
+export function stripOpening(content: string, opening: string): string {
+  const trimmed = opening.trim();
+  if (!trimmed) return content;
+  return content.split(trimmed).join("").replace(/^\s+/, "");
+}

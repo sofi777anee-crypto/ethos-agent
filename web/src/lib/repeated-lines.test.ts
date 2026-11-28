@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dropRepeatedLines } from "./bubble-chat-utils";
+import { dropRepeatedLines, stripOpening } from "./bubble-chat-utils";
 
 describe("dropRepeatedLines", () => {
   it("removes repeated narration lines but keeps the first occurrence", () => {
@@ -21,5 +21,17 @@ describe("opening sentence placement", () => {
     const stepsIdx = source.indexOf("ethos-message-steps");
     expect(openingIdx).toBeGreaterThan(-1);
     expect(openingIdx).toBeLessThan(stepsIdx);
+  });
+});
+
+describe("stripOpening", () => {
+  it("removes every copy of the opening from the streamed body", () => {
+    const opening = "سأنشئ الملف المطلوب وأقرأه للتأكد.";
+    const body = `${opening} ${opening}\nتم إنشاء الملف.`;
+    expect(stripOpening(body, opening)).toBe("تم إنشاء الملف.");
+  });
+
+  it("returns content unchanged when there is no opening", () => {
+    expect(stripOpening("نص", "")).toBe("نص");
   });
 });
