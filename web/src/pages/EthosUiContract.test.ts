@@ -180,7 +180,7 @@ describe("Ethos chat UI contract", () => {
   });
 
   it("drops repeated narration lines and keeps the file card at full width", () => {
-    expect(bubble).toContain("dropRepeatedLines(rawContent)");
+    expect(bubble).toContain("dropRepeatedLines(withoutOpening)");
     expect(styles).toContain(".ethos-file-output-card > div:nth-child(2) { flex: 1 1 0; min-width: 0; }");
     expect(styles).toContain(".ethos-execution-preview .ethos-execution-tool-card { display: none; }");
   });

@@ -1203,7 +1203,7 @@ export default function BubbleChatPage() {
       updateAssistant((message) => {
         if (message.content.trim()) return message;
         assistantContentRef.current = opening;
-        return { ...message, content: opening };
+        return { ...message, content: opening, opening };
       });
       if (!hadContent) {
         const queued = pendingToolStartsRef.current.splice(0);
@@ -1217,7 +1217,7 @@ export default function BubbleChatPage() {
       setPreview({ kind: tool.kind, title: tool.name, lines: [tool.context || `Running ${tool.name}…`], live: !deferred, url: tool.url, filePath: tool.filePath });
       // Keep the execution surface compact by default; the user can open it from the peek card.
       setPreviewOpen(false);
-      updateAssistant((message) => ({ ...message, tools: [...(message.tools ?? []), { id: tool.id, name: tool.name, description: tool.description, preview: tool.context, startedAt: Date.now(), status: deferred ? (deferred.failed ? "failed" : "complete") : "running", ...(deferred ? { result: deferred.result, diff: deferred.diff, durationMs: 0 } : {}) }] }));
+      updateAssistant((message) => ({ ...message, opening: message.opening ?? (!message.tools?.length && message.content.trim() ? message.content.trim() : undefined), tools: [...(message.tools ?? []), { id: tool.id, name: tool.name, description: tool.description, preview: tool.context, startedAt: Date.now(), status: deferred ? (deferred.failed ? "failed" : "complete") : "running", ...(deferred ? { result: deferred.result, diff: deferred.diff, durationMs: 0 } : {}) }] }));
     };
     const offToolStart = on<EventPayload>("tool.start", (event) => {
       const name = textOf(event.payload?.name) || "Tool";

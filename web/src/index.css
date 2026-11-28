@@ -4699,4 +4699,6 @@ html[dir="rtl"] {
 
 /* Steps: aligned with the agent message column, above its card. */
 .ethos-message-steps { margin: 0 0 0.5rem 2.75rem; max-width: min(760px, 86%); padding: 0.1rem 0; }
+.ethos-message-opening { margin: 0 0 0.6rem 2.75rem; max-width: min(760px, 86%); }
+@media (max-width: 640px) { .ethos-message-opening { margin-inline-start: 2.25rem; max-width: calc(100% - 2.25rem); } }
 @media (max-width: 640px) { .ethos-message-steps { margin-inline-start: 2.25rem; max-width: calc(100% - 2.25rem); } }

@@ -8,6 +8,8 @@ export type ChatMessage = {
   time: string;
   tools?: ToolActivity[];
   plan?: string;
+  /** Agent's opening sentence before execution; rendered above the step list. */
+  opening?: string;
   status?: "streaming" | "complete" | "error";
   progress?: Array<{ text: string; at: number }>;
 };

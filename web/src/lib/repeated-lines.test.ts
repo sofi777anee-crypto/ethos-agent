@@ -12,3 +12,14 @@ describe("dropRepeatedLines", () => {
     expect(dropRepeatedLines(text)).toBe(text);
   });
 });
+
+describe("opening sentence placement", () => {
+  it("BubbleMessage renders the opening above the step list", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("../components/BubbleMessage.tsx", import.meta.url), "utf8");
+    const openingIdx = source.indexOf("ethos-message-opening");
+    const stepsIdx = source.indexOf("ethos-message-steps");
+    expect(openingIdx).toBeGreaterThan(-1);
+    expect(openingIdx).toBeLessThan(stepsIdx);
+  });
+});

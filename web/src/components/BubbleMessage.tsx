@@ -23,7 +23,9 @@ export function BubbleMessage({ message, onCopy, onRetry, statusText, renderAssi
   const rawContent = isAgent && isTechnicalProviderError(message.content)
     ? friendlyError(message.content).message
     : message.content;
-  const displayContent = isAgent ? dropRepeatedLines(rawContent) : message.content;
+  const opening = isAgent ? (message.opening ?? "").trim() : "";
+  const withoutOpening = opening && rawContent.trim().startsWith(opening) ? rawContent.trim().slice(opening.length).trimStart() : rawContent;
+  const displayContent = isAgent ? dropRepeatedLines(withoutOpening) : message.content;
   const outputPaths = isAgent ? downloadablePaths(displayContent) : [];
   const hasFailedTool = (message.tools ?? []).some((tool) => tool.status === "failed");
   const runningTool = [...(message.tools ?? [])].reverse().find((tool) => tool.status === "running");
@@ -34,6 +36,7 @@ export function BubbleMessage({ message, onCopy, onRetry, statusText, renderAssi
   return (
     <>
       {/* Execution steps sit between the user's message and the agent's reply. */}
+      {hasSteps && opening && <div className="ethos-message-opening">{renderAssistantContent(opening)}</div>}
       {hasSteps && <div className="ethos-message-steps" dir="ltr"><ToolActivityTimeline tools={message.tools ?? []} onRetryFailed={onRetry} language={toolLanguage} /></div>}
       <article className={cn("ethos-message-row flex gap-3", isUser && "is-user flex-row-reverse", isSystem && "is-system")}>
         <div className={cn("ethos-message-avatar mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border", isUser ? "is-user border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system border-emerald-300/20 bg-emerald-300/10 text-emerald-200" : "is-agent border-slate-300/20 bg-slate-300/10 text-slate-300")}>{isUser ? <User className="h-4 w-4" /> : isSystem ? <Check className="h-4 w-4" /> : <Bot className="h-4 w-4" />}</div>
