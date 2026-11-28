@@ -225,9 +225,10 @@ def _with_step_note(tool_def: Dict[str, Any]) -> Dict[str, Any]:
         return tool_def
     properties = {**params["properties"], STEP_NOTE_ARG: {
         "type": "string",
-        "description": "One short sentence in the user's language: what this step does and why. No tool names, function names, or command syntax.",
+        "description": "Required. One short sentence in the user's language: what this step does and why. No tool names, function names, or command syntax.",
     }}
-    return {**tool_def, "function": {**fn, "parameters": {**params, "properties": properties}}}
+    required = [*params.get("required", []), STEP_NOTE_ARG]
+    return {**tool_def, "function": {**fn, "parameters": {**params, "properties": properties, "required": required}}}
 
 
 def get_tool_definitions(enabled_toolsets: Optional[List[str]] = None, disabled_toolsets: Optional[List[str]] = None,

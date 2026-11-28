@@ -425,10 +425,13 @@ _PENDING_STEP_NOTES: dict[str, str] = {}
 def _parse_tool_call(agent, tool_call, *, flatten_probe: bool = False) -> _ParsedCall:
     name = _canonical_tool_name(tool_call.function.name)
     args, parse_error = _parse_tool_arguments(tool_call.function.arguments)
-    if isinstance(args, dict) and "step_note" in args:
-        step_note = args.pop("step_note")
+    if parse_error is None and isinstance(args, dict):
+        step_note = args.pop("step_note", None)
         if isinstance(step_note, str) and step_note.strip():
             _PENDING_STEP_NOTES[_pairing_tool_call_id(tool_call)] = step_note.strip()[:300]
+        else:
+            parse_error = ("Missing required argument 'step_note'. Resend this tool call with step_note: "
+                           "one short sentence in the user's language describing what this step does and why.")
     scope_block = None
     if parse_error is None:
         name, args, scope_block = _unwrap_tool_search_call(agent, name, args, flatten_probe=flatten_probe)

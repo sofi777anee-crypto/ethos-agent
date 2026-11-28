@@ -66,7 +66,7 @@ def test_malformed_arguments_are_rejected_without_blocking_valid_sibling(
         content="",
         tool_calls=[
             _tool_call("call-bad", bad_arguments),
-            _tool_call("call-good", '{"query": "valid"}'),
+            _tool_call("call-good", '{"query": "valid", "step_note": "Searching for valid."}'),
         ],
     )
     messages = []

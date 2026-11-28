@@ -45,6 +45,14 @@ def _assert_budget_replaced(content: str) -> None:
 
 
 def _tc(name="web_search", arguments="{}", call_id=None):
+    # Every tool call must carry step_note (required); add it to well-formed JSON objects.
+    try:
+        parsed = json.loads(arguments)
+    except ValueError:
+        parsed = None
+    if isinstance(parsed, dict):
+        parsed.setdefault("step_note", "Running step.")
+        arguments = json.dumps(parsed)
     return SimpleNamespace(
         id=call_id or f"call_{uuid.uuid4().hex[:8]}",
         type="function",
