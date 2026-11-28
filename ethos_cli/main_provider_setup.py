@@ -425,10 +425,11 @@ def _custom_provider_base_url_config_value(provider_info, resolved_base_url=""):
 
 
 def _save_custom_provider(base_url, api_key="", model="", context_length=None, name=None, api_mode=None,
-                          key_env=""):
+                          key_env="", quiet=False):
     """Save a custom endpoint to ``custom_providers`` in config.yaml, deduplicated by base_url (an
     existing entry gets model / context_length / api_mode updated). *key_env* set means the caller
-    already wrote the key to ``.env``; the entry references it instead of inlining the secret.
+    already wrote the key to ``.env``; the entry references it instead of inlining the secret. *quiet*
+    suppresses the CLI confirmation for non-interactive callers such as the JSON-RPC gateway.
 
     See #69449.
     """
@@ -479,7 +480,8 @@ def _save_custom_provider(base_url, api_key="", model="", context_length=None, n
     providers.append(entry)
     cfg["custom_providers"] = providers
     save_config(cfg)
-    print(f'  💾 Saved to custom providers as "{name}" (edit in config.yaml)')
+    if not quiet:
+        print(f'  💾 Saved to custom providers as "{name}" (edit in config.yaml)')
 
 
 def _remove_custom_provider(config):

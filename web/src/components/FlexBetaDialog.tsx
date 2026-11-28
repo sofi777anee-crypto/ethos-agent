@@ -13,6 +13,7 @@ type FlexProvider = {
   authenticated?: boolean;
   auth_type?: string;
   key_env?: string;
+  api_url?: string;
   warning?: string;
 };
 
@@ -29,7 +30,12 @@ type ConfigSetResponse = {
   warning?: string;
 };
 
-type ModelSaveKeyResponse = { provider?: FlexProvider };
+type CustomProviderSaveResponse = {
+  provider?: FlexProvider;
+  providers?: FlexProvider[];
+  verified?: boolean;
+  message?: string;
+};
 
 type PreviousRuntime = { model: string; provider: string };
 
@@ -55,6 +61,9 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
   const [providerSlug, setProviderSlug] = useState("");
   const [selectedModel, setSelectedModel] = useState("");
   const [apiKey, setApiKey] = useState("");
+  const [customBaseUrl, setCustomBaseUrl] = useState("");
+  const [addingCustomProvider, setAddingCustomProvider] = useState(false);
+  const [statusMessage, setStatusMessage] = useState("");
   const [showKeyField, setShowKeyField] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -96,11 +105,22 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
   }, [gw, sessionId]);
 
   function selectProvider(nextSlug: string) {
+    if (nextSlug === "__add_custom__") {
+      setAddingCustomProvider(true);
+      setShowKeyField(false);
+      setApiKey("");
+      setStatusMessage("");
+      setError("");
+      return;
+    }
+    setAddingCustomProvider(false);
     setProviderSlug(nextSlug);
     const next = apiKeyProviders.find((item) => item.slug === nextSlug);
     setSelectedModel(next?.models?.[0] ?? "");
     setShowKeyField(false);
     setApiKey("");
+    setCustomBaseUrl("");
+    setStatusMessage("");
     setError("");
   }
 
@@ -110,17 +130,26 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
     setError("");
     const secret = apiKey.trim();
     try {
-      const response = await gw.request<ModelSaveKeyResponse>("model.save_key", {
-        session_id: sessionId,
-        slug: provider.slug,
-        api_key: secret,
-      });
+      const response = provider.api_url
+        ? await gw.request<CustomProviderSaveResponse>("model.add_custom_provider", {
+          session_id: sessionId,
+          base_url: provider.api_url,
+          api_key: secret,
+        })
+        : await gw.request<CustomProviderSaveResponse>("model.save_key", {
+          session_id: sessionId,
+          slug: provider.slug,
+          api_key: secret,
+        });
       setApiKey("");
       setShowKeyField(false);
       if (response.provider) {
         const savedProvider = response.provider;
-        setProviders((current) => current.map((item) => item.slug === savedProvider.slug ? savedProvider : item));
+        if (response.providers) setProviders(response.providers);
+        else setProviders((current) => current.map((item) => item.slug === savedProvider.slug ? savedProvider : item));
+        setProviderSlug(savedProvider.slug);
         setSelectedModel(savedProvider.models?.[0] ?? "");
+        if (response.message) setStatusMessage(response.message);
       } else {
         const refreshed = await gw.request<ModelOptionsResponse>("model.options", {
           session_id: sessionId,
@@ -131,6 +160,36 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
       }
     } catch (reason: unknown) {
       const message = reason instanceof Error ? reason.message : "تعذر حفظ المفتاح.";
+      setError(/beta_features|Flex Beta requires/i.test(message)
+        ? "ميزة Flex Beta متاحة حاليًا ضمن خطط Standard وCustom وExtended فقط."
+        : hideInternalProviderName(secret ? message.split(secret).join("[مخفي]") : message));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addCustomProvider() {
+    if (!customBaseUrl.trim() || !apiKey.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    setStatusMessage("");
+    const secret = apiKey.trim();
+    try {
+      const response = await gw.request<CustomProviderSaveResponse>("model.add_custom_provider", {
+        session_id: sessionId,
+        base_url: customBaseUrl.trim(),
+        api_key: secret,
+      });
+      if (!response.provider) throw new Error("لم يُرجع الخادم بيانات المزوّد.");
+      setProviders(response.providers ?? []);
+      setProviderSlug(response.provider.slug);
+      setSelectedModel(response.provider.models?.[0] ?? "");
+      setAddingCustomProvider(false);
+      setCustomBaseUrl("");
+      setApiKey("");
+      setStatusMessage(response.message ?? (response.verified ? "تم التحقق من اتصال المزود." : "حُفظ المزود؛ تعذر اكتشاف النماذج تلقائيًا."));
+    } catch (reason: unknown) {
+      const message = reason instanceof Error ? reason.message : "تعذر إضافة المزوّد المخصص.";
       setError(/beta_features|Flex Beta requires/i.test(message)
         ? "ميزة Flex Beta متاحة حاليًا ضمن خطط Standard وCustom وExtended فقط."
         : hideInternalProviderName(secret ? message.split(secret).join("[مخفي]") : message));
@@ -185,7 +244,8 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
     }
   }
 
-  const canApply = Boolean(provider?.authenticated && selectedModel && models.includes(selectedModel));
+  const canApply = Boolean(provider?.authenticated && selectedModel
+    && (models.includes(selectedModel) || (provider.api_url && models.length === 0)));
 
   return (
     <>
@@ -209,62 +269,84 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
 
             {loading ? (
               <div className="flex items-center justify-center gap-2 py-10 text-sm text-text-secondary"><Loader2 className="h-4 w-4 animate-spin" /> جارٍ تحميل الخيارات…</div>
-            ) : apiKeyProviders.length === 0 ? (
-              <div className="rounded-lg border border-border p-4 text-sm leading-6 text-text-secondary">لا توجد حالياً مزوّدات API key متوافقة مع إعداد Flex. أضف مزوّداً مدعوماً من إعدادات Ethos ثم أعد فتح هذه اللوحة.</div>
             ) : (
               <>
                 <label className="block space-y-2">
                   <span className="text-xs font-medium text-midground">1. مزوّد الخدمة</span>
-                  <select className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm text-midground" value={providerSlug} onChange={(event) => selectProvider(event.target.value)}>
+                  <select className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm text-midground" value={addingCustomProvider ? "__add_custom__" : providerSlug} onChange={(event) => selectProvider(event.target.value)}>
                     {apiKeyProviders.map((item) => <option value={item.slug} key={item.slug}>{displayProviderName(item.name, item.slug)}</option>)}
+                    <option value="__add_custom__">＋ إضافة مزوّد / نموذج من عندك</option>
                   </select>
                 </label>
 
-                {provider && (!provider.authenticated || showKeyField) && (
-                  <div className="space-y-2 rounded-lg border border-border/70 bg-background/40 p-3">
+                {apiKeyProviders.length === 0 && !addingCustomProvider && (
+                  <p className="text-xs leading-5 text-text-secondary">لا توجد مزوّدات API key بعد. استخدم الخيار الأخير لإضافة مزوّدك.</p>
+                )}
+
+                {addingCustomProvider ? (
+                  <div className="space-y-3 rounded-lg border border-border/70 bg-background/40 p-3">
                     <label className="block space-y-2">
-                      <span className="text-xs font-medium text-midground">2. مفتاح API</span>
-                      <input
-                        type="password"
-                        autoComplete="new-password"
-                        spellCheck={false}
-                        value={apiKey}
-                        onChange={(event) => setApiKey(event.target.value)}
-                        placeholder="الصق المفتاح هنا"
-                        className="h-10 w-full rounded-lg border border-border bg-background px-3 font-mono text-sm text-midground placeholder:font-sans placeholder:text-text-tertiary"
-                        aria-label="مفتاح API لمزوّد Flex"
-                      />
+                      <span className="text-xs font-medium text-midground">عنوان API</span>
+                      <input type="url" autoComplete="url" spellCheck={false} value={customBaseUrl} onChange={(event) => setCustomBaseUrl(event.target.value)} placeholder="https://api.example.com/v1" className="h-10 w-full rounded-lg border border-border bg-background px-3 font-mono text-sm text-midground placeholder:font-sans placeholder:text-text-tertiary" aria-label="عنوان API للمزوّد المخصص" />
+                    </label>
+                    <label className="block space-y-2">
+                      <span className="text-xs font-medium text-midground">مفتاح API</span>
+                      <input type="password" autoComplete="new-password" spellCheck={false} value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="الصق المفتاح هنا" className="h-10 w-full rounded-lg border border-border bg-background px-3 font-mono text-sm text-midground placeholder:font-sans placeholder:text-text-tertiary" aria-label="مفتاح API للمزوّد المخصص" />
                     </label>
                     <div className="flex items-center justify-between gap-3">
-                      <p className="text-[0.68rem] leading-5 text-text-tertiary">لن نعرض قيمة المفتاح بعد الحفظ.</p>
-                      <Button size="sm" onClick={() => void saveKey()} disabled={!apiKey.trim() || busy}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} حفظ المفتاح</Button>
+                      <p className="text-[0.68rem] leading-5 text-text-tertiary">سيُحفظ المفتاح في ملف الأسرار ثم يُفحص endpoint لاكتشاف النماذج.</p>
+                      <Button size="sm" onClick={() => void addCustomProvider()} disabled={!customBaseUrl.trim() || !apiKey.trim() || busy}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} إضافة والتحقق</Button>
                     </div>
                   </div>
-                )}
+                ) : (
+                  <>
+                    {provider && (!provider.authenticated || showKeyField) && (
+                      <div className="space-y-2 rounded-lg border border-border/70 bg-background/40 p-3">
+                        <label className="block space-y-2">
+                          <span className="text-xs font-medium text-midground">2. مفتاح API</span>
+                          <input type="password" autoComplete="new-password" spellCheck={false} value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="الصق المفتاح هنا" className="h-10 w-full rounded-lg border border-border bg-background px-3 font-mono text-sm text-midground placeholder:font-sans placeholder:text-text-tertiary" aria-label="مفتاح API لمزوّد Flex" />
+                        </label>
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="text-[0.68rem] leading-5 text-text-tertiary">لن نعرض قيمة المفتاح بعد الحفظ.</p>
+                          <Button size="sm" onClick={() => void saveKey()} disabled={!apiKey.trim() || busy}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} حفظ المفتاح</Button>
+                        </div>
+                      </div>
+                    )}
 
-                {provider?.authenticated && !showKeyField && (
-                  <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-300/60 bg-emerald-50 px-3 py-2.5 dark:border-emerald-300/20 dark:bg-emerald-300/[0.05]">
-                    <span className="flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-100"><Check className="h-4 w-4" /> المزوّد جاهز للاستخدام</span>
-                    <button type="button" className="text-xs text-text-secondary underline underline-offset-2 hover:text-midground" onClick={() => setShowKeyField(true)}>Refresh المفتاح</button>
-                  </div>
-                )}
+                    {provider?.authenticated && !showKeyField && (
+                      <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-300/60 bg-emerald-50 px-3 py-2.5 dark:border-emerald-300/20 dark:bg-emerald-300/[0.05]">
+                        <span className="flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-100"><Check className="h-4 w-4" /> المزوّد جاهز للاستخدام</span>
+                        <button type="button" className="text-xs text-text-secondary underline underline-offset-2 hover:text-midground" onClick={() => setShowKeyField(true)}>تغيير المفتاح</button>
+                      </div>
+                    )}
 
-                {provider?.authenticated && !flexActive && (
-                  <div className="rounded-lg border border-sky-300/60 bg-sky-50 px-3 py-2.5 text-xs leading-5 text-sky-900 dark:border-sky-300/20 dark:bg-sky-300/[0.05] dark:text-sky-100" role="status">
-                    حُفظ المفتاح، لكنه لن يُستخدم في هذه المحادثة حتى تختار نموذجاً ثم تضغط «تفعيل Flex لهذه المحادثة». سيظهر Flex بجوار وضع الوكيل بعد التفعيل.
-                  </div>
-                )}
+                    {provider?.authenticated && !flexActive && (
+                      <div className="rounded-lg border border-sky-300/60 bg-sky-50 px-3 py-2.5 text-xs leading-5 text-sky-900 dark:border-sky-300/20 dark:bg-sky-300/[0.05] dark:text-sky-100" role="status">
+                        حُفظ المفتاح، لكنه لن يُستخدم في هذه المحادثة حتى تختار نموذجاً ثم تضغط «تفعيل Flex لهذه المحادثة». سيظهر Flex بجوار وضع الوكيل بعد التفعيل.
+                      </div>
+                    )}
 
-                <label className="block space-y-2">
-                  <span className="text-xs font-medium text-midground">3. النموذج داخل Flex</span>
-                  <select className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm text-midground disabled:opacity-50" value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)} disabled={!provider?.authenticated || models.length === 0}>
-                    {models.length === 0 ? <option value="">لا توجد نماذج محمّلة لهذا المزوّد</option> : models.map((item) => <option value={item} key={item}>{item}</option>)}
-                  </select>
-                  {models.length === 0 && <p className="text-[0.68rem] leading-5 text-text-secondary">{provider?.authenticated ? "تعذر تحميل قائمة النماذج. تحقق من مفتاح API واتصال المزوّد ثم أعد المحاولة." : "أدخل مفتاح API صالحاً لهذا المزوّد واحفظه لتحميل النماذج المتاحة."}</p>}
-                </label>
+                    {provider?.api_url && provider.authenticated && models.length === 0 ? (
+                      <label className="block space-y-2">
+                        <span className="text-xs font-medium text-midground">3. معرّف النموذج داخل Flex</span>
+                        <input value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)} placeholder="مثال: my-model" className="h-10 w-full rounded-lg border border-border bg-background px-3 font-mono text-sm text-midground placeholder:text-text-tertiary" aria-label="معرّف نموذج المزود المخصص" />
+                        <p className="text-[0.68rem] leading-5 text-text-secondary">لم تُكتشف نماذج عبر /models؛ قد يتطلب endpoint إدخال معرّف النموذج يدويًا.</p>
+                      </label>
+                    ) : (
+                      <label className="block space-y-2">
+                        <span className="text-xs font-medium text-midground">3. النموذج داخل Flex</span>
+                        <select className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm text-midground disabled:opacity-50" value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)} disabled={!provider?.authenticated || models.length === 0}>
+                          {models.length === 0 ? <option value="">لا توجد نماذج محمّلة لهذا المزوّد</option> : models.map((item) => <option value={item} key={item}>{item}</option>)}
+                        </select>
+                        {models.length === 0 && <p className="text-[0.68rem] leading-5 text-text-secondary">{provider?.authenticated ? "تحقق من مفتاح API واتصال المزوّد ثم أعد المحاولة." : "أدخل مفتاح API صالحاً لهذا المزوّد واحفظه لتحميل النماذج المتاحة."}</p>}
+                      </label>
+                    )}
+                  </>
+                )}
               </>
             )}
 
+            {statusMessage && <div className="rounded-lg border border-sky-300/60 bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-900 dark:border-sky-300/20 dark:bg-sky-300/[0.05] dark:text-sky-100" role="status">{statusMessage}</div>}
             {error && <div className="rounded-lg border border-red-300/60 bg-red-50 px-3 py-2 text-xs leading-5 text-red-800 dark:border-red-300/25 dark:bg-red-400/[0.06] dark:text-red-200" role="alert">{error}</div>}
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">

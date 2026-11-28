@@ -68,4 +68,76 @@ describe("FlexBetaDialog", () => {
     expect(onApplied).toHaveBeenCalledWith({ model: "base/default-model", provider: "base-provider" });
     expect(onClose).toHaveBeenCalled();
   });
+
+  it("adds a custom API endpoint, loads its models, and applies one to this session", async () => {
+    const customProvider = {
+      name: "Example API",
+      slug: "custom:example-api",
+      api_url: "https://api.example.com/v1",
+      auth_type: "api_key",
+      key_env: "ETHOS_CUSTOM_EXAMPLE_API_KEY",
+      authenticated: true,
+      models: ["vendor/model-a"],
+    };
+    const request = vi.fn(async (method: string) => {
+      if (method === "model.options") return { model: "", provider: "", providers: [] };
+      if (method === "model.add_custom_provider") {
+        return { provider: customProvider, providers: [customProvider], verified: true, message: "تم الاتصال واكتشاف النماذج." };
+      }
+      return {};
+    });
+    const onApplied = vi.fn();
+    const onClose = vi.fn();
+    const gw = { request } as unknown as GatewayClient;
+
+    await act(async () => {
+      root.render(<FlexBetaDialog gw={gw} sessionId="session-custom" flexActive={false} onClose={onClose} onApplied={onApplied} onResetFlex={async () => {}} />);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const providerSelect = container.querySelector("select") as HTMLSelectElement;
+    await act(async () => {
+      providerSelect.value = "__add_custom__";
+      providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const urlInput = container.querySelector('[aria-label="عنوان API للمزوّد المخصص"]') as HTMLInputElement;
+    const keyInput = container.querySelector('[aria-label="مفتاح API للمزوّد المخصص"]') as HTMLInputElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(urlInput, "https://api.example.com/v1");
+      urlInput.dispatchEvent(new Event("input", { bubbles: true }));
+      setter?.call(keyInput, "test-secret-key");
+      keyInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    const add = Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.includes("إضافة والتحقق"));
+    expect(add?.disabled).toBe(false);
+    await act(async () => {
+      add?.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(request).toHaveBeenCalledWith("model.add_custom_provider", {
+      session_id: "session-custom",
+      base_url: "https://api.example.com/v1",
+      api_key: "test-secret-key",
+    });
+    expect(container.textContent).toContain("تم الاتصال واكتشاف النماذج.");
+    const modelSelect = container.querySelectorAll("select")[1] as HTMLSelectElement;
+    expect(modelSelect.value).toBe("vendor/model-a");
+
+    const apply = Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.includes("تفعيل Flex لهذه المحادثة"));
+    expect(apply?.disabled).toBe(false);
+    await act(async () => {
+      apply?.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(request).toHaveBeenCalledWith("config.set", expect.objectContaining({
+      session_id: "session-custom",
+      key: "model",
+      value: "vendor/model-a --provider custom:example-api",
+    }));
+    expect(onApplied).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
 });

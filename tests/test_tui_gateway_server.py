@@ -16451,6 +16451,67 @@ def test_model_save_key_uses_credential_lifecycle_and_picker_context(monkeypatch
     )
 
 
+def test_model_add_custom_provider_persists_secret_and_discovers_models(monkeypatch, tmp_path):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from ethos_cli.config import get_config_path, load_env
+
+    requests = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append((self.path, self.headers.get("Authorization")))
+            body = json.dumps({"data": [{"id": "integration-model", "object": "model"}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args):
+            return
+
+    http_server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=http_server.serve_forever, daemon=True)
+    thread.start()
+    ethos_home = tmp_path / "ethos-home"
+    ethos_home.mkdir()
+    token = set_ethos_home_override(ethos_home)
+    try:
+        monkeypatch.setenv("ETHOS_HOME", str(ethos_home))
+        monkeypatch.setattr(
+            "tui_gateway.methods_config_set._current_transport_has_subscription_feature",
+            lambda _feature: True,
+        )
+        monkeypatch.setattr("ethos_cli.config.is_managed", lambda: False)
+        monkeypatch.setattr("agent.models_dev.fetch_models_dev", lambda: {})
+        monkeypatch.setattr("ethos_cli.model_switch_providers._build_curated_lists", lambda *_args: {})
+        monkeypatch.setattr("ethos_cli.inventory._apply_pricing", lambda *_args, **_kwargs: None)
+        monkeypatch.setattr("ethos_cli.inventory._apply_capabilities", lambda *_args, **_kwargs: None)
+        monkeypatch.setattr("ethos_cli.inventory._apply_featured", lambda *_args, **_kwargs: None)
+
+        base_url = f"http://127.0.0.1:{http_server.server_port}/v1"
+        secret = "flex-integration-secret"
+        response = server._methods["model.add_custom_provider"](
+            104,
+            {"session_id": "", "base_url": base_url, "api_key": secret},
+        )
+
+        assert "result" in response, response
+        result = response["result"]
+        assert result["verified"] is True
+        assert "integration-model" in result["provider"]["models"]
+        assert result["provider"]["authenticated"] is True
+        assert any(path.endswith("/models") and auth == f"Bearer {secret}" for path, auth in requests)
+        assert secret not in json.dumps(result)
+        assert secret not in get_config_path().read_text(encoding="utf-8")
+        assert secret in load_env().values()
+    finally:
+        http_server.shutdown()
+        http_server.server_close()
+        thread.join(timeout=2)
+        reset_ethos_home_override(token)
+
+
 # ---------------------------------------------------------------------------
 # prompt.submit — auto-title
 # ---------------------------------------------------------------------------

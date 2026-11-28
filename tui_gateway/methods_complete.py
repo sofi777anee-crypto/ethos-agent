@@ -275,6 +275,31 @@ def _session_agent(params: dict):
     return session.get("agent") if session else None
 
 
+def _add_custom_provider_auth_hints(payload: dict, ctx) -> None:
+    """Expose only custom-provider API-key status, never the credential itself."""
+    from ethos_cli.model_switch import _scoped_key_env
+
+    entries = list(ctx.custom_providers) if isinstance(ctx.custom_providers, list) else []
+    if isinstance(ctx.user_providers, dict):
+        entries.extend(entry for entry in ctx.user_providers.values() if isinstance(entry, dict))
+    for row in payload.get("providers", []):
+        api_url = str(row.get("api_url") or "").rstrip("/").lower()
+        if not api_url or not row.get("is_user_defined"):
+            continue
+        entry = next((item for item in entries
+                      if isinstance(item, dict)
+                      and str(item.get("base_url") or item.get("url") or item.get("api") or "")
+                      .rstrip("/").lower() == api_url), None)
+        if entry is None:
+            continue
+        key_env = str(entry.get("key_env") or entry.get("api_key_env") or "").strip()
+        inline_key = str(entry.get("api_key") or "").strip()
+        if key_env or inline_key:
+            row["auth_type"] = "api_key"
+            row["key_env"] = key_env
+            row["authenticated"] = bool(inline_key or (key_env and _scoped_key_env(key_env)))
+
+
 @method("model.options")
 @_profile_scoped
 @_catch(5033)
@@ -286,9 +311,12 @@ def _(rid, params: dict) -> dict:
             return _err(rid, 4006, "Flex Beta requires the beta_features entitlement on the authenticated account.")
     # A spawned agent owns the live provider/model/base_url; empty attributes must
     # NOT clobber disk config (with_overrides is truthy-only).
-    return _ok(rid, build_model_options_payload(
-        _model_picker_context(_session_agent(params)), explicit_only=bool(params.get("explicit_only")),
-        include_unconfigured=bool(params.get("include_unconfigured")), refresh=bool(params.get("refresh"))))
+    ctx = _model_picker_context(_session_agent(params))
+    payload = build_model_options_payload(
+        ctx, explicit_only=bool(params.get("explicit_only")),
+        include_unconfigured=bool(params.get("include_unconfigured")), refresh=bool(params.get("refresh")))
+    _add_custom_provider_auth_hints(payload, ctx)
+    return _ok(rid, payload)
 
 
 @method("model.save_key")
@@ -326,6 +354,64 @@ def _(rid, params: dict) -> dict:
         provider_data = {"slug": slug, "name": pconfig.name, "is_current": False, "models": [], "total_models": 0}
     provider_data["authenticated"] = True  # synthetic fallback bypasses picker_hints
     return _ok(rid, {"provider": provider_data})
+
+
+@method("model.add_custom_provider")
+@_profile_scoped
+@_catch(5036)
+def _(rid, params: dict) -> dict:
+    """Persist a custom OpenAI-compatible endpoint and probe it for models for Flex."""
+    from .methods_config_set import _current_transport_has_subscription_feature
+    if not _current_transport_has_subscription_feature("beta_features"):
+        return _err(rid, 4006, "Flex Beta requires the beta_features entitlement on the authenticated account.")
+    from urllib.parse import urlsplit
+    from ethos_cli.config import custom_endpoint_key_env, is_managed
+    from ethos_cli.credential_lifecycle import save_provider_env_credential
+
+    base_url = str(params.get("base_url") or "").strip().rstrip("/")
+    api_key = str(params.get("api_key") or "").strip()
+    if not base_url or not api_key:
+        return _err(rid, 4001, "base_url and api_key are required")
+    if len(base_url) > 2048 or len(api_key) > 8192 or any(ord(ch) < 32 for ch in base_url + api_key):
+        return _err(rid, 4001, "endpoint or API key is invalid")
+    try:
+        parsed = urlsplit(base_url)
+        _ = parsed.port
+    except ValueError:
+        return _err(rid, 4001, "API endpoint URL is invalid")
+    if (parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname
+            or parsed.username or parsed.password or parsed.query or parsed.fragment):
+        return _err(rid, 4001, "Use an http(s) API base URL without credentials, query parameters, or a fragment.")
+    if is_managed():
+        return _err(rid, 4006, "managed install — credentials are read-only")
+
+    import hashlib
+    canonical_url = f"{parsed.scheme.lower()}://{parsed.netloc.lower()}{parsed.path.rstrip('/')}"
+    key_env = custom_endpoint_key_env("flex-" + hashlib.sha256(canonical_url.encode("utf-8")).hexdigest()[:20])
+    try:
+        save_provider_env_credential(key_env, api_key)
+        from ethos_cli.main_provider_setup import _auto_provider_name, _save_custom_provider
+        _save_custom_provider(base_url, name=_auto_provider_name(base_url), key_env=key_env, quiet=True)
+        from ethos_cli.inventory import build_models_payload
+        ctx = _model_picker_context(_session_agent(params)).with_overrides(
+            current_provider="custom", current_base_url=base_url)
+        payload = build_models_payload(
+            ctx, include_unconfigured=True, picker_hints=True, canonical_order=True,
+            refresh=True, probe_custom_providers=False, probe_current_custom_provider=True, max_models=50)
+        _add_custom_provider_auth_hints(payload, ctx)
+        provider = next((row for row in payload.get("providers", [])
+                         if str(row.get("api_url") or "").rstrip("/").lower() == canonical_url.lower()), None)
+        if provider is None:
+            return _err(rid, 4005, "تم حفظ بيانات المزود، لكن تعذر إدراجه في قائمة Flex.")
+        models = provider.get("models") if isinstance(provider.get("models"), list) else []
+        verified = bool(models)
+        message = ("تم الاتصال واكتشاف النماذج." if verified else
+                   "حُفظ المزود، لكن لم تُكتشف نماذج عبر /models. تحقق من الرابط والمفتاح؛ وقد يتطلب هذا المزود إدخال معرّف النموذج يدويًا.")
+        return _ok(rid, {"provider": provider, "providers": payload.get("providers", []),
+                         "verified": verified, "message": message})
+    except Exception:
+        # Do not reflect provider responses or exception text: either may contain credentials.
+        return _err(rid, 4005, "تعذر حفظ المزود أو التحقق منه. تحقق من بيانات الاتصال وإعدادات الإدارة.")
 
 
 @method("model.disconnect")
