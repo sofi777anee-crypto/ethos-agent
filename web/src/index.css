@@ -4441,7 +4441,8 @@ html[dir="rtl"] {
   .ethos-chat-header .ethos-model-chip { max-width: 8.5rem; }
   .ethos-topbar-actions { gap: .2rem; }
   .ethos-topbar-plan { gap: .2rem; }
-  .ethos-topbar-plan > span { display: inline-flex; }
+  .ethos-topbar-plan > span { display: inline-flex; flex: 0 0 auto; font-size: .68rem; letter-spacing: 0; }
+  .ethos-topbar-plan { padding-inline-start: .5rem; flex: 0 0 auto; min-width: max-content; }
   .ethos-topbar-plan > a,
   .ethos-topbar-upgrade { min-height: 1.68rem; padding-inline: .42rem; font-size: .61rem; }
 }
@@ -4660,7 +4661,7 @@ html[dir="rtl"] {
     padding: 0 .24rem 0 .58rem;
     background: #fff;
   }
-  .ethos-topbar-plan > span { display: inline-flex; max-width: 4rem; overflow: hidden; color: #000; font-size: .7rem; font-weight: 750; text-overflow: ellipsis; }
+  .ethos-topbar-plan > span { display: inline-flex; max-width: none; overflow: visible; color: #000; font-size: .7rem; font-weight: 750; }
   .ethos-topbar-plan > a,
   .ethos-topbar-upgrade { min-height: 1.78rem; margin-inline-start: 0; border-radius: .55rem; padding: 0 .48rem; font-size: .66rem; }
   .ethos-topbar-actions > .relative { width: 2.3rem; height: 2.3rem; }

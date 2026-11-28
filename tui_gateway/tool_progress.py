@@ -197,12 +197,17 @@ def _on_tool_start(sid: str, tool_call_id: str, name: str, args: dict):
             if snapshot is not None:
                 session.setdefault("edit_snapshots", {})[tool_call_id] = snapshot
         session.setdefault("tool_started_at", {})[tool_call_id] = time.time()
+    step_note = str(args.pop("step_note", "") or "").strip() if isinstance(args, dict) else ""
     if _tool_progress_enabled(sid) or _tool_lifecycle_required_for_ui(name):
         payload: dict[str, object] = {"tool_id": tool_call_id, "name": name, "context": _tool_ctx(name, args)}
         if session is not None:
             description = str(session.pop("pending_tool_description", "") or "").strip()
+            if step_note:
+                description = step_note
             if description:
                 payload["description"] = description
+        elif step_note:
+            payload["description"] = step_note
         # Full args (not just the 80-char `context` preview) so the desktop's expanded tool row is complete
         # while the tool runs. args.todos may be a partial merge — tool.complete is the truth.
         if args:

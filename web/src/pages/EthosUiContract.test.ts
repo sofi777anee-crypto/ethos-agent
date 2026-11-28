@@ -28,7 +28,7 @@ describe("Ethos chat UI contract", () => {
   });
 
   it("surfaces the current gateway step in the live status", () => {
-    expect(bubble).toContain("const liveStep = runningTool ? localizedToolStep(runningTool, toolLanguage) : statusText?.trim()");
+    expect(bubble).toContain('const liveStep = (runningTool ? localizedToolStep(runningTool, toolLanguage) : "") || statusText?.trim() || "";');
     expect(bubble).toContain("statusText?: string");
   });
 

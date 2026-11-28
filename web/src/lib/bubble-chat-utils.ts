@@ -145,32 +145,13 @@ export function turnLanguage(messages: { role: string; content: string }[], inde
   return "ar";
 }
 
-const STEP_TEMPLATES: { match: RegExp; ar: string; en: string }[] = [
-  { match: /^(terminal|execute_code|browser_exec|process_manage)$/i, ar: "تشغيل أمر", en: "Running command" },
-  { match: /^read_file$/i, ar: "قراءة ملف", en: "Reading file" },
-  { match: /^(write_file|patch)$/i, ar: "تعديل ملف", en: "Editing file" },
-  { match: /^search_files$/i, ar: "البحث في الملفات", en: "Searching files" },
-  { match: /^(web_search|x_search)$/i, ar: "البحث على الويب", en: "Searching the web" },
-  { match: /^web_extract$/i, ar: "قراءة محتوى صفحة", en: "Reading web page" },
-  { match: /^browser_/i, ar: "تصفح الصفحة", en: "Browsing page" },
-  { match: /^image_generate$/i, ar: "توليد صورة", en: "Generating image" },
-  { match: /^video_generate$/i, ar: "توليد فيديو", en: "Generating video" },
-  { match: /^(vision_analyze|video_analyze)$/i, ar: "تحليل الوسائط", en: "Analyzing media" },
-  { match: /^todo_list$/i, ar: "تحديث قائمة المهام", en: "Updating task list" },
-  { match: /^delegate_task$/i, ar: "تفويض مهمة فرعية", en: "Delegating subtask" },
-];
-
 function clipStep(value: string, max = 180): string {
   return value.length > max ? `${value.slice(0, max - 3)}…` : value;
 }
 
-// Step text in the user's language. The agent's own description is used only when it is already
-// in that language; otherwise a template is built from the tool kind and its argument preview.
-export function localizedToolStep(tool: ToolActivity, language: StepLanguage): string {
+// Step text is only the agent's own sentence, written before the tool call. The UI never builds a label
+// from the tool name or its arguments, so with no agent sentence the step text is empty.
+export function localizedToolStep(tool: ToolActivity, _language?: StepLanguage): string {
   const own = (tool.description ?? "").replace(/\s+/g, " ").trim();
-  if (own && detectStepLanguage(own) === language) return clipStep(own);
-  const template = STEP_TEMPLATES.find((item) => item.match.test(tool.name ?? ""));
-  const label = template ? template[language] : language === "ar" ? "تنفيذ خطوة" : "Running step";
-  const target = (tool.preview ?? "").replace(/\s+/g, " ").trim();
-  return target ? `${label}: ${clipStep(target, 120)}` : label;
+  return own ? clipStep(own) : "";
 }

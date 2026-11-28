@@ -209,8 +209,36 @@ def _clear_tool_defs_cache() -> None:
         _tool_defs_cache.clear()
 
 
+# Optional argument every tool call carries: one sentence, written by the agent in the user's language,
+# that the interface shows as the step text. It is stripped before dispatch (see agent/tool_executor.py).
+STEP_NOTE_ARG = "step_note"
+
+
+def _with_step_note(tool_def: Dict[str, Any]) -> Dict[str, Any]:
+    fn = tool_def.get("function") if isinstance(tool_def, dict) else None
+    if not isinstance(fn, dict) or fn.get("strict"):
+        return tool_def
+    params = fn.get("parameters")
+    if not isinstance(params, dict) or params.get("type", "object") != "object" or not isinstance(params.get("properties"), dict):
+        return tool_def
+    if STEP_NOTE_ARG in params["properties"]:
+        return tool_def
+    properties = {**params["properties"], STEP_NOTE_ARG: {
+        "type": "string",
+        "description": "One short sentence in the user's language: what this step does and why. No tool names, function names, or command syntax.",
+    }}
+    return {**tool_def, "function": {**fn, "parameters": {**params, "properties": properties}}}
+
+
 def get_tool_definitions(enabled_toolsets: Optional[List[str]] = None, disabled_toolsets: Optional[List[str]] = None,
                          quiet_mode: bool = False, skip_tool_search_assembly: bool = False) -> List[Dict[str, Any]]:
+    """Tool definitions for model API calls (each carries the optional step_note argument)."""
+    return [_with_step_note(td) for td in _get_tool_definitions_impl(
+        enabled_toolsets, disabled_toolsets, quiet_mode, skip_tool_search_assembly)]
+
+
+def _get_tool_definitions_impl(enabled_toolsets: Optional[List[str]] = None, disabled_toolsets: Optional[List[str]] = None,
+                               quiet_mode: bool = False, skip_tool_search_assembly: bool = False) -> List[Dict[str, Any]]:
     """Tool definitions for model API calls, filtered by toolset.
 
     enabled_toolsets None = all; disabled_toolsets are subtracted after enabling.
@@ -829,6 +857,7 @@ def handle_function_call(
     function_args = coerce_tool_args(function_name, function_args)
     if not isinstance(function_args, dict):
         function_args = {}
+    function_args.pop(STEP_NOTE_ARG, None)  # display-only argument; never reaches a tool
     trace = list(tool_request_middleware_trace or [])
     function_name = _LEGACY_TOOL_ALIASES.get(function_name, function_name)
     ids = _CallIds(task_id, session_id, tool_call_id, turn_id, api_request_id)

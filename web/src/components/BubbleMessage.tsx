@@ -26,7 +26,7 @@ export function BubbleMessage({ message, onCopy, onRetry, statusText, renderAssi
   const [timelineOpen, setTimelineOpen] = useState(message.status === "streaming");
   const hasFailedTool = (message.tools ?? []).some((tool) => tool.status === "failed");
   const runningTool = [...(message.tools ?? [])].reverse().find((tool) => tool.status === "running");
-  const liveStep = runningTool ? localizedToolStep(runningTool, toolLanguage) : statusText?.trim() || "يحلل الطلب ويجهز الخطوة التالية…";
+  const liveStep = (runningTool ? localizedToolStep(runningTool, toolLanguage) : "") || statusText?.trim() || "";
   const toolSummary = useMemo(() => {
     const tools = message.tools ?? [];
     const reads = tools.filter((tool) => /read|file|cat|grep|rg/i.test(`${tool.name} ${tool.preview}`)).length;

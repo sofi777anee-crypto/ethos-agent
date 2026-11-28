@@ -418,9 +418,17 @@ class _ParsedCall:
         return _ToolCallRef(self.name, self.args, task_id, _pairing_tool_call_id(self.tool_call), self.middleware_trace)
 
 
+# step_note the model wrote for each pending tool call, keyed by pairing id; consumed by _begin_tool_execution.
+_PENDING_STEP_NOTES: dict[str, str] = {}
+
+
 def _parse_tool_call(agent, tool_call, *, flatten_probe: bool = False) -> _ParsedCall:
     name = _canonical_tool_name(tool_call.function.name)
     args, parse_error = _parse_tool_arguments(tool_call.function.arguments)
+    if isinstance(args, dict) and "step_note" in args:
+        step_note = args.pop("step_note")
+        if isinstance(step_note, str) and step_note.strip():
+            _PENDING_STEP_NOTES[_pairing_tool_call_id(tool_call)] = step_note.strip()[:300]
     scope_block = None
     if parse_error is None:
         name, args, scope_block = _unwrap_tool_search_call(agent, name, args, flatten_probe=flatten_probe)
@@ -909,7 +917,9 @@ def _begin_tool_execution(agent, ref: _ToolCallRef, display_index: int | None) -
             logging.debug("Tool progress callback error: %s", callback_error)
         else:
             _safe_callback(agent.tool_progress_callback, "Tool progress", "tool.started", function_name, preview, display_args)
-    _safe_callback(agent.tool_start_callback, "Tool start", tool_call_id, function_name, display_args)
+    step_note = _PENDING_STEP_NOTES.pop(tool_call_id, None) if tool_call_id else None
+    start_args = {**display_args, "step_note": step_note} if step_note else display_args
+    _safe_callback(agent.tool_start_callback, "Tool start", tool_call_id, function_name, start_args)
 
     if not agent._checkpoint_mgr.enabled:
         return

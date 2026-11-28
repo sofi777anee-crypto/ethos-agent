@@ -152,6 +152,14 @@ ETHOS_AGENT_HELP_GUIDANCE_NO_SKILLS = (
     "for a high-level explanation."
 )
 
+# Each tool call carries a step_note argument; the interface shows it as the step text.
+STEP_NARRATION_GUIDANCE = (
+    "## Step notes\n"
+    "Every tool call has an optional step_note argument. Fill it on every call with one short sentence in the same "
+    "language as the user's latest message, saying what this step does and why. Plain prose only: no tool names, "
+    "function names, or command syntax. Do not repeat the same note for different steps.\n\n"
+)
+
 OPERATIONAL_GUIDANCE = (
     "## Operating Policy\n"
     "Work as an autonomous senior collaborator. First understand the desired outcome, constraints, scope, and definition "
