@@ -6,7 +6,7 @@ import { taskRuntimeApi, type TaskRecord, type TaskStatus } from "@/lib/task-run
 const labels: Record<TaskStatus, string> = {
   queued: "Queued", planning: "Planning", executing: "Executing", waiting_approval: "Awaiting approval",
   verifying: "Verifying", repairing: "Repairing", paused: "متوقفة مؤقتًا", stopping: "Stopping",
-  completed: "Completed", failed: "Failedت", cancelled: "Cancelled", timeout: "Timed out",
+  completed: "Completed", failed: "فشلت", cancelled: "Cancelled", timeout: "Timed out",
 };
 
 function StatusIcon({ status }: { status: TaskStatus }) {

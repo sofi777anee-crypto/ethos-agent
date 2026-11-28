@@ -285,7 +285,7 @@ export async function validateVideoGenerationResult(
     return { valid: false, blocker: "لم تُرجع أداة video_generate نتيجة فيديو قابلة للتحقق." };
   }
   if (result.success !== true) {
-    return { valid: false, blocker: "Failed مزوّد الفيديو أو لم يثبت نجاح التوليد؛ لم يُعتمد أي مخرج." };
+    return { valid: false, blocker: "فشل مزوّد الفيديو أو لم يثبت نجاح التوليد؛ لم يُعتمد أي مخرج." };
   }
   if (typeof result.provider !== "string" || !result.provider.trim()) {
     return { valid: false, blocker: "لم تتضمن نتيجة التوليد اسم مزوّد فيديو موثقًا." };

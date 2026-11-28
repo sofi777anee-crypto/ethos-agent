@@ -26,7 +26,7 @@ export function ToolActivityTimeline({ tools, onRetryFailed }: ToolActivityTimel
         const done = tool.status === "complete";
         const failed = tool.status === "failed";
         const technical = toolTechnicalToken(tool);
-        const statusLabel = failed ? "Failedت الخطوة" : done ? "اكتملت" : "قيد التنفيذ";
+        const statusLabel = failed ? "فشلت الخطوة" : done ? "اكتملت" : "قيد التنفيذ";
         const StateIcon = failed ? X : done ? Check : Loader2;
         return <div key={tool.id} className={cn("ethos-timeline-step", done && "is-done", failed && "is-failed", !done && !failed && "is-active")}>
           <div className="ethos-timeline-rail" aria-hidden="true"><span className="ethos-timeline-node"><StateIcon className={cn("h-3.5 w-3.5", !done && !failed && "animate-spin")} /></span>{index < tools.length - 1 && <span className="ethos-timeline-connector" />}</div>
