@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Bot, Check, ChevronDown, Copy, RotateCw, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { friendlyError, isTechnicalProviderError } from "@/lib/user-facing-errors";
-import { arabicToolDescription, downloadablePaths, type ToolActivity } from "@/lib/bubble-chat-utils";
+import { downloadablePaths, localizedToolStep, type StepLanguage, type ToolActivity } from "@/lib/bubble-chat-utils";
 import type { ChatMessage } from "@/lib/bubble-chat-types";
 import { ToolActivityTimeline } from "@/components/ToolActivityTimeline";
 
@@ -13,9 +13,10 @@ type BubbleMessageProps = {
   statusText?: string;
   renderAssistantContent: (content: string) => ReactNode;
   renderFileOutput: (filePath: string) => ReactNode;
+  toolLanguage?: StepLanguage;
 };
 
-export function BubbleMessage({ message, onCopy, onRetry, statusText, renderAssistantContent, renderFileOutput }: BubbleMessageProps) {
+export function BubbleMessage({ message, onCopy, onRetry, statusText, renderAssistantContent, renderFileOutput, toolLanguage = "ar" }: BubbleMessageProps) {
   const isUser = message.role === "user";
   const isSystem = message.role === "system";
   const displayContent = !isUser && !isSystem && isTechnicalProviderError(message.content)
@@ -25,7 +26,7 @@ export function BubbleMessage({ message, onCopy, onRetry, statusText, renderAssi
   const [timelineOpen, setTimelineOpen] = useState(message.status === "streaming");
   const hasFailedTool = (message.tools ?? []).some((tool) => tool.status === "failed");
   const runningTool = [...(message.tools ?? [])].reverse().find((tool) => tool.status === "running");
-  const liveStep = runningTool ? arabicToolDescription(runningTool) : statusText?.trim() || "يحلل الطلب ويجهز الخطوة التالية…";
+  const liveStep = runningTool ? localizedToolStep(runningTool, toolLanguage) : statusText?.trim() || "يحلل الطلب ويجهز الخطوة التالية…";
   const toolSummary = useMemo(() => {
     const tools = message.tools ?? [];
     const reads = tools.filter((tool) => /read|file|cat|grep|rg/i.test(`${tool.name} ${tool.preview}`)).length;
@@ -35,7 +36,7 @@ export function BubbleMessage({ message, onCopy, onRetry, statusText, renderAssi
     if (commands) parts.push(`تنفيذ ${commands === 1 ? "أمر" : "أوامر"}`);
     return parts.join(" · ");
   }, [message.tools]);
-  const renderTimeline = (tools: ToolActivity[]) => <div className="mt-2"><ToolActivityTimeline tools={tools} onRetryFailed={onRetry} /></div>;
+  const renderTimeline = (tools: ToolActivity[]) => <div className="mt-2"><ToolActivityTimeline tools={tools} onRetryFailed={onRetry} language={toolLanguage} /></div>;
   return (
     <article className={cn("ethos-message-row flex gap-3", isUser && "is-user flex-row-reverse", isSystem && "is-system")}>
       <div className={cn("ethos-message-avatar mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border", isUser ? "is-user border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system border-emerald-300/20 bg-emerald-300/10 text-emerald-200" : "is-agent border-slate-300/20 bg-slate-300/10 text-slate-300")}>{isUser ? <User className="h-4 w-4" /> : isSystem ? <Check className="h-4 w-4" /> : <Bot className="h-4 w-4" />}</div>

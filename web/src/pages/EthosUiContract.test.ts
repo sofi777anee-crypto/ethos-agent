@@ -28,7 +28,7 @@ describe("Ethos chat UI contract", () => {
   });
 
   it("surfaces the current gateway step in the live status", () => {
-    expect(bubble).toContain("const liveStep = runningTool ? arabicToolDescription(runningTool) : statusText?.trim()");
+    expect(bubble).toContain("const liveStep = runningTool ? localizedToolStep(runningTool, toolLanguage) : statusText?.trim()");
     expect(bubble).toContain("statusText?: string");
   });
 
@@ -172,7 +172,7 @@ describe("Ethos chat UI contract", () => {
 
   it("exposes a measurable execution timeline with failed-step recovery", () => {
     expect(timeline).toContain("ethos-timeline-overview");
-    expect(timeline).toContain("completed}/{tools.length} مكتملة");
+    expect(timeline).toContain("t.progress(completed, tools.length)");
     expect(timeline).toContain("formatDuration(tool.durationMs, tool.startedAt)");
     expect(timeline).toContain("onRetryFailed");
     expect(timeline).toContain("إعادة محاولة المهمة من هذه الخطوة");

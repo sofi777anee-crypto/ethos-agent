@@ -126,3 +126,51 @@ export function toolResultFailed(payload: Record<string, unknown>, result: strin
     return /\b(error|failed|exception|traceback)\b/i.test(result);
   }
 }
+
+export type StepLanguage = "ar" | "en";
+
+export function detectStepLanguage(text: string): StepLanguage {
+  const arabic = (text.match(/[\u0600-\u06ff]/g) ?? []).length;
+  const latin = (text.match(/[A-Za-z]/g) ?? []).length;
+  if (arabic > 0 && arabic >= latin) return "ar";
+  if (latin > 0) return "en";
+  return "ar";
+}
+
+// Language of the turn: the nearest user message before the given index.
+export function turnLanguage(messages: { role: string; content: string }[], index: number): StepLanguage {
+  for (let i = index - 1; i >= 0; i -= 1) {
+    if (messages[i]?.role === "user") return detectStepLanguage(messages[i].content ?? "");
+  }
+  return "ar";
+}
+
+const STEP_TEMPLATES: { match: RegExp; ar: string; en: string }[] = [
+  { match: /^(terminal|execute_code|browser_exec|process_manage)$/i, ar: "تشغيل أمر", en: "Running command" },
+  { match: /^read_file$/i, ar: "قراءة ملف", en: "Reading file" },
+  { match: /^(write_file|patch)$/i, ar: "تعديل ملف", en: "Editing file" },
+  { match: /^search_files$/i, ar: "البحث في الملفات", en: "Searching files" },
+  { match: /^(web_search|x_search)$/i, ar: "البحث على الويب", en: "Searching the web" },
+  { match: /^web_extract$/i, ar: "قراءة محتوى صفحة", en: "Reading web page" },
+  { match: /^browser_/i, ar: "تصفح الصفحة", en: "Browsing page" },
+  { match: /^image_generate$/i, ar: "توليد صورة", en: "Generating image" },
+  { match: /^video_generate$/i, ar: "توليد فيديو", en: "Generating video" },
+  { match: /^(vision_analyze|video_analyze)$/i, ar: "تحليل الوسائط", en: "Analyzing media" },
+  { match: /^todo_list$/i, ar: "تحديث قائمة المهام", en: "Updating task list" },
+  { match: /^delegate_task$/i, ar: "تفويض مهمة فرعية", en: "Delegating subtask" },
+];
+
+function clipStep(value: string, max = 180): string {
+  return value.length > max ? `${value.slice(0, max - 3)}…` : value;
+}
+
+// Step text in the user's language. The agent's own description is used only when it is already
+// in that language; otherwise a template is built from the tool kind and its argument preview.
+export function localizedToolStep(tool: ToolActivity, language: StepLanguage): string {
+  const own = (tool.description ?? "").replace(/\s+/g, " ").trim();
+  if (own && detectStepLanguage(own) === language) return clipStep(own);
+  const template = STEP_TEMPLATES.find((item) => item.match.test(tool.name ?? ""));
+  const label = template ? template[language] : language === "ar" ? "تنفيذ خطوة" : "Running step";
+  const target = (tool.preview ?? "").replace(/\s+/g, " ").trim();
+  return target ? `${label}: ${clipStep(target, 120)}` : label;
+}

@@ -1,3 +1,4 @@
+import { localizedToolStep, turnLanguage } from "./bubble-chat-utils";
 import { describe, expect, it } from "vitest";
 import {
   arabicToolDescription,
@@ -36,5 +37,30 @@ describe("bubble chat utilities", () => {
     expect(toolResultFailed({ success: false }, "")).toBe(true);
     expect(toolResultFailed({}, JSON.stringify({ exit_code: 1 }))).toBe(true);
     expect(toolResultFailed({}, "completed successfully")).toBe(false);
+  });
+});
+
+describe("localized execution steps", () => {
+  it("writes steps in the language of the user's turn and never uses the tool name", () => {
+    const tool = { id: "1", name: "read_file", preview: "src/app.ts", startedAt: 0, status: "running" as const };
+    expect(localizedToolStep(tool, "ar")).toBe("قراءة ملف: src/app.ts");
+    expect(localizedToolStep(tool, "en")).toBe("Reading file: src/app.ts");
+  });
+
+  it("keeps the agent's own description only when it is in the user's language", () => {
+    const tool = { id: "2", name: "terminal", description: "Running the test suite", startedAt: 0, status: "running" as const };
+    expect(localizedToolStep(tool, "en")).toBe("Running the test suite");
+    expect(localizedToolStep(tool, "ar")).toBe("تشغيل أمر");
+  });
+
+  it("detects the turn language from the user message", () => {
+    const messages = [
+      { role: "user", content: "ابني صفحة هبوط" },
+      { role: "assistant", content: "" },
+      { role: "user", content: "build a landing page" },
+      { role: "assistant", content: "" },
+    ];
+    expect(turnLanguage(messages, 1)).toBe("ar");
+    expect(turnLanguage(messages, 3)).toBe("en");
   });
 });
