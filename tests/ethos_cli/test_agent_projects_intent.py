@@ -249,3 +249,29 @@ def test_video_preflight_blocks_execution_when_no_video_provider_is_ready(monkey
     assert video_check["status"] == "missing"
     assert result["status"] == "needs_configuration"
     assert "required" in video_check["detail"]
+
+
+def test_intent_router_retries_once_on_truncated_json(monkeypatch):
+    from types import SimpleNamespace
+    from ethos_cli.web_routers import agent_projects as ap
+
+    replies = iter([
+        '{"route": "chat", "confidence": 0.',
+        '{"route":"chat","confidence":0.97,"goal":"create file","capabilities":[],"pipeline":"auto",'
+        '"execution_mode":"execute","intent_kind":"action","clarification_question":""}',
+    ])
+    calls = []
+
+    def create(**kwargs):
+        calls.append(kwargs)
+        content = next(replies)
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content))])
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    monkeypatch.setattr(ap, "_task_router_client", lambda: (client, "m"))
+
+    result = ap._classify_task_intent("أنشئ ملف نصي", [])
+
+    assert len(calls) == 2
+    assert result["execution_mode"] == "execute"
+    assert result["intent_kind"] == "action"

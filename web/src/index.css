@@ -911,7 +911,8 @@ html[dir="rtl"] {
   .ethos-message-column { max-width: calc(100% - 2.25rem); }
   .ethos-file-output-card { align-items: flex-start; gap: 0.65rem; padding: 0.65rem; }
   .ethos-file-output-card .ethos-file-icon { height: 2.25rem; width: 2.25rem; }
-  .ethos-file-output-card > .flex:last-child { width: 100%; justify-content: flex-end; }
+  .ethos-file-output-card > div:nth-child(2) { flex: 1 1 0; min-width: 0; }
+  .ethos-file-output-card > .flex:last-child { width: auto; flex-wrap: wrap; justify-content: flex-end; }
   .ethos-bubble-composer { padding: 0.65rem; }
   .ethos-composer-frame { border-radius: 1rem; }
   .ethos-composer-frame textarea { min-height: 3.25rem; }
@@ -4692,3 +4693,10 @@ html[dir="rtl"] {
 
 /* Keep task state internal without placing a blue status banner above the composer. */
 .ethos-task-state { display: none !important; }
+
+/* Execution steps sit above the agent card; the floating tool card overlapped the step rows. */
+.ethos-execution-preview .ethos-execution-tool-card { display: none; }
+
+/* Steps: aligned with the agent message column, above its card. */
+.ethos-message-steps { margin: 0 0 0.5rem 2.75rem; max-width: min(760px, 86%); padding: 0.1rem 0; }
+@media (max-width: 640px) { .ethos-message-steps { margin-inline-start: 2.25rem; max-width: calc(100% - 2.25rem); } }

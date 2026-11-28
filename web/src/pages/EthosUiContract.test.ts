@@ -28,7 +28,7 @@ describe("Ethos chat UI contract", () => {
   });
 
   it("surfaces the current gateway step in the live status", () => {
-    expect(bubble).toContain('const liveStep = (runningTool ? localizedToolStep(runningTool, toolLanguage) : "") || statusText?.trim() || "";');
+    expect(bubble).toContain('const rawLiveStep = (runningTool ? localizedToolStep(runningTool, toolLanguage) : "") || statusText?.trim() || "";');
     expect(bubble).toContain("statusText?: string");
   });
 
@@ -168,6 +168,21 @@ describe("Ethos chat UI contract", () => {
     expect(page).toContain('aria-label="Reconnect to Ethos"');
     expect(page).toContain("lastConnectedAt");
     expect(page).toContain("reconnectAttempts");
+  });
+
+  it("renders execution steps between the user message and the agent reply", () => {
+    const stepsIndex = bubble.indexOf("ethos-message-steps");
+    const articleIndex = bubble.indexOf("<article");
+    expect(stepsIndex).toBeGreaterThan(-1);
+    expect(stepsIndex).toBeLessThan(articleIndex);
+    expect(bubble).not.toContain("renderTimeline(message.tools)");
+    expect(styles).toContain(".ethos-message-steps");
+  });
+
+  it("drops repeated narration lines and keeps the file card at full width", () => {
+    expect(bubble).toContain("dropRepeatedLines(rawContent)");
+    expect(styles).toContain(".ethos-file-output-card > div:nth-child(2) { flex: 1 1 0; min-width: 0; }");
+    expect(styles).toContain(".ethos-execution-preview .ethos-execution-tool-card { display: none; }");
   });
 
   it("exposes a measurable execution timeline with failed-step recovery", () => {

@@ -245,7 +245,8 @@ function inferChatSetup(text: string): ChatSetup | null {
 }
 
 function nowLabel() {
-  return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  // Arabic UI: Arabic day-period markers with Western digits, not "05:43 PM".
+  return new Date().toLocaleTimeString("ar-u-nu-latn", { hour: "2-digit", minute: "2-digit" });
 }
 
 const AGENT_MODE_PREFERENCE_KEY = "ethos.bubbles.agent-mode";
@@ -373,7 +374,7 @@ function FileOutputCard({ filePath }: { filePath: string }) {
 }
 
 function inlineMarkdown(value: string): ReactNode[] {
-  const token = /(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|\[[^\]]+\]\([^\s)]+\))/g;
+  const token = /(`[^`]+`|\*\*[^*]+\*\*|(?<![\w])__[^_]+__(?![\w])|\*[^*]+\*|(?<![\w])_[^_\s][^_]*_(?![\w])|\[[^\]]+\]\([^\s)]+\))/g;
   const parts = value.split(token);
   return parts.filter(Boolean).map((part, index) => {
     if (part.startsWith("[") && part.endsWith(")")) {

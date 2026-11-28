@@ -155,3 +155,25 @@ export function localizedToolStep(tool: ToolActivity, _language?: StepLanguage):
   const own = (tool.description ?? "").replace(/\s+/g, " ").trim();
   return own ? clipStep(own) : "";
 }
+
+// Agents often repeat the same narration sentence before and after a tool call.
+// Drop exact repeats of a non-trivial line, but never touch fenced code blocks.
+export function dropRepeatedLines(content: string): string {
+  const seen = new Set<string>();
+  let inFence = false;
+  const kept: string[] = [];
+  for (const line of content.split("\n")) {
+    if (/^\s*```/.test(line)) {
+      inFence = !inFence;
+      kept.push(line);
+      continue;
+    }
+    const key = line.replace(/\s+/g, " ").trim();
+    if (!inFence && key.length >= 12) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    kept.push(line);
+  }
+  return kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
