@@ -36,7 +36,7 @@ def test_semantic_router_parses_clarify_intent(monkeypatch):
         "intent_kind": "ambiguous",
         "clarification_question": "هل تريد تنفيذ المهمة مرة واحدة أم تشغيلها تلقائيًا؟",
     }
-    monkeypatch.setattr("openai.OpenAI", lambda **kwargs: FakeClient(json.dumps(payload)))
+    monkeypatch.setattr(agent_projects, "_task_router_client", lambda: (FakeClient(json.dumps(payload)), "router-test-model"))
 
     result = agent_projects._classify_task_intent("أريد شيئًا يتعامل مع العملاء، لكن لم أقرر طريقة التشغيل.")
 
@@ -59,7 +59,7 @@ def test_semantic_router_receives_recent_turns_as_inert_context(monkeypatch):
         "clarification_question": "ما المحتوى الذي تريده في ملف PDF؟",
     }
     client = FakeClient(json.dumps(payload))
-    monkeypatch.setattr("openai.OpenAI", lambda **kwargs: client)
+    monkeypatch.setattr(agent_projects, "_task_router_client", lambda: (client, "router-test-model"))
 
     agent_projects._classify_task_intent(
         "pdf",
@@ -136,7 +136,7 @@ def test_task_intent_endpoint_forwards_recent_context(monkeypatch):
 
 
 def test_semantic_router_rejects_empty_model_response(monkeypatch):
-    monkeypatch.setattr("openai.OpenAI", lambda **kwargs: FakeClient(""))
+    monkeypatch.setattr(agent_projects, "_task_router_client", lambda: (FakeClient(""), "router-test-model"))
 
     with pytest.raises(RuntimeError, match="empty response"):
         agent_projects._classify_task_intent("ساعدني في ترتيب هذه المهمة")
@@ -153,7 +153,7 @@ def test_semantic_router_prioritizes_agent_for_mixed_conversation_and_build_requ
         "intent_kind": "action",
         "clarification_question": "",
     }
-    monkeypatch.setattr("openai.OpenAI", lambda **kwargs: FakeClient(json.dumps(payload)))
+    monkeypatch.setattr(agent_projects, "_task_router_client", lambda: (FakeClient(json.dumps(payload)), "router-test-model"))
 
     result = agent_projects._classify_task_intent(
         "اشرح لي أفضل طريقة لمتابعة العملاء، ثم حوّل الشرح إلى نظام يتذكر الحالات ويرسل التذكيرات تلقائيًا."
@@ -176,7 +176,7 @@ def test_semantic_router_forces_non_action_intents_to_chat_without_execution(mon
         "intent_kind": "conversation",
         "clarification_question": "",
     }
-    monkeypatch.setattr("openai.OpenAI", lambda **kwargs: FakeClient(json.dumps(payload)))
+    monkeypatch.setattr(agent_projects, "_task_router_client", lambda: (FakeClient(json.dumps(payload)), "router-test-model"))
 
     result = agent_projects._classify_task_intent("a conversational opening with no requested operation")
 
@@ -197,7 +197,7 @@ def test_semantic_router_selects_video_pipeline(monkeypatch):
         "intent_kind": "action",
         "clarification_question": "",
     }
-    monkeypatch.setattr("openai.OpenAI", lambda **kwargs: FakeClient(json.dumps(payload)))
+    monkeypatch.setattr(agent_projects, "_task_router_client", lambda: (FakeClient(json.dumps(payload)), "router-test-model"))
 
     result = agent_projects._classify_task_intent("حوّل الفكرة إلى فيلم قصير بإيقاع بصري وموسيقى")
 
@@ -217,7 +217,7 @@ def test_semantic_router_executes_arabic_thirty_second_explainer(monkeypatch):
         "intent_kind": "action",
         "clarification_question": "",
     }
-    monkeypatch.setattr("openai.OpenAI", lambda **kwargs: FakeClient(json.dumps(payload)))
+    monkeypatch.setattr(agent_projects, "_task_router_client", lambda: (FakeClient(json.dumps(payload)), "router-test-model"))
 
     result = agent_projects._classify_task_intent("انشئ لي فيدو يشرح GitHub بالعربية في مدة 30 ثانية")
 

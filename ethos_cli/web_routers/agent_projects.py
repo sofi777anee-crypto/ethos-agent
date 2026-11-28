@@ -296,6 +296,28 @@ def _safe_text(value: Any, limit: int = 500) -> str:
     return str(value or "")[:limit]
 
 
+def _task_router_client() -> tuple[Any, str]:
+    """Return (client, model) for the intent router using the tenant's configured provider.
+
+    The router must not depend on a global OpenAI key: the user's own model config
+    (``model.provider`` / ``model.default``) and its key from the tenant .env are used.
+    ``ETHOS_TASK_ROUTER_MODEL`` may override the model name.
+    """
+    from agent.auxiliary_client import resolve_provider_client
+
+    cfg = load_config()
+    model_cfg = cfg.get("model") if isinstance(cfg.get("model"), dict) else {}
+    provider = str(model_cfg.get("provider") or "").strip()
+    model_name = os.getenv("ETHOS_TASK_ROUTER_MODEL", "").strip() or str(model_cfg.get("default") or "").strip()
+    client = None
+    if provider and model_name:
+        client, resolved = resolve_provider_client(provider, model=model_name)
+        if client is not None:
+            client = client.with_options(timeout=20.0, max_retries=0)
+            return client, resolved or model_name
+    raise RuntimeError(f"Intent router has no usable provider client (provider={provider!r}, model={model_name!r})")
+
+
 def _classify_task_intent(text: str, context: list[dict[str, str]] | None = None) -> dict[str, Any]:
     """Ask the configured Ethos model to understand the request semantically.
 
@@ -313,11 +335,9 @@ def _classify_task_intent(text: str, context: list[dict[str, str]] | None = None
         {"recent_context": recent_context, "current_message": text},
         ensure_ascii=False,
     )
-    from openai import OpenAI
-
-    client = OpenAI(timeout=20, max_retries=0)
+    client, router_model = _task_router_client()
     response = client.chat.completions.create(
-        model=os.getenv("ETHOS_TASK_ROUTER_MODEL", os.getenv("ETHOS_WEBSITE_BUILDER_MODEL", "gpt-5-mini")),
+        model=router_model,
         messages=[
             {"role": "system", "content": (
                 "You are Ethos' semantic intent router. The input is JSON with current_message and "
@@ -1054,7 +1074,11 @@ def video_preflight(body: VideoPreflightBody):
 def task_intent(body: TaskIntentBody):
     try:
         return _classify_task_intent(body.text, [item.model_dump() for item in body.context])
-    except Exception:
+    except Exception as exc:
         # Routing must never prevent ordinary chat. The caller treats this as
         # the neutral route and sends the original request to the main agent.
+        # Log the reason: a silent fallback hid a missing provider client and
+        # blocked every action request from reaching the tools.
+        import logging
+        logging.getLogger(__name__).warning("task intent routing failed: %s", exc, exc_info=True)
         return TaskIntent(route="chat", confidence=0, goal="", capabilities=[], pipeline="auto", execution_mode="plan_only", clarification_question="")
