@@ -50,7 +50,7 @@ import { FlexBetaDialog } from "@/components/FlexBetaDialog";
 import { ProfileContext } from "@/contexts/profile-context";
 import { agentLifecycleReducer, initialAgentLifecycle, isAgentTaskActive, type AgentConnectionState, type AgentTaskStatus } from "@/lib/agent-lifecycle";
 import { disconnectGitHub, getGitHubConnectionStatus, getGitHubRepositories, startGitHubOAuth, type GitHubRepository } from "@/lib/github-connections";
-import { fileKind, formatFileSize, isPreviewablePath, recoveryHint, toolResultFailed, toolResultSummary, turnLanguage, type ToolActivity } from "@/lib/bubble-chat-utils";
+import { firstSentence, fileKind, formatFileSize, isPreviewablePath, recoveryHint, toolResultFailed, toolResultSummary, turnLanguage, type ToolActivity } from "@/lib/bubble-chat-utils";
 import { getBubbleChatPersistentSessionId, resumeOrCreateBubbleChatSession } from "@/lib/bubble-chat-session";
 import type { ChatMessage, PreviewState as SharedPreviewState } from "@/lib/bubble-chat-types";
 import { BubbleMessage } from "@/components/BubbleMessage";
@@ -1217,7 +1217,7 @@ export default function BubbleChatPage() {
       setPreview({ kind: tool.kind, title: tool.name, lines: [tool.context || `Running ${tool.name}…`], live: !deferred, url: tool.url, filePath: tool.filePath });
       // Keep the execution surface compact by default; the user can open it from the peek card.
       setPreviewOpen(false);
-      updateAssistant((message) => ({ ...message, opening: message.opening ?? (!message.tools?.length && message.content.trim() ? message.content.trim() : undefined), tools: [...(message.tools ?? []), { id: tool.id, name: tool.name, description: tool.description, preview: tool.context, startedAt: Date.now(), status: deferred ? (deferred.failed ? "failed" : "complete") : "running", ...(deferred ? { result: deferred.result, diff: deferred.diff, durationMs: 0 } : {}) }] }));
+      updateAssistant((message) => ({ ...message, opening: message.opening ?? (!message.tools?.length && message.content.trim() ? firstSentence(message.content) : undefined), tools: [...(message.tools ?? []), { id: tool.id, name: tool.name, description: tool.description, preview: tool.context, startedAt: Date.now(), status: deferred ? (deferred.failed ? "failed" : "complete") : "running", ...(deferred ? { result: deferred.result, diff: deferred.diff, durationMs: 0 } : {}) }] }));
     };
     const offToolStart = on<EventPayload>("tool.start", (event) => {
       const name = textOf(event.payload?.name) || "Tool";

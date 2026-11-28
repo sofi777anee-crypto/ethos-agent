@@ -184,3 +184,14 @@ export function stripOpening(content: string, opening: string): string {
   if (!trimmed) return content;
   return content.split(trimmed).join("").replace(/^\s+/, "");
 }
+
+/**
+ * The opening is one sentence. Pre-tool text can pile up several sentences (and streamed
+ * fragments join without a space), so keep only the first sentence.
+ * A dot followed by a letter (e.g. "test.txt") is not a sentence boundary.
+ */
+export function firstSentence(content: string): string {
+  const text = content.trim();
+  const match = text.match(/^[\s\S]*?[.!؟?](?=\s|$|[\u0600-\u06FF])/);
+  return (match ? match[0] : text).trim();
+}

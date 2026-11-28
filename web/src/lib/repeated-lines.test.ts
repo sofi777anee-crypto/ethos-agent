@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dropRepeatedLines, stripOpening } from "./bubble-chat-utils";
+import { dropRepeatedLines, firstSentence, stripOpening } from "./bubble-chat-utils";
 
 describe("dropRepeatedLines", () => {
   it("removes repeated narration lines but keeps the first occurrence", () => {
@@ -33,5 +33,15 @@ describe("stripOpening", () => {
 
   it("returns content unchanged when there is no opening", () => {
     expect(stripOpening("نص", "")).toBe("نص");
+  });
+});
+
+describe("firstSentence", () => {
+  it("keeps only the first sentence even when pre-tool text runs together", () => {
+    expect(firstSentence("سأنشئ الملف بكلمة نجاح.سأكتب الملف ثم أقرأه.")).toBe("سأنشئ الملف بكلمة نجاح.");
+  });
+
+  it("does not split on a dot inside a file name", () => {
+    expect(firstSentence("سأنشئ v17_agent_test.txt الآن. ثم أقرأه")).toBe("سأنشئ v17_agent_test.txt الآن.");
   });
 });
