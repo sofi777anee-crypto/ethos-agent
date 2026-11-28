@@ -203,7 +203,7 @@ String mobileFlexErrorMessage(Object error, {String? secret}) {
     r'beta_features|Flex Beta requires',
     caseSensitive: false,
   ).hasMatch(message)) {
-    return 'ميزة Flex Beta متاحة حاليًا ضمن خطط Standard وCustom وExtended فقط.';
+    return 'ميزة Flex Beta غير متاحة لحسابك حاليًا. أعد تسجيل الدخول أو تواصل مع الدعم.';
   }
   final cleaned = message.replaceFirst('Exception: ', '');
   return secret == null || secret.isEmpty

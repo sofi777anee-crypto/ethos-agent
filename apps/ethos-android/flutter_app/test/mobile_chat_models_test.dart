@@ -82,7 +82,7 @@ void main() {
           'Flex Beta requires the beta_features entitlement on the authenticated account',
         ),
       ),
-      'ميزة Flex Beta متاحة حاليًا ضمن خطط Standard وCustom وExtended فقط.',
+      'ميزة Flex Beta غير متاحة لحسابك حاليًا. أعد تسجيل الدخول أو تواصل مع الدعم.',
     );
     expect(
       mobileFlexErrorMessage(Exception('Network unavailable')),
