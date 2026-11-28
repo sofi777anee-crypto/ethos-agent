@@ -1,12 +1,9 @@
-import { Check, ChevronDown, Loader2, X } from "lucide-react";
+import { PenLine, Search, SquareTerminal, FileText, ListChecks, GitCompare } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   detectStepLanguage,
-  formatDuration,
   localizedToolStep,
-  toolGlyph,
   toolResultSummary,
-  toolTechnicalToken,
   type StepLanguage,
   type ToolActivity,
 } from "@/lib/bubble-chat-utils";
@@ -19,71 +16,58 @@ type ToolActivityTimelineProps = {
 
 const COPY = {
   ar: {
-    title: "خط زمني للتنفيذ",
-    progress: (done: number, total: number) => `${done}/${total} مكتملة`,
-    live: (count: number) => `${count} قيد التنفيذ`,
-    failed: (count: number) => `${count} فاشلة`,
-    done: "اكتملت",
-    failedStep: "فشلت الخطوة",
-    running: "قيد التنفيذ",
-    result: "النتيجة المختصرة:",
     raw: "عرض البيانات الخام",
     diff: "عرض تغييرات الملفات",
+    result: "النتيجة المختصرة:",
     retry: "إعادة محاولة المهمة من هذه الخطوة",
     region: "خطوات التنفيذ",
   },
   en: {
-    title: "Execution timeline",
-    progress: (done: number, total: number) => `${done}/${total} completed`,
-    live: (count: number) => `${count} running`,
-    failed: (count: number) => `${count} failed`,
-    done: "Completed",
-    failedStep: "Failed",
-    running: "Running",
-    result: "Summary:",
     raw: "Show raw output",
     diff: "Show file changes",
+    result: "Summary:",
     retry: "Retry the task from this step",
     region: "Execution steps",
   },
 } as const;
 
+// Icon by kind, matching the reference list: pen for edits, magnifier for search, >_ for commands.
+function StepIcon({ tool }: { tool: ToolActivity }) {
+  const source = `${tool.name} ${tool.preview ?? ""}`;
+  let Icon = SquareTerminal;
+  if (/browser|navigate|web|search/i.test(source)) Icon = Search;
+  else if (/read|file|cat|grep|rg|find/i.test(source)) Icon = FileText;
+  else if (/edit|write|patch|create|modify/i.test(source)) Icon = PenLine;
+  else if (/git|commit|branch|diff|status/i.test(source)) Icon = GitCompare;
+  else if (/todo|plan|task/i.test(source)) Icon = ListChecks;
+  return <span aria-hidden="true" className="inline-grid h-[14px] w-[14px] shrink-0 place-items-center rounded-[3px] border border-[#9a9a9a] bg-[#f4f4f4] text-[#777]"><Icon style={{ width: 9, height: 9 }} strokeWidth={2.2} /></span>;
+}
+
 export function ToolActivityTimeline({ tools, onRetryFailed, language }: ToolActivityTimelineProps) {
   const lang: StepLanguage = language ?? detectStepLanguage(tools.map((tool) => `${tool.description ?? ""} ${tool.preview ?? ""}`).join(" "));
   const t = COPY[lang];
   const dir = lang === "ar" ? "rtl" : "ltr";
-  const completed = tools.filter((tool) => tool.status === "complete").length;
-  const failed = tools.filter((tool) => tool.status === "failed").length;
-  const active = tools.filter((tool) => tool.status === "running").length;
 
-  return <div className="ethos-execution-timeline-wrap" dir="ltr" aria-label={t.region}>
-    <div className="ethos-timeline-overview"><strong dir={dir}>{t.title}</strong><span dir={dir}>{t.progress(completed, tools.length)}</span>{active > 0 && <span className="is-live" dir={dir}>{t.live(active)}</span>}{failed > 0 && <span className="is-failed" dir={dir}>{t.failed(failed)}</span>}</div>
-    <div className="ethos-execution-timeline">
-      {tools.map((tool, index) => {
-        const done = tool.status === "complete";
-        const failedStep = tool.status === "failed";
-        const technical = toolTechnicalToken(tool);
-        const step = localizedToolStep(tool, lang);
-        const statusLabel = failedStep ? t.failedStep : done ? t.done : t.running;
-        const StateIcon = failedStep ? X : done ? Check : Loader2;
-        return <div key={tool.id} className={cn("ethos-timeline-step", done && "is-done", failedStep && "is-failed", !done && !failedStep && "is-active")}>
-          <div className="ethos-timeline-rail" aria-hidden="true"><span className="ethos-timeline-node"><StateIcon className={cn("h-3.5 w-3.5", !done && !failedStep && "animate-spin")} /></span>{index < tools.length - 1 && <span className="ethos-timeline-connector" />}</div>
-          <details className="ethos-timeline-card" open={!done && !failedStep}>
-            <summary className="ethos-timeline-summary list-none [&::-webkit-details-marker]:hidden">
-              <span className="ethos-timeline-index">{String(index + 1).padStart(2, "0")}</span>
-              <span className="ethos-timeline-copy"><strong dir={dir}>{step}</strong>{technical && <code dir="ltr" className="ethos-timeline-technical">{technical}</code>}<small dir={dir}>{statusLabel} · {formatDuration(tool.durationMs, tool.startedAt)}</small></span>
-              <span className="ethos-timeline-kind">{toolGlyph(tool)}</span>
-              <ChevronDown className="ethos-timeline-chevron h-4 w-4" />
-            </summary>
-            <div className="ethos-timeline-details">
-              <p dir={dir}>{step}</p>
-              {(done || failedStep) && tool.result && <><p className="mt-2 font-medium text-slate-700" dir={dir}>{t.result} {toolResultSummary(tool.result)}</p><details className="mt-2"><summary className="cursor-pointer text-xs text-blue-700" dir={dir}>{t.raw}</summary><pre>{tool.result}</pre></details></>}
-              {done && tool.diff && <details className="ethos-timeline-diff"><summary dir={dir}>{t.diff}</summary><pre>{tool.diff}</pre></details>}
-              {failedStep && onRetryFailed && <button type="button" className="ethos-timeline-retry" onClick={() => onRetryFailed(tool)} aria-label={`${t.retry}: ${step}`} dir={dir}>{t.retry}</button>}
-            </div>
-          </details>
-        </div>;
-      })}
-    </div>
+  return <div className="flex flex-col" dir="ltr" aria-label={t.region}>
+    {tools.map((tool) => {
+      const failedStep = tool.status === "failed";
+      const step = localizedToolStep(tool, lang);
+      const expandable = Boolean((tool.status === "complete" || failedStep) && (tool.result || tool.diff || (failedStep && onRetryFailed)));
+      const row = <>
+        <StepIcon tool={tool} />
+        <span dir={dir} className="min-w-0 flex-1 truncate text-start" style={{ color: "#777", fontSize: 13, lineHeight: "28px" }}>{step}</span>
+      </>;
+      const rowClass = cn("flex min-h-[28px] w-full items-center gap-2", lang === "ar" ? "flex-row" : "flex-row-reverse");
+      if (!expandable) return <div key={tool.id} className={rowClass} dir={dir}>{row}</div>;
+      return <details key={tool.id} className="group" dir={dir}>
+        <summary className={cn(rowClass, "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}>{row}</summary>
+        <div className="ps-6 pb-2 text-[12px] leading-5 text-[#777]" dir={dir}>
+          {tool.result && <p className="mt-1 font-medium" dir={dir}>{t.result} {toolResultSummary(tool.result)}</p>}
+          {tool.result && <details className="mt-1"><summary className="cursor-pointer" dir={dir}>{t.raw}</summary><pre className="whitespace-pre-wrap break-words" dir="ltr">{tool.result}</pre></details>}
+          {tool.status === "complete" && tool.diff && <details className="mt-1"><summary className="cursor-pointer" dir={dir}>{t.diff}</summary><pre className="whitespace-pre-wrap break-words" dir="ltr">{tool.diff}</pre></details>}
+          {failedStep && onRetryFailed && <button type="button" className="mt-1 underline" onClick={() => onRetryFailed(tool)} aria-label={`${t.retry}: ${step}`} dir={dir}>{t.retry}</button>}
+        </div>
+      </details>;
+    })}
   </div>;
 }

@@ -171,12 +171,11 @@ describe("Ethos chat UI contract", () => {
   });
 
   it("exposes a measurable execution timeline with failed-step recovery", () => {
-    expect(timeline).toContain("ethos-timeline-overview");
-    expect(timeline).toContain("t.progress(completed, tools.length)");
-    expect(timeline).toContain("formatDuration(tool.durationMs, tool.startedAt)");
+    expect(timeline).toContain("localizedToolStep(tool, lang)");
+    expect(timeline).toContain("truncate");
+    expect(timeline).not.toContain("ethos-timeline-overview");
     expect(timeline).toContain("onRetryFailed");
     expect(timeline).toContain("إعادة محاولة المهمة من هذه الخطوة");
-    expect(styles).toContain(".ethos-timeline-retry");
   });
 
   it("keeps pause and stopping status visible while the server settles the interrupt", () => {
