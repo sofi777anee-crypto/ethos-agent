@@ -108,8 +108,9 @@ def _current_transport_has_subscription_feature(feature: str) -> bool:
         from ethos_cli.subscription_store import get_state, subscription_home_for_subject
         from .subscription_context import subscription_subject_id_for_transport
 
-        transport = current_transport() or _stdio_transport
-        subject_id = subscription_subject_id_for_transport(transport)
+        from tui_gateway.transport import current_transport
+
+        subject_id = subscription_subject_id_for_transport(current_transport())
         process_home = get_process_ethos_home()
         subject_home = subscription_home_for_subject(process_home, subject_id)
         plan_id = get_state(subject_home, subject_id).plan

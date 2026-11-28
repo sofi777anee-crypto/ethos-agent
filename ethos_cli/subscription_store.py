@@ -23,14 +23,14 @@ PLANS: dict[str, dict[str, Any]] = {
     "free": {
         "name": "Free",
         "description": "Core Ethos workspace features with a daily provider-cost allowance.",
-        "features": ["chat", "skills", "projects"],
+        "features": ["chat", "skills", "projects", "beta_features"],
         "limits": {"agent_requests_month": None, "daily_credits": 300, "monthly_credits": None, "scheduled_jobs": 3, "concurrent_tasks": 1},
     },
     # Keep Pro as a legacy plan; existing grants are not migrated automatically.
     "pro": {
         "name": "Pro",
         "description": "Legacy administrative/test grant retained for existing accounts.",
-        "features": ["chat", "skills", "projects", "advanced_tools", "priority_runtime"],
+        "features": ["chat", "skills", "projects", "advanced_tools", "priority_runtime", "beta_features"],
         "limits": {"agent_requests_month": 2000, "scheduled_jobs": 50, "concurrent_tasks": 20},
     },
     "standard": {

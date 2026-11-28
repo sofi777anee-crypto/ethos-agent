@@ -97,7 +97,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
       .catch((reason: unknown) => {
         const raw = reason instanceof Error ? reason.message : "تعذر تحميل مزودي Flex.";
         if (active) setError(/beta_features|Flex Beta requires/i.test(raw)
-          ? "ميزة Flex Beta متاحة حاليًا ضمن خطط Standard وCustom وExtended فقط."
+          ? "ميزة Flex Beta غير متاحة لحسابك حاليًا. أعد تسجيل الدخول أو تواصل مع الدعم."
           : hideInternalProviderName(raw));
       })
       .finally(() => { if (active) setLoading(false); });
@@ -161,7 +161,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
     } catch (reason: unknown) {
       const message = reason instanceof Error ? reason.message : "تعذر حفظ المفتاح.";
       setError(/beta_features|Flex Beta requires/i.test(message)
-        ? "ميزة Flex Beta متاحة حاليًا ضمن خطط Standard وCustom وExtended فقط."
+        ? "ميزة Flex Beta غير متاحة لحسابك حاليًا. أعد تسجيل الدخول أو تواصل مع الدعم."
         : hideInternalProviderName(secret ? message.split(secret).join("[مخفي]") : message));
     } finally {
       setBusy(false);
@@ -191,7 +191,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
     } catch (reason: unknown) {
       const message = reason instanceof Error ? reason.message : "تعذر إضافة المزوّد المخصص.";
       setError(/beta_features|Flex Beta requires/i.test(message)
-        ? "ميزة Flex Beta متاحة حاليًا ضمن خطط Standard وCustom وExtended فقط."
+        ? "ميزة Flex Beta غير متاحة لحسابك حاليًا. أعد تسجيل الدخول أو تواصل مع الدعم."
         : hideInternalProviderName(secret ? message.split(secret).join("[مخفي]") : message));
     } finally {
       setBusy(false);
