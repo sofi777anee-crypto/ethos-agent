@@ -2057,10 +2057,24 @@ export default function BubbleChatPage() {
     }
   }
 
+  function appendSystemNotice(content: string) {
+    setMessages((current) => [...current, { id: `system-notice-${Date.now()}`, role: "system", content, time: nowLabel(), status: "complete", notice: true }]);
+  }
+
   async function selectAgentMode(mode: AgentMode) {
+    if (turnRunning) return;
     const gateway = activeGateway ?? gatewayRef.current;
     const id = sessionId;
-    if (!gateway || !id || turnRunning) return;
+    const label = AGENT_MODE_PROFILES[mode].label;
+    if (!gateway || !id) {
+      // No session yet (fresh chat): remember the choice so it applies when the session starts.
+      updateAgentMode(mode);
+      try { window.localStorage.setItem(AGENT_MODE_PREFERENCE_KEY, mode); } catch { /* preference is optional */ }
+      setModePickerOpen(false);
+      setError(null);
+      appendSystemNotice(`Mode set to ${label}`);
+      return;
+    }
     try {
       await gateway.request("config.set", {
         session_id: id,
@@ -2074,14 +2088,15 @@ export default function BubbleChatPage() {
       } catch { /* the gateway session setting remains authoritative for this conversation */ }
       setModePickerOpen(false);
       setError(null);
+      appendSystemNotice(flexActiveRef.current ? `Mode set to ${label} (Flex stays active)` : `Mode set to ${label}`);
     } catch (reason: unknown) {
-      setError({ message: friendlyError(reason, "تعذر تطبيق Agent mode على هذه المحادثة.").message });
+      setError({ message: friendlyError(reason, "Could not apply the agent mode to this chat.").message });
     }
   }
 
   function markFlexApplied(previous: { model: string; provider: string }) {
     const id = sessionId;
-    if (!id) throw new Error("لا توجد محادثة نشطة لتفعيل Flex.");
+    if (!id) throw new Error("No active chat to enable Flex in.");
     try {
       if (!flexActiveRef.current && previous.model.trim()) {
         window.localStorage.setItem(sessionFlexBaseKey(id), JSON.stringify({ model: previous.model, provider: previous.provider }));
@@ -2089,10 +2104,11 @@ export default function BubbleChatPage() {
       window.localStorage.setItem(sessionFlexKey(id), "1");
     } catch {
       // Keep the current session fail-closed even if local persistence is unavailable.
-      setError({ message: "تم تفعيل Flex لهذه الجلسة، لكن تعذر حفظ حالته محلياً؛ سيظل إنشاء الفيديو محظوراً حتى إعادة تحميل الصفحة." });
+      setError({ message: "Flex is enabled for this session, but its state could not be saved locally. Video generation stays blocked until the page reloads." });
     }
     updateFlexActive(true);
     setFlexDialogOpen(false);
+    appendSystemNotice("Flex enabled for this chat");
   }
 
   async function resetFlexRuntime() {
@@ -2113,8 +2129,17 @@ export default function BubbleChatPage() {
       window.localStorage.removeItem(sessionFlexKey(id));
       window.localStorage.removeItem(sessionFlexBaseKey(id));
     } catch { /* returning to the base model still takes effect for this session */ }
+    // A model switch can reset the reasoning level; re-assert the mode the user picked.
+    try {
+      await gateway.request("config.set", {
+        session_id: id,
+        key: "reasoning",
+        value: AGENT_MODE_PROFILES[agentModeRef.current].reasoningEffort,
+      });
+    } catch { /* the chip still shows the chosen mode; the next turn re-applies it */ }
     updateFlexActive(false);
     setError(null);
+    appendSystemNotice(`Returned to the default model. Mode: ${AGENT_MODE_PROFILES[agentModeRef.current].label}`);
   }
 
   async function inspectVideoReadiness(gateway: GatewayClient, currentSessionId: string, intent: TaskIntent): Promise<{ preflight: VideoPreflight | null; blocker: string | null }> {
@@ -2555,7 +2580,7 @@ export default function BubbleChatPage() {
             <div className="ethos-chat-leading">
               <button type="button" className="ethos-chat-menu-trigger" onClick={() => window.dispatchEvent(new Event("ethos-open-navigation"))} aria-label="Open navigation" title="Open navigation"><Menu className="h-5 w-5" /></button>
               <button ref={modeButtonRef} type="button" className="ethos-model-chip" onClick={() => setModePickerOpen(true)} aria-label="Change agent mode" title="Change model">
-                <span>Ethos 1.0 Lite</span><ChevronDown className="h-3.5 w-3.5" />
+                <span>{flexActive ? "Flex" : AGENT_MODE_PROFILES[agentMode].label}</span><ChevronDown className="h-3.5 w-3.5" />
               </button>
             </div>
             <div className="ethos-topbar-actions" aria-label="Conversation actions">
@@ -2570,7 +2595,7 @@ export default function BubbleChatPage() {
             const element = event.currentTarget;
             stickToBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 96;
           }}>
-          {messages.length === 0 ? <div className="ethos-empty-state"><div className={cn("ethos-plan-pill", `is-${subscriptionDisplay.tone}`)}><span>{subscriptionDisplay.accountLabel}</span><a href="/subscription">{subscriptionDisplay.actionLabel}</a></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p>{suggestionsVisible && <><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)} aria-label="Refresh suggestions" title="Refresh suggestions"><RefreshCw className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSuggestionsVisible(false)} aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions">{visibleSuggestions.map((suggestion) => <button type="button" key={suggestion.title} onClick={() => setDraft(suggestion.draft)}><MessageCircle /><strong>{suggestion.title}</strong><span>↗</span></button>)}</div></>}<div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><Archive aria-hidden="true" />Create slides</button><button type="button" onClick={() => setDraft("Build a website ")}><Code2 aria-hidden="true" />Build website</button><button type="button" onClick={() => setSuggestionsVisible(true)}><MoreHorizontal aria-hidden="true" />More</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message, messageIndex) => <BubbleMessage key={message.id} message={message} toolLanguage={turnLanguage(visibleMessages, messageIndex)} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} statusText={statusText} renderAssistantContent={(content) => <AssistantContent content={content} />} renderFileOutput={(filePath) => <FileOutputCard filePath={filePath} />} />)}{runtimeQuestion && <div className="mx-auto my-4 w-full max-w-2xl px-2"><AgentQuestionCard question={runtimeQuestion.question} busy={Boolean(websiteBusy || apkBusy)} onSubmit={(choice, thoughts) => void respondToRuntimeQuestion(choice, thoughts)} /></div>}{websiteProject && <WebsiteProjectResultCard project={websiteProject} busy={websiteBusy} progress={websiteProgress} onRefresh={() => void refreshWebsiteProject()} onBuild={() => void buildWebsiteProject()} onPublish={() => void publishWebsiteProject()} onEdit={requestWebsiteEdit} onRetry={() => void retryWebsiteProject()} onPause={() => void pauseWebsiteProject()} onCancel={() => void cancelWebsiteProject()} onResume={() => void resumeWebsiteProject()} onRollback={(version) => void rollbackWebsiteProject(version)} />}{apkProject && <ApkProjectResultCard project={apkProject} busy={apkBusy} onRefresh={() => void refreshApkProject()} onBuild={() => void buildApkProject()} onRelease={() => void releaseApkProject()} onRetry={() => void retryApkProject()} />}{agentProject && <AgentProjectResultCard project={agentProject} />}<div ref={bottomRef} /></div>}
+          {messages.length === 0 ? <div className="ethos-empty-state"><div className={cn("ethos-plan-pill", `is-${subscriptionDisplay.tone}`)}><span>{subscriptionDisplay.accountLabel}</span><a href="/subscription">{subscriptionDisplay.actionLabel}</a></div><span className="ethos-eyebrow">YOUR PRIVATE AI WORKSPACE</span><h1>What can I do for you?</h1><p>Describe a task, ask a question, or let Ethos take the next step. You will see the work unfold here.</p>{suggestionsVisible && <><div className="ethos-suggestions-heading"><strong>Suggested for you</strong><span><button type="button" onClick={() => setSuggestionSeed((seed) => (seed + 3) % HOME_SUGGESTIONS.length)} aria-label="Refresh suggestions" title="Refresh suggestions"><RefreshCw className="h-3.5 w-3.5" /></button><button type="button" onClick={() => setSuggestionsVisible(false)} aria-label="Close suggestions">×</button></span></div><div className="ethos-suggestions">{visibleSuggestions.map((suggestion) => <button type="button" key={suggestion.title} onClick={() => setDraft(suggestion.draft)}><MessageCircle /><strong>{suggestion.title}</strong><span>↗</span></button>)}</div></>}<div className="ethos-home-actions"><button type="button" onClick={() => setDraft("Create a presentation about ")}><Archive aria-hidden="true" />Create slides</button><button type="button" onClick={() => setDraft("Build a website ")}><Code2 aria-hidden="true" />Build website</button><button type="button" onClick={() => setSuggestionsVisible(true)}><MoreHorizontal aria-hidden="true" />More</button></div></div> : <div className="ethos-message-stream">{visibleMessages.map((message, messageIndex) => message.notice ? <div key={message.id} className="ethos-chat-notice" role="status"><span>{message.content}</span></div> : <BubbleMessage key={message.id} message={message} toolLanguage={turnLanguage(visibleMessages, messageIndex)} onCopy={(content) => void copyText(content)} onRetry={retryLastRequest} statusText={statusText} renderAssistantContent={(content) => <AssistantContent content={content} />} renderFileOutput={(filePath) => <FileOutputCard filePath={filePath} />} />)}{runtimeQuestion && <div className="mx-auto my-4 w-full max-w-2xl px-2"><AgentQuestionCard question={runtimeQuestion.question} busy={Boolean(websiteBusy || apkBusy)} onSubmit={(choice, thoughts) => void respondToRuntimeQuestion(choice, thoughts)} /></div>}{websiteProject && <WebsiteProjectResultCard project={websiteProject} busy={websiteBusy} progress={websiteProgress} onRefresh={() => void refreshWebsiteProject()} onBuild={() => void buildWebsiteProject()} onPublish={() => void publishWebsiteProject()} onEdit={requestWebsiteEdit} onRetry={() => void retryWebsiteProject()} onPause={() => void pauseWebsiteProject()} onCancel={() => void cancelWebsiteProject()} onResume={() => void resumeWebsiteProject()} onRollback={(version) => void rollbackWebsiteProject(version)} />}{apkProject && <ApkProjectResultCard project={apkProject} busy={apkBusy} onRefresh={() => void refreshApkProject()} onBuild={() => void buildApkProject()} onRelease={() => void releaseApkProject()} onRetry={() => void retryApkProject()} />}{agentProject && <AgentProjectResultCard project={agentProject} />}<div ref={bottomRef} /></div>}
           </div>
           {taskStatus !== "idle" && <div className={cn("ethos-task-state", `is-${taskStatus}`)} role="status" aria-live="polite" dir="ltr"><span className="ethos-task-state-dot" aria-hidden="true" /><strong>{taskStatusLabel(taskStatus)}</strong>{statusText && ["running", "stopping", "paused"].includes(taskStatus) && <span>{statusText}</span>}{(taskStatus === "timeout" || taskStatus === "stopped" || taskStatus === "failed") && <button type="button" onClick={retryLastRequest}>إعادة المحاولة</button>}</div>}
           {approval && (

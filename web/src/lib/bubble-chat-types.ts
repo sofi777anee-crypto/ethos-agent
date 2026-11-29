@@ -12,6 +12,8 @@ export type ChatMessage = {
   opening?: string;
   /** Summary text written between execution phases; `afterTools` is how many tools ran before it. */
   checkpoints?: Array<{ afterTools: number; text: string }>;
+  /** Short system notice (mode/Flex changes) rendered as a centered pill. */
+  notice?: boolean;
   status?: "streaming" | "complete" | "error";
   progress?: Array<{ text: string; at: number }>;
 };

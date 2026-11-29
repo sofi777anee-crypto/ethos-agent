@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, KeyRound, Loader2, RotateCcw, X } from "lucide-react";
+import { Check, KeyRound, Loader2, RotateCcw } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { Button } from "@nous-research/ui/ui/components/button";
 import type { GatewayClient } from "@/lib/gatewayClient";
 import { displayProviderName, hideInternalProviderName } from "@/lib/provider-display";
 
@@ -50,8 +49,15 @@ interface Props {
   onResetFlex(): Promise<void>;
 }
 
+const BETA_UNAVAILABLE = "Flex Beta is not available for your account right now. Sign in again or contact support.";
+
 function isApiKeyProvider(provider: FlexProvider): boolean {
   return provider.auth_type === "api_key" || Boolean(provider.key_env);
+}
+
+function betaMessage(raw: string, fallback: string): string {
+  if (/beta_features|Flex Beta requires/i.test(raw)) return BETA_UNAVAILABLE;
+  return hideInternalProviderName(raw || fallback);
 }
 
 export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, onResetFlex }: Props) {
@@ -95,10 +101,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
         );
       })
       .catch((reason: unknown) => {
-        const raw = reason instanceof Error ? reason.message : "تعذر تحميل مزودي Flex.";
-        if (active) setError(/beta_features|Flex Beta requires/i.test(raw)
-          ? "ميزة Flex Beta غير متاحة لحسابك حاليًا. أعد تسجيل الدخول أو تواصل مع الدعم."
-          : hideInternalProviderName(raw));
+        if (active) setError(betaMessage(reason instanceof Error ? reason.message : "", "Could not load Flex providers."));
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -159,10 +162,8 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
         setProviders(refreshed.providers ?? []);
       }
     } catch (reason: unknown) {
-      const message = reason instanceof Error ? reason.message : "تعذر حفظ المفتاح.";
-      setError(/beta_features|Flex Beta requires/i.test(message)
-        ? "ميزة Flex Beta غير متاحة لحسابك حاليًا. أعد تسجيل الدخول أو تواصل مع الدعم."
-        : hideInternalProviderName(secret ? message.split(secret).join("[مخفي]") : message));
+      const message = reason instanceof Error ? reason.message : "";
+      setError(betaMessage(secret ? message.split(secret).join("[hidden]") : message, "Could not save the key."));
     } finally {
       setBusy(false);
     }
@@ -180,19 +181,17 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
         base_url: customBaseUrl.trim(),
         api_key: secret,
       });
-      if (!response.provider) throw new Error("لم يُرجع الخادم بيانات المزوّد.");
+      if (!response.provider) throw new Error("The server did not return provider details.");
       setProviders(response.providers ?? []);
       setProviderSlug(response.provider.slug);
       setSelectedModel(response.provider.models?.[0] ?? "");
       setAddingCustomProvider(false);
       setCustomBaseUrl("");
       setApiKey("");
-      setStatusMessage(response.message ?? (response.verified ? "تم التحقق من اتصال المزود." : "حُفظ المزود؛ تعذر اكتشاف النماذج تلقائيًا."));
+      setStatusMessage(response.message ?? (response.verified ? "Provider connection verified." : "Provider saved; models could not be discovered automatically."));
     } catch (reason: unknown) {
-      const message = reason instanceof Error ? reason.message : "تعذر إضافة المزوّد المخصص.";
-      setError(/beta_features|Flex Beta requires/i.test(message)
-        ? "ميزة Flex Beta غير متاحة لحسابك حاليًا. أعد تسجيل الدخول أو تواصل مع الدعم."
-        : hideInternalProviderName(secret ? message.split(secret).join("[مخفي]") : message));
+      const message = reason instanceof Error ? reason.message : "";
+      setError(betaMessage(secret ? message.split(secret).join("[hidden]") : message, "Could not add the custom provider."));
     } finally {
       setBusy(false);
     }
@@ -216,7 +215,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
         setPendingConfirm({
           provider: targetProvider,
           model: targetModel,
-          message: response.confirm_message || response.warning || "هذا النموذج قد تكون تكلفته Highة. هل تريد المتابعة؟",
+          message: response.confirm_message || response.warning || "This model may be high-cost. Continue?",
         });
         return;
       }
@@ -224,7 +223,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
       onApplied({ model: currentModel, provider: currentProvider });
       onClose();
     } catch (reason: unknown) {
-      setError(hideInternalProviderName(reason instanceof Error ? reason.message : "تعذر تفعيل Flex في هذه المحادثة."));
+      setError(hideInternalProviderName(reason instanceof Error && reason.message ? reason.message : "Could not enable Flex in this chat."));
     } finally {
       setBusy(false);
     }
@@ -238,7 +237,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
       await onResetFlex();
       onClose();
     } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : "تعذر العودة إلى النموذج الافتراضي.");
+      setError(reason instanceof Error && reason.message ? reason.message : "Could not return to the default model.");
     } finally {
       setResetBusy(false);
     }
@@ -249,96 +248,98 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
 
   return (
     <>
-      <div className="fixed inset-0 z-[150] flex items-center justify-center bg-background/85 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-        <section className="ethos-flex-dialog w-full max-w-xl overflow-hidden border border-border bg-card shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="ethos-flex-title" dir="rtl">
-          <header className="flex items-start justify-between gap-4 border-b border-border p-5">
-            <div className="flex items-start gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-violet-300/40 bg-violet-100 text-violet-800 dark:border-violet-300/20 dark:bg-violet-400/10 dark:text-violet-200"><KeyRound className="h-5 w-5" aria-hidden="true" /></span>
-              <div>
-                <div className="flex items-center gap-2"><h2 id="ethos-flex-title" className="text-base font-semibold text-midground">Flex</h2><span className="rounded-full border border-violet-300/60 bg-violet-100 px-2 py-0.5 text-[0.65rem] font-semibold text-violet-800 dark:border-violet-300/30 dark:bg-violet-300/10 dark:text-violet-200">Beta</span></div>
-                <p className="mt-1 text-xs leading-5 text-text-secondary">استخدم مفتاحك ومزوّدك في هذه المحادثة. لا تظهر هوية النموذج في المحادثة نفسها.</p>
-              </div>
-            </div>
-            <Button ghost size="icon" className="h-8 w-8 shrink-0" onClick={onClose} aria-label="إغلاق لوحة Flex"><X className="h-4 w-4" /></Button>
-          </header>
+      <div className="ethos-mode-sheet-root" dir="ltr">
+        <button type="button" className="ethos-mode-sheet-backdrop" aria-label="Close Flex" onClick={() => { if (!busy) onClose(); }} />
+        <section className="ethos-mode-sheet ethos-flex-sheet" role="dialog" aria-modal="true" aria-labelledby="ethos-flex-title">
+          <div className="ethos-mode-sheet-handle" aria-hidden="true" />
+          <h2 id="ethos-flex-title" className="ethos-mode-sheet-title">
+            Flex <span className="ethos-flex-beta">Beta</span>
+          </h2>
+          <p className="ethos-flex-subtitle">Use your own API key and provider for this chat. The model identity is not shown in the chat.</p>
 
-          <div className="max-h-[min(72vh,620px)] space-y-5 overflow-y-auto p-5">
-            <div className="rounded-lg border border-amber-300/70 bg-amber-50 p-3 text-xs leading-5 text-amber-950 dark:border-amber-300/20 dark:bg-amber-300/[0.06] dark:text-amber-100/90">
-              المفتاح يُحفظ في ملف أسرار Ethos لملف التعريف الحالي، ولا يُعرض مجدداً. قد يفرض مزوّدك رسوماً مباشرة. إنشاء الفيديو غير متاح عند استخدام Flex.
+          <div className="ethos-flex-body">
+            <div className="ethos-flex-warning">
+              Your key is stored in Ethos secrets for this profile and is never shown again. Your provider may charge you directly. Video generation is unavailable while Flex is active.
             </div>
 
             {loading ? (
-              <div className="flex items-center justify-center gap-2 py-10 text-sm text-text-secondary"><Loader2 className="h-4 w-4 animate-spin" /> جارٍ تحميل الخيارات…</div>
+              <div className="ethos-flex-loading"><Loader2 className="h-4 w-4 animate-spin" /> Loading options…</div>
             ) : (
               <>
-                <label className="block space-y-2">
-                  <span className="text-xs font-medium text-midground">1. مزوّد الخدمة</span>
-                  <select className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm text-midground" value={addingCustomProvider ? "__add_custom__" : providerSlug} onChange={(event) => selectProvider(event.target.value)}>
+                <label className="ethos-flex-field">
+                  <span className="ethos-flex-label">1. Provider</span>
+                  <select className="ethos-flex-input" value={addingCustomProvider ? "__add_custom__" : providerSlug} onChange={(event) => selectProvider(event.target.value)}>
                     {apiKeyProviders.map((item) => <option value={item.slug} key={item.slug}>{displayProviderName(item.name, item.slug)}</option>)}
-                    <option value="__add_custom__">＋ إضافة مزوّد / نموذج من عندك</option>
+                    <option value="__add_custom__">+ Add your own provider / model</option>
                   </select>
                 </label>
 
                 {apiKeyProviders.length === 0 && !addingCustomProvider && (
-                  <p className="text-xs leading-5 text-text-secondary">لا توجد مزوّدات API key بعد. استخدم الخيار الأخير لإضافة مزوّدك.</p>
+                  <p className="ethos-flex-hint">No API-key providers yet. Use the last option to add your provider.</p>
                 )}
 
                 {addingCustomProvider ? (
-                  <div className="space-y-3 rounded-lg border border-border/70 bg-background/40 p-3">
-                    <label className="block space-y-2">
-                      <span className="text-xs font-medium text-midground">عنوان API</span>
-                      <input type="url" autoComplete="url" spellCheck={false} value={customBaseUrl} onChange={(event) => setCustomBaseUrl(event.target.value)} placeholder="https://api.example.com/v1" className="h-10 w-full rounded-lg border border-border bg-background px-3 font-mono text-sm text-midground placeholder:font-sans placeholder:text-text-tertiary" aria-label="عنوان API للمزوّد المخصص" />
+                  <div className="ethos-flex-panel">
+                    <label className="ethos-flex-field">
+                      <span className="ethos-flex-label">API URL</span>
+                      <input className="ethos-flex-input ethos-flex-mono" type="url" autoComplete="url" spellCheck={false} value={customBaseUrl} onChange={(event) => setCustomBaseUrl(event.target.value)} placeholder="https://api.example.com/v1" aria-label="API URL for the custom provider" />
                     </label>
-                    <label className="block space-y-2">
-                      <span className="text-xs font-medium text-midground">مفتاح API</span>
-                      <input type="password" autoComplete="new-password" spellCheck={false} value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="الصق المفتاح هنا" className="h-10 w-full rounded-lg border border-border bg-background px-3 font-mono text-sm text-midground placeholder:font-sans placeholder:text-text-tertiary" aria-label="مفتاح API للمزوّد المخصص" />
+                    <label className="ethos-flex-field">
+                      <span className="ethos-flex-label">API key</span>
+                      <input className="ethos-flex-input ethos-flex-mono" type="password" autoComplete="new-password" spellCheck={false} value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="Paste the key here" aria-label="API key for the custom provider" />
                     </label>
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-[0.68rem] leading-5 text-text-tertiary">سيُحفظ المفتاح في ملف الأسرار ثم يُفحص endpoint لاكتشاف النماذج.</p>
-                      <Button size="sm" onClick={() => void addCustomProvider()} disabled={!customBaseUrl.trim() || !apiKey.trim() || busy}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} إضافة والتحقق</Button>
+                    <div className="ethos-flex-row">
+                      <p className="ethos-flex-hint">The key is saved to the secrets file, then the endpoint is checked to discover models.</p>
+                      <button type="button" className="ethos-flex-action" onClick={() => void addCustomProvider()} disabled={!customBaseUrl.trim() || !apiKey.trim() || busy}>
+                        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Add and verify
+                      </button>
                     </div>
                   </div>
                 ) : (
                   <>
                     {provider && (!provider.authenticated || showKeyField) && (
-                      <div className="space-y-2 rounded-lg border border-border/70 bg-background/40 p-3">
-                        <label className="block space-y-2">
-                          <span className="text-xs font-medium text-midground">2. مفتاح API</span>
-                          <input type="password" autoComplete="new-password" spellCheck={false} value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="الصق المفتاح هنا" className="h-10 w-full rounded-lg border border-border bg-background px-3 font-mono text-sm text-midground placeholder:font-sans placeholder:text-text-tertiary" aria-label="مفتاح API لمزوّد Flex" />
+                      <div className="ethos-flex-panel">
+                        <label className="ethos-flex-field">
+                          <span className="ethos-flex-label">2. API key</span>
+                          <input className="ethos-flex-input ethos-flex-mono" type="password" autoComplete="new-password" spellCheck={false} value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="Paste the key here" aria-label="API key for the Flex provider" />
                         </label>
-                        <div className="flex items-center justify-between gap-3">
-                          <p className="text-[0.68rem] leading-5 text-text-tertiary">لن نعرض قيمة المفتاح بعد الحفظ.</p>
-                          <Button size="sm" onClick={() => void saveKey()} disabled={!apiKey.trim() || busy}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} حفظ المفتاح</Button>
+                        <div className="ethos-flex-row">
+                          <p className="ethos-flex-hint">We won't show the key after saving.</p>
+                          <button type="button" className="ethos-flex-action" onClick={() => void saveKey()} disabled={!apiKey.trim() || busy}>
+                            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Save key
+                          </button>
                         </div>
                       </div>
                     )}
 
                     {provider?.authenticated && !showKeyField && (
-                      <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-300/60 bg-emerald-50 px-3 py-2.5 dark:border-emerald-300/20 dark:bg-emerald-300/[0.05]">
-                        <span className="flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-100"><Check className="h-4 w-4" /> المزوّد جاهز للاستخدام</span>
-                        <button type="button" className="text-xs text-text-secondary underline underline-offset-2 hover:text-midground" onClick={() => setShowKeyField(true)}>تغيير المفتاح</button>
+                      <div className="ethos-flex-ready">
+                        <span className="ethos-flex-ready-text"><Check className="h-4 w-4" /> Provider is ready</span>
+                        <button type="button" className="ethos-flex-link" onClick={() => setShowKeyField(true)}>Change key</button>
                       </div>
                     )}
 
                     {provider?.authenticated && !flexActive && (
-                      <div className="rounded-lg border border-sky-300/60 bg-sky-50 px-3 py-2.5 text-xs leading-5 text-sky-900 dark:border-sky-300/20 dark:bg-sky-300/[0.05] dark:text-sky-100" role="status">
-                        حُفظ المفتاح، لكنه لن يُستخدم في هذه المحادثة حتى تختار نموذجاً ثم تضغط «تفعيل Flex لهذه المحادثة». سيظهر Flex بجوار وضع الوكيل بعد التفعيل.
+                      <div className="ethos-flex-status" role="status">
+                        The key was saved but won't be used in this chat until you pick a model and press «Enable Flex for this chat». Flex will appear next to agent mode after enabling.
                       </div>
                     )}
 
                     {provider?.api_url && provider.authenticated && models.length === 0 ? (
-                      <label className="block space-y-2">
-                        <span className="text-xs font-medium text-midground">3. معرّف النموذج داخل Flex</span>
-                        <input value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)} placeholder="مثال: my-model" className="h-10 w-full rounded-lg border border-border bg-background px-3 font-mono text-sm text-midground placeholder:text-text-tertiary" aria-label="معرّف نموذج المزود المخصص" />
-                        <p className="text-[0.68rem] leading-5 text-text-secondary">لم تُكتشف نماذج عبر /models؛ قد يتطلب endpoint إدخال معرّف النموذج يدويًا.</p>
+                      <label className="ethos-flex-field">
+                        <span className="ethos-flex-label">3. Model ID in Flex</span>
+                        <input className="ethos-flex-input ethos-flex-mono" value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)} placeholder="e.g. my-model" aria-label="Model ID for the custom provider" />
+                        <span className="ethos-flex-hint">No models were found via /models; the endpoint may require entering the model ID manually.</span>
                       </label>
                     ) : (
-                      <label className="block space-y-2">
-                        <span className="text-xs font-medium text-midground">3. النموذج داخل Flex</span>
-                        <select className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm text-midground disabled:opacity-50" value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)} disabled={!provider?.authenticated || models.length === 0}>
-                          {models.length === 0 ? <option value="">لا توجد نماذج محمّلة لهذا المزوّد</option> : models.map((item) => <option value={item} key={item}>{item}</option>)}
+                      <label className="ethos-flex-field">
+                        <span className="ethos-flex-label">3. Model in Flex</span>
+                        <select className="ethos-flex-input" value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)} disabled={!provider?.authenticated || models.length === 0}>
+                          {models.length === 0 ? <option value="">No models loaded for this provider</option> : models.map((item) => <option value={item} key={item}>{item}</option>)}
                         </select>
-                        {models.length === 0 && <p className="text-[0.68rem] leading-5 text-text-secondary">{provider?.authenticated ? "تحقق من مفتاح API واتصال المزوّد ثم أعد المحاولة." : "أدخل مفتاح API صالحاً لهذا المزوّد واحفظه لتحميل النماذج المتاحة."}</p>}
+                        {models.length === 0 && (
+                          <span className="ethos-flex-hint">{provider?.authenticated ? "Check the API key and provider connection, then retry." : "Enter a valid API key for this provider and save it to load available models."}</span>
+                        )}
                       </label>
                     )}
                   </>
@@ -346,21 +347,23 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
               </>
             )}
 
-            {statusMessage && <div className="rounded-lg border border-sky-300/60 bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-900 dark:border-sky-300/20 dark:bg-sky-300/[0.05] dark:text-sky-100" role="status">{statusMessage}</div>}
-            {error && <div className="rounded-lg border border-red-300/60 bg-red-50 px-3 py-2 text-xs leading-5 text-red-800 dark:border-red-300/25 dark:bg-red-400/[0.06] dark:text-red-200" role="alert">{error}</div>}
+            {statusMessage && <div className="ethos-flex-status" role="status">{statusMessage}</div>}
+            {error && <div className="ethos-flex-error" role="alert">{error}</div>}
+          </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-              {flexActive ? (
-                <Button outlined onClick={() => void resetFlex()} disabled={resetBusy || busy}>
-                  {resetBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />} العودة إلى النموذج الافتراضي
-                </Button>
-              ) : <span className="text-[0.68rem] text-text-tertiary">التغيير يخص هذه المحادثة فقط.</span>}
-              <div className="ms-auto flex items-center gap-2">
-                <Button outlined onClick={onClose} disabled={busy}>إلغاء</Button>
-                <Button onClick={() => void applyModel()} disabled={!canApply || busy}>
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} تفعيل Flex لهذه المحادثة
-                </Button>
-              </div>
+          <div className="ethos-flex-footer">
+            {flexActive ? (
+              <button type="button" className="ethos-flex-secondary" onClick={() => void resetFlex()} disabled={resetBusy || busy}>
+                {resetBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />} Return to default model
+              </button>
+            ) : (
+              <p className="ethos-flex-hint ethos-flex-hint-footer">Changes apply to this chat only.</p>
+            )}
+            <div className="ethos-flex-footer-actions">
+              <button type="button" className="ethos-flex-secondary" onClick={onClose} disabled={busy}>Cancel</button>
+              <button type="button" className="ethos-mode-sheet-done ethos-flex-confirm" onClick={() => void applyModel()} disabled={!canApply || busy}>
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />} Enable Flex for this chat
+              </button>
             </div>
           </div>
         </section>
@@ -368,10 +371,10 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
 
       <ConfirmDialog
         open={Boolean(pendingConfirm)}
-        title="تأكيد اختيار نموذج High التكلفة"
+        title="Confirm high-cost model"
         description={pendingConfirm?.message}
-        confirmLabel="متابعة"
-        cancelLabel="إلغاء"
+        confirmLabel="Continue"
+        cancelLabel="Cancel"
         onCancel={() => setPendingConfirm(null)}
         onConfirm={() => pendingConfirm && void applyModel(true, pendingConfirm)}
         loading={busy}

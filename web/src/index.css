@@ -1047,7 +1047,37 @@ html[dir="rtl"] {
 .ethos-mode-sheet-done:hover { background: #22242a; }
 @keyframes ethos-mode-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ethos-mode-rise { from { transform: translateY(100%); } to { transform: translateY(0); } }
-.ethos-flex-dialog { border-radius: 1rem; }
+.ethos-chat-notice { display: flex; justify-content: center; margin: 0.75rem 0; }
+.ethos-chat-notice > span { border-radius: 999px; background: #eceef2; padding: 0.3rem 0.8rem; color: #5f6878; font-size: 0.78rem; }
+.ethos-flex-sheet { max-height: 88vh; display: flex; flex-direction: column; }
+.ethos-flex-beta { margin-left: 0.4rem; vertical-align: middle; border-radius: 999px; background: #d9dee7; padding: 0.05rem 0.45rem; color: #4b5563; font-size: 0.65rem; font-weight: 600; }
+.ethos-flex-subtitle { margin: -0.4rem 0 0.85rem; text-align: center; color: #5f6878; font-size: 0.8rem; line-height: 1.45; }
+.ethos-flex-body { min-height: 0; flex: 1 1 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 0.85rem; padding-bottom: 0.25rem; }
+.ethos-flex-warning { border-radius: 0.9rem; background: #fdf3dc; padding: 0.7rem 0.85rem; color: #6b4a06; font-size: 0.78rem; line-height: 1.5; }
+.ethos-flex-loading { display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 1.5rem 0; color: #5f6878; font-size: 0.85rem; }
+.ethos-flex-field { display: flex; flex-direction: column; gap: 0.4rem; }
+.ethos-flex-label { color: #172033; font-size: 0.8rem; font-weight: 600; }
+.ethos-flex-input { height: 2.6rem; width: 100%; border-radius: 0.75rem; border: 1px solid #d8dce3; background: #ffffff; padding: 0 0.8rem; color: #172033; font-size: 0.875rem; }
+.ethos-flex-input:focus { outline: none; border-color: #172033; }
+.ethos-flex-input:disabled { opacity: 0.5; }
+.ethos-flex-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.ethos-flex-panel { display: flex; flex-direction: column; gap: 0.75rem; border-radius: 1rem; background: #eceef2; padding: 0.85rem; }
+.ethos-flex-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.ethos-flex-hint { margin: 0; color: #5f6878; font-size: 0.72rem; line-height: 1.45; }
+.ethos-flex-hint-footer { color: #8a92a0; }
+.ethos-flex-action { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 0.4rem; border-radius: 0.75rem; background: #172033; padding: 0.5rem 0.85rem; color: #ffffff; font-size: 0.8rem; font-weight: 600; }
+.ethos-flex-action:disabled { opacity: 0.45; cursor: not-allowed; }
+.ethos-flex-ready { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border-radius: 0.9rem; background: #e3f5ea; padding: 0.7rem 0.85rem; }
+.ethos-flex-ready-text { display: inline-flex; align-items: center; gap: 0.45rem; color: #1d6b3a; font-size: 0.8rem; font-weight: 600; }
+.ethos-flex-link { color: #5f6878; font-size: 0.75rem; text-decoration: underline; text-underline-offset: 2px; }
+.ethos-flex-status { border-radius: 0.9rem; background: #e6eefb; padding: 0.7rem 0.85rem; color: #1e3a6e; font-size: 0.78rem; line-height: 1.5; }
+.ethos-flex-error { border-radius: 0.9rem; background: #fde8e8; padding: 0.7rem 0.85rem; color: #9b1c1c; font-size: 0.78rem; line-height: 1.5; }
+.ethos-flex-footer { margin-top: 0.9rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.ethos-flex-footer-actions { display: flex; align-items: center; gap: 0.6rem; }
+.ethos-flex-secondary { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 0.4rem; border-radius: 0.9rem; background: #eceef2; padding: 0.7rem 1rem; color: #172033; font-size: 0.85rem; font-weight: 600; }
+.ethos-flex-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+.ethos-flex-confirm { margin-top: 0 !important; flex: 1 1 auto; width: auto !important; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; }
+.ethos-flex-confirm:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .ethos-model-picker-header {
   background: linear-gradient(90deg, rgb(96 165 250 / 9%), transparent 65%);
