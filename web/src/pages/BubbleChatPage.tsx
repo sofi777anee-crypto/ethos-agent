@@ -50,6 +50,7 @@ import { FlexBetaDialog } from "@/components/FlexBetaDialog";
 import { ProfileContext } from "@/contexts/profile-context";
 import { agentLifecycleReducer, initialAgentLifecycle, isAgentTaskActive, type AgentConnectionState, type AgentTaskStatus } from "@/lib/agent-lifecycle";
 import { disconnectGitHub, getGitHubConnectionStatus, getGitHubRepositories, startGitHubOAuth, type GitHubRepository } from "@/lib/github-connections";
+import { groupHistoryTurns } from "@/lib/bubble-chat-history";
 import { firstSentence, fileKind, formatFileSize, isPreviewablePath, recoveryHint, toolResultFailed, toolResultSummary, turnLanguage, type ToolActivity } from "@/lib/bubble-chat-utils";
 import { getBubbleChatPersistentSessionId, resumeOrCreateBubbleChatSession } from "@/lib/bubble-chat-session";
 import type { ChatMessage, PreviewState as SharedPreviewState } from "@/lib/bubble-chat-types";
@@ -304,6 +305,17 @@ function sessionMessageText(item: { text?: unknown; content?: unknown }): string
   return textOf(value);
 }
 
+function parseToolArguments(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === "object") return raw as Record<string, unknown>;
+  if (typeof raw !== "string") return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : {};
+  } catch {
+    return {};
+  }
+}
+
 function sessionMessageTools(item: { tools?: unknown[]; tool_calls?: unknown[] }): ToolActivity[] {
   const rawTools = item.tools ?? item.tool_calls ?? [];
   if (!Array.isArray(rawTools)) return [];
@@ -311,8 +323,10 @@ function sessionMessageTools(item: { tools?: unknown[]; tool_calls?: unknown[] }
     const value = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
     const fn = value.function && typeof value.function === "object" ? value.function as Record<string, unknown> : {};
     const name = textOf(value.name ?? fn.name) || "Tool";
-    const description = textOf(value.description ?? value.label ?? value.title);
-    const preview = textOf(value.preview ?? value.context ?? value.args_text ?? fn.arguments);
+    const args = parseToolArguments(fn.arguments);
+    const target = textOf(args.path ?? args.file_path ?? args.command ?? args.query ?? args.url ?? args.pattern ?? "");
+    const description = textOf(value.description ?? value.label ?? value.title) || (target ? `${name} — ${target}` : name);
+    const preview = textOf(value.preview ?? value.context ?? value.args_text ?? (target || fn.arguments));
     const result = textOf(value.result ?? value.result_text ?? value.output ?? value.summary);
     const status = /fail|error/i.test(textOf(value.status ?? value.error)) ? "failed" : "complete";
     return { id: textOf(value.id ?? value.tool_id) || `history-tool-${index}`, name, description, preview, result, startedAt: Date.now(), status };
@@ -1464,25 +1478,25 @@ export default function BubbleChatPage() {
       const hasVisibleHistory = historySource.some((item) =>
         (item.role === "user" || item.role === "assistant") && sessionMessageText(item).trim(),
       );
-      if (resumedSessionId && !hasVisibleHistory) {
+      if (resumedSessionId) {
+        // The gateway transcript carries text only; the stored rows carry the tool calls that rebuild the steps.
         try {
           const stored = await api.getSessionMessages(resumedSessionId, scopedProfile || "default");
-          historySource = stored.messages;
+          const storedHasTools = stored.messages.some((item) => sessionMessageTools(item).length > 0);
+          if (storedHasTools || !hasVisibleHistory) historySource = stored.messages;
         } catch {
           // Older server builds may not expose the REST fallback.
         }
       }
-      const history = historySource
+      const history = groupHistoryTurns(historySource
         .filter((item) => item.role === "user" || item.role === "assistant")
         .map((item, index) => ({
           id: `history-${item.id ?? index}`,
           role: item.role as "user" | "assistant",
-          content: sessionMessageText(item),
+          text: sessionMessageText(item),
           time: "",
-          status: "complete" as const,
           tools: sessionMessageTools(item),
-          progress: [],
-        }));
+        })));
       let restoredHistory = history;
       if (resumedSessionId && !history.some((message) => (message.tools ?? []).length > 0 || (message.progress ?? []).length > 0)) {
         try {

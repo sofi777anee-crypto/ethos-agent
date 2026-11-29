@@ -25,6 +25,12 @@ function normalizeForMatch(text: string): string {
  * A summary is dropped when it only restates a step (its label or description), or when it is the
  * final answer itself: those would show the same wording twice.
  */
+/** A future-tense announcement of the next action ("سأنشئ…", "Let me read…") is a plan, not a phase summary. */
+export function isPlanningNote(text: string): boolean {
+  const value = text.trim();
+  return /^(سأ|سوف\s|سنقوم|سنبدأ|سنبدا|دعني|دعنا|الآن\s+سأ|أولاً\s+سأ|i('|’)ll\b|i will\b|let me\b|now i\b|next,?\s+i\b)/i.test(value);
+}
+
 export function visibleCheckpoints(
   checkpoints: Array<{ afterTools: number; text: string }>,
   tools: ToolActivity[],
@@ -38,7 +44,7 @@ export function visibleCheckpoints(
   const finalKey = normalizeForMatch(finalText);
   return checkpoints.filter((checkpoint) => {
     const key = normalizeForMatch(checkpoint.text);
-    if (!key) return false;
+    if (!key || isPlanningNote(checkpoint.text)) return false;
     if (finalKey && key === finalKey) return false;
     return !labels.some((label) => key === label || key.includes(label) || label.includes(key));
   });

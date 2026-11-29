@@ -58,4 +58,18 @@ describe("visibleCheckpoints", () => {
     const kept = visibleCheckpoints(checkpoints, tools, "النتيجة النهائية للمهمة.", "ar");
     expect(kept).toEqual([{ afterTools: 1, text: "تم إنشاء الملف وتأكدت من محتواه، والنتيجة مطابقة." }]);
   });
+
+  it("drops future-tense plans and keeps outcome summaries", async () => {
+    const { visibleCheckpoints, isPlanningNote } = await import("../components/BubbleMessage");
+    expect(isPlanningNote("سأنشئ الملفات الثلاثة بالترتيب، ثم أقرأها.")).toBe(true);
+    expect(isPlanningNote("Let me read the file again.")).toBe(true);
+    expect(isPlanningNote("تم إنشاء الملف الأول بمحتواه المطلوب.")).toBe(false);
+    const kept = visibleCheckpoints(
+      [{ afterTools: 0, text: "سأنشئ الملف الثاني الآن." }, { afterTools: 1, text: "تم إنشاء الملف الأول بمحتواه المطلوب." }],
+      [{ id: "1", name: "write_file", description: "", startedAt: 0, status: "complete" as const }],
+      "اكتملت المهمة.",
+      "ar",
+    );
+    expect(kept).toEqual([{ afterTools: 1, text: "تم إنشاء الملف الأول بمحتواه المطلوب." }]);
+  });
 });
