@@ -10,6 +10,8 @@ export type ChatMessage = {
   plan?: string;
   /** Agent's opening sentence before execution; rendered above the step list. */
   opening?: string;
+  /** Summary text written between execution phases; `afterTools` is how many tools ran before it. */
+  checkpoints?: Array<{ afterTools: number; text: string }>;
   status?: "streaming" | "complete" | "error";
   progress?: Array<{ text: string; at: number }>;
 };

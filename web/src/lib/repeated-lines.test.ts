@@ -17,8 +17,8 @@ describe("opening sentence placement", () => {
   it("BubbleMessage renders the opening above the step list", async () => {
     const { readFileSync } = await import("node:fs");
     const source = readFileSync(new URL("../components/BubbleMessage.tsx", import.meta.url), "utf8");
-    const openingIdx = source.indexOf("ethos-message-opening");
-    const stepsIdx = source.indexOf("ethos-message-steps");
+    const openingIdx = source.indexOf("{hasSteps && opening &&");
+    const stepsIdx = source.indexOf("{hasSteps && stepGroups}");
     expect(openingIdx).toBeGreaterThan(-1);
     expect(openingIdx).toBeLessThan(stepsIdx);
   });
@@ -43,5 +43,19 @@ describe("firstSentence", () => {
 
   it("does not split on a dot inside a file name", () => {
     expect(firstSentence("سأنشئ v17_agent_test.txt الآن. ثم أقرأه")).toBe("سأنشئ v17_agent_test.txt الآن.");
+  });
+});
+
+describe("visibleCheckpoints", () => {
+  it("drops summaries that only restate a step or repeat the final answer", async () => {
+    const { visibleCheckpoints } = await import("../components/BubbleMessage");
+    const tools = [{ id: "1", name: "write_file", description: "إنشاء الملف المطلوب بكلمة نجاح", startedAt: 0, status: "complete" as const }];
+    const checkpoints = [
+      { afterTools: 1, text: "إنشاء الملف المطلوب بكلمة نجاح" },
+      { afterTools: 1, text: "تم إنشاء الملف وتأكدت من محتواه، والنتيجة مطابقة." },
+      { afterTools: 1, text: "النتيجة النهائية للمهمة." },
+    ];
+    const kept = visibleCheckpoints(checkpoints, tools, "النتيجة النهائية للمهمة.", "ar");
+    expect(kept).toEqual([{ afterTools: 1, text: "تم إنشاء الملف وتأكدت من محتواه، والنتيجة مطابقة." }]);
   });
 });

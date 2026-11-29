@@ -1217,7 +1217,17 @@ export default function BubbleChatPage() {
       setPreview({ kind: tool.kind, title: tool.name, lines: [tool.context || `Running ${tool.name}…`], live: !deferred, url: tool.url, filePath: tool.filePath });
       // Keep the execution surface compact by default; the user can open it from the peek card.
       setPreviewOpen(false);
-      updateAssistant((message) => ({ ...message, opening: message.opening ?? (!message.tools?.length && message.content.trim() ? firstSentence(message.content) : undefined), tools: [...(message.tools ?? []), { id: tool.id, name: tool.name, description: tool.description, preview: tool.context, startedAt: Date.now(), status: deferred ? (deferred.failed ? "failed" : "complete") : "running", ...(deferred ? { result: deferred.result, diff: deferred.diff, durationMs: 0 } : {}) }] }));
+      updateAssistant((message) => {
+        // Before the first tool: the first sentence is the opening, the rest (if any) is a summary above the steps.
+        // Between tools: any text written since the last tool is a summary between the two step groups.
+        const pending = message.content.trim();
+        const isFirstTool = !message.tools?.length;
+        const opening = message.opening ?? (isFirstTool && pending ? firstSentence(pending) : undefined);
+        const rest = isFirstTool && opening ? pending.split(opening).join("").trim() : pending;
+        const checkpoints = rest ? [...(message.checkpoints ?? []), { afterTools: message.tools?.length ?? 0, text: rest }] : message.checkpoints;
+        return { ...message, opening, content: "", checkpoints, tools: [...(message.tools ?? []), { id: tool.id, name: tool.name, description: tool.description, preview: tool.context, startedAt: Date.now(), status: deferred ? (deferred.failed ? "failed" : "complete") : "running", ...(deferred ? { result: deferred.result, diff: deferred.diff, durationMs: 0 } : {}) }] };
+      });
+      assistantContentRef.current = "";
     };
     const offToolStart = on<EventPayload>("tool.start", (event) => {
       const name = textOf(event.payload?.name) || "Tool";

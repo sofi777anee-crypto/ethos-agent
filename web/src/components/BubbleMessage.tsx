@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { friendlyError, isTechnicalProviderError } from "@/lib/user-facing-errors";
 import { downloadablePaths, dropRepeatedLines, localizedToolStep, stripOpening, type StepLanguage } from "@/lib/bubble-chat-utils";
 import type { ChatMessage } from "@/lib/bubble-chat-types";
+import type { ToolActivity } from "@/lib/bubble-chat-utils";
 import { ToolActivityTimeline } from "@/components/ToolActivityTimeline";
 
 type BubbleMessageProps = {
@@ -15,6 +16,33 @@ type BubbleMessageProps = {
   renderFileOutput: (filePath: string) => ReactNode;
   toolLanguage?: StepLanguage;
 };
+
+function normalizeForMatch(text: string): string {
+  return text.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/**
+ * A summary is dropped when it only restates a step (its label or description), or when it is the
+ * final answer itself: those would show the same wording twice.
+ */
+export function visibleCheckpoints(
+  checkpoints: Array<{ afterTools: number; text: string }>,
+  tools: ToolActivity[],
+  finalText: string,
+  language: StepLanguage,
+): Array<{ afterTools: number; text: string }> {
+  const labels = tools
+    .flatMap((tool) => [localizedToolStep(tool, language), tool.description, tool.preview])
+    .map((label) => normalizeForMatch(label ?? ""))
+    .filter((label) => label.length >= 8);
+  const finalKey = normalizeForMatch(finalText);
+  return checkpoints.filter((checkpoint) => {
+    const key = normalizeForMatch(checkpoint.text);
+    if (!key) return false;
+    if (finalKey && key === finalKey) return false;
+    return !labels.some((label) => key === label || key.includes(label) || label.includes(key));
+  });
+}
 
 export function BubbleMessage({ message, onCopy, onRetry, statusText, renderAssistantContent, renderFileOutput, toolLanguage = "ar" }: BubbleMessageProps) {
   const isUser = message.role === "user";
@@ -34,11 +62,23 @@ export function BubbleMessage({ message, onCopy, onRetry, statusText, renderAssi
   // Do not repeat in the live line what the message already says.
   const liveStep = rawLiveStep && !displayContent.includes(rawLiveStep) ? rawLiveStep : "";
   const hasSteps = isAgent && (message.tools?.length ?? 0) > 0;
+  const tools = message.tools ?? [];
+  const checkpoints = isAgent ? visibleCheckpoints(message.checkpoints ?? [], tools, displayContent, toolLanguage) : [];
+  // Step groups are split at each summary so the summary sits between the phases it describes.
+  const stepGroups: ReactNode[] = [];
+  let cursor = 0;
+  checkpoints.forEach((checkpoint, index) => {
+    const end = Math.min(Math.max(checkpoint.afterTools, cursor), tools.length);
+    if (end > cursor) stepGroups.push(<div key={`steps-${index}`} className="ethos-message-steps" dir="ltr"><ToolActivityTimeline tools={tools.slice(cursor, end)} onRetryFailed={onRetry} language={toolLanguage} /></div>);
+    cursor = end;
+    stepGroups.push(<div key={`checkpoint-${index}`} className="ethos-message-opening ethos-message-checkpoint">{renderAssistantContent(checkpoint.text)}</div>);
+  });
+  if (cursor < tools.length) stepGroups.push(<div key="steps-last" className="ethos-message-steps" dir="ltr"><ToolActivityTimeline tools={tools.slice(cursor)} onRetryFailed={onRetry} language={toolLanguage} /></div>);
   return (
     <>
       {/* Execution steps sit between the user's message and the agent's reply. */}
       {hasSteps && opening && <div className="ethos-message-opening">{renderAssistantContent(opening)}</div>}
-      {hasSteps && <div className="ethos-message-steps" dir="ltr"><ToolActivityTimeline tools={message.tools ?? []} onRetryFailed={onRetry} language={toolLanguage} /></div>}
+      {hasSteps && stepGroups}
       <article className={cn("ethos-message-row flex gap-3", isUser && "is-user flex-row-reverse", isSystem && "is-system")}>
         <div className={cn("ethos-message-avatar mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border", isUser ? "is-user border-midground/20 bg-midground/10 text-midground" : isSystem ? "is-system border-emerald-300/20 bg-emerald-300/10 text-emerald-200" : "is-agent border-slate-300/20 bg-slate-300/10 text-slate-300")}>{isUser ? <User className="h-4 w-4" /> : isSystem ? <Check className="h-4 w-4" /> : <Bot className="h-4 w-4" />}</div>
         <div className={cn("ethos-message-column max-w-[min(760px,86%)]", isUser && "items-end")}>
