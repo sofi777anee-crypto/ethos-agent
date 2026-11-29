@@ -376,6 +376,59 @@ def _goal_followup_after_turn(
     return goal_followup
 
 
+# A turn that stops on a transient provider failure (503 overloaded, read timeout, 5xx, 429) is not finished work:
+# the transcript stops mid-plan. Resume it in the same session with backoff instead of leaving the user to type
+# "continue". Bounded so a provider that stays down ends in one clear failure, not an endless loop.
+_TRANSIENT_PROVIDER_FAILURES = frozenset({
+    "overloaded", "server_error", "timeout", "rate_limit", "upstream_rate_limit"})
+_TRANSIENT_RESUME_MAX = 8
+_TRANSIENT_RESUME_BACKOFF = (20, 40, 60, 90, 120, 150, 180, 240)
+_TRANSIENT_RESUME_TEXT = (
+    "[تابع من حيث توقفت: انقطعت المهمة السابقة بسبب ضغط مؤقت على المزود، وليس بسبب خطأ في الطلب. "
+    "راجع الحالة الحالية (الملفات والنتائج المنجزة) دون إعادة ما اكتمل، ثم أكمل الخطوات المتبقية حتى النهاية "
+    "وقدّم الملخص النهائي.]")
+
+
+def _transient_resume_delay(sid: str, session: dict, result: Any, status: str) -> float | None:
+    """Seconds to wait before resuming a turn that died on a transient provider failure, or None.
+    A turn that concluded normally resets the retry budget."""
+    failure = str(result.get("failure_reason") or "") if isinstance(result, dict) else ""
+    if status != "error" or failure not in _TRANSIENT_PROVIDER_FAILURES:
+        session["_transient_resume_n"] = 0
+        return None
+    attempt = int(session.get("_transient_resume_n", 0) or 0)
+    if attempt >= _TRANSIENT_RESUME_MAX:
+        session["_transient_resume_n"] = 0
+        _emit("status.update", sid, {
+            "kind": "process",
+            "text": f"المزود ما زال غير متاح بعد {_TRANSIENT_RESUME_MAX} محاولات تلقائية. أرسل «تابع» عندما يعود."})
+        return None
+    session["_transient_resume_n"] = attempt + 1
+    delay = float(_TRANSIENT_RESUME_BACKOFF[min(attempt, len(_TRANSIENT_RESUME_BACKOFF) - 1)])
+    _emit("status.update", sid, {
+        "kind": "process",
+        "text": f"المزود مشغول. تلقائياً خلال {int(delay)} ثانية (محاولة {attempt + 1}/{_TRANSIENT_RESUME_MAX})"})
+    return delay
+
+
+def _schedule_transient_resume(rid, sid: str, session: dict, delay: float) -> None:
+    """Wait out the provider backoff, then continue the interrupted work in the same session. A user message sent
+    during the wait wins: it sets ``running`` or queues a prompt, and the resume stands down."""
+    time.sleep(delay)
+    with session["history_lock"]:
+        if session.get("running") or session.get("_closing") or session.get("queued_prompt"):
+            return
+        session["running"] = True
+        session["last_active"] = time.time()
+    try:
+        _emit("message.start", sid)
+        _run_prompt_submit(rid, sid, session, _TRANSIENT_RESUME_TEXT, display_kind="auto_continue")
+    except Exception as exc:
+        _hook_failure("transient provider resume", exc)
+        with session["history_lock"]:
+            session["running"] = False
+
+
 def _after_complete_turn(sid: str, session: dict, st: _TurnRun, raw: Any) -> None:
     """Hooks for a ``complete`` turn: /loop tick evaluation, pending title, voice fallback."""
     try:
@@ -945,6 +998,8 @@ def _run_prompt_submit(
     admitted = _admit_prompt_turn(sid, session, text, image_paths, queued_prompt_generation)
     if admitted is None:
         return False
+    if display_kind != "auto_continue":
+        session["_transient_resume_n"] = 0  # a fresh user request gets its own retry budget
     images, agent = admitted
     if client_surface in {"dashboard", "hud", ""}:
         session["client_surface"] = client_surface
@@ -996,6 +1051,7 @@ def _run_prompt_submit(
             receipt_committed=terminal_callback is None)
         st.marker_key = _record_turn_marker(session, text)
         goal_followup = None
+        resume_delay = None
         try:
             constrained = None if dashboard_turn else re.fullmatch(
                 r"\s*أجب\s+بكلمة\s+واحدة\s+فقط\s*:\s*(\S+)\s*", str(text))
@@ -1115,8 +1171,11 @@ def _run_prompt_submit(
                         session.pop("_active_turn_marker_key", None)
                     session.pop("_hosted_room_task", None)
             session.pop("_auto_continue_scheduled", None)
+            resume_delay = _transient_resume_delay(sid, session, st.result, status)
             _emit_settled_session_info(sid, session, st.agent)
         _run_post_turn_followups(rid, sid, session, st.result, goal_followup)
+        if resume_delay:
+            _schedule_transient_resume(rid, sid, session, resume_delay)
     run_thread = threading.Thread(target=run, daemon=True)
     with _sessions_lock:
         registered = _sessions.get(sid)
