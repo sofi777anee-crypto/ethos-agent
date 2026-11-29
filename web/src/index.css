@@ -4731,3 +4731,36 @@ html[dir="rtl"] {
 .ethos-message-opening { margin: 0 0 0.6rem 2.75rem; max-width: min(760px, 86%); }
 @media (max-width: 640px) { .ethos-message-opening { margin-inline-start: 2.25rem; max-width: calc(100% - 2.25rem); } }
 @media (max-width: 640px) { .ethos-message-steps { margin-inline-start: 2.25rem; max-width: calc(100% - 2.25rem); } }
+
+/* Top bar: Manus-style layout. Left: more, chart, share. Right: model chip, then navigation chevron. */
+.ethos-chat-header {
+  display: flex !important; align-items: center !important; justify-content: space-between !important;
+  gap: .5rem !important; min-height: 3.5rem !important; padding: .4rem .75rem !important;
+  background: #ffffff !important; border-bottom: 1px solid #e5e7eb !important; box-shadow: none !important;
+  backdrop-filter: none !important; position: relative !important; inset: auto !important;
+}
+.ethos-chat-header::before, .ethos-chat-header::after { display: none !important; content: none !important; }
+.ethos-chat-header .ethos-chat-leading,
+.ethos-chat-header .ethos-chat-trailing { display: flex; align-items: center; gap: .15rem; min-width: 0; }
+.ethos-chat-header .ethos-chat-trailing { gap: .25rem; margin-inline-start: auto; }
+.ethos-chat-icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 2.25rem; height: 2.25rem; padding: 0; border: 0; border-radius: .6rem;
+  background: transparent; color: #1f2937; cursor: pointer; text-decoration: none; flex: 0 0 auto;
+}
+.ethos-chat-icon-btn:hover { background: #f3f4f6; }
+.ethos-chat-icon-btn:focus-visible { outline: 2px solid #94a3b8; outline-offset: 2px; }
+.ethos-chat-header .ethos-model-chip {
+  display: inline-flex; align-items: center; gap: .3rem; min-height: 2.25rem; max-width: 12rem;
+  padding: .3rem .7rem; border: 0; border-radius: .6rem; background: transparent;
+  color: #1f2937; font-size: .95rem; font-weight: 600; box-shadow: none; transform: none;
+}
+.ethos-chat-header .ethos-model-chip:hover { background: #f3f4f6; color: #111827; box-shadow: none; transform: none; border: 0; }
+.ethos-chat-header .ethos-model-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ethos-chat-header .ethos-model-chip svg { width: .9rem; height: .9rem; color: #6b7280; }
+.ethos-chat-header .ethos-chat-menu-trigger { display: none !important; }
+@media (max-width: 640px) {
+  .ethos-chat-header { min-height: 3.25rem !important; padding: .35rem .5rem !important; }
+  .ethos-chat-header .ethos-model-chip { max-width: 8.5rem; font-size: .9rem; }
+}
+.ethos-chat-header .ethos-model-chip::before, .ethos-chat-header .ethos-model-chip::after { display: none !important; content: none !important; }

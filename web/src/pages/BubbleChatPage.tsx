@@ -5,6 +5,8 @@ import {
   Bot,
   Clock3,
   ChevronDown,
+  ChevronRight,
+  ChartNoAxesColumn,
   Cloud,
   Code2,
   Download,
@@ -2578,17 +2580,18 @@ export default function BubbleChatPage() {
         <section className="ethos-canvas">
           <div className="ethos-chat-header" dir="ltr">
             <div className="ethos-chat-leading">
-              <button type="button" className="ethos-chat-menu-trigger" onClick={() => window.dispatchEvent(new Event("ethos-open-navigation"))} aria-label="Open navigation" title="Open navigation"><Menu className="h-5 w-5" /></button>
+              <div className="relative">
+                <button type="button" className="ethos-chat-icon-btn" onClick={() => setTopbarActionsOpen((value) => !value)} aria-haspopup="menu" aria-expanded={topbarActionsOpen} aria-label="More actions" title="More actions"><MoreHorizontal className="h-5 w-5" /></button>
+                {topbarActionsOpen && <div className="ethos-topbar-menu" role="menu"><button type="button" role="menuitem" onClick={() => { copyConversation(); setTopbarActionsOpen(false); }}>Copy conversation</button><button type="button" role="menuitem" onClick={() => { setSuggestionsVisible((value) => !value); setTopbarActionsOpen(false); }}>{suggestionsVisible ? "Hide suggestions" : "Show suggestions"}</button></div>}
+              </div>
+              <a className="ethos-chat-icon-btn" href="/subscription" aria-label={subscriptionDisplay.title} title={subscriptionDisplay.title}><ChartNoAxesColumn className="h-5 w-5" /></a>
+              <button type="button" className="ethos-chat-icon-btn" onClick={() => copyConversation()} aria-label="Copy conversation" title="Copy conversation"><Share2 className="h-5 w-5" /></button>
+            </div>
+            <div className="ethos-chat-trailing">
               <button ref={modeButtonRef} type="button" className="ethos-model-chip" onClick={() => setModePickerOpen(true)} aria-label="Change agent mode" title="Change model">
                 <span>{flexActive ? "Flex" : AGENT_MODE_PROFILES[agentMode].label}</span><ChevronDown className="h-3.5 w-3.5" />
               </button>
-            </div>
-            <div className="ethos-topbar-actions" aria-label="Conversation actions">
-              <div className={cn("ethos-topbar-plan", `is-${subscriptionDisplay.tone}`)} role="group" aria-label={subscriptionDisplay.title}><span title={subscriptionDisplay.title}>{subscriptionDisplay.label}</span><a className="ethos-topbar-upgrade" href="/subscription" aria-label={`${subscriptionDisplay.actionLabel} subscription`}>{subscriptionDisplay.actionLabel}</a></div>
-              <div className="relative">
-                <button type="button" className={cn("ethos-topbar-sparkle", topbarActionsOpen && "is-active")} onClick={() => setTopbarActionsOpen((value) => !value)} aria-haspopup="menu" aria-expanded={topbarActionsOpen} aria-label="More actions" title="More actions"><Sparkles className="h-4 w-4" /></button>
-                {topbarActionsOpen && <div className="ethos-topbar-menu" role="menu"><button type="button" role="menuitem" onClick={() => { copyConversation(); setTopbarActionsOpen(false); }}>Copy conversation</button><button type="button" role="menuitem" onClick={() => { setSuggestionsVisible((value) => !value); setTopbarActionsOpen(false); }}>{suggestionsVisible ? "Hide suggestions" : "Show suggestions"}</button></div>}
-              </div>
+              <button type="button" className="ethos-chat-icon-btn" onClick={() => window.dispatchEvent(new Event("ethos-open-navigation"))} aria-label="Open navigation" title="Open navigation"><ChevronRight className="h-5 w-5" /></button>
             </div>
           </div>
           <div ref={transcriptRef} className="ethos-transcript" onScroll={(event) => {
