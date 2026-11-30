@@ -16,7 +16,6 @@ import {
   Globe,
   Loader2,
   MessageCircle,
-  Menu,
   MoreHorizontal,
   Mic,
   RefreshCw,
@@ -49,6 +48,7 @@ import { AgentInteractionCard } from "@/components/AgentInteractionCard";
 import { ApkProjectResultCard } from "@/components/ApkProjectResultCard";
 import { AgentModePicker } from "@/components/AgentModePicker";
 import { FlexBetaDialog } from "@/components/FlexBetaDialog";
+import { SessionShareSheet } from "@/components/SessionShareSheet";
 import { ProfileContext } from "@/contexts/profile-context";
 import { agentLifecycleReducer, initialAgentLifecycle, isAgentTaskActive, type AgentConnectionState, type AgentTaskStatus } from "@/lib/agent-lifecycle";
 import { disconnectGitHub, getGitHubConnectionStatus, getGitHubRepositories, startGitHubOAuth, type GitHubRepository } from "@/lib/github-connections";
@@ -700,6 +700,7 @@ export default function BubbleChatPage() {
   // task details remain available through the header toggle when needed.
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [persistentSessionId, setPersistentSessionId] = useState<string | null>(null);
   const [connectedRepository, setConnectedRepository] = useState<GitHubRepository | null>(null);
   const [connectionsOpen, setConnectionsOpen] = useState(false);
   const [githubRepositories, setGithubRepositories] = useState<GitHubRepository[]>([]);
@@ -746,6 +747,7 @@ export default function BubbleChatPage() {
   const [statusText, setStatusText] = useState("");
   const [modePickerOpen, setModePickerOpen] = useState(false);
   const [flexDialogOpen, setFlexDialogOpen] = useState(false);
+  const [shareSheetOpen, setShareSheetOpen] = useState(false);
   const [intentRouting, setIntentRouting] = useState(false);
   const intentRoutingRef = useRef(false);
   const updateIntentRouting = (routing: boolean) => {
@@ -1000,6 +1002,7 @@ export default function BubbleChatPage() {
           if (!persistentId) throw new Error("استعادة المحادثة لم تُرجع المفتاح الدائم للجلسة.");
           sessionIdRef.current = runtimeId;
           storedSessionIdRef.current = persistentId;
+          setPersistentSessionId(persistentId);
           try { window.localStorage.setItem("ethos.bubbles.session", persistentId); } catch { /* the ref still supports this page */ }
           setSessionId(runtimeId);
           setError(null);
@@ -1429,6 +1432,7 @@ export default function BubbleChatPage() {
         sessionBootstrap.recoveredFromMissingSession,
       );
       storedSessionIdRef.current = persistentId;
+      setPersistentSessionId(persistentId);
       try {
         if (persistentId) window.localStorage.setItem("ethos.bubbles.session", persistentId);
         else window.localStorage.removeItem("ethos.bubbles.session");
@@ -2573,6 +2577,7 @@ export default function BubbleChatPage() {
 	  void sessionMeta;
 	  void selectSession;
 	  void copyConversation;
+	  void shareSheetOpen;
 
 		  return (
     <div className={cn("ethos-workspace", preview && previewOpen && "has-preview") }>
@@ -2585,7 +2590,7 @@ export default function BubbleChatPage() {
                 {topbarActionsOpen && <div className="ethos-topbar-menu" role="menu"><button type="button" role="menuitem" onClick={() => { copyConversation(); setTopbarActionsOpen(false); }}>Copy conversation</button><button type="button" role="menuitem" onClick={() => { setSuggestionsVisible((value) => !value); setTopbarActionsOpen(false); }}>{suggestionsVisible ? "Hide suggestions" : "Show suggestions"}</button></div>}
               </div>
               <a className="ethos-chat-icon-btn" href="/subscription" aria-label={subscriptionDisplay.title} title={subscriptionDisplay.title}><ChartNoAxesColumn className="h-5 w-5" /></a>
-              <button type="button" className="ethos-chat-icon-btn" onClick={() => copyConversation()} aria-label="Copy conversation" title="Copy conversation"><Share2 className="h-5 w-5" /></button>
+              <button type="button" className="ethos-chat-icon-btn" onClick={() => setShareSheetOpen(true)} disabled={!persistentSessionId} aria-label="Share conversation" title="Share conversation"><Share2 className="h-5 w-5" /></button>
             </div>
             <div className="ethos-chat-trailing">
               <button ref={modeButtonRef} type="button" className="ethos-model-chip" onClick={() => setModePickerOpen(true)} aria-label="Change agent mode" title="Change model">
@@ -2666,6 +2671,7 @@ export default function BubbleChatPage() {
 {preview && previewOpen && <PreviewPanel preview={preview} width={previewWidth} onWidthChange={setPreviewWidth} onClose={() => setPreviewOpen(false)} />}
       {detailsOpen && <AgentDetailPanel messages={messages} mode={agentMode} cwd={cwd} statusText={statusText} onClose={() => setDetailsOpen(false)} />}
       {modePickerOpen && <AgentModePicker currentMode={agentMode} flexActive={flexActive} disabled={turnRunning || intentRouting} onClose={() => setModePickerOpen(false)} onSelect={selectAgentMode} onOpenFlex={() => { setModePickerOpen(false); setFlexDialogOpen(true); }} />}
+      {shareSheetOpen && persistentSessionId && <SessionShareSheet sessionId={persistentSessionId} profile={scopedProfile || undefined} onClose={() => setShareSheetOpen(false)} />}
       {flexDialogOpen && activeGateway && sessionId && <FlexBetaDialog gw={activeGateway} sessionId={sessionId} flexActive={flexActive} onClose={() => setFlexDialogOpen(false)} onApplied={markFlexApplied} onResetFlex={resetFlexRuntime} />}
     </div>
   );

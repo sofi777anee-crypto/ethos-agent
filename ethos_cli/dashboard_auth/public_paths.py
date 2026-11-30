@@ -25,3 +25,9 @@ PUBLIC_API_PATHS: frozenset[str] = frozenset({
     # carries its own short-lived NAS-minted JWT (purpose=cron_fire), which the
     # handler verifies — the JWT, not this allowlist, is the security boundary.
     "/api/cron/fire"})
+
+# Prefix-matched public API families. The token in the path is the only credential, so
+# these are read-only and return only what the share owner chose to publish.
+PUBLIC_API_PREFIXES: tuple[str, ...] = (
+    "/api/public/shares/",
+)

@@ -391,6 +391,7 @@ async def security_headers_middleware(request: Request, call_next):
 # is gated below. Shared with the OAuth gate so the two allowlists cannot
 # drift (/api/status once 401'd under the OAuth gate, breaking the portal probe).
 from ethos_cli.dashboard_auth.public_paths import PUBLIC_API_PATHS as _PUBLIC_API_PATHS
+from ethos_cli.dashboard_auth.public_paths import PUBLIC_API_PREFIXES as _PUBLIC_API_PREFIXES
 
 
 def _has_valid_session_token(request: Request) -> bool:
@@ -784,6 +785,7 @@ async def auth_middleware(request: Request, call_next):
         and not getattr(request.app.state, "auth_required", False)
         and path.startswith("/api/")
         and path not in _PUBLIC_API_PATHS
+        and not path.startswith(_PUBLIC_API_PREFIXES)
         and not path.startswith("/api/mcp/oauth/callback/")
         and not _has_valid_session_token(request)
         and not _has_valid_query_token(request, path)
@@ -1092,6 +1094,7 @@ from ethos_cli.web_routers import (  # noqa: E402
     ethos_code_runtime as _ethos_code_runtime_routes,
     ethos_video_runtime as _ethos_video_runtime_routes,
     subscriptions as _subscriptions_routes,
+    session_shares as _session_shares_routes,
 )
 
 app.include_router(_files_routes.router)
@@ -1116,6 +1119,7 @@ app.include_router(_config_env_routes.router)
 app.include_router(_messaging_routes.router)
 app.include_router(_oauth_routes.router)
 app.include_router(_sessions_routes.manage_router)
+app.include_router(_session_shares_routes.router)
 app.include_router(_status_routes.logs_router)
 app.include_router(_cron_routes.router)
 app.include_router(_mcp_routes.router)

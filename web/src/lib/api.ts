@@ -365,6 +365,31 @@ function appendSessionFilters(url: string, options: SessionQueryOptions): string
   return appendProfileParam(next, options.profile);
 }
 
+export type SessionShareVisibility = "private" | "public";
+
+export interface SessionShareCollaborator {
+  email: string;
+  added_at: number;
+}
+
+export interface SessionShareResponse {
+  session_id: string;
+  visibility: SessionShareVisibility;
+  token: string | null;
+  path: string | null;
+  collaborators: SessionShareCollaborator[];
+}
+
+export interface PublicSessionShareMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface PublicSessionShareResponse {
+  title: string;
+  messages: PublicSessionShareMessage[];
+}
+
 export const api = {
   buildWsUrl,
   getStatus: () => fetchJSON<StatusResponse>("/api/status"),
@@ -472,6 +497,30 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ids, profile: profile || undefined }),
     }),
+  getSessionShare: (id: string, profile = getManagementProfile()) =>
+    fetchJSON<SessionShareResponse>(
+      appendProfileParam(`/api/sessions/${encodeURIComponent(id)}/share`, profile),
+    ),
+  updateSessionShare: (id: string, visibility: SessionShareVisibility, profile = getManagementProfile()) =>
+    fetchJSON<SessionShareResponse>(
+      `/api/sessions/${encodeURIComponent(id)}/share`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ visibility, profile: profile || undefined }),
+      },
+    ),
+  inviteSessionCollaborator: (id: string, email: string, profile = getManagementProfile()) =>
+    fetchJSON<SessionShareResponse>(
+      `/api/sessions/${encodeURIComponent(id)}/share/collaborators`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, profile: profile || undefined }),
+      },
+    ),
+  getPublicSessionShare: (token: string) =>
+    fetchJSON<PublicSessionShareResponse>(`/api/public/shares/${encodeURIComponent(token)}`),
   renameSession: (id: string, title: string, profile = getManagementProfile()) =>
     fetchJSON<{ ok: boolean; title: string }>(
       `/api/sessions/${encodeURIComponent(id)}`,

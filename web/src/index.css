@@ -4764,3 +4764,57 @@ html[dir="rtl"] {
   .ethos-chat-header .ethos-model-chip { max-width: 8.5rem; font-size: .9rem; }
 }
 .ethos-chat-header .ethos-model-chip::before, .ethos-chat-header .ethos-model-chip::after { display: none !important; content: none !important; }
+
+/* Share sheet (chat top bar Share button) */
+.ethos-share-sheet { max-width: 30rem; min-height: 28rem; padding-top: 0.5rem; }
+.ethos-share-top { display: flex; justify-content: flex-start; min-height: 2.25rem; }
+.ethos-share-close { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 999px; color: #172033; }
+.ethos-share-close:hover { background: rgb(23 32 51 / 6%); }
+.ethos-share-tabs { display: grid; grid-template-columns: 1fr 1fr; margin: 0.25rem 0 1rem; border-radius: 999px; background: #e4e7ec; padding: 0.2rem; }
+.ethos-share-tabs button { border-radius: 999px; padding: 0.55rem 0.5rem; font-size: 0.92rem; font-weight: 550; color: #5f6878; }
+.ethos-share-tabs button.is-active { background: #ffffff; color: #172033; box-shadow: 0 1px 3px rgb(15 23 42 / 12%); }
+.ethos-share-options { display: grid; gap: 0.15rem; }
+.ethos-share-option { display: flex; width: 100%; align-items: center; gap: 0.85rem; border-radius: 0.9rem; padding: 0.65rem 0.4rem; text-align: left; color: #172033; }
+.ethos-share-option:hover { background: rgb(23 32 51 / 4%); }
+.ethos-share-option-icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; flex: 0 0 2.75rem; border-radius: 0.8rem; background: #e4e7ec; }
+.ethos-share-option-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 0.15rem; }
+.ethos-share-option-copy strong { font-size: 0.98rem; font-weight: 600; }
+.ethos-share-option-copy small { color: #5f6878; font-size: 0.82rem; }
+.ethos-share-now { margin-top: 1rem; width: 100%; border-radius: 0.9rem; background: #0b0b0c; padding: 0.95rem; color: #ffffff; font-size: 0.98rem; font-weight: 600; }
+.ethos-share-now:hover:not(:disabled) { background: #22242a; }
+.ethos-share-now:disabled { opacity: 0.4; cursor: not-allowed; }
+.ethos-share-actions { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.4rem; margin-top: 1.1rem; }
+.ethos-share-actions button { display: flex; flex-direction: column; align-items: center; gap: 0.4rem; font-size: 0.72rem; color: #172033; }
+.ethos-share-actions button:disabled { opacity: 0.35; cursor: not-allowed; }
+.ethos-share-action-icon { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 999px; background: #e4e7ec; color: #172033; font-size: 0.95rem; font-weight: 700; }
+.ethos-share-action-icon.is-whatsapp { background: #25d366; color: #ffffff; }
+.ethos-share-action-icon.is-x { background: #000000; color: #ffffff; }
+.ethos-share-action-icon.is-linkedin { background: #0a66c2; color: #ffffff; }
+.ethos-share-hint { margin: 0.75rem 0 0; color: #5f6878; font-size: 0.8rem; line-height: 1.4; }
+.ethos-share-footer { display: flex; align-items: flex-start; gap: 0.5rem; margin: 1.1rem 0 0; color: #5f6878; font-size: 0.78rem; line-height: 1.4; }
+.ethos-share-footer svg { margin-top: 0.1rem; flex: 0 0 auto; }
+.ethos-share-status { margin: 1.5rem 0; text-align: center; color: #5f6878; font-size: 0.9rem; }
+.ethos-share-error { margin: 0.75rem 0 0; color: #b42318; font-size: 0.85rem; }
+.ethos-share-notice { margin: 0.75rem 0 0; color: #067647; font-size: 0.85rem; overflow-wrap: anywhere; }
+.ethos-share-members { display: grid; gap: 0.2rem; }
+.ethos-share-member { display: flex; align-items: center; gap: 0.85rem; padding: 0.55rem 0.4rem; }
+.ethos-share-avatar { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; flex: 0 0 2.75rem; border-radius: 999px; background: #d9dee7; color: #172033; font-size: 0.8rem; font-weight: 600; }
+.ethos-share-invite { display: flex; gap: 0.5rem; margin-top: 1rem; }
+.ethos-share-invite input { flex: 1; min-width: 0; border-radius: 0.8rem; border: 1px solid #c9ced6; background: #ffffff; padding: 0.7rem 0.85rem; font-size: 0.92rem; color: #172033; }
+.ethos-share-invite button { border-radius: 0.8rem; background: #0b0b0c; padding: 0 1.1rem; color: #ffffff; font-weight: 600; }
+.ethos-share-invite button:disabled { opacity: 0.5; }
+.ethos-share-secondary { margin-top: 0.6rem; width: 100%; border-radius: 0.9rem; background: #e4e7ec; padding: 0.85rem; color: #172033; font-weight: 600; }
+.ethos-share-secondary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* Public shared conversation page (/share/:token) */
+.ethos-shared-page { min-height: 100vh; max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; background: #f7f8fa; color: #172033; }
+.ethos-shared-header { display: grid; gap: 0.6rem; border-bottom: 1px solid #d8dce3; padding-bottom: 1rem; margin-bottom: 1.5rem; }
+.ethos-shared-badge { width: fit-content; border-radius: 999px; background: #e4e7ec; padding: 0.25rem 0.65rem; font-size: 0.75rem; color: #4b5563; }
+.ethos-shared-header h1 { margin: 0; font-size: 1.35rem; font-weight: 650; overflow-wrap: anywhere; }
+.ethos-shared-stream { display: grid; gap: 1.1rem; }
+.ethos-shared-msg { display: grid; gap: 0.35rem; }
+.ethos-shared-msg.is-user { justify-items: end; }
+.ethos-shared-role { font-size: 0.75rem; color: #5f6878; font-weight: 600; }
+.ethos-shared-text { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; font-size: 0.95rem; border-radius: 1rem; padding: 0.7rem 0.95rem; background: #ffffff; }
+.ethos-shared-msg.is-user .ethos-shared-text { background: #e4e7ec; max-width: 85%; }
+.ethos-shared-status { text-align: center; color: #5f6878; margin: 2rem 0; }

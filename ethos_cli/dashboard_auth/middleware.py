@@ -48,7 +48,7 @@ _GATE_PUBLIC_PREFIXES: tuple[str, ...] = (
     "/auth/login", "/auth/callback", "/auth/native/authorize", "/auth/native/token",
     "/auth/native/refresh", "/auth/mobile/authorize", "/auth/mobile/token",
     "/auth/mobile/refresh", "/auth/password-login", "/auth/register", "/auth/logout", "/login", "/register",
-    "/api/auth/providers", "/api/mcp/oauth/callback/",
+    "/api/auth/providers", "/api/mcp/oauth/callback/", "/api/public/shares/", "/share/",
     "/assets/", "/favicon.ico", "/ds-assets/", "/fonts/", "/fonts-terminal/")
 
 
