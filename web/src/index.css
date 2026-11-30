@@ -4794,17 +4794,23 @@ html[dir="rtl"] {
 .ethos-share-footer { display: flex; align-items: flex-start; gap: 0.5rem; margin: 1.1rem 0 0; color: #5f6878; font-size: 0.78rem; line-height: 1.4; }
 .ethos-share-footer svg { margin-top: 0.1rem; flex: 0 0 auto; }
 
-.ethos-activity-sheet { max-width: 30rem; padding: 0.4rem 1rem 1.1rem; background: #ffffff; min-height: 60vh; }
+.ethos-activity-sheet { max-width: 30rem; max-height: 90vh; max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain; padding: 0.4rem 1rem calc(1.1rem + env(safe-area-inset-bottom)); background: #ffffff; min-height: 60vh; }
 .ethos-activity-top { display: grid; grid-template-columns: 2.25rem 1fr 2.25rem; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }
 .ethos-activity-close { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 999px; color: #172033; background: transparent; }
 .ethos-activity-close:hover { background: #f1f2f5; }
 .ethos-activity-title { margin: 0; text-align: center; font-size: 1.05rem; font-weight: 600; color: #172033; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ethos-activity-spacer { display: block; }
 .ethos-activity-card { display: flex; align-items: center; gap: 0.6rem; border-radius: 1rem; background: #f3f4f6; padding: 0.95rem 1rem; color: #172033; font-size: 0.95rem; }
-.ethos-activity-bg { margin-bottom: 0.75rem; }
-.ethos-activity-bg > svg:first-child { color: #16a34a; }
-.ethos-activity-bg > span { flex: 1; }
-.ethos-activity-bg > svg:last-child { color: #6b7280; }
+.ethos-activity-status { display: flex; align-items: center; gap: 0.45rem; margin: 0 0 0.65rem; color: #5f6878; font-size: 0.8rem; }
+.ethos-activity-status.is-running { color: #17663a; }
+.ethos-activity-status.is-idle { color: #5f6878; }
+.ethos-activity-status.is-running svg { animation: ethos-activity-spin 1.2s linear infinite; }
+@keyframes ethos-activity-spin { to { transform: rotate(360deg); } }
+.ethos-activity-bg { justify-content: space-between; margin-bottom: 0.75rem; }
+.ethos-activity-bg > svg { flex: 0 0 auto; color: #526070; }
+.ethos-activity-bg-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 0.2rem; }
+.ethos-activity-bg-copy small { color: #667085; font-size: 0.74rem; line-height: 1.4; }
+.ethos-activity-bg-total { color: #172033; font-size: 1.05rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .ethos-activity-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-bottom: 0.6rem; }
 .ethos-activity-tile { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; gap: 0.6rem; min-height: 5.6rem; border-radius: 1rem; background: #f3f4f6; padding: 0.9rem 1rem; }
 .ethos-activity-tile-label { color: #3b4658; font-size: 0.85rem; }
@@ -4823,6 +4829,7 @@ html[dir="rtl"] {
 .ethos-activity-stars button.is-on { color: #f5b301; }
 .ethos-activity-stars button:hover:not(:disabled) { color: #f59e0b; }
 .ethos-activity-stars button:disabled { opacity: 0.6; }
+.ethos-activity-scope { margin: 0.8rem 0 0; text-align: center; color: #667085; font-size: 0.76rem; line-height: 1.4; }
 .ethos-activity-created { margin: 1.1rem 0 0; text-align: center; color: #8a92a0; font-size: 0.82rem; }
 .ethos-share-status { margin: 1.5rem 0; text-align: center; color: #5f6878; font-size: 0.9rem; }
 .ethos-share-error { margin: 0.75rem 0 0; color: #b42318; font-size: 0.85rem; }

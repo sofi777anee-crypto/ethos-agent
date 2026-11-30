@@ -213,6 +213,36 @@ export interface Translations {
     };
   };
 
+  // ── Task activity sheet ──
+  taskActivity: {
+    title: string;
+    close: string;
+    loading: string;
+    loadFailed: string;
+    ratingFailed: string;
+    backgroundTasks: string;
+    backgroundRunning: string;
+    backgroundFinished: string;
+    taskStatus: string;
+    running: string;
+    notRunning: string;
+    pagesViewed: string;
+    commandsRun: string;
+    apiCalls: string;
+    filesCreated: string;
+    creditsUsed: string;
+    timeWorked: string;
+    rateTask: string;
+    rateTaskAria: string;
+    oneStar: string;
+    manyStars: string;
+    createdAt: string;
+    countsScope: string;
+    hourShort: string;
+    minuteShort: string;
+    secondShort: string;
+  };
+
   // ── Analytics page ──
   analytics: {
     period: string;
