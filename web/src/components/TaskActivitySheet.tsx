@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Clock, Coins, Cpu, FileText, Globe, Info, Layers, Star, Terminal, X } from "lucide-react";
+import { Check, ChevronRight, Clock, FileText, Globe, Sparkles, Star, Terminal, Cpu, X } from "lucide-react";
 import { api, sessionActivityStreamUrl, type SessionActivity } from "@/lib/api";
 
 interface Props {
@@ -13,20 +13,34 @@ function formatDuration(totalSeconds: number): string {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   const rest = seconds % 60;
-  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (hours > 0) return `${hours}h ${minutes}m ${rest}s`;
   if (minutes > 0) return `${minutes}m ${rest}s`;
   return `${rest}s`;
 }
 
+function formatCredits(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(2);
+}
+
 function formatCreated(epochSeconds: number): string {
-  if (!epochSeconds) return "—";
-  return new Date(epochSeconds * 1000).toLocaleString(undefined, {
+  if (!epochSeconds) return "";
+  return new Date(epochSeconds * 1000).toLocaleString("en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
   });
+}
+
+function StatTile({ label, value, icon }: { label: string; value: string; icon: ReactNode }) {
+  return (
+    <div className="ethos-activity-tile">
+      <span className="ethos-activity-tile-label">{label}</span>
+      <span className="ethos-activity-tile-value">{value}</span>
+      <span className="ethos-activity-tile-art" aria-hidden="true">{icon}</span>
+    </div>
+  );
 }
 
 export function TaskActivitySheet({ sessionId, profile, onClose }: Props) {
@@ -76,52 +90,54 @@ export function TaskActivitySheet({ sessionId, profile, onClose }: Props) {
   }
 
   const currentStars = activity?.rating?.stars ?? 0;
-  const rows: Array<{ icon: ReactNode; label: string; value: string }> = activity
-    ? [
-        { icon: <Globe className="h-4 w-4" />, label: "Pages viewed", value: String(activity.pages_viewed) },
-        { icon: <Terminal className="h-4 w-4" />, label: "Commands run", value: String(activity.commands_run) },
-        { icon: <Cpu className="h-4 w-4" />, label: "API called", value: String(activity.api_calls) },
-        { icon: <FileText className="h-4 w-4" />, label: "Files created", value: String(activity.files_created) },
-        { icon: <Coins className="h-4 w-4" />, label: "Credits used", value: activity.credits_used.toFixed(2) },
-        { icon: <Clock className="h-4 w-4" />, label: "Time worked", value: formatDuration(activity.time_worked_seconds) },
-      ]
-    : [];
 
   return (
     <div className="ethos-mode-sheet-root ethos-activity-root" dir="ltr">
       <button type="button" className="ethos-mode-sheet-backdrop" aria-label="Close task activity" onClick={onClose} />
       <section className="ethos-mode-sheet ethos-activity-sheet" role="dialog" aria-modal="true" aria-labelledby="ethos-activity-title">
+        <div className="ethos-mode-sheet-handle" aria-hidden="true" />
         <div className="ethos-activity-top">
-          <h2 id="ethos-activity-title">Task activity</h2>
-          <button type="button" className="ethos-share-close" onClick={onClose} aria-label="Close">
+          <button type="button" className="ethos-activity-close" onClick={onClose} aria-label="Close">
             <X className="h-5 w-5" />
           </button>
+          <h2 id="ethos-activity-title" className="ethos-activity-title" dir="auto">
+            {activity?.title || "Task activity"}
+          </h2>
+          <span className="ethos-activity-spacer" aria-hidden="true" />
         </div>
 
         {!activity && !error && <p className="ethos-share-status">Loading…</p>}
 
         {activity && (
           <>
-            <div className="ethos-activity-status" role="status">
-              <span className={activity.running ? "ethos-activity-dot is-running" : "ethos-activity-dot"} aria-hidden="true" />
-              {activity.running ? "Working" : "Idle"}
+            <div className="ethos-activity-card ethos-activity-bg">
+              <Check className="h-5 w-5" aria-hidden="true" />
+              <span>{activity.background.total} background tasks</span>
+              <ChevronRight className="h-5 w-5" aria-hidden="true" />
             </div>
 
-            <ul className="ethos-activity-list">
-              <li>
-                <span className="ethos-activity-label"><Layers className="h-4 w-4" />{activity.background.total} background tasks</span>
-                <span className="ethos-activity-value">{activity.background.running} running</span>
-              </li>
-              {rows.map((row) => (
-                <li key={row.label}>
-                  <span className="ethos-activity-label">{row.icon}{row.label}</span>
-                  <span className="ethos-activity-value">{row.value}</span>
-                </li>
-              ))}
-            </ul>
+            <div className="ethos-activity-grid">
+              <StatTile label="Pages viewed" value={String(activity.pages_viewed)} icon={<Globe />} />
+              <StatTile label="Commands run" value={String(activity.commands_run)} icon={<Terminal />} />
+              <StatTile label="API called" value={String(activity.api_calls)} icon={<Cpu />} />
+              <StatTile label="Files created" value={String(activity.files_created)} icon={<FileText />} />
+            </div>
+
+            <div className="ethos-activity-card ethos-activity-wide">
+              <div className="ethos-activity-line">
+                <Sparkles className="h-5 w-5" aria-hidden="true" />
+                <span>Credits used</span>
+                <strong>{formatCredits(activity.credits_used)}</strong>
+              </div>
+              <div className="ethos-activity-line">
+                <Clock className="h-5 w-5" aria-hidden="true" />
+                <span>Time worked</span>
+                <strong>{formatDuration(activity.time_worked_seconds)}</strong>
+              </div>
+            </div>
 
             <div className="ethos-activity-rate">
-              <span className="ethos-activity-label"><Star className="h-4 w-4" />Rate this task</span>
+              <span>Rate this task</span>
               <div className="ethos-activity-stars" role="radiogroup" aria-label="Rate this task">
                 {[1, 2, 3, 4, 5].map((value) => (
                   <button
@@ -140,15 +156,11 @@ export function TaskActivitySheet({ sessionId, profile, onClose }: Props) {
               </div>
             </div>
 
-            <div className="ethos-activity-created">
-              <span className="ethos-activity-label"><Clock className="h-4 w-4" />Created</span>
-              <span className="ethos-activity-value">{formatCreated(activity.created_at)}</span>
-            </div>
+            <p className="ethos-activity-created">Created {formatCreated(activity.created_at)}</p>
           </>
         )}
 
         {error && <p className="ethos-share-error" role="alert">{error}</p>}
-        <p className="ethos-share-footer"><Info className="h-4 w-4" aria-hidden="true" /> Counts cover this chat session only.</p>
       </section>
     </div>
   );
