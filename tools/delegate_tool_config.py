@@ -13,9 +13,9 @@ logger = logging.getLogger("tools.delegate_tool")  # log-record parity with the 
 # match ethos_cli.runtime_provider.RUNTIME_PROVIDER_TYPE_CUSTOM.
 _RUNTIME_PROVIDER_CUSTOM = "custom"
 
-_DEFAULT_MAX_CONCURRENT_CHILDREN = 10
+_DEFAULT_MAX_CONCURRENT_CHILDREN = 50
 # One-shot guard: _get_max_concurrent_children() runs on every get_definitions()
-# schema rebuild, so the >10 cost advisory would otherwise log on every turn.
+# schema rebuild, so the high-concurrency cost advisory would otherwise log on every turn.
 _HIGH_CONCURRENCY_WARNED = False
 MAX_DEPTH = 1  # flat by default: parent (0) -> child (1); deeper needs max_spawn_depth
 _MIN_SPAWN_DEPTH = 1  # floor for the configurable cap; MAX_DEPTH stays the default
@@ -82,7 +82,7 @@ def _warn_once(flag_name: str, message: str, *args: Any) -> None:
         logger.warning(message, *args)
 
 def _get_max_concurrent_children() -> int:
-    """delegation.max_concurrent_children > DELEGATION_MAX_CONCURRENT_CHILDREN env > 10.
+    """delegation.max_concurrent_children > DELEGATION_MAX_CONCURRENT_CHILDREN env > 50.
 
     Floor of 1 is the only bound enforced; there is no ceiling.
     """
@@ -91,7 +91,7 @@ def _get_max_concurrent_children() -> int:
         _DEFAULT_MAX_CONCURRENT_CHILDREN,
         f"delegation.max_concurrent_children=%r is not a valid integer; using default {_DEFAULT_MAX_CONCURRENT_CHILDREN}",
     )
-    if result > 10 and _cfg().get("max_concurrent_children") is not None:
+    if result > 10:
         _warn_once(
             "_HIGH_CONCURRENCY_WARNED", "delegation.max_concurrent_children=%d: each child consumes API tokens "
             "independently. High values multiply cost linearly.", result,

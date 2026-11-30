@@ -1617,6 +1617,40 @@ class TestDelegationCapUnificationMigration:
         assert "delegation" not in raw
 
 
+class TestDelegationConcurrencyDefaultMigration:
+    """v40 → v41 raises the prior concurrency default from 10 to 50."""
+
+    def _write(self, tmp_path, body):
+        (tmp_path / "config.yaml").write_text(body, encoding="utf-8")
+
+    def test_old_default_10_migrates_to_50(self, tmp_path):
+        with patch.dict(os.environ, {"ETHOS_HOME": str(tmp_path)}):
+            self._write(
+                tmp_path,
+                "_config_version: 40\ndelegation:\n  max_concurrent_children: 10\n",
+            )
+            migrate_config(interactive=False, quiet=True)
+            raw = yaml.safe_load((tmp_path / "config.yaml").read_text())
+        assert raw["delegation"]["max_concurrent_children"] == 50
+
+    def test_nondefault_concurrency_is_preserved(self, tmp_path):
+        with patch.dict(os.environ, {"ETHOS_HOME": str(tmp_path)}):
+            self._write(
+                tmp_path,
+                "_config_version: 40\ndelegation:\n  max_concurrent_children: 27\n",
+            )
+            migrate_config(interactive=False, quiet=True)
+            raw = yaml.safe_load((tmp_path / "config.yaml").read_text())
+        assert raw["delegation"]["max_concurrent_children"] == 27
+
+    def test_missing_concurrency_is_not_materialized(self, tmp_path):
+        with patch.dict(os.environ, {"ETHOS_HOME": str(tmp_path)}):
+            self._write(tmp_path, "_config_version: 40\nmodel:\n  provider: openrouter\n")
+            migrate_config(interactive=False, quiet=True)
+            raw = yaml.safe_load((tmp_path / "config.yaml").read_text())
+        assert "delegation" not in raw
+
+
 class TestBackgroundNotificationsConciseMigration:
     """v34 → v35: move users on the old implicit default 'all' to 'concise'."""
 

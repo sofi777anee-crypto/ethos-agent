@@ -1718,6 +1718,15 @@ class TestDelegateEventEnum(unittest.TestCase):
 class TestConcurrencyDefaults(unittest.TestCase):
     """Tests for the concurrency default and no hard ceiling."""
 
+    @patch("tools.delegate_tool._load_config", return_value={})
+    def test_default_max_concurrent_children_is_50(self, mock_cfg):
+        self.assertEqual(_get_max_concurrent_children(), 50)
+
+    def test_config_default_matches_runtime_default(self):
+        from ethos_cli.config_defaults import DEFAULT_CONFIG
+
+        self.assertEqual(DEFAULT_CONFIG["delegation"]["max_concurrent_children"], 50)
+
     def test_load_config_prefers_active_persistent_config_over_cli_defaults(self):
         stale_cli = types.ModuleType("cli")
         stale_cli.CLI_CONFIG = {

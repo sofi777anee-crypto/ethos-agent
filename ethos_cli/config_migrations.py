@@ -602,6 +602,17 @@ MIGRATIONS: Tuple[Tuple[int, Callable[[Dict[str, Any], bool], None]], ...] = (
         added="model_catalog.ttl_hours 1 → ttl_minutes 20 (default)",
         message="  ✓ Model catalog now refreshes every 20 minutes (model_catalog.ttl_minutes)",
         extra_guard=lambda raw: "ttl_minutes" not in raw)),
+    # 40 → 41: raise the previous default concurrency from 10 to 50.
+    # Explicit user values other than 10 are preserved. An explicit 10 cannot be
+    # distinguished from the old default, so it is treated as stale and raised.
+    (41, _rewrite_stale_default(
+        section="delegation", key="max_concurrent_children", old=10, new=50,
+        added="delegation.max_concurrent_children=50 (was: 10)",
+        message=(
+            "  ✓ Raised delegation.max_concurrent_children from 10 to 50 — "
+            "parallel delegation now uses the new default. Reduce it in config.yaml "
+            "to lower concurrency and API cost. A previous value of 10 is also "
+            "raised; set it back to 10 if that was intentional."))),
 )
 
 
