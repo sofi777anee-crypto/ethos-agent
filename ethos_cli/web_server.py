@@ -437,6 +437,11 @@ def _agent_run_share_ids(path: str) -> tuple[str, str] | None:
     return None
 
 
+def _session_activity_stream_path(path: str) -> bool:
+    parts = path.split("/")
+    return len(parts) == 6 and parts[1:3] == ["api", "sessions"] and parts[4:6] == ["activity", "stream"]
+
+
 def _has_valid_website_preview_ticket(request: Request, path: str) -> bool:
     project_id = _website_preview_project_id(path)
     ticket = request.query_params.get("ticket", "")
@@ -489,7 +494,10 @@ def _has_valid_query_token(request: Request, path: str) -> bool:
     is_project_preview = (_website_preview_project_id(path) is not None
                           or _agent_preview_project_id(path) is not None
                           or _agent_run_share_ids(path) is not None)
-    if path not in _QUERY_TOKEN_API_PATHS and not is_project_preview:
+    # EventSource cannot send custom headers, so the SSE activity stream takes
+    # the loopback session token in the query (gated mode rides the cookie).
+    is_activity_stream = _session_activity_stream_path(path)
+    if path not in _QUERY_TOKEN_API_PATHS and not is_project_preview and not is_activity_stream:
         return False
     token = request.query_params.get("token", "")
     return bool(token) and hmac.compare_digest(token.encode(), _SESSION_TOKEN.encode())
@@ -1095,6 +1103,7 @@ from ethos_cli.web_routers import (  # noqa: E402
     ethos_video_runtime as _ethos_video_runtime_routes,
     subscriptions as _subscriptions_routes,
     session_shares as _session_shares_routes,
+    session_activity as _session_activity_routes,
 )
 
 app.include_router(_files_routes.router)
@@ -1120,6 +1129,7 @@ app.include_router(_messaging_routes.router)
 app.include_router(_oauth_routes.router)
 app.include_router(_sessions_routes.manage_router)
 app.include_router(_session_shares_routes.router)
+app.include_router(_session_activity_routes.router)
 app.include_router(_status_routes.logs_router)
 app.include_router(_cron_routes.router)
 app.include_router(_mcp_routes.router)

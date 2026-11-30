@@ -4793,6 +4793,26 @@ html[dir="rtl"] {
 .ethos-share-hint { margin: 0.75rem 0 0; color: #5f6878; font-size: 0.8rem; line-height: 1.4; }
 .ethos-share-footer { display: flex; align-items: flex-start; gap: 0.5rem; margin: 1.1rem 0 0; color: #5f6878; font-size: 0.78rem; line-height: 1.4; }
 .ethos-share-footer svg { margin-top: 0.1rem; flex: 0 0 auto; }
+
+.ethos-activity-sheet { max-width: 26rem; padding: 0.5rem 1.25rem 1.25rem; }
+.ethos-activity-top { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.ethos-activity-top h2 { margin: 0; font-size: 1.05rem; font-weight: 650; color: #1f2937; }
+.ethos-activity-status { display: flex; align-items: center; gap: 0.45rem; margin: 0.9rem 0 0.4rem; color: #5f6878; font-size: 0.8rem; }
+.ethos-activity-dot { width: 0.5rem; height: 0.5rem; border-radius: 999px; background: #9aa5b4; }
+.ethos-activity-dot.is-running { background: #2f9e6b; box-shadow: 0 0 0 0.2rem rgba(47, 158, 107, 0.18); }
+.ethos-activity-list { list-style: none; margin: 0.6rem 0 0; padding: 0; border-top: 1px solid #e5e9ee; }
+.ethos-activity-list li,
+.ethos-activity-rate,
+.ethos-activity-created { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.7rem 0; border-bottom: 1px solid #e5e9ee; font-size: 0.875rem; color: #1f2937; }
+.ethos-activity-label { display: inline-flex; align-items: center; gap: 0.55rem; color: #3b4658; }
+.ethos-activity-label svg { color: #5f6878; flex: 0 0 auto; }
+.ethos-activity-value { color: #5f6878; font-variant-numeric: tabular-nums; text-align: end; }
+.ethos-activity-stars { display: flex; gap: 0.15rem; }
+.ethos-activity-stars button { padding: 0.15rem; border-radius: 0.4rem; color: #c3cbd6; background: transparent; }
+.ethos-activity-stars button.is-on { color: #f5b301; }
+.ethos-activity-stars button:hover:not(:disabled) { background: #f4f6f8; }
+.ethos-activity-stars button:disabled { opacity: 0.6; }
+.ethos-activity-created { border-bottom: 0; }
 .ethos-share-status { margin: 1.5rem 0; text-align: center; color: #5f6878; font-size: 0.9rem; }
 .ethos-share-error { margin: 0.75rem 0 0; color: #b42318; font-size: 0.85rem; }
 .ethos-share-notice { margin: 0.75rem 0 0; color: #067647; font-size: 0.85rem; overflow-wrap: anywhere; }

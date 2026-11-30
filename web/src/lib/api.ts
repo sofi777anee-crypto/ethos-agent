@@ -390,6 +390,44 @@ export interface PublicSessionShareResponse {
   messages: PublicSessionShareMessage[];
 }
 
+export interface SessionActivityRating {
+  stars: number;
+  updated_at: number;
+}
+
+export interface SessionActivity {
+  session_id: string;
+  title: string;
+  model: string;
+  created_at: number;
+  running: boolean;
+  time_worked_seconds: number;
+  background: { total: number; running: number; finished: number };
+  pages_viewed: number;
+  commands_run: number;
+  files_created: number;
+  api_calls: number;
+  tool_calls: number;
+  credits_used: number;
+  tokens: { input: number; output: number };
+  rating: SessionActivityRating | null;
+  server_time: number;
+}
+
+/**
+ * Absolute URL for the live activity SSE stream. EventSource cannot send the
+ * session-token header, so loopback mode passes it as ``token`` in the query
+ * (the server accepts that for this path only); gated mode rides the cookie.
+ */
+export function sessionActivityStreamUrl(sessionId: string, profile?: string): string {
+  const params = new URLSearchParams();
+  if (profile) params.set("profile", profile);
+  const token = window.__ETHOS_SESSION_TOKEN__;
+  if (token) params.set("token", token);
+  const query = params.toString();
+  return `${BASE}/api/sessions/${encodeURIComponent(sessionId)}/activity/stream${query ? `?${query}` : ""}`;
+}
+
 export const api = {
   buildWsUrl,
   getStatus: () => fetchJSON<StatusResponse>("/api/status"),
@@ -497,6 +535,19 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ids, profile: profile || undefined }),
     }),
+  getSessionActivity: (id: string, profile = getManagementProfile()) =>
+    fetchJSON<SessionActivity>(
+      appendProfileParam(`/api/sessions/${encodeURIComponent(id)}/activity`, profile),
+    ),
+  rateSession: (id: string, stars: number, profile = getManagementProfile()) =>
+    fetchJSON<{ session_id: string; rating: SessionActivityRating }>(
+      `/api/sessions/${encodeURIComponent(id)}/rating`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stars, profile: profile || undefined }),
+      },
+    ),
   getSessionShare: (id: string, profile = getManagementProfile()) =>
     fetchJSON<SessionShareResponse>(
       appendProfileParam(`/api/sessions/${encodeURIComponent(id)}/share`, profile),

@@ -49,6 +49,7 @@ import { ApkProjectResultCard } from "@/components/ApkProjectResultCard";
 import { AgentModePicker } from "@/components/AgentModePicker";
 import { FlexBetaDialog } from "@/components/FlexBetaDialog";
 import { SessionShareSheet } from "@/components/SessionShareSheet";
+import { TaskActivitySheet } from "@/components/TaskActivitySheet";
 import { ProfileContext } from "@/contexts/profile-context";
 import { agentLifecycleReducer, initialAgentLifecycle, isAgentTaskActive, type AgentConnectionState, type AgentTaskStatus } from "@/lib/agent-lifecycle";
 import { disconnectGitHub, getGitHubConnectionStatus, getGitHubRepositories, startGitHubOAuth, type GitHubRepository } from "@/lib/github-connections";
@@ -748,6 +749,7 @@ export default function BubbleChatPage() {
   const [modePickerOpen, setModePickerOpen] = useState(false);
   const [flexDialogOpen, setFlexDialogOpen] = useState(false);
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
   const [intentRouting, setIntentRouting] = useState(false);
   const intentRoutingRef = useRef(false);
   const updateIntentRouting = (routing: boolean) => {
@@ -2587,9 +2589,9 @@ export default function BubbleChatPage() {
             <div className="ethos-chat-leading">
               <div className="relative">
                 <button type="button" className="ethos-chat-icon-btn" onClick={() => setTopbarActionsOpen((value) => !value)} aria-haspopup="menu" aria-expanded={topbarActionsOpen} aria-label="More actions" title="More actions"><MoreHorizontal className="h-5 w-5" /></button>
-                {topbarActionsOpen && <div className="ethos-topbar-menu" role="menu"><button type="button" role="menuitem" onClick={() => { copyConversation(); setTopbarActionsOpen(false); }}>Copy conversation</button><button type="button" role="menuitem" onClick={() => { setSuggestionsVisible((value) => !value); setTopbarActionsOpen(false); }}>{suggestionsVisible ? "Hide suggestions" : "Show suggestions"}</button></div>}
+                {topbarActionsOpen && <div className="ethos-topbar-menu" role="menu"><button type="button" role="menuitem" onClick={() => { copyConversation(); setTopbarActionsOpen(false); }}>Copy conversation</button><button type="button" role="menuitem" onClick={() => { setSuggestionsVisible((value) => !value); setTopbarActionsOpen(false); }}>{suggestionsVisible ? "Hide suggestions" : "Show suggestions"}</button><button type="button" role="menuitem" onClick={() => { setTopbarActionsOpen(false); window.location.href = "/subscription"; }}>{subscriptionDisplay.title}</button></div>}
               </div>
-              <a className="ethos-chat-icon-btn" href="/subscription" aria-label={subscriptionDisplay.title} title={subscriptionDisplay.title}><ChartNoAxesColumn className="h-5 w-5" /></a>
+              <button type="button" className="ethos-chat-icon-btn" onClick={() => setActivityOpen(true)} disabled={!persistentSessionId} aria-label="Task activity" title="Task activity"><ChartNoAxesColumn className="h-5 w-5" /></button>
               <button type="button" className="ethos-chat-icon-btn" onClick={() => setShareSheetOpen(true)} disabled={!persistentSessionId} aria-label="Share conversation" title="Share conversation"><Share2 className="h-5 w-5" /></button>
             </div>
             <div className="ethos-chat-trailing">
@@ -2671,6 +2673,7 @@ export default function BubbleChatPage() {
 {preview && previewOpen && <PreviewPanel preview={preview} width={previewWidth} onWidthChange={setPreviewWidth} onClose={() => setPreviewOpen(false)} />}
       {detailsOpen && <AgentDetailPanel messages={messages} mode={agentMode} cwd={cwd} statusText={statusText} onClose={() => setDetailsOpen(false)} />}
       {modePickerOpen && <AgentModePicker currentMode={agentMode} flexActive={flexActive} disabled={turnRunning || intentRouting} onClose={() => setModePickerOpen(false)} onSelect={selectAgentMode} onOpenFlex={() => { setModePickerOpen(false); setFlexDialogOpen(true); }} />}
+      {activityOpen && persistentSessionId && <TaskActivitySheet sessionId={persistentSessionId} profile={scopedProfile || undefined} onClose={() => setActivityOpen(false)} />}
       {shareSheetOpen && persistentSessionId && <SessionShareSheet sessionId={persistentSessionId} profile={scopedProfile || undefined} onClose={() => setShareSheetOpen(false)} />}
       {flexDialogOpen && activeGateway && sessionId && <FlexBetaDialog gw={activeGateway} sessionId={sessionId} flexActive={flexActive} onClose={() => setFlexDialogOpen(false)} onApplied={markFlexApplied} onResetFlex={resetFlexRuntime} />}
     </div>
