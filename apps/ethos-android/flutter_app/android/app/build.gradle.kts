@@ -22,6 +22,9 @@ android {
     }
     buildTypes {
         release {
+            // Keep the release APK functional while R8 compatibility is verified.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
