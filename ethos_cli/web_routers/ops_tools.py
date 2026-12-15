@@ -27,7 +27,7 @@ def _run_allowlisted(command: str, context: dict[str, Any], timeout: int = 120) 
         raise ValueError("Command is not allowlisted")
     if command.startswith("npm") and not (root / "package.json").exists():
         raise ValueError("package.json is missing from workspace")
-    result = subprocess.run(allowed[command], cwd=str(root), capture_output=True, text=True, timeout=max(5, min(timeout, 300)), check=False)
+    result = subprocess.run(allowed[command], cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=max(5, min(timeout, 300)), check=False)
     return {"ok": result.returncode == 0, "exit_code": result.returncode, "command": command, "output": (result.stdout + result.stderr)[-20000:]}
 
 
@@ -47,7 +47,7 @@ def _ci_build(p, c): return _run_allowlisted("build", c, int(p.get("timeout", 18
 def _ci_deploy(p, c): return _record_deployment("deploy", p, c)
 def _ci_rollback(p, c): return _record_deployment("rollback", p, c)
 def _ci_environment(p, c):
-    root = _workspace(c); return {"workspace": str(root), "exists": root.exists(), "files": sum(1 for x in root.rglob("*") if x.is_file()), "python": subprocess.run(["python", "--version"], capture_output=True, text=True).stdout.strip()}
+    root = _workspace(c); return {"workspace": str(root), "exists": root.exists(), "files": sum(1 for x in root.rglob("*") if x.is_file()), "python": subprocess.run(["python", "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()}
 def _ci_history(p, c): return {"deployments": _read_deployments(c)}
 def _record_deployment(action, p, c):
     records = _read_deployments(c); record = {"action": action, "version": str(p.get("version") or "latest"), "timestamp": time.time(), "external_provider": False}

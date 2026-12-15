@@ -501,7 +501,7 @@ def _test_project(project: Path, meta: dict[str, Any], *, force: bool = False) -
     try:
         with _sandbox_source(project) as sandbox_dir:
             sandbox_source = Path(sandbox_dir) / "source"
-            completed = subprocess.run(_sandbox_command(command, sandbox_source, env), cwd=sandbox_source, env=env, capture_output=True, text=True, timeout=_TEST_TIMEOUT, check=False, start_new_session=True, preexec_fn=_limit_run_process)
+            completed = subprocess.run(_sandbox_command(command, sandbox_source, env), cwd=sandbox_source, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=_TEST_TIMEOUT, check=False, start_new_session=True, preexec_fn=_limit_run_process)
         secrets = [env[key] for key in env if key.endswith(("_API_KEY", "_TOKEN"))]
         result = {"status": "passed" if completed.returncode == 0 else "failed", "provider": selected["provider"], "model": env["AGENT_MODEL"], "capabilities": manifest["required_capabilities"], "exit_code": completed.returncode, "stdout": _redact(completed.stdout, secrets), "stderr": _redact(completed.stderr, secrets), "checked_at": time.time()}
     except subprocess.TimeoutExpired as exc:
@@ -600,7 +600,7 @@ def _run_project(project: Path, body: AgentRunBody) -> dict[str, Any]:
         attachments = _decode_attachments(body.attachments)
         with _sandbox_source(project, attachments) as sandbox_dir:
             sandbox_source = Path(sandbox_dir) / "source"
-            completed = subprocess.run(_sandbox_command(command, sandbox_source, env), cwd=sandbox_source, env=env, input=body.input, capture_output=True, text=True, timeout=_RUN_TIMEOUT, check=False, start_new_session=True, preexec_fn=_limit_run_process)
+            completed = subprocess.run(_sandbox_command(command, sandbox_source, env), cwd=sandbox_source, env=env, input=body.input, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=_RUN_TIMEOUT, check=False, start_new_session=True, preexec_fn=_limit_run_process)
         result = {"run_id": run_id, "status": "passed" if completed.returncode == 0 else "failed", "provider": selected["provider"], "exit_code": completed.returncode, "duration_ms": round((time.monotonic() - started) * 1000), "stdout": _redact(completed.stdout, secrets), "stderr": _redact(completed.stderr, secrets)}
         _record_run(project, {**result, "input": body.input, "created_at": started_at, "attachment_names": [item.name for item in body.attachments]})
         return result
@@ -618,7 +618,7 @@ def _terminate_run_process(process: subprocess.Popen[str] | None) -> None:
     if process is None or process.poll() is not None:
         return
     try:
-        os.killpg(process.pid, signal.SIGKILL)
+        getattr(os, "killpg")(process.pid, getattr(signal, "SIGKILL", signal.SIGTERM))
     except (OSError, ProcessLookupError):
         try:
             process.kill()
@@ -692,7 +692,7 @@ def _stream_project_run(project: Path, body: AgentRunBody, owner_id: str, attach
     try:
         sandbox = _sandbox_source(project, attachments)
         sandbox_source = Path(sandbox.name) / "source"
-        process = subprocess.Popen(_sandbox_command(command, sandbox_source, env), cwd=sandbox_source, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, start_new_session=True, preexec_fn=_limit_run_process)
+        process = subprocess.Popen(_sandbox_command(command, sandbox_source, env), cwd=sandbox_source, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", bufsize=1, start_new_session=True, preexec_fn=_limit_run_process)
         if process.stdin is not None:
             process.stdin.write(effective_input)
             process.stdin.close()

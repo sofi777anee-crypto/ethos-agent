@@ -2500,7 +2500,7 @@ def get_systemd_linger_status() -> tuple[bool | None, str]:
     # it maps back to that uid.
     try:
         import pwd
-        uid = os.getuid()
+        uid = getattr(os, "getuid", lambda: -1)()
         username = pwd.getpwuid(uid).pw_name
         for candidate in (os.getenv("USER"), os.getenv("LOGNAME")):
             if not candidate:

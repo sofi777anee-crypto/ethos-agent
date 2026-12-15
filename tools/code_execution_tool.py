@@ -757,8 +757,9 @@ def _kill_process_group(proc, escalate: bool = False, process_group_id=None):
             return
         try:
             pgid = int(process_group_id)
-            if pgid > 0 and pgid != os.getpgrp():
-                os.killpg(pgid, sig)
+            killpg = getattr(os, "killpg", None)
+            if killpg is not None and pgid > 0 and pgid != os.getpgrp():
+               killpg(pgid, sig)
         except (ProcessLookupError, PermissionError, OSError, TypeError, ValueError):
             pass
 
