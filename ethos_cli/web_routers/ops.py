@@ -760,7 +760,7 @@ async def get_task_checkpoint(session_id: str):
     path = _task_checkpoint_path(session_id)
     try:
         import json
-        return {"checkpoint": json.loads(path.read_text())} if path.is_file() else {"checkpoint": None}
+        return {"checkpoint": json.loads(path.read_text(encoding="utf-8"))} if path.is_file() else {"checkpoint": None}
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=500, detail="Unable to read task checkpoint") from exc
 
@@ -776,7 +776,7 @@ async def put_task_checkpoint(session_id: str, body: TaskCheckpointRequest):
             path.unlink(missing_ok=True)
         else:
             temp = path.with_suffix(".tmp")
-            temp.write_text(json.dumps(body.checkpoint, ensure_ascii=False, separators=(",", ":")))
+            temp.write_text(json.dumps(body.checkpoint, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
             temp.chmod(0o600)
             temp.replace(path)
         return {"ok": True}

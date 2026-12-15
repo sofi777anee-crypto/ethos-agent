@@ -167,7 +167,7 @@ def _run_persisted_job(project: Path, kind: str, instruction: str, cancel_event:
             _reject_source_symlinks(source)
             package = source / "package.json"
             if package.exists():
-                subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
+                subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
             output = source / "dist" if (source / "dist").is_dir() else source
             _verify_preview_output(output)
             source_manifest = _infer_project_manifest({path: content for path, content in _current_source(project).items() if not path.startswith("dist/")})
@@ -1025,7 +1025,7 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
                 npm_id = f"{build_id}:npm-build"
                 _record_job_timeline(job_ref, {"id": npm_id, "name": "npm build", "description": "بدأ تشغيل أمر بناء المشروع.", "status": "running", "started_at_ms": npm_started})
                 try:
-                    subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
+                    subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
                 except Exception:
                     _record_job_timeline(job_ref, {"id": npm_id, "name": "npm build", "description": "فشل أمر بناء المشروع.", "status": "failed", "started_at_ms": npm_started, "duration_ms": max(0, int(time.time() * 1000) - npm_started)})
                     raise
@@ -1055,7 +1055,7 @@ async def build_project(request: Request, project_id: str, body: dict[str, Any] 
                     _record_project_event(project, "browser_verification_failed", "Browser verification failed; starting automatic repair", phase="browser_verification_failed", details={"attempt": repair_attempt, "error": str(browser_error)})
                     execute_tool("website.repair_preview", {"failure": str(browser_error)}, browser_context, approved=True)
                     if package.exists():
-                        subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
+                        subprocess.run(["npm", "run", "build", "--if-present"], cwd=source, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=_BUILD_TIMEOUT, check=True, env={"PATH": os.environ.get("PATH", ""), "NODE_ENV": "production"})
                     output = source / "dist" if (source / "dist").is_dir() else source
                     _verify_preview_output(output)
                     _record_project_event(project, "browser_repair_applied", "Automatic preview repair completed; retrying verification", phase="repairing", details={"attempt": repair_attempt + 1})

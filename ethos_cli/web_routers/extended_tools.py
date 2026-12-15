@@ -159,7 +159,7 @@ def _git_reset(payload, context): return _git_simple(["reset", "--hard", str(pay
 
 
 def _gh(args: list[str], context: dict[str, Any]) -> dict[str, Any]:
-    result = subprocess.run(["gh", *args], cwd=str(_workspace(context)), capture_output=True, text=True, timeout=30, check=False, env={"PATH": __import__("os").environ.get("PATH", ""), "GH_PROMPT_DISABLED": "1"})
+    result = subprocess.run(["gh", *args], cwd=str(_workspace(context)), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, check=False, env={"PATH": __import__("os").environ.get("PATH", ""), "GH_PROMPT_DISABLED": "1"})
     if result.returncode:
         raise ValueError(result.stderr[-3000:] or "GitHub command failed")
     return {"ok": True, "output": result.stdout[-8000:]}

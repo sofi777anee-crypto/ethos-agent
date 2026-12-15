@@ -372,7 +372,7 @@ def _build_worker(project_id: str, job_id: str) -> None:
             env.setdefault("ANDROID_HOME", str(sdk))
             env.setdefault("ANDROID_SDK_ROOT", str(sdk))
         (project / ".build-home").mkdir(mode=0o700, exist_ok=True)
-        result = subprocess.run(command, cwd=source, env=env, capture_output=True, text=True, timeout=900, check=True)
+        result = subprocess.run(command, cwd=source, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900, check=True)
         apk_candidates = sorted(source.glob("app/build/outputs/apk/debug/*.apk"), key=lambda item: item.stat().st_mtime, reverse=True)
         if not apk_candidates:
             raise RuntimeError("Gradle completed but no debug APK was produced")
@@ -425,7 +425,7 @@ def _release_worker(project_id: str, owner_id: str, version_name: str | None, jo
             env.setdefault("ANDROID_HOME", str(sdk))
             env.setdefault("ANDROID_SDK_ROOT", str(sdk))
         (project / ".release-home").mkdir(mode=0o700, exist_ok=True)
-        subprocess.run(command, cwd=source, env=env, capture_output=True, text=True, timeout=900, check=True)
+        subprocess.run(command, cwd=source, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900, check=True)
         candidates = sorted(source.glob("app/build/outputs/apk/release/*.apk"), key=lambda item: item.stat().st_mtime, reverse=True)
         if not candidates:
             raise RuntimeError("Gradle completed but no release APK was produced")
@@ -433,11 +433,11 @@ def _release_worker(project_id: str, owner_id: str, version_name: str | None, jo
         artifact_dir.mkdir(mode=0o700, exist_ok=True)
         aligned = artifact_dir / "app-release-aligned.apk"
         target = artifact_dir / "app-release.apk"
-        subprocess.run([zipalign, "-f", "4", str(candidates[0]), str(aligned)], capture_output=True, text=True, timeout=120, check=True)
+        subprocess.run([zipalign, "-f", "4", str(candidates[0]), str(aligned)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, check=True)
         signing_env = dict(env, ETHOS_APK_KEYSTORE_PASSWORD=str(material["password"]), ETHOS_APK_KEY_PASSWORD=str(material["password"]))
-        subprocess.run([apksigner, "sign", "--ks", str(material["key"]), "--ks-key-alias", str(material["alias"]), "--ks-pass", "env:ETHOS_APK_KEYSTORE_PASSWORD", "--key-pass", "env:ETHOS_APK_KEY_PASSWORD", "--out", str(target), str(aligned)], cwd=source, env=signing_env, capture_output=True, text=True, timeout=120, check=True)
+        subprocess.run([apksigner, "sign", "--ks", str(material["key"]), "--ks-key-alias", str(material["alias"]), "--ks-pass", "env:ETHOS_APK_KEYSTORE_PASSWORD", "--key-pass", "env:ETHOS_APK_KEY_PASSWORD", "--out", str(target), str(aligned)], cwd=source, env=signing_env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, check=True)
         aligned.unlink(missing_ok=True)
-        subprocess.run([apksigner, "verify", "--verbose", str(target)], capture_output=True, text=True, timeout=120, check=True)
+        subprocess.run([apksigner, "verify", "--verbose", str(target)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, check=True)
         preview = _capture_emulator_preview(project, target)
         _timeline_event(project, {"id": signing_id, "name": "Build and sign Release APK", "description": "اكتمل بناء Release APK والتحقق من توقيعه.", "status": "complete", "started_at_ms": signing_started, "duration_ms": max(0, int(time.time() * 1000) - signing_started)}, "اكتمل توقيع Release APK والتحقق منه")
         meta.update(status="Release ready", phase="release-ready", progress=100, updated_at=time.time(), release_artifact={"name": target.name, "version_name": version_name or "0.1.0", "sha256": _sha256(target), "bytes": target.stat().st_size}, release_preview=preview)
@@ -461,8 +461,8 @@ def _capture_emulator_preview(project: Path, apk: Path) -> dict[str, Any]:
         return {"status": "unavailable", "reason": "adb is not installed on the APK worker"}
     preview = project / "artifacts" / "preview.png"
     try:
-        subprocess.run([adb, "install", "-r", str(apk)], capture_output=True, text=True, timeout=120, check=True)
-        subprocess.run([adb, "shell", "monkey", "-p", "com.ethos.generated", "1"], capture_output=True, text=True, timeout=30, check=True)
+        subprocess.run([adb, "install", "-r", str(apk)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, check=True)
+        subprocess.run([adb, "shell", "monkey", "-p", "com.ethos.generated", "1"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, check=True)
         with preview.open("wb") as stream:
             subprocess.run([adb, "exec-out", "screencap", "-p"], stdout=stream, stderr=subprocess.PIPE, timeout=30, check=True)
         return {"status": "ready", "name": preview.name}

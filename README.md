@@ -1,272 +1,71 @@
-<p align="center">
-  <img src="assets/banner.png" alt="Ethos Agent" width="100%">
-</p>
+# Ethos AI (Ethos Agent)
 
-# Ethos Agent ☤
-<p align="center">
-  <a href="https://ethos-agent.nousresearch.com/">Ethos Agent</a> | <a href="https://ethos-agent.nousresearch.com/">Ethos Desktop</a>
-</p>
-<p align="center">
-  <a href="https://ethos-agent.nousresearch.com/docs/"><img src="https://img.shields.io/badge/Docs-ethos--agent.nousresearch.com-FFD700?style=for-the-badge" alt="Documentation"></a>
-  <a href="https://discord.gg/NousResearch"><img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
-  <a href="https://github.com/NousResearch/ethos-agent/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License: MIT"></a>
-  <a href="https://nousresearch.com"><img src="https://img.shields.io/badge/Built%20by-Nous%20Research-blueviolet?style=for-the-badge" alt="Built by Ethos Technologies"></a>
-  <a href="README.zh-CN.md"><img src="https://img.shields.io/badge/Lang-中文-red?style=for-the-badge" alt="中文"></a>
-  <a href="README.ur-pk.md"><img src="https://img.shields.io/badge/Lang-اردو-green?style=for-the-badge" alt="اردو"></a>
-  <a href="README.es.md"><img src="https://img.shields.io/badge/Lang-Español-orange?style=for-the-badge" alt="Español"></a>
-</p>
+**Ethos AI** is a self-learning, multi-interface AI agent platform built with Python and TypeScript. It combines an interactive CLI/TUI, a web dashboard with live task-activity tracking, a multi-platform messaging gateway, scheduled automation, and sandboxed execution environments.
 
-**The self-improving AI agent built by [Ethos Technologies](https://nousresearch.com).** It's the only agent with a built-in learning loop — it creates skills from experience, improves them during use, nudges itself to persist knowledge, searches its own past conversations, and builds a deepening model of who you are across sessions. Run it on a $5 VPS, a GPU cluster, or serverless infrastructure that costs nearly nothing when idle. It's not tied to your laptop — talk to it from Telegram while it works on a cloud VM.
+## Key Features
 
-Use any model you want — [Nous Portal](https://portal.nousresearch.com), OpenRouter, OpenAI, your own endpoint, and [many others](https://ethos-agent.nousresearch.com/docs/integrations/providers). Switch with `ethos model` — no code changes, no lock-in.
+- **Core Agent Engine (`run_agent.py`, `agent/`):** Modular `AIAgent` architecture with streaming responses, live task-activity tracking, session sharing, and state persistence (`ethos_state*.py` backed by SQLite WAL).
+- **Interactive CLI & TUI (`cli.py`, `ethos_cli/`, `ui-tui/`):** `prompt_toolkit`-based terminal interface with slash commands, autocompletion, keyboard shortcuts, and integrated web API routers (`ethos_cli/web_routers/`).
+- **Web Dashboard (`web/`):** Browser-based workspace featuring a live task-activity sheet, session sharing, task checkpoints, and progress endpoints.
+- **Messaging Gateway (`gateway/`):** Connect Ethos AI to **Telegram, Discord, Slack, WhatsApp, and Signal**, plus automated background scheduling (`cron/`).
+- **7 Execution Environments:** Run tasks across **Local, Docker, SSH, Singularity, Modal, Daytona, and Vercel Sandbox** backends.
+- **Tools, Skills & MCP (`tools/`, `skills/`, `mcp_serve.py`):** Built-in code execution, browser automation (`browser_operator/`), extensible skills, and Model Context Protocol (MCP) server support.
+- **Desktop & Mobile (`apps/`, `apk_worker/`):** Desktop app support (`apps/desktop`) and Android client (`apps/ethos-android`) with a dedicated APK build/signing worker (`apk_worker/`).
+- **Multi-Provider LLM Support (`.env.example`):** Configurable API keys and routing for Gemini, OpenRouter, Fireworks, NovitaAI, Ollama Cloud, z.ai/GLM, Kimi, Arcee AI, MiniMax, and OpenCode Zen.
 
-<table>
-<tr><td><b>A real terminal interface</b></td><td>Full TUI with multiline editing, slash-command autocomplete, conversation history, interrupt-and-redirect, and streaming tool output.</td></tr>
-<tr><td><b>Lives where you do</b></td><td>Telegram, Discord, Slack, WhatsApp, Signal, and CLI — all from a single gateway process. Voice memo transcription, cross-platform conversation continuity.</td></tr>
-<tr><td><b>A closed learning loop</b></td><td>Agent-curated memory with periodic nudges. Autonomous skill creation after complex tasks. Skills self-improve during use. FTS5 session search with LLM summarization for cross-session recall. <a href="https://github.com/plastic-labs/honcho">Honcho</a> dialectic user modeling. Compatible with the <a href="https://agentskills.io">agentskills.io</a> open standard.</td></tr>
-<tr><td><b>Scheduled automations</b></td><td>Built-in cron scheduler with delivery to any platform. Daily reports, nightly backups, weekly audits — all in natural language, running unattended.</td></tr>
-<tr><td><b>Delegates and parallelizes</b></td><td>Spawn isolated subagents for parallel workstreams. Write Python scripts that call tools via RPC, collapsing multi-step pipelines into zero-context-cost turns.</td></tr>
-<tr><td><b>Runs anywhere, not just your laptop</b></td><td>Seven terminal backends — local, Docker, SSH, Singularity, Modal, Daytona, and Vercel Sandbox. Daytona and Modal offer serverless persistence — your agent's environment hibernates when idle and wakes on demand, costing nearly nothing between sessions. Run it on a $5 VPS or a GPU cluster.</td></tr>
-<tr><td><b>Research-ready</b></td><td>Batch trajectory generation, trajectory compression for training the next generation of tool-calling models.</td></tr>
-</table>
+## Requirements
 
----
+- **Python:** `>=3.11,<3.14` (managed via `uv` or `pip`)
+- **Node.js:** `22`, `24`, or `26` (for `web/`, `ui-tui/`, and `apps/*` workspaces)
+- **OS Support:** Linux, macOS, WSL2, Windows, and Android (Termux via `constraints-termux.txt`)
 
-## Quick Install
+## Quick Start
 
-### Linux, macOS, WSL2, Termux
+### 1. Clone and Configure Environment
 
 ```bash
-curl -fsSL https://ethos-agent.nousresearch.com/install.sh | bash
+git clone https://github.com/sofi777anee-crypto/ethos-agent.git
+cd ethos-agent
+cp .env.example .env
 ```
 
-### Windows (native, PowerShell)
+Edit `.env` to add your preferred model provider API keys (for example, Gemini or OpenRouter).
 
-> **Heads up:** Native Windows runs Ethos without WSL — CLI, gateway, TUI, and tools all work natively. If you'd rather use WSL2, the Linux/macOS one-liner above works there too. Found a bug? Please [file issues](https://github.com/NousResearch/ethos-agent/issues).
+### 2. Install Dependencies
 
-Run this in PowerShell:
-
-```powershell
-iex (irm https://ethos-agent.nousresearch.com/install.ps1)
-```
-
-The installer handles everything: uv, Python 3.11, Node.js, ripgrep, ffmpeg, **and a portable Git Bash** (MinGit, unpacked to `%LOCALAPPDATA%\ethos\git` — no admin required, completely isolated from any system Git install). Ethos uses this bundled Git Bash to run shell commands.
-
-If you already have Git installed, the installer detects it and uses that instead. Otherwise a ~45MB MinGit download is all you need — it won't touch or interfere with any system Git.
-
-> **Android / Termux:** The tested manual path is documented in the [Termux guide](https://ethos-agent.nousresearch.com/docs/getting-started/termux). On Termux, Ethos installs a curated `.[termux]` extra because the full `.[all]` extra currently pulls Android-incompatible voice dependencies.
->
-> **Windows:** Native Windows is fully supported — the PowerShell one-liner above installs everything. If you'd rather use WSL2, the Linux command works there too. Native Windows install lives under `%LOCALAPPDATA%\ethos`; WSL2 installs under `~/.ethos` as on Linux.
-
-After installation:
+Using `uv` (recommended):
 
 ```bash
-source ~/.bashrc    # reload shell (or: source ~/.zshrc)
-ethos              # start chatting!
-```
-
-### Troubleshooting
-
-#### Windows Defender or antivirus flags `uv.exe` as malware
-
-If your antivirus (Bitdefender, Windows Defender, etc.) quarantines `uv.exe` from the Ethos `bin` folder (`%LOCALAPPDATA%\ethos\bin\uv.exe`), this is a **false positive**. The file is Astral's `uv` — the Rust Python package manager Ethos bundles to manage its Python environment. ML-based antivirus engines commonly flag unsigned Rust binaries that download and install packages.
-
-**To verify your copy is authentic:**
-
-```powershell
-# Install GitHub CLI if needed
-winget install --id GitHub.cli
-
-# Login to GitHub
-gh auth login
-
-# Run verification
-$uv = "$env:LOCALAPPDATA\ethos\bin\uv.exe"
-$ver = (& $uv --version).Split(' ')[1]
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$zip = "$env:TEMP\uv.zip"
-Invoke-WebRequest "https://github.com/astral-sh/uv/releases/download/$ver/uv-x86_64-pc-windows-msvc.zip" -OutFile $zip -UseBasicParsing
-gh attestation verify $zip --repo astral-sh/uv
-Expand-Archive $zip "$env:TEMP\uv_x" -Force
-(Get-FileHash "$env:TEMP\uv_x\uv.exe").Hash -eq (Get-FileHash $uv).Hash
-```
-
-If attestation says "Verification succeeded" and the last line prints `True`, you're good.
-
-**To whitelist Ethos:**
-- **Windows Defender:** Run PowerShell as Admin → `Add-MpPreference -ExclusionPath "$env:LOCALAPPDATA\ethos\bin"`
-- **Bitdefender:** Add an exception in the Bitdefender console (Protection > Antivirus > Settings > Manage Exceptions)
-- Whitelist the **folder**, not the file hash — Ethos updates `uv` and the hash changes every version
-
-For more context, see the upstream Astral reports: [astral-sh/uv#13553](https://github.com/astral-sh/uv/issues/13553), [astral-sh/uv#15011](https://github.com/astral-sh/uv/issues/15011), [astral-sh/uv#10079](https://github.com/astral-sh/uv/issues/10079).
-
----
-
-## Getting Started
-
-```bash
-ethos              # Interactive CLI — start a conversation
-ethos model        # Choose your LLM provider and model
-ethos tools        # Configure which tools are enabled
-ethos config set   # Set individual config values
-ethos config get   # Print individual config values
-ethos gateway      # Start the messaging gateway (Telegram, Discord, etc.)
-ethos setup        # Run the full setup wizard (configures everything at once)
-ethos claw migrate # Migrate from OpenClaw (if coming from OpenClaw)
-ethos update       # Update to the latest version
-ethos doctor       # Diagnose any issues
-```
-
-📖 **[Full documentation →](https://ethos-agent.nousresearch.com/docs/)**
-
----
-
-## Skip the API-key collection — Nous Portal
-
-Ethos works with whatever provider you want — that's not changing. But if you'd rather not collect five separate API keys for the model, web search, image generation, TTS, and a cloud browser, **[Nous Portal](https://portal.nousresearch.com)** covers all of them under one subscription:
-
-- **300+ models** — pick any of them with `/model <name>`
-- **Tool Gateway** — web search (Firecrawl), image generation (FAL), text-to-speech (OpenAI), cloud browser (Browser Use), all routed through your sub. No extra accounts.
-
-One command from a fresh install:
-
-```bash
-ethos setup --portal
-```
-
-That logs you in via OAuth, sets Nous as your provider, and turns on the Tool Gateway. Check what's wired up any time with `ethos portal info`. Full details on the [Tool Gateway docs page](https://ethos-agent.nousresearch.com/docs/user-guide/features/tool-gateway).
-
-You can still bring your own keys per-tool whenever you want — the gateway is per-backend, not all-or-nothing.
-
----
-
-## CLI vs Messaging Quick Reference
-
-Ethos has two entry points: start the terminal UI with `ethos`, or run the gateway and talk to it from Telegram, Discord, Slack, WhatsApp, Signal, or Email. Once you're in a conversation, many slash commands are shared across both interfaces.
-
-| Action                         | CLI                                           | Messaging platforms                                                              |
-| ------------------------------ | --------------------------------------------- | -------------------------------------------------------------------------------- |
-| Start chatting                 | `ethos`                                      | Run `ethos gateway setup` + `ethos gateway start`, then send the bot a message |
-| Start fresh conversation       | `/new` or `/reset`                            | `/new` or `/reset`                                                               |
-| Change model                   | `/model [provider:model]`                     | `/model [provider:model]`                                                        |
-| Set a personality              | `/personality [name]`                         | `/personality [name]`                                                            |
-| Retry or undo the last turn    | `/retry`, `/undo`                             | `/retry`, `/undo`                                                                |
-| Compress context / check usage | `/compress`, `/usage`, `/insights [--days N]` | `/compress`, `/usage`, `/insights [days]`                                        |
-| Browse skills                  | `/skills` or `/<skill-name>`                  | `/<skill-name>`                                                                  |
-| Interrupt current work         | `Ctrl+C` or send a new message                | `/stop` or send a new message                                                    |
-| Platform-specific status       | `/platforms`                                  | `/status`, `/sethome`                                                            |
-
-For the full command lists, see the [CLI guide](https://ethos-agent.nousresearch.com/docs/user-guide/cli) and the [Messaging Gateway guide](https://ethos-agent.nousresearch.com/docs/user-guide/messaging).
-
----
-
-## Documentation
-
-All documentation lives at **[ethos-agent.nousresearch.com/docs](https://ethos-agent.nousresearch.com/docs/)**:
-
-| Section                                                                                             | What's Covered                                             |
-| --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| [Quickstart](https://ethos-agent.nousresearch.com/docs/getting-started/quickstart)                 | Install → setup → first conversation in 2 minutes          |
-| [CLI Usage](https://ethos-agent.nousresearch.com/docs/user-guide/cli)                              | Commands, keybindings, personalities, sessions             |
-| [Configuration](https://ethos-agent.nousresearch.com/docs/user-guide/configuration)                | Config file, providers, models, all options                |
-| [Messaging Gateway](https://ethos-agent.nousresearch.com/docs/user-guide/messaging)                | Telegram, Discord, Slack, WhatsApp, Signal, Home Assistant |
-| [Security](https://ethos-agent.nousresearch.com/docs/user-guide/security)                          | Command approval, DM pairing, container isolation          |
-| [Tools & Toolsets](https://ethos-agent.nousresearch.com/docs/user-guide/features/tools)            | 40+ tools, toolset system, terminal backends               |
-| [Skills System](https://ethos-agent.nousresearch.com/docs/user-guide/features/skills)              | Procedural memory, Skills Hub, creating skills             |
-| [Memory](https://ethos-agent.nousresearch.com/docs/user-guide/features/memory)                     | Persistent memory, user profiles, best practices           |
-| [MCP Integration](https://ethos-agent.nousresearch.com/docs/user-guide/features/mcp)               | Connect any MCP server for extended capabilities           |
-| [Cron Scheduling](https://ethos-agent.nousresearch.com/docs/user-guide/features/cron)              | Scheduled tasks with platform delivery                     |
-| [Context Files](https://ethos-agent.nousresearch.com/docs/user-guide/features/context-files)       | Project context that shapes every conversation             |
-| [Architecture](https://ethos-agent.nousresearch.com/docs/developer-guide/architecture)             | Project structure, agent loop, key classes                 |
-| [Contributing](https://ethos-agent.nousresearch.com/docs/developer-guide/contributing)             | Development setup, PR process, code style                  |
-| [CLI Reference](https://ethos-agent.nousresearch.com/docs/reference/cli-commands)                  | All commands and flags                                     |
-| [Environment Variables](https://ethos-agent.nousresearch.com/docs/reference/environment-variables) | Complete env var reference                                 |
-
----
-
-## Migrating from OpenClaw
-
-If you're coming from OpenClaw, Ethos can automatically import your settings, memories, skills, and API keys.
-
-**During first-time setup:** The setup wizard (`ethos setup`) automatically detects `~/.openclaw` and offers to migrate before configuration begins.
-
-**Anytime after install:**
-
-```bash
-ethos claw migrate              # Interactive migration (full preset)
-ethos claw migrate --dry-run    # Preview what would be migrated
-ethos claw migrate --preset user-data   # Migrate without secrets
-ethos claw migrate --overwrite  # Overwrite existing conflicts
-```
-
-What gets imported:
-
-- **SOUL.md** — persona file
-- **Memories** — MEMORY.md and USER.md entries
-- **Skills** — user-created skills → `~/.ethos/skills/openclaw-imports/`
-- **Command allowlist** — approval patterns
-- **Messaging settings** — platform configs, allowed users, working directory
-- **API keys** — allowlisted secrets (Telegram, OpenRouter, OpenAI, Anthropic, ElevenLabs)
-- **TTS assets** — workspace audio files
-- **Workspace instructions** — AGENTS.md (with `--workspace-target`)
-
-See `ethos claw migrate --help` for all options, or use the `openclaw-migration` skill for an interactive agent-guided migration with dry-run previews.
-
----
-
-## Contributing
-
-We welcome contributions! See the [Contributing Guide](https://ethos-agent.nousresearch.com/docs/developer-guide/contributing) for development setup, code style, and PR process.
-
-Quick start for contributors — use the standard installer, then work from the
-full git checkout it creates at `$ETHOS_HOME/ethos-agent` (usually
-`~/.ethos/ethos-agent`). This matches the layout used by `ethos update`, the
-managed venv, lazy dependencies, gateway, and docs tooling.
-
-```bash
-curl -fsSL https://ethos-agent.nousresearch.com/install.sh | bash
-cd "${ETHOS_HOME:-$HOME/.ethos}/ethos-agent"
 uv pip install -e ".[all,dev]"
-scripts/run_tests.sh
 ```
 
-Manual clone fallback (for throwaway clones/CI where you intentionally do not
-want the managed install layout):
-
-Create the venv outside the cloned source tree — a venv inside the directory
-the agent operates from can be wiped by a relative-path command the agent runs
-against its own checkout, destroying the running runtime mid-session.
+For Node.js workspaces (`web`, `ui-tui`, `apps/*`):
 
 ```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
-uv venv ~/.ethos/venvs/ethos-dev --python 3.11
-source ~/.ethos/venvs/ethos-dev/bin/activate
-uv pip install -e "[all,dev]"
-scripts/run_tests.sh
+npm install
 ```
 
----
+### 3. Run Ethos AI
 
-## Real Browser via CDP
+- **Interactive CLI:**
+  ```bash
+  python3 cli.py
+  ```
+- **Docker Compose (`gateway`, `dashboard`, `apk-worker`):**
+  ```bash
+  docker compose up --build
+  ```
 
-To attach Ethos to an already-running Chromium-family browser and its existing tabs and sessions, see the [real browser via CDP guide](docs/real-browser-cdp.md).
+## Project Structure
 
-For explicit browser authorization, a dedicated task tab, and manual user takeover, see the [Ethos Browser Operator guide](browser_operator/README.md).
-
----
-
-## Community
-
-- 💬 [Discord](https://discord.gg/NousResearch)
-- 📚 [Skills Hub](https://agentskills.io)
-- 🐛 [Issues](https://github.com/NousResearch/ethos-agent/issues)
-- 🔌 [computer-use-linux](https://github.com/avifenesh/computer-use-linux) — Linux desktop-control MCP server for Ethos and other MCP hosts, with AT-SPI accessibility trees, Wayland/X11 input, screenshots, and compositor window targeting.
-- 🔌 [EthosClaw](https://github.com/AaronWong1999/ethosclaw) — Community WeChat bridge: Run Ethos Agent and OpenClaw on the same WeChat account.
-
----
+- `agent/` — Core agent mixins, verification, monitoring, and transports
+- `ethos_cli/` — CLI subcommands, local runtime, observability, and FastAPI web routers
+- `web/` & `ui-tui/` — Web dashboard and terminal UI workspaces
+- `gateway/` & `cron/` — Messaging platform integrations and scheduled jobs
+- `tools/`, `skills/`, `plugins/` — Agent tools, reusable skills, and platform plugins
+- `apps/` & `apk_worker/` — Desktop, Android client, and APK build worker
+- `docs/` — Additional technical documentation
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
-
-Built by [Ethos Technologies](https://nousresearch.com).
+This project is licensed under the **MIT License**. See `LICENSE` for details.

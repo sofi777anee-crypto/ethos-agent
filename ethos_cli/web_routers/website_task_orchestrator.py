@@ -170,14 +170,14 @@ def _terminate_process(process: subprocess.Popen[str]) -> None:
     """Terminate the worker and its children without touching unrelated apps."""
     try:
         if os.name == "posix":
-            os.killpg(process.pid, signal.SIGTERM)
+            getattr(os, "killpg")(process.pid, signal.SIGTERM)
         else:
             process.terminate()
         process.wait(timeout=5)
     except (ProcessLookupError, subprocess.TimeoutExpired):
         if process.poll() is None:
             if os.name == "posix":
-                os.killpg(process.pid, signal.SIGKILL)
+                getattr(os, "killpg")(process.pid, getattr(signal, "SIGKILL", signal.SIGTERM))
             else:
                 process.kill()
             process.wait(timeout=5)
@@ -244,7 +244,7 @@ def _run_cancellable_process(
         env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         start_new_session=os.name == "posix",
     )
     deadline = time.monotonic() + timeout
@@ -347,7 +347,7 @@ def run_opencode(
             command.extend(["--env", f"{key}={value}"])
         command.extend([image, "opencode", "run", "--model", _opencode_model(), "--format", "json", "--auto", prompt])
         try:
-            result = _run_cancellable_process(command, cwd=source, env=_worker_env(project), timeout=timeout, cancel_event=cancel_event, event_callback=on_event) if runner is subprocess.run else runner(command, cwd=source, env=_worker_env(project), capture_output=True, text=True, timeout=timeout, check=True)
+            result = _run_cancellable_process(command, cwd=source, env=_worker_env(project), timeout=timeout, cancel_event=cancel_event, event_callback=on_event) if runner is subprocess.run else runner(command, cwd=source, env=_worker_env(project), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, check=True)
             if runner is not subprocess.run:
                 _emit_opencode_tool_events(result.stdout or "", on_event)
         except FileNotFoundError:
@@ -378,7 +378,7 @@ def run_opencode(
     proxy_port = proxy[1] if proxy else None
     try:
         command = [resolved, "run", "--model", f"ethos-proxy/{_opencode_model().split('/', 1)[-1]}" if proxy_port else _opencode_model(), "--format", "json", "--auto", prompt]
-        result = _run_cancellable_process(command, cwd=source, env=_worker_env(project, proxy_port=proxy_port), timeout=timeout, cancel_event=cancel_event, event_callback=on_event) if runner is subprocess.run else runner(command, cwd=source, env=_worker_env(project, proxy_port=proxy_port), capture_output=True, text=True, timeout=timeout, check=True)
+        result = _run_cancellable_process(command, cwd=source, env=_worker_env(project, proxy_port=proxy_port), timeout=timeout, cancel_event=cancel_event, event_callback=on_event) if runner is subprocess.run else runner(command, cwd=source, env=_worker_env(project, proxy_port=proxy_port), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, check=True)
         if runner is not subprocess.run:
             _emit_opencode_tool_events(result.stdout or "", on_event)
     except subprocess.TimeoutExpired:
