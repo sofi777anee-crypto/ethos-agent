@@ -65,7 +65,3 @@ npm install
 - `tools/`, `skills/`, `plugins/` — Agent tools, reusable skills, and platform plugins
 - `apps/` & `apk_worker/` — Desktop, Android client, and APK build worker
 - `docs/` — Additional technical documentation
-
-## License
-
-This project is licensed under the **MIT License**. See `LICENSE` for details.
