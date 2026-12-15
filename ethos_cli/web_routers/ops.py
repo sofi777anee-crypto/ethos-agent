@@ -798,7 +798,7 @@ async def get_task_progress(session_id: str):
     path = _task_progress_path(session_id)
     try:
         import json
-        events = json.loads(path.read_text()) if path.is_file() else []
+        events = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
         return {"events": events if isinstance(events, list) else []}
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=500, detail="Unable to read task progress") from exc
@@ -813,7 +813,7 @@ async def put_task_progress(session_id: str, body: TaskProgressRequest):
         import json
         events = body.events[-200:]
         temp = path.with_suffix(".tmp")
-        temp.write_text(json.dumps(events, ensure_ascii=False, separators=(",", ":")))
+        temp.write_text(json.dumps(events, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         temp.chmod(0o600)
         temp.replace(path)
         return {"ok": True, "count": len(events)}
