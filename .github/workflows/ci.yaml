@@ -217,6 +217,9 @@ jobs:
 
   osv-scanner:
     name: OSV scan
+    # Keep the security scan active for every event; all-checks-pass below
+    # explicitly waits for this job.
+    if: always()
     uses: ./.github/workflows/osv-scanner.yml
 
   # ─────────────────────────────────────────────────────────────────────
