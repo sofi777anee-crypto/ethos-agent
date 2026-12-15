@@ -63,6 +63,9 @@ services:
     command: ["gateway", "run"]
 
   dashboard:
+    build:
+      context: .
+      network: host
     image: ethos-agent
     container_name: ethos-dashboard
     restart: unless-stopped

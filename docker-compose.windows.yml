@@ -11,7 +11,9 @@
 #
 services:
   gateway:
-    image: nousresearch/ethos-agent:latest
+    build:
+      context: .
+    image: ethos-agent
     container_name: ethos
     restart: unless-stopped
     volumes:
@@ -19,14 +21,19 @@ services:
     environment:
       - ETHOS_UID=10000
       - ETHOS_GID=10000
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8645}:8645"
     command: ["gateway", "run"]
 
   dashboard:
-    image: nousresearch/ethos-agent:latest
+    build:
+      context: .
+    image: ethos-agent
     container_name: ethos-dashboard
     restart: unless-stopped
     depends_on:
       - gateway
+      - apk-worker
     volumes:
       - ${USERPROFILE}/.ethos:/opt/data
     environment:
@@ -36,3 +43,34 @@ services:
     ports:
       - "127.0.0.1:9119:9119"
     command: ["dashboard", "--host", "0.0.0.0", "--port", "9119", "--no-open", "--insecure"]
+
+  apk-worker:
+    build:
+      context: .
+      dockerfile: docker/apk-worker.Dockerfile
+    image: ethos-apk-worker
+    container_name: ethos-apk-worker
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${APK_WORKER_PORT:-8090}:8080"
+    environment:
+      APK_WORKER_TOKEN: ${APK_WORKER_TOKEN:-}
+      APK_ARTIFACT_SIGNING_SECRET: ${APK_ARTIFACT_SIGNING_SECRET:-}
+      APK_ARTIFACT_PUBLIC_BASE_URL: ${APK_ARTIFACT_PUBLIC_BASE_URL:-http://127.0.0.1:${APK_WORKER_PORT:-8090}}
+      APK_WORKSPACE_ROOT: /workspace-root
+      APK_WORKER_DB: /var/lib/ethos-apk-worker/jobs.sqlite3
+      APK_ARTIFACT_ROOT: /var/lib/ethos-apk-worker/artifacts
+      APK_SIGNING_KEY_DIR: /run/secrets/apk-keystores
+    volumes:
+      - ${USERPROFILE}/.ethos/apk-projects:/workspace-root
+      - apk-worker-data:/var/lib/ethos-apk-worker
+      - ${APK_SIGNING_KEY_DIR:-${USERPROFILE}/.ethos/apk-keystores}:/run/secrets/apk-keystores:ro
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  apk-worker-data:
