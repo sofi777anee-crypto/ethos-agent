@@ -84,6 +84,43 @@ def test_semantic_router_receives_recent_turns_as_inert_context(monkeypatch):
     assert "if the recent exchange is Arabic, keep the clarification in" in system_prompt["content"]
 
 
+def test_task_router_uses_compatible_client_and_bounded_request_timeout(monkeypatch):
+    from agent import auxiliary_client
+
+    payload = {
+        "route": "chat", "confidence": 0.9, "goal": "answer", "capabilities": [],
+        "pipeline": "auto", "execution_mode": "plan_only", "intent_kind": "information",
+        "clarification_question": "",
+    }
+    client = FakeClient(json.dumps(payload))
+    monkeypatch.setattr(agent_projects, "load_config", lambda: {
+        "model": {"provider": "custom:jarvisai.to", "default": "router-model"},
+    })
+    calls = {}
+
+    def resolve(provider, **kwargs):
+        calls.update(provider=provider, **kwargs)
+        return client, "router-model"
+
+    monkeypatch.setattr(auxiliary_client, "_get_auxiliary_task_config", lambda _task: {
+        "provider": "custom:router", "model": "fast-router", "base_url": "https://router.test/v1",
+        "api_key": "router-key", "api_mode": "codex_responses",
+    })
+    monkeypatch.setattr(auxiliary_client, "resolve_provider_client", resolve)
+    monkeypatch.setattr(auxiliary_client, "_get_task_timeout", lambda _task, default=30: 7.0)
+
+    routed_client, model = agent_projects._task_router_client()
+    assert routed_client is client
+    assert model == "router-model"
+    assert calls == {
+        "provider": "custom:router", "model": "fast-router",
+        "explicit_base_url": "https://router.test/v1", "explicit_api_key": "router-key",
+        "api_mode": "codex_responses", "task": "task_router",
+    }
+    agent_projects._classify_task_intent("اشرح لي هذا")
+    assert client.chat.completions.request["timeout"] == 7.0
+
+
 def test_task_intent_context_rejects_untrusted_roles_and_oversized_lists():
     with pytest.raises(ValidationError):
         agent_projects.TaskIntentBody(

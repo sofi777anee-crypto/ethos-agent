@@ -704,7 +704,12 @@ DEFAULT_CONFIG = {
         # honored with a concrete provider/model AND ``reasoning_effort: none``; 0 = uncapped.
         "compression": _aux(120, max_output_tokens=0),
         "skills_hub": _aux(30),
-        "approval": _aux(30),   # classifier — a fast/cheap model is recommended
+        # Dashboard semantic intent classification runs before task dispatch; users with a slow
+        # primary model can pin a fast model here to keep the input path responsive.
+        "task_router": _aux(12),
+        # A failed/slow risk check escalates to the human approval path. Keep this blocking
+        # classifier bounded and skip same-provider retries before trying configured fallbacks.
+        "approval": _aux(15, transient_retries=0),
         # /review reviewer: a full subagent on the async delegation rail, credentials resolved like
         # delegation.provider pins. "auto" + "" = main agent's model. api_mode forces transport:
         # chat_completions | anthropic_messages | codex_responses.

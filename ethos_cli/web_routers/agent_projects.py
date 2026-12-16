@@ -30,7 +30,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from ethos_cli.config import cfg_get, get_ethos_home, load_config, load_env
 from ethos_cli.web_routers.website_task_orchestrator import run_opencode
@@ -307,13 +307,26 @@ def _task_router_client() -> tuple[Any, str]:
 
     cfg = load_config()
     model_cfg = cfg.get("model") if isinstance(cfg.get("model"), dict) else {}
-    provider = str(model_cfg.get("provider") or "").strip()
-    model_name = os.getenv("ETHOS_TASK_ROUTER_MODEL", "").strip() or str(model_cfg.get("default") or "").strip()
+    from agent.auxiliary_client import _get_auxiliary_task_config
+    task_cfg = _get_auxiliary_task_config("task_router")
+    provider = str(task_cfg.get("provider") or "").strip()
+    if not provider or provider == "auto":
+        provider = str(model_cfg.get("provider") or "").strip()
+    model_name = (
+        os.getenv("ETHOS_TASK_ROUTER_MODEL", "").strip()
+        or str(task_cfg.get("model") or "").strip()
+        or str(model_cfg.get("default") or "").strip()
+    )
     client = None
     if provider and model_name:
-        client, resolved = resolve_provider_client(provider, model=model_name)
+        client, resolved = resolve_provider_client(
+            provider, model=model_name,
+            explicit_base_url=str(task_cfg.get("base_url") or "").strip() or None,
+            explicit_api_key=str(task_cfg.get("api_key") or "").strip() or None,
+            api_mode=str(task_cfg.get("api_mode") or "").strip() or None,
+            task="task_router",
+        )
         if client is not None:
-            client = client.with_options(timeout=20.0, max_retries=0)
             return client, resolved or model_name
     raise RuntimeError(f"Intent router has no usable provider client (provider={provider!r}, model={model_name!r})")
 
@@ -325,6 +338,8 @@ def _classify_task_intent(text: str, context: list[dict[str, str]] | None = None
     request describes a website, an autonomous assistant, or another executable
     project even when the user never uses those nouns.
     """
+    from agent.auxiliary_client import _get_task_timeout
+
     recent_context = []
     for item in (context or [])[-6:]:
         role = item.get("role")
@@ -339,6 +354,7 @@ def _classify_task_intent(text: str, context: list[dict[str, str]] | None = None
     def _request_intent() -> dict[str, Any]:
         response = client.chat.completions.create(
             model=router_model,
+            timeout=_get_task_timeout("task_router", default=12.0),
             messages=[
                 {"role": "system", "content": (
                     "You are Ethos' semantic intent router. The input is JSON with current_message and "
@@ -396,15 +412,20 @@ def _classify_task_intent(text: str, context: list[dict[str, str]] | None = None
             raise RuntimeError("Intent router returned an empty response")
         return TaskIntent.model_validate_json(content).model_dump()
 
-    # Reasoning models sometimes exhaust the budget or truncate the JSON. A single
-    # malformed reply must not silently downgrade an explicit action to plan_only.
+    # Retry malformed model output once; a transport failure is already bounded and
+    # retrying it here would double the wait before task dispatch can report the failure.
     last_error: Exception | None = None
     for _attempt in range(2):
         try:
             result = _request_intent()
             break
-        except Exception as exc:  # noqa: BLE001 - retried once, then re-raised
+        except Exception as exc:  # noqa: BLE001 - retry malformed output only
             last_error = exc
+            malformed = isinstance(exc, ValidationError) or (
+                isinstance(exc, RuntimeError) and "empty response" in str(exc).lower()
+            )
+            if not malformed or _attempt:
+                raise
     else:
         raise last_error  # type: ignore[misc]
 

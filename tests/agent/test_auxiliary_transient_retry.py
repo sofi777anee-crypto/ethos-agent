@@ -34,6 +34,18 @@ def test_transient_retry_count_default(monkeypatch):
         assert ac._transient_retry_count() == ac._DEFAULT_TRANSIENT_RETRIES
 
 
+def test_task_transient_retry_override_precedes_global_value():
+    from agent import auxiliary_client as ac
+
+    def cfg_get(_config, *path):
+        return {("auxiliary", "transient_retries"): 2,
+                ("auxiliary", "approval", "transient_retries"): 0}.get(path)
+
+    with patch("ethos_cli.config.load_config", return_value={}), patch("ethos_cli.config.cfg_get", side_effect=cfg_get):
+        assert ac._transient_retry_count("approval") == 0
+        assert ac._transient_retry_count("title_generation") == 2
+
+
 
 
 def test_model_participates_in_client_cache_key():

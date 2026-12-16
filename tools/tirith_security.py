@@ -181,16 +181,16 @@ def _ethos_bin_dir() -> str:
     return d
 
 
-# Rust target triple components. Android (Termux) is ABI-compatible with Linux. Windows is
-# absent on purpose (no tirith build): None = "never available here", pattern guards still run.
-_TARGET_PLATFORMS = {"Darwin": "apple-darwin", "Linux": "unknown-linux-gnu", "Android": "unknown-linux-gnu"}
+# Rust target triple components. Android's bionic libc cannot load the Linux GNU release binary;
+# leave it unsupported until Tirith publishes an Android target. Pattern guards still run there.
+_TARGET_PLATFORMS = {"Darwin": "apple-darwin", "Linux": "unknown-linux-gnu"}
 _TARGET_ARCHES = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}
 
 
-def _detect_target() -> str | None:
-    """Rust target triple for this platform, or None if tirith has no build for it."""
-    plat = _TARGET_PLATFORMS.get(platform.system())
-    arch = _TARGET_ARCHES.get(platform.machine().lower())
+def _detect_target(system: str | None = None, machine: str | None = None) -> str | None:
+    """Rust target triple for a platform/architecture pair, or None when no build exists."""
+    plat = _TARGET_PLATFORMS.get(system if system is not None else platform.system())
+    arch = _TARGET_ARCHES.get((machine if machine is not None else platform.machine()).lower())
     return f"{arch}-{plat}" if plat and arch else None
 
 

@@ -3059,12 +3059,17 @@ _DEFAULT_TRANSIENT_RETRIES = 2
 _TRANSIENT_RETRY_BACKOFF_BASE = 1.0  # Backoff base (seconds); overridable so tests can zero it out.
 
 
-def _transient_retry_count() -> int:
-    """Same-provider retries for a transient blip: ``auxiliary.transient_retries``
-    (default 2), clamped to [0, 6]; config-read failures fall back to default."""
+def _transient_retry_count(task: Optional[str] = None) -> int:
+    """Same-provider retries for a transient blip, with an optional task override.
+
+    ``auxiliary.<task>.transient_retries`` takes precedence over the global
+    ``auxiliary.transient_retries``; values are clamped to [0, 6]."""
     try:
         from ethos_cli.config import cfg_get, load_config
-        val = cfg_get(load_config(), "auxiliary", "transient_retries")
+        config = load_config()
+        val = cfg_get(config, "auxiliary", task, "transient_retries") if task else None
+        if val is None:
+            val = cfg_get(config, "auxiliary", "transient_retries")
         return _DEFAULT_TRANSIENT_RETRIES if val is None else max(0, min(int(val), 6))
     except Exception:
         return _DEFAULT_TRANSIENT_RETRIES
@@ -7146,7 +7151,7 @@ def _call_llm_impl(
         except Exception as transient_err:
             if not _should_retry_same_provider(task, transient_err, ""):
                 raise
-            _max_transient_retries = _transient_retry_count()
+            _max_transient_retries = _transient_retry_count(task)
             _last_transient = transient_err
             for _attempt in range(1, _max_transient_retries + 1):
                 _backoff = min(_TRANSIENT_RETRY_BACKOFF_BASE * (2.0 ** (_attempt - 1)), 8.0)

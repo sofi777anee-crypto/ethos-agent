@@ -15,7 +15,7 @@ from tools.tirith_security import check_command_security, ensure_installed
 
 
 @pytest.fixture(autouse=True)
-def _reset_resolved_path():
+def _reset_resolved_path(monkeypatch):
     """Pre-set cached path to skip auto-install in scan tests.
     Tests that specifically test ensure_installed / resolve behavior
     reset this to None themselves.
@@ -25,6 +25,9 @@ def _reset_resolved_path():
     _tirith_mod._install_failure_reason = ""
     _tirith_mod._crash_count = 0
     _tirith_mod._circuit_open = False
+    # These tests exercise the scanner's subprocess and error policy independently of whether
+    # the host ships a Tirith binary; platform support itself is covered with explicit data below.
+    monkeypatch.setattr(_tirith_mod, "is_platform_supported", lambda: True)
     yield
     _tirith_mod._resolved_path = None
     _tirith_mod._install_thread = None
@@ -247,19 +250,14 @@ class TestUnsupportedPlatform:
 
     @pytest.mark.parametrize("system, machine, expected", [
         ("Linux", "x86_64", True),
+        ("Android", "aarch64", False),
         ("Windows", "AMD64", False),
         ("Linux", "riscv64", False),
     ])
     def test_is_platform_supported(self, system, machine, expected):
-        # The patched (system, machine) pairs are table inputs, not a host
-        # fake: is_platform_supported() is a pure string mapping that touches
-        # no OS facility beneath the check, so there is nothing for a real
-        # host to falsify. Two of the rows (Windows/AMD64, Linux/riscv64)
-        # could never execute honestly anyway — the second has no CI runner
-        # on any lane.
-        with patch("tools.tirith_security.platform.system", return_value=system), \
-             patch("tools.tirith_security.platform.machine", return_value=machine):
-            assert _tirith_mod.is_platform_supported() is expected
+        # Platform and architecture are explicit data, so this stays host-independent without
+        # making the interpreter pretend it runs on a different operating system.
+        assert (_tirith_mod._detect_target(system, machine) is not None) is expected
 
 
     @patch("tools.tirith_security._load_security_config")
@@ -704,7 +702,8 @@ class TestMkdtempOSErrorNoSpace:
         from tools.tirith_security import _install_tirith
 
         with patch("tools.tirith_security.tempfile.mkdtemp",
-                   side_effect=OSError(28, "No space left on device")):
+                   side_effect=OSError(28, "No space left on device")), \
+             patch("tools.tirith_security._detect_target", return_value="aarch64-unknown-linux-gnu"):
             result, reason = _install_tirith(log_failures=False)
             assert result is None
             assert reason == "no_space"
