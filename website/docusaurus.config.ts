@@ -7,10 +7,10 @@ const config: Config = {
   tagline: 'The self-improving AI agent',
   favicon: 'img/favicon.ico',
 
-  url: 'https://ethos-agent.nousresearch.com',
+  url: 'https://sofi777anee-crypto.github.io/ethos-agent',
   baseUrl: '/docs/',
 
-  organizationName: 'NousResearch',
+  organizationName: 'sofi777anee-crypto',
   projectName: 'ethos-agent',
 
   onBrokenLinks: 'warn',
@@ -80,7 +80,7 @@ const config: Config = {
         docs: {
           routeBasePath: '/',  // Docs at the root of /docs/
           sidebarPath: './sidebars.ts',
-          editUrl: 'https://github.com/NousResearch/ethos-agent/edit/main/website/',
+          editUrl: 'https://github.com/sofi777anee-crypto/ethos-agent/edit/main/website/',
         },
         blog: false,
         theme: {
@@ -135,27 +135,17 @@ const config: Config = {
           position: 'left',
         },
         {
-          href: 'https://ethos-agent.nousresearch.com/',
-          label: 'Download',
-          position: 'left',
-        },
-        {
           type: 'localeDropdown',
           position: 'right',
         },
         {
-          href: 'https://ethos-agent.nousresearch.com',
+          href: 'https://sofi777anee-crypto.github.io/ethos-agent/docs/',
           label: 'Home',
           position: 'right',
         },
         {
-          href: 'https://github.com/NousResearch/ethos-agent',
+          href: 'https://github.com/sofi777anee-crypto/ethos-agent',
           label: 'GitHub',
-          position: 'right',
-        },
-        {
-          href: 'https://discord.gg/NousResearch',
-          label: 'Discord',
           position: 'right',
         },
       ],
@@ -175,21 +165,19 @@ const config: Config = {
         {
           title: 'Community',
           items: [
-            { label: 'Discord', href: 'https://discord.gg/NousResearch' },
-            { label: 'GitHub Issues', href: 'https://github.com/NousResearch/ethos-agent/issues' },
+            { label: 'GitHub Issues', href: 'https://github.com/sofi777anee-crypto/ethos-agent/issues' },
             { label: 'Skills Hub', href: 'https://agentskills.io' },
           ],
         },
         {
           title: 'More',
           items: [
-            { label: 'Desktop Download', href: 'https://ethos-agent.nousresearch.com/' },
-            { label: 'GitHub', href: 'https://github.com/NousResearch/ethos-agent' },
-            { label: 'Ethos Technologies', href: 'https://nousresearch.com' },
+            { label: 'GitHub', href: 'https://github.com/sofi777anee-crypto/ethos-agent' },
+            { label: 'Ethos AI', href: 'https://github.com/sofi777anee-crypto/ethos-agent' },
           ],
         },
       ],
-      copyright: `Built by <a href="https://nousresearch.com">Ethos Technologies</a> · MIT License · ${new Date().getFullYear()}`,
+      copyright: `Built by <a href="https://github.com/sofi777anee-crypto/ethos-agent">Ethos AI</a> · ${new Date().getFullYear()}`,
     },
     prism: {
       theme: prismThemes.github,

@@ -120,7 +120,7 @@ dependencies = [
   # Browser CDP supervisor + browser_dialog import this directly. Keep core
   # so browser tool discovery doesn't fail on lean installs.
   "websockets==15.0.1",
-  # .gitignore-aware file matching for desktop build stamp.
+  # .gitignore-aware file matching for build stamps.
   "pathspec==1.1.1",
   "fastapi==0.133.1",
   # CIDR-aware forwarded_allow_ips requires uvicorn >=0.31.0.
@@ -132,7 +132,7 @@ dependencies = [
   "python-multipart==0.0.32",
   "ptyprocess==0.7.0; sys_platform != 'win32'",
   "pywinpty>=2.0.0,<3; sys_platform == 'win32'",
-  # Desktop SSH's Windows remote runtime (ethos_cli/windows_ssh_runtime.py)
+  # Windows SSH remote runtime (ethos_cli/windows_ssh_runtime.py)
   # imports win32security/win32file/etc. directly — declare pywin32 rather than
   # relying on the concurrent-log-handler → portalocker transitive chain.
   "pywin32>=306,<312; sys_platform == 'win32'",
@@ -214,7 +214,7 @@ voice = [
 # "Hey Ethos" wake word — on-device hotword detection. All engines are
 # optional; openWakeWord (ONNX) is the free default, sherpa-onnx adds
 # open-vocabulary phrases (any typed phrase, zero training), Porcupine is
-# the premium alternative. Desktop installs ([--include-desktop]) eager-install
+# the premium alternative. Installations that opt into wake and voice eager-install
 # [wake]+[voice] so the ear works instantly; CLI-only installs lazy-install on
 # first /wake; mirrored in tools/lazy_deps.py.
 wake = [
@@ -272,7 +272,7 @@ nemo-relay = []
 homeassistant = ["aiohttp==3.14.3"]
 sms = ["aiohttp==3.14.3"]
 teams = ["microsoft-teams-apps==2.0.13.4", "aiohttp==3.14.3"]  # aiohttp 3.14.3: prior CVEs + GHSA-cq5v-8q36-5273/GHSA-mfx4-hv73-q22v/GHSA-mq44-7p77-q5h7
-# Computer use — macOS background desktop control via cua-driver (MCP stdio).
+# Computer use — macOS background computer control via cua-driver (MCP stdio).
 # The cua-driver binary itself is installed via `ethos tools` post-setup
 # (curl install script); this extra just pins the MCP client used to talk
 # to it, which is already provided by the `mcp` extra.

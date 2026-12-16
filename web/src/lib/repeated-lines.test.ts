@@ -55,7 +55,7 @@ describe("visibleCheckpoints", () => {
       { afterTools: 1, text: "تم إنشاء الملف وتأكدت من محتواه، والنتيجة مطابقة." },
       { afterTools: 1, text: "النتيجة النهائية للمهمة." },
     ];
-    const kept = visibleCheckpoints(checkpoints, tools, "النتيجة النهائية للمهمة.", "ar");
+    const kept = visibleCheckpoints(checkpoints, tools, "النتيجة النهائية للمهمة.");
     expect(kept).toEqual([{ afterTools: 1, text: "تم إنشاء الملف وتأكدت من محتواه، والنتيجة مطابقة." }]);
   });
 
@@ -68,7 +68,6 @@ describe("visibleCheckpoints", () => {
       [{ afterTools: 0, text: "سأنشئ الملف الثاني الآن." }, { afterTools: 1, text: "تم إنشاء الملف الأول بمحتواه المطلوب." }],
       [{ id: "1", name: "write_file", description: "", startedAt: 0, status: "complete" as const }],
       "اكتملت المهمة.",
-      "ar",
     );
     expect(kept).toEqual([{ afterTools: 1, text: "تم إنشاء الملف الأول بمحتواه المطلوب." }]);
   });

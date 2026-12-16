@@ -35,7 +35,6 @@ export function visibleCheckpoints(
   checkpoints: Array<{ afterTools: number; text: string }>,
   tools: ToolActivity[],
   finalText: string,
-  language: StepLanguage,
 ): Array<{ afterTools: number; text: string }> {
   const labels = tools
     .flatMap((tool) => [localizedToolStep(tool), tool.description, tool.preview])
@@ -69,7 +68,7 @@ export function BubbleMessage({ message, onCopy, onRetry, statusText, renderAssi
   const liveStep = rawLiveStep && !displayContent.includes(rawLiveStep) ? rawLiveStep : "";
   const hasSteps = isAgent && (message.tools?.length ?? 0) > 0;
   const tools = message.tools ?? [];
-  const checkpoints = isAgent ? visibleCheckpoints(message.checkpoints ?? [], tools, displayContent, toolLanguage) : [];
+  const checkpoints = isAgent ? visibleCheckpoints(message.checkpoints ?? [], tools, displayContent) : [];
   // Step groups are split at each summary so the summary sits between the phases it describes.
   const stepGroups: ReactNode[] = [];
   let cursor = 0;
