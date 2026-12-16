@@ -289,7 +289,7 @@ class AIAgent(
         if self._session_db is not None:
             return self._session_db
         try:
-            from ethos_state_registry import acquire
+            from persistence.ethos_state_registry import acquire
 
             self._session_db = acquire()
             self._owns_session_db = True  # we opened it, so close() must release it
@@ -1004,7 +1004,7 @@ class AIAgent(
             self._owns_session_db = False
             # Shared instances no-op on close(); release the refcount so the registry closes on the last caller.
             # See #90837.
-            from ethos_state_registry import release_or_close
+            from persistence.ethos_state_registry import release_or_close
             release_or_close(session_db)
 
     def _hydrate_todo_store(self, history: List[Dict[str, Any]]) -> None:

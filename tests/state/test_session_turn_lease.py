@@ -10,9 +10,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import ethos_state
-from ethos_state import SessionDB
-from ethos_state_errors import SessionTurnLeaseLostError
+import persistence.ethos_state
+from persistence.ethos_state import SessionDB
+from persistence.ethos_state_errors import SessionTurnLeaseLostError
 
 
 def test_turn_lease_serializes_separate_session_db_instances(tmp_path):

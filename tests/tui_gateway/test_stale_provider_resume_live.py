@@ -80,7 +80,7 @@ def live_home(monkeypatch):
                 except Exception:
                     pass
 
-    import ethos_state
+    import persistence.ethos_state
     import tui_gateway.server as server
 
     # The launch DB handle and the module-level home snapshot are import-time
@@ -115,7 +115,7 @@ def _seed_session_row(
     extra_config: dict | None = None,
 ) -> str:
     """Write a REAL session row + one message into the profile's state.db."""
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
 
     db = SessionDB(db_path=home / "state.db")
     sid = uuid.uuid4().hex[:12]

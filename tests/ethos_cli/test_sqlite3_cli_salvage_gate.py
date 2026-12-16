@@ -26,7 +26,7 @@ from unittest.mock import patch
 
 import pytest
 
-import ethos_state_repair
+import persistence.ethos_state_repair
 
 from ethos_cli.session_lost_and_found import (
     _parse_sqlite3_cli_version,
@@ -228,7 +228,7 @@ class TestGuidanceNeverNamesLiveDb:
         assert ".recover" in explanation  # the warning still names the hazard
 
     def test_repair_budget_error_names_safe_lane(self, tmp_path: Path):
-        import ethos_state_repair as ethos_state  # helper lives in the split-out repair module
+        import persistence.ethos_state_repair as ethos_state  # helper lives in the split-out repair module
 
         message = ethos_state._persistent_repair_exhausted_error(
             tmp_path / "state.db"
@@ -245,7 +245,7 @@ class TestGuidanceNeverNamesLiveDb:
     def test_forensic_backup_refusals_name_safe_lane(self):
         """The low-disk and stat-failure forensic backup refusal strings
         must not embed a raw sqlite3 command against the live path."""
-        import ethos_state
+        import persistence.ethos_state
 
         body = inspect.getsource(ethos_state_repair._backup_db_file)
         assert ".recover\"`" not in body

@@ -14,7 +14,7 @@ import time
 
 import pytest
 
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 DAY = 86400.0
 

@@ -10,7 +10,7 @@ Covers:
   the doctor state.db section prints from.
 """
 
-import ethos_state_dbfile
+import persistence.ethos_state_dbfile
 import json
 import os
 import sqlite3
@@ -19,8 +19,8 @@ from pathlib import Path
 
 import pytest
 
-from ethos_state import SessionDB
-from ethos_state_dbfile import collect_state_db_stats, count_db_holders
+from persistence.ethos_state import SessionDB
+from persistence.ethos_state_dbfile import collect_state_db_stats, count_db_holders
 import ethos_cli.doctor_state
 
 

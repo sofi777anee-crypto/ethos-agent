@@ -62,7 +62,7 @@ def _two_phase_opening_enabled(agent: Any) -> bool:
         agent, "_skip_two_phase_opening", False)
 
 
-# Must mirror _STALE_TOOL_CALL_MARKER_RE in ethos_state.py; kept local so importing
+# Must mirror _STALE_TOOL_CALL_MARKER_RE in persistence/ethos_state.py; kept local so importing
 # ethos_state (module-level DEFAULT_DB_PATH) is not forced at load time.
 _STALE_MARKER_RE = re.compile(r"^\[[A-Za-z_][A-Za-z0-9_.-]*\]$")
 

@@ -14,7 +14,7 @@ import time
 
 import pytest
 
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 from tools.session_search_tool import (
     SESSION_SEARCH_SCHEMA,
     _format_timestamp,

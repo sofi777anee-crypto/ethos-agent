@@ -30,7 +30,7 @@ from tests.conformance.persistence._harness import (
 WRITER = r"""
 import json, sys
 from pathlib import Path
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 db_path = Path({db_path!r})
 journal = Path({journal!r})

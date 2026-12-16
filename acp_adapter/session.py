@@ -271,7 +271,7 @@ class SessionManager:
         ``DEFAULT_DB_PATH``, so test fixtures that change the env var later are honoured."""
         if self._db_instance is None:
             try:
-                from ethos_state import SessionDB
+                from persistence.ethos_state import SessionDB
                 self._db_instance = SessionDB(db_path=get_ethos_home() / "state.db")
             except Exception:
                 logger.debug("SessionDB unavailable for ACP persistence", exc_info=True)

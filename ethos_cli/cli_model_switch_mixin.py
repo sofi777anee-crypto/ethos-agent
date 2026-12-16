@@ -352,7 +352,7 @@ class CLIModelSwitchMixin:
         if not stored_model or getattr(self, "_explicit_model_override", False):
             return
         # Canonical row reader: model_config.gateway_runtime, else the TUI's top-level keys.
-        from ethos_state import SessionDB as _SessionDB
+        from persistence.ethos_state import SessionDB as _SessionDB
         _stored_runtime = _SessionDB.session_gateway_runtime(session_meta)
         stored_base_url = _stored_runtime.get("base_url") or None
         stored_api_mode = _stored_runtime.get("api_mode") or None

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 from ethos_cli import session_recovery
 from ethos_cli.session_lost_and_found import (
     STUB_TITLE_PREFIX,

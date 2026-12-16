@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 def _build_agent_with_db(db: SessionDB, session_id: str):

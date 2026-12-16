@@ -151,7 +151,7 @@ def _print_fts_optimize_available_notice() -> None:
 
     try:
         from ethos_constants import get_ethos_home
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
     except Exception:
         return
     db_path = get_ethos_home() / "state.db"

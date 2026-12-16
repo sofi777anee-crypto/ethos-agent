@@ -151,7 +151,7 @@ function clipStep(value: string, max = 180): string {
 
 // Step text is only the agent's own sentence, written before the tool call. The UI never builds a label
 // from the tool name or its arguments, so with no agent sentence the step text is empty.
-export function localizedToolStep(tool: ToolActivity, _language?: StepLanguage): string {
+export function localizedToolStep(tool: ToolActivity): string {
   const own = (tool.description ?? "").replace(/\s+/g, " ").trim();
   return own ? clipStep(own) : "";
 }

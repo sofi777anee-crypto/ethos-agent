@@ -1,4 +1,4 @@
-from ethos_state import AsyncSessionDB
+from persistence.ethos_state import AsyncSessionDB
 """Tests for gateway /usage command — agent cache lookup and output fields."""
 
 import threading

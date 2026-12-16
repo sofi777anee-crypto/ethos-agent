@@ -10,7 +10,7 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from gateway.config import PlatformConfig
 from gateway.platforms.api_server import APIServerAdapter
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 @pytest.fixture

@@ -1,7 +1,7 @@
 """Schema creation, column reconciliation, and FTS DDL management for SessionDB.
 
 Plain mixin for ``ethos_state.SessionDB`` (no ``__init__``/state of its own).
-Must never import ethos_state (cycle); shared constants live in ethos_state_common.
+Must never import persistence.ethos_state (cycle); shared constants live in ethos_state_common.
 """
 
 import contextlib
@@ -20,7 +20,7 @@ from typing import Dict, List, Optional, Sequence
 from ethos_constants import get_ethos_home
 from ethos_startup_watchdog import report_startup_progress
 from utils import safe_json_loads
-from ethos_state_common import (
+from persistence.ethos_state_common import (
     DEFERRED_INDEX_SQL, FTS_CJK_STALE_KEY, FTS_REBUILD_DEFERRAL_KEY, FTS_STALE_KEY, FTS_SQL,
     FTS_STORAGE_VERSION, FTS_TOOL_FULL_CONTENT_HIGH_WATER_KEY, FTS_TRIGRAM_SQL, LEGACY_FTS_SQL,
     LEGACY_FTS_TRIGRAM_SQL, SCHEMA_SQL,

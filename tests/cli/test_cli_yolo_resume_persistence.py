@@ -26,7 +26,7 @@ import pytest
 import tools.approval as approval_module
 from tools import approval_context
 from cli import EthosCLI
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 SESSION_ID = "yolo_persist_session"

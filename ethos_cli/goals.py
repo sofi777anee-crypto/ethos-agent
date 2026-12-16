@@ -501,7 +501,7 @@ def _bootstrap_session_db(home: str, done: threading.Event) -> None:
     """Construct SessionDB off-loop and populate the cache (worker thread)."""
     try:
         from ethos_constants import reset_ethos_home_override, set_ethos_home_override
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         # Bind the caller's home for this thread: the cache key is the caller's scoped home, and
         # without the override a multiplexed worker thread would resolve the process env (default
@@ -530,7 +530,7 @@ def _get_session_db() -> Optional[Any]:
     """
     try:
         from ethos_constants import get_ethos_home
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         home = str(get_ethos_home())
     except Exception as exc:  # pragma: no cover

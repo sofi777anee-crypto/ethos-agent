@@ -1,4 +1,4 @@
-"""SQLite journal-mode and PRAGMA policy for state.db (split from ethos_state).
+"""SQLite journal-mode and PRAGMA policy for state.db (split from persistence.ethos_state).
 
 Patchable helpers are looked up as module globals at call time, so tests patch ``ethos_state_wal.<name>``.
 """

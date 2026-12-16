@@ -33,7 +33,7 @@ class RatingUpdate(BaseModel):
 def _db_path(profile: Optional[str]) -> Path:
     if profile:
         return Path(_cron_profile_home(profile)[1]) / "state.db"
-    from ethos_state import _default_db_path
+    from persistence.ethos_state import _default_db_path
 
     return Path(_default_db_path())
 

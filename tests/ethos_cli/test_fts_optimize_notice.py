@@ -8,7 +8,7 @@ def test_update_notice_offers_v1_trigram_tool_calls_rebuild(tmp_path, monkeypatc
     """A deployed v1 trigram projection still receives the opt-in notice."""
     from ethos_cli import update_cmd
     import ethos_constants
-    import ethos_state
+    import persistence.ethos_state
 
     db_path = tmp_path / "state.db"
     db_path.touch()

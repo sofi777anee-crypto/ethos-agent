@@ -8,8 +8,8 @@ import time
 
 import pytest
 
-from ethos_state import SessionDB
-from ethos_state_common import SCHEMA_VERSION
+from persistence.ethos_state import SessionDB
+from persistence.ethos_state_common import SCHEMA_VERSION
 
 
 @pytest.fixture()

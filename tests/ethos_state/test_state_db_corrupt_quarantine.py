@@ -13,7 +13,7 @@ import sqlite3
 
 import pytest
 
-from ethos_state import SessionDB, StateDbCorruptError
+from persistence.ethos_state import SessionDB, StateDbCorruptError
 
 
 class _MalformedConn:
@@ -166,7 +166,7 @@ class TestQuarantineScope:
     def test_replaced_file_takes_precedence_over_corrupt(self, tmp_path):
         import os
 
-        from ethos_state import StateDbReplacedError
+        from persistence.ethos_state import StateDbReplacedError
 
         live = tmp_path / "state.db"
         other = tmp_path / "other.db"
@@ -190,7 +190,7 @@ class TestQuarantineScope:
             db.close()
 
     def test_classify_persistence_error_maps_quarantine_to_corrupt(self):
-        from ethos_state import _STATE_DB_CORRUPT_MSG, classify_persistence_error
+        from persistence.ethos_state import _STATE_DB_CORRUPT_MSG, classify_persistence_error
 
         assert classify_persistence_error(StateDbCorruptError("x")) == "corrupt"
         # The stringified form (RPC boundaries) must classify the same way.
@@ -199,7 +199,7 @@ class TestQuarantineScope:
 
 @pytest.fixture
 def _clean_registry():
-    import ethos_state_registry as registry
+    import persistence.ethos_state_registry as registry
 
     registry.close_all()
     registry._generations.clear()

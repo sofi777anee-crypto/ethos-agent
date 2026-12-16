@@ -15,7 +15,7 @@ import io
 import time
 import types
 
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 from tui_gateway import entry, server
 from ethos_cli import model_switch_providers
 

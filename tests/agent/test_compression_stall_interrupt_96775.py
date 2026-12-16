@@ -25,7 +25,7 @@ from agent.conversation_compression import (
     compress_context,
     compression_attempt_stalled,
 )
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 def _build_agent(tmp_path: Path, session_id: str = "STALL_INTERRUPT_96775"):

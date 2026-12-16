@@ -19,12 +19,12 @@ import sqlite3
 
 import pytest
 
-import ethos_state
-import ethos_state_holders
-import ethos_state_schema
-from ethos_state import SessionDB
-from ethos_state_common import FTS_REBUILD_DEFERRAL_KEY, FTS_STALE_KEY, LEGACY_FTS_SQL, LEGACY_FTS_TRIGRAM_SQL, SCHEMA_SQL, _FTS_TRIGGERS
-from ethos_state_dbfile import _concrete_state_db_holder_pids, _is_inactive_orphan_desktop_holder
+import persistence.ethos_state
+import persistence.ethos_state_holders
+import persistence.ethos_state_schema
+from persistence.ethos_state import SessionDB
+from persistence.ethos_state_common import FTS_REBUILD_DEFERRAL_KEY, FTS_STALE_KEY, LEGACY_FTS_SQL, LEGACY_FTS_TRIGRAM_SQL, SCHEMA_SQL, _FTS_TRIGGERS
+from persistence.ethos_state_dbfile import _concrete_state_db_holder_pids, _is_inactive_orphan_desktop_holder
 
 
 @pytest.fixture
@@ -404,7 +404,7 @@ class TestRuntimeFtsRebuild:
         # Structural corruption quarantines the handle: the typed error wraps
         # the original (cause preserved, SQLite result code copied) and the
         # sticky flag is set, so later writes fail fast.
-        from ethos_state import StateDbCorruptError
+        from persistence.ethos_state import StateDbCorruptError
 
         assert isinstance(caught.value, StateDbCorruptError)
         assert caught.value.__cause__ is structural
@@ -911,7 +911,7 @@ class TestPhysicalCorruptionAcceptance:
             # Structural damage quarantines the handle: typed error, sticky
             # flag, later writes fail fast, and close() must not checkpoint
             # the WAL over a damaged page image (the #90950 page-1 clobber).
-            from ethos_state import StateDbCorruptError
+            from persistence.ethos_state import StateDbCorruptError
 
             assert isinstance(caught.value, StateDbCorruptError)
             assert db._db_corrupt is True

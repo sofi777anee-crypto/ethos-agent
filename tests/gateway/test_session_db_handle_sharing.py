@@ -36,7 +36,7 @@ def _live_count(path) -> int:
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     """A gateway home under tmp_path, with path resolution going through it."""
-    import ethos_state
+    import persistence.ethos_state
 
     root = tmp_path / "ethos"
     root.mkdir(parents=True)

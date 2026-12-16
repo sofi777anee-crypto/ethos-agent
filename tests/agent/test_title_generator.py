@@ -10,7 +10,7 @@ from agent.title_generator import (
     maybe_auto_title,
     _title_language,
 )
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 class TestGenerateTitle:

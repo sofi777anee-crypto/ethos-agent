@@ -113,7 +113,7 @@ def connect(
     from the journal-mode pragma is retried (it may ignore the busy timeout while another
     first opener initializes the DB, especially on Windows).
     """
-    from ethos_state_wal import apply_wal_with_fallback
+    from persistence.ethos_state_wal import apply_wal_with_fallback
     path = Path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, timeout=10)

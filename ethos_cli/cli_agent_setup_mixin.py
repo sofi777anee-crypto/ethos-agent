@@ -492,7 +492,7 @@ class CLIAgentSetupMixin:
             logger=logger, single_query=getattr(self, "_single_query_mode", False))
         if self._session_db is None:
             try:
-                from ethos_state import SessionDB
+                from persistence.ethos_state import SessionDB
                 self._session_db = SessionDB()
             except Exception as e:
                 logger.warning("SQLite session store not available — session will NOT be indexed: %s", e)
@@ -597,7 +597,7 @@ class CLIAgentSetupMixin:
         if not self._session_db:
             return None
         from cli import logger
-        from ethos_state import SessionResumeTooLargeError
+        from persistence.ethos_state import SessionResumeTooLargeError
         try:
             safety_check = getattr(self._session_db, "assert_resume_safe", None)
             if not callable(safety_check):

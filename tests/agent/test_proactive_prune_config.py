@@ -14,7 +14,7 @@ import contextlib
 import io
 from pathlib import Path
 
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 from run_agent import AIAgent
 
 

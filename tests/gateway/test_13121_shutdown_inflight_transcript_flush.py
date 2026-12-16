@@ -119,7 +119,7 @@ class TestShutdownTranscriptSurvivesResumeE2E:
         # Isolated state.db.
         monkeypatch.setenv("ETHOS_HOME", str(tmp_path / ".ethos"))
 
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
         from run_agent import AIAgent
 
         db = SessionDB(db_path=tmp_path / "state.db")

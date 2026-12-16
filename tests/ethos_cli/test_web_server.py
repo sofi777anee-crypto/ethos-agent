@@ -263,7 +263,7 @@ class TestWebServerEndpoints:
         except ImportError:
             pytest.skip("fastapi/starlette not installed")
 
-        import ethos_state
+        import persistence.ethos_state
         from ethos_constants import get_ethos_home
         from ethos_cli.web_server import app, _SESSION_HEADER_NAME, _SESSION_TOKEN
 
@@ -279,7 +279,7 @@ class TestWebServerEndpoints:
 
         from ethos_cli import web_server
         from ethos_constants import get_ethos_home
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         _web_server_sessions._last_auto_archive_check.clear()
         db_path = get_ethos_home() / "state.db"
@@ -334,7 +334,7 @@ class TestWebServerEndpoints:
 
     def test_compat_get_session_v2_lists_and_reads_owned_session(self):
         from ethos_constants import get_ethos_home
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB(db_path=get_ethos_home() / "state.db")
         try:
@@ -417,7 +417,7 @@ class TestWebServerEndpoints:
         from ethos_cli import web_server
         from ethos_cli.config import load_config, save_config
         from ethos_constants import get_ethos_home
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db_path = get_ethos_home() / "state.db"
         seed = SessionDB(db_path=db_path)
@@ -467,7 +467,7 @@ class TestWebServerEndpoints:
         import sqlite3
 
         from ethos_constants import get_ethos_home
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db_path = get_ethos_home() / "state.db"
         seed = SessionDB(db_path=db_path)
@@ -513,7 +513,7 @@ class TestWebServerEndpoints:
         import sqlite3
 
         from ethos_constants import get_ethos_home
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db_path = get_ethos_home() / "state.db"
         seed = SessionDB(db_path=db_path)
@@ -556,7 +556,7 @@ class TestWebServerEndpoints:
 
         from ethos_cli import web_server
         from ethos_constants import get_ethos_home
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db_path = get_ethos_home() / "state.db"
         seed = SessionDB(db_path=db_path)
@@ -595,7 +595,7 @@ class TestWebServerEndpoints:
         """A store the eager reconcile cannot open must not break startup."""
         import sqlite3 as sqlite3_module
 
-        import ethos_state
+        import persistence.ethos_state
 
         from ethos_cli import web_server
 
@@ -617,7 +617,7 @@ class TestWebServerEndpoints:
         """
         from ethos_cli import web_server
         from ethos_constants import get_ethos_home
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db_path = get_ethos_home() / "state.db"
         seed = SessionDB(db_path=db_path)
@@ -638,7 +638,7 @@ class TestWebServerEndpoints:
 
         writable_opens = []
 
-        import ethos_state
+        import persistence.ethos_state
 
         original_init = ethos_state.SessionDB.__init__
 
@@ -675,7 +675,7 @@ class TestWebServerEndpoints:
         """Unscoped SQLITE_CORRUPT must not escalate a dashboard read to writes."""
         import sqlite3
 
-        import ethos_state
+        import persistence.ethos_state
         from ethos_cli import web_server
 
         db_path = tmp_path / "state.db"
@@ -697,7 +697,7 @@ class TestWebServerEndpoints:
         """UnicodeDecodeError — pysqlite failing to decode SQLite's own error
         message over corrupt file bytes (#98924) — must route through the
         same one-writable-open heal as malformed schema."""
-        import ethos_state
+        import persistence.ethos_state
         from ethos_cli import web_server
 
         db_path = tmp_path / "state.db"
@@ -1142,7 +1142,7 @@ class TestWebServerEndpoints:
 
 
     def _create_session_with_heavy_fields(self, session_id: str) -> None:
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:
@@ -1161,7 +1161,7 @@ class TestWebServerEndpoints:
 
 
     def test_import_sessions_endpoint_imports_exported_json(self):
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         payload = {
             "id": "imported-web-session",
@@ -1223,7 +1223,7 @@ class TestWebServerEndpoints:
         """Regression for the #39140 CTE salvage: a corrupted parent chain
         that loops (a -> b -> a) must terminate (UNION dedup) instead of
         recursing forever like UNION ALL would."""
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:
@@ -2076,7 +2076,7 @@ class TestWebServerEndpoints:
         assert resp.status_code == 422
 
     def test_get_sessions_positive_limit_still_works(self):
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:
@@ -2103,7 +2103,7 @@ class TestWebServerEndpoints:
         assert resp.status_code == 422
 
     def test_profiles_sessions_positive_limit_still_works(self):
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:
@@ -2122,7 +2122,7 @@ class TestWebServerEndpoints:
     def test_get_session_messages_rejects_negative_limit(self):
         """limit=-1 previously bypassed the documented 500-row clamp because
         min(-1, 500) == -1, which SQLite treats as 'no limit'."""
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:
@@ -2138,7 +2138,7 @@ class TestWebServerEndpoints:
         assert resp.status_code == 422
 
     def test_get_session_messages_rejects_negative_offset(self):
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:
@@ -2154,7 +2154,7 @@ class TestWebServerEndpoints:
         """A limit above the documented 500-row cap is silently clamped
         (existing ``min(limit, 500)`` behaviour), not rejected — the request
         still succeeds."""
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:
@@ -2174,7 +2174,7 @@ class TestWebServerEndpoints:
         Guards the #80680 contract — display reads opt into compacted history
         explicitly; the dashboard default view stays as it was.
         """
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:
@@ -2206,7 +2206,7 @@ class TestWebServerEndpoints:
         """include_compacted=true returns the full display history: archived
         (active=0, compacted=1) rows plus live rows, in insertion order.
         """
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:
@@ -2244,7 +2244,7 @@ class TestWebServerEndpoints:
             _MERGED_SUMMARY_DELIMITER,
             _SUMMARY_END_MARKER,
         )
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         handoff = (
             f"{SUMMARY_PREFIX}\n{HISTORICAL_TASK_HEADING}\nold task\n\n"
@@ -2306,7 +2306,7 @@ class TestWebServerEndpoints:
         order=latest + include_compacted=true) pages back from the newest
         message and returns the window in chronological order.
         """
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:
@@ -2342,7 +2342,7 @@ class TestWebServerEndpoints:
 
     def test_get_session_messages_omitted_limit_defaults_to_500(self):
         """The dashboard must never load an entire unbounded transcript."""
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:
@@ -2390,7 +2390,7 @@ class TestWebServerEndpoints:
         ]
 
     def test_export_session_streams_bounded_message_pages(self, monkeypatch):
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:
@@ -2648,7 +2648,7 @@ class TestNewEndpoints:
         except ImportError:
             pytest.skip("fastapi/starlette not installed")
 
-        import ethos_state
+        import persistence.ethos_state
         from ethos_constants import get_ethos_home
         from ethos_cli.web_server import app, _SESSION_HEADER_NAME, _SESSION_TOKEN
 
@@ -3027,7 +3027,7 @@ class TestNewEndpoints:
         """Product surface blocks advanced analytics endpoints."""
         assert self.client.get("/api/analytics/usage?days=7").status_code == 404
         return
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:
@@ -3089,7 +3089,7 @@ class TestNewEndpoints:
         """get_usage_analytics must call get_usage_breakdown, not generate()."""
         from unittest.mock import patch
         from agent.insights import InsightsEngine
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:
@@ -4054,7 +4054,7 @@ class TestDeleteSessionEndpoint:
         except ImportError:
             pytest.skip("fastapi/starlette not installed")
 
-        import ethos_state
+        import persistence.ethos_state
         from ethos_constants import get_ethos_home
         from ethos_cli.web_server import app, _SESSION_HEADER_NAME, _SESSION_TOKEN
 
@@ -4066,7 +4066,7 @@ class TestDeleteSessionEndpoint:
         self.auth_client.headers[_SESSION_HEADER_NAME] = _SESSION_TOKEN
 
     def _seed(self, ids):
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:
@@ -4076,7 +4076,7 @@ class TestDeleteSessionEndpoint:
             db.close()
 
     def _exists(self, sid) -> bool:
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:
@@ -4117,7 +4117,7 @@ class TestBulkDeleteSessionsEndpoint:
         except ImportError:
             pytest.skip("fastapi/starlette not installed")
 
-        import ethos_state
+        import persistence.ethos_state
         from ethos_constants import get_ethos_home
         from ethos_cli.web_server import app, _SESSION_HEADER_NAME, _SESSION_TOKEN
 
@@ -4130,7 +4130,7 @@ class TestBulkDeleteSessionsEndpoint:
         self.auth_client.headers[_SESSION_HEADER_NAME] = _SESSION_TOKEN
 
     def _seed(self, ids):
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:
@@ -4141,7 +4141,7 @@ class TestBulkDeleteSessionsEndpoint:
 
 
     def test_deletes_listed_sessions_only(self):
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         self._seed(["a", "b", "c"])
         resp = self.auth_client.post(
@@ -4204,7 +4204,7 @@ class TestDeleteEmptySessionsEndpoint:
         except ImportError:
             pytest.skip("fastapi/starlette not installed")
 
-        import ethos_state
+        import persistence.ethos_state
         from ethos_constants import get_ethos_home
         from ethos_cli.web_server import app, _SESSION_HEADER_NAME, _SESSION_TOKEN
 
@@ -4226,7 +4226,7 @@ class TestDeleteEmptySessionsEndpoint:
         * ``live``    — un-ended, empty → must survive (active)
         * ``archived``— ended, empty, archived → must survive
         """
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:
@@ -4262,7 +4262,7 @@ class TestDeleteEmptySessionsEndpoint:
         """DELETE returns the deleted count and removes only the
         empty-ended-unarchived rows — same shape contract as the
         DB-level method's unit tests."""
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         self._seed()
         resp = self.auth_client.delete("/api/sessions/empty")
@@ -4321,7 +4321,7 @@ class TestPluginAPIAuth:
         except ImportError:
             pytest.skip("fastapi/starlette not installed")
 
-        import ethos_state
+        import persistence.ethos_state
         from ethos_constants import get_ethos_home
         from ethos_cli.web_server import app, _SESSION_HEADER_NAME, _SESSION_TOKEN
 
@@ -5282,7 +5282,7 @@ class TestDashboardComponentHealth:
         except ImportError:
             pytest.skip("fastapi/starlette not installed")
 
-        import ethos_state
+        import persistence.ethos_state
         from ethos_constants import get_ethos_home
         import ethos_cli.web_server as ws
 
@@ -5353,7 +5353,7 @@ class TestSessionPatchUnread:
         except ImportError:
             pytest.skip("fastapi/starlette not installed")
 
-        import ethos_state
+        import persistence.ethos_state
         from ethos_constants import get_ethos_home
         from ethos_cli.web_server import app, _SESSION_HEADER_NAME, _SESSION_TOKEN
 
@@ -5365,7 +5365,7 @@ class TestSessionPatchUnread:
         self.auth_client = TestClient(app)
         self.auth_client.headers[_SESSION_HEADER_NAME] = _SESSION_TOKEN
 
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         try:

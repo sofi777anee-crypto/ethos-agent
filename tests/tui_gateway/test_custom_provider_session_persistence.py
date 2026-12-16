@@ -28,7 +28,7 @@ import types
 from unittest.mock import MagicMock, patch
 
 import ethos_cli.runtime_provider as rp
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 MIMO_URL = "https://token-plan-cn.xiaomimimo.com/v1"
 MIMO_KEY = "sk-mimo-entry-key"

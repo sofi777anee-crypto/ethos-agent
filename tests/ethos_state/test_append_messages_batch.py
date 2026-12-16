@@ -11,8 +11,8 @@ import sqlite3
 
 import pytest
 
-from ethos_state import SessionDB
-from ethos_state_errors import CompressionSessionClosedError
+from persistence.ethos_state import SessionDB
+from persistence.ethos_state_errors import CompressionSessionClosedError
 
 
 @pytest.fixture()

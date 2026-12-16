@@ -27,38 +27,38 @@ from agent.message_sanitization import _sanitize_surrogates
 from ethos_constants import get_ethos_home
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, TypeVar, cast
 
-from ethos_state_common import escape_like as _escape_like, stat_db_file_identity as _stat_db_file_identity
-from ethos_state_errors import (
+from persistence.ethos_state_common import escape_like as _escape_like, stat_db_file_identity as _stat_db_file_identity
+from persistence.ethos_state_errors import (
     _DELETED_WAL_GENERATION_MSG, _DISK_IO_ERROR_MARKER, _STATE_DB_CORRUPT_MSG, _STATE_DB_GENERATION_KEY,
     _STATE_DB_REPLACED_MSG, DeletedWalGenerationError, SessionCompressionInProgressError, StateDbCorruptError,
     StateDbReplacedError, _is_no_more_rows, classify_persistence_error, is_malformed_db_error,
     is_malformed_schema_error,
 )
-from ethos_state_guard import (
+from persistence.ethos_state_guard import (
     _STATE_DB_GUARD_BYPASS_ENV, _in_test_context, _is_production_state_db, _real_platform_state_root,
     _set_last_init_error, get_last_init_error,
 )
-from ethos_state_readpool import _READ_POOL_MAX, _proc_fd_targets, _read_budget_for
-from ethos_state_sessions import SessionSessionsMixin
-from ethos_state_fts import SessionFtsSetupMixin, load_fts5_cjk_extension
-from ethos_state_portability import SessionPortabilityMixin
-from ethos_state_telegram import SessionTelegramTopicsMixin
-from ethos_state_schema import SessionSchemaMixin
-import ethos_state_holders as _state_holders
-from ethos_state_dbfile import (
+from persistence.ethos_state_readpool import _READ_POOL_MAX, _proc_fd_targets, _read_budget_for
+from persistence.ethos_state_sessions import SessionSessionsMixin
+from persistence.ethos_state_fts import SessionFtsSetupMixin, load_fts5_cjk_extension
+from persistence.ethos_state_portability import SessionPortabilityMixin
+from persistence.ethos_state_telegram import SessionTelegramTopicsMixin
+from persistence.ethos_state_schema import SessionSchemaMixin
+import persistence.ethos_state_holders as _state_holders
+from persistence.ethos_state_dbfile import (
     _canonical_sqlite_path, _connect_tracked_db, _read_sqlite_application_id, _stat_sqlite_sidecar_identity,
     _watched_sqlite_sidecar_paths, is_zeroed_state_db, quarantine_cross_process_lock, quarantine_zeroed_state_db,
     refuse_deleted_wal_generation,
 )
-from ethos_state_messages import SessionMessagesMixin
-from ethos_state_wal import _WAL_INCOMPAT_MARKERS, apply_database_pragmas, apply_wal_with_fallback
-from ethos_state_repair import _claim_repair_attempt, preflight_db_writability, repair_state_db_schema
-from ethos_state_titles import SessionTitlesMixin
-from ethos_state_usage import SessionUsageMixin
-from ethos_state_maintenance import SessionMaintenanceMixin
-from ethos_state_gateway import SessionGatewayMixin
-from ethos_state_compression import SessionCompressionMixin
-from ethos_state_search import SessionSearchMixin
+from persistence.ethos_state_messages import SessionMessagesMixin
+from persistence.ethos_state_wal import _WAL_INCOMPAT_MARKERS, apply_database_pragmas, apply_wal_with_fallback
+from persistence.ethos_state_repair import _claim_repair_attempt, preflight_db_writability, repair_state_db_schema
+from persistence.ethos_state_titles import SessionTitlesMixin
+from persistence.ethos_state_usage import SessionUsageMixin
+from persistence.ethos_state_maintenance import SessionMaintenanceMixin
+from persistence.ethos_state_gateway import SessionGatewayMixin
+from persistence.ethos_state_compression import SessionCompressionMixin
+from persistence.ethos_state_search import SessionSearchMixin
 
 try:  # Hard dependency, but tolerate scaffold-phase imports before pip install.
     import psutil
@@ -318,7 +318,7 @@ def _foreign_state_db_holders(db_path: Path) -> List[Tuple[int, str]]:
     return _state_holders.foreign_state_db_holders(db_path)
 
 
-# ── Process-wide shared SessionDB registry (#90837) ── lives in ethos_state_registry.py (acquire /
+# ── Process-wide shared SessionDB registry (#90837) ── lives in persistence/ethos_state_registry.py (acquire /
 # release / close_all / release_or_close). Long-lived in-process callers (gateway, tui_gateway, cron,
 # in-process tools) share ONE writer connection per resolved path via ethos_state_registry.acquire(); CLI
 # one-shots, recovery flows, and read-only cross-profile opens use SessionDB() directly with their own close().
@@ -1136,7 +1136,7 @@ class SessionDB(
         sites return their reference instead of leaking it.
         """
         if self._shared_registry_owned:
-            from ethos_state_registry import release
+            from persistence.ethos_state_registry import release
             release(self)
             return
         self._stop_token_writer()

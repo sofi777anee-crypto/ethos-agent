@@ -840,7 +840,7 @@ END;
 # `_acquire_db_flock` therefore records the holder's pid + start time under the lock and, when the recorded
 # holder is provably dead, breaks the orphaned lock by unlinking and retaking it on a fresh inode;
 # indeterminate liveness still defers. It lives here (not ethos_state) because the search/schema mixins
-# cannot import ethos_state (cycle). The lock file is `<db>.fts_rebuild.lock`, distinct from
+# cannot import persistence.ethos_state (cycle). The lock file is `<db>.fts_rebuild.lock`, distinct from
 # `<db>.repair.lock`: schema surgery runs on an EXCLUSIVE offline connection and can legitimately take
 # minutes in VACUUM, while runtime rebuilds run on live connections. The timeout is sized for a full
 # 'rebuild' of both indexes on a large DB.

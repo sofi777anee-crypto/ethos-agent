@@ -23,7 +23,7 @@ from pathlib import Path
 import pytest
 
 from ethos_constants import get_ethos_home
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 from run_agent import AIAgent
 
 from agent.agent_init import (

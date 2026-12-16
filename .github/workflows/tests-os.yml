@@ -27,7 +27,6 @@ name: OS-specific tests
 
 on:
   workflow_call:
-    inputs:
 permissions:
   contents: read
 

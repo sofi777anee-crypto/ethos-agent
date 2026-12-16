@@ -13,7 +13,7 @@ sessions a user happens to call "Bot Chat" stay freely renameable.
 """
 import pytest
 
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 @pytest.fixture

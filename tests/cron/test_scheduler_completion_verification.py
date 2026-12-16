@@ -64,7 +64,7 @@ class _RecordingSessionDB:
 
 
 def _run_booked_job(monkeypatch, tmp_path):
-    import ethos_state
+    import persistence.ethos_state
     import run_agent
 
     instances: list[_RecordingSessionDB] = []

@@ -2835,7 +2835,7 @@ class EthosCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin, CLITuiMixi
         self._session_db = None
         self._session_db_unavailable = False
         try:
-            from ethos_state import SessionDB
+            from persistence.ethos_state import SessionDB
             self._session_db = SessionDB()
         except Exception as e:
             # Without a store the transcript is NOT persisted while the chat looks healthy,

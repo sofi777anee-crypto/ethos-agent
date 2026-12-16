@@ -210,7 +210,7 @@ def _do_upload(jsonl: str, *, token: str, session_id: str, dataset_name: str = D
 def load_session_messages(session_id: str, db_path=None) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """``(messages, meta)`` from SQLite; ``meta`` is ``{}`` when the session row is missing (a live, untitled
     session may still have messages)."""
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
     db = SessionDB(db_path=db_path) if db_path else SessionDB()
     try:
         resolved = db.resolve_session_id(session_id) or session_id

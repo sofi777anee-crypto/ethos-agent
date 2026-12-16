@@ -11,8 +11,8 @@ import sqlite3
 
 import pytest
 
-import ethos_state
-from ethos_state_repair import apply_durability_barriers
+import persistence.ethos_state
+from persistence.ethos_state_repair import apply_durability_barriers
 
 
 def _config(monkeypatch, database_section):

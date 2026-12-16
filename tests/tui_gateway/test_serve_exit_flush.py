@@ -72,7 +72,7 @@ def test_sigterm_flushes_populated_session_into_state_db(
 ):
     """A populated in-memory session survives a SIGTERM into state.db."""
     monkeypatch.setenv("ETHOS_HOME", str(tmp_path))
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
 
     db = SessionDB(db_path=tmp_path / "state.db")
     sid = "sess-sigterm-flush"

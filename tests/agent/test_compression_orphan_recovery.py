@@ -3,8 +3,8 @@
 from types import SimpleNamespace
 
 from agent.conversation_compression import recover_rotated_compression_session
-from ethos_state import SessionDB
-from ethos_state_errors import CompressionSessionClosedError
+from persistence.ethos_state import SessionDB
+from persistence.ethos_state_errors import CompressionSessionClosedError
 
 
 def test_recover_rotated_compression_session_reopens_legacy_orphan(tmp_path):

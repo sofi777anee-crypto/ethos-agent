@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 from gateway.config import Platform
 from gateway.session import SessionSource
 

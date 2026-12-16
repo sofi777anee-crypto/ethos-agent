@@ -42,7 +42,7 @@ from acp_adapter.server import (
     ETHOS_VERSION,
 )
 from acp_adapter.session import SessionManager
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 @pytest.fixture()

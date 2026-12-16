@@ -23,7 +23,7 @@ import types
 
 import pytest
 
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 def _make_db(tmp_path) -> SessionDB:

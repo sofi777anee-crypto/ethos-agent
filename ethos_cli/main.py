@@ -1145,7 +1145,7 @@ def _session_db():
     body is swallowed — callers fall through to their ``return None``."""
     db = None
     try:
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
     except Exception:
@@ -1321,7 +1321,7 @@ def _create_titled_session(title: str) -> Optional[str]:
     try:
         import uuid as _uuid
 
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         new_session_id = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{_uuid.uuid4().hex[:6]}"
         db = SessionDB()

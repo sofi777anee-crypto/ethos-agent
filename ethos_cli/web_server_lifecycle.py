@@ -175,7 +175,7 @@ def _eager_reconcile_own_session_db() -> None:
     per-poll read-probe heal in :func:`_open_session_db_at_path`.
     """
     try:
-        from ethos_state import SessionDB, _default_db_path
+        from persistence.ethos_state import SessionDB, _default_db_path
 
         SessionDB(db_path=Path(_default_db_path()), read_only=False).close()
     except Exception as exc:

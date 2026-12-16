@@ -18,10 +18,10 @@ from unittest.mock import patch
 
 import pytest
 
-import ethos_state
-import ethos_state_wal
-from ethos_state import SessionDB, format_session_db_unavailable, get_last_init_error
-from ethos_state_wal import WalUnsupportedError, apply_wal_with_fallback
+import persistence.ethos_state
+import persistence.ethos_state_wal
+from persistence.ethos_state import SessionDB, format_session_db_unavailable, get_last_init_error
+from persistence.ethos_state_wal import WalUnsupportedError, apply_wal_with_fallback
 
 
 # ``sqlite3.Connection.execute`` is a C-level slot and can't be monkeypatched

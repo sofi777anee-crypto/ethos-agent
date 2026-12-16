@@ -6,7 +6,7 @@ import sqlite3
 
 import pytest
 
-import ethos_state_wal
+import persistence.ethos_state_wal
 import yaml
 
 
@@ -35,7 +35,7 @@ def _disable_vulnerable_gate(monkeypatch: pytest.MonkeyPatch) -> None:
 def _reset_configured_delete_override_warned_paths():
     """Reset the configured-delete-override warned-paths set so the
     once-per-process-per-db_label dedup doesn't leak between tests."""
-    import ethos_state
+    import persistence.ethos_state
 
     ethos_state_wal._delete_overridden_warned_paths.clear()
     yield
@@ -49,14 +49,14 @@ def test_database_journal_mode_has_a_canonical_default():
 
 
 def test_resolve_journal_mode_uses_real_database_config(monkeypatch, tmp_path):
-    from ethos_state_wal import resolve_journal_mode
+    from persistence.ethos_state_wal import resolve_journal_mode
 
     _configure_mode(monkeypatch, tmp_path, "DELETE")
     assert resolve_journal_mode() == "delete"
 
 
 def test_new_nonsecret_ethos_env_override_is_not_exposed(monkeypatch, tmp_path):
-    from ethos_state_wal import resolve_journal_mode
+    from persistence.ethos_state_wal import resolve_journal_mode
 
     _configure_mode(monkeypatch, tmp_path, "wal")
     monkeypatch.setenv("ETHOS_JOURNAL_MODE", "delete")
@@ -65,7 +65,7 @@ def test_new_nonsecret_ethos_env_override_is_not_exposed(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("value", ["bogus", "truncate", None, 42, {"bad": "shape"}])
 def test_invalid_config_value_falls_back_to_wal(monkeypatch, tmp_path, value):
-    from ethos_state_wal import resolve_journal_mode
+    from persistence.ethos_state_wal import resolve_journal_mode
 
     _configure_mode(monkeypatch, tmp_path, value)
     assert resolve_journal_mode() == "wal"
@@ -75,14 +75,14 @@ def test_invalid_config_value_falls_back_to_wal(monkeypatch, tmp_path, value):
 def test_malformed_database_section_falls_back_to_wal(
     monkeypatch, tmp_path, database
 ):
-    from ethos_state_wal import resolve_journal_mode
+    from persistence.ethos_state_wal import resolve_journal_mode
 
     _write_config(monkeypatch, tmp_path, {"database": database})
     assert resolve_journal_mode() == "wal"
 
 
 def test_apply_wal_with_fallback_honors_delete_config(monkeypatch, tmp_path):
-    from ethos_state_wal import apply_wal_with_fallback
+    from persistence.ethos_state_wal import apply_wal_with_fallback
 
     _configure_mode(monkeypatch, tmp_path, "delete")
     _disable_vulnerable_gate(monkeypatch)
@@ -95,7 +95,7 @@ def test_apply_wal_with_fallback_honors_delete_config(monkeypatch, tmp_path):
 
 
 def test_apply_wal_with_fallback_defaults_to_wal(monkeypatch, tmp_path):
-    from ethos_state_wal import apply_wal_with_fallback
+    from persistence.ethos_state_wal import apply_wal_with_fallback
 
     _configure_mode(monkeypatch, tmp_path, "wal")
     _disable_vulnerable_gate(monkeypatch)
@@ -109,7 +109,7 @@ def test_apply_wal_with_fallback_defaults_to_wal(monkeypatch, tmp_path):
 
 def test_configured_delete_validates_vulnerable_sqlite_result(monkeypatch, tmp_path):
     """The safety gate must not report DELETE when SQLite returns MEMORY."""
-    from ethos_state_wal import apply_wal_with_fallback
+    from persistence.ethos_state_wal import apply_wal_with_fallback
 
     _configure_mode(monkeypatch, tmp_path, "delete")
     monkeypatch.setattr(
@@ -129,7 +129,7 @@ def test_configured_delete_never_live_downgrades_existing_wal(monkeypatch, tmp_p
     """Keeping WAL is correct, but the operator must be told their configured
     delete had no effect (otherwise the DB silently stays WAL and the protection
     they configured never applies)."""
-    from ethos_state_wal import apply_wal_with_fallback
+    from persistence.ethos_state_wal import apply_wal_with_fallback
 
     _configure_mode(monkeypatch, tmp_path, "delete")
     db_path = tmp_path / "existing-wal.db"
@@ -157,7 +157,7 @@ def test_configured_delete_overridden_warns_on_non_vulnerable_runtime_too(monkey
     3.51.3+ upgrade), the on-disk WAL + configured-delete case reaches the
     read-only probe path instead of the vulnerability path. That path used to
     return WAL with no signal at all; it must emit the same override warning."""
-    from ethos_state_wal import apply_wal_with_fallback
+    from persistence.ethos_state_wal import apply_wal_with_fallback
 
     _configure_mode(monkeypatch, tmp_path, "delete")
     _disable_vulnerable_gate(monkeypatch)
@@ -184,7 +184,7 @@ def test_configured_delete_overridden_warns_on_non_vulnerable_runtime_too(monkey
 def test_configured_delete_overridden_warning_fires_once_per_db(monkeypatch, tmp_path, caplog):
     """The override warning is deduped per process per db_label (same discipline
     as the WAL-fallback warning), so repeated connections don't flood the log."""
-    from ethos_state_wal import apply_wal_with_fallback
+    from persistence.ethos_state_wal import apply_wal_with_fallback
 
     _configure_mode(monkeypatch, tmp_path, "delete")
     monkeypatch.setattr(
@@ -213,7 +213,7 @@ def test_configured_delete_with_require_wal_and_existing_wal_returns_wal(monkeyp
     existing-WAL probe branch returns "wal" unconditionally (require_wal only
     governs the WAL-refusal fallback paths), so the override warning fires and no
     WalUnsupportedError is raised."""
-    from ethos_state_wal import apply_wal_with_fallback
+    from persistence.ethos_state_wal import apply_wal_with_fallback
 
     _configure_mode(monkeypatch, tmp_path, "delete")
     _disable_vulnerable_gate(monkeypatch)
@@ -245,7 +245,7 @@ def test_real_db_openers_honor_configured_delete(monkeypatch, tmp_path):
     from gateway.platforms.api_server import ResponseStore
     from ethos_cli import kanban_db, projects_db
     from ethos_cli import kanban_db_connect as kbc
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
     from plugins.memory.holographic.store import MemoryStore
     from plugins.platforms.discord.recovery import DiscordRecoveryStore
     from tools import async_delegation

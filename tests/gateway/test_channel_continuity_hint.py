@@ -24,7 +24,7 @@ from gateway.session import (
 
 @pytest.fixture()
 def _isolated_db(tmp_path, monkeypatch):
-    import ethos_state
+    import persistence.ethos_state
 
     monkeypatch.setattr(ethos_state, "DEFAULT_DB_PATH", tmp_path / "state.db")
     monkeypatch.setenv("ETHOS_HOME", str(tmp_path))

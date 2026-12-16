@@ -48,7 +48,7 @@ def _clean_cache(monkeypatch):
 
 
 def _patch_sessiondb(monkeypatch):
-    import ethos_state
+    import persistence.ethos_state
 
     monkeypatch.setattr(ethos_state, "SessionDB", _RecordingDB)
 
@@ -119,7 +119,7 @@ def test_slow_construction_does_not_block_the_loop(monkeypatch):
     1.5s window plus margins; the two-window CONTRACT is what's under
     test, not the production constants.
     """
-    import ethos_state
+    import persistence.ethos_state
 
     monkeypatch.setattr(goals, "_DB_BOOTSTRAP_INIT_WAIT_S", 0.3)
     monkeypatch.setattr(goals, "_DB_BOOTSTRAP_LOOP_WAIT_S", 0.05)

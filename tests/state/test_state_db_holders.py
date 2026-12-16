@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-import ethos_state_holders
+import persistence.ethos_state_holders
 
 
 @pytest.mark.linux_only

@@ -26,9 +26,9 @@ from pathlib import Path
 
 import pytest
 
-import ethos_state_common
-from ethos_state import SessionDB
-from ethos_state_common import FTS_STALE_KEY, _FTS_TRIGGERS
+import persistence.ethos_state_common
+from persistence.ethos_state import SessionDB
+from persistence.ethos_state_common import FTS_STALE_KEY, _FTS_TRIGGERS
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32", reason="POSIX flock child-process harness"
@@ -245,7 +245,7 @@ class TestSchemaPathAdmission:
 _ORPHANING_HOLDER_SCRIPT = """
 import os, sys, time
 sys.path.insert(0, {repo!r})
-import ethos_state_common
+import persistence.ethos_state_common
 
 admission = ethos_state_common.fts_rebuild_admission({db!r})
 admitted = admission.__enter__()
@@ -329,7 +329,7 @@ class TestOrphanedHolderStalenessBreak:
     @pytest.mark.live_system_guard_bypass
     def test_repair_lock_breaks_orphaned_holder(self, tmp_path, monkeypatch):
         """_cross_process_repair_lock shares the same staleness break."""
-        import ethos_state
+        import persistence.ethos_state
 
         monkeypatch.setattr(ethos_state, "_REPAIR_LOCK_TIMEOUT_SECONDS", 0.5)
         db_path = tmp_path / "state.db"
@@ -339,7 +339,7 @@ class TestOrphanedHolderStalenessBreak:
 import os, sys, time
 sys.path.insert(0, {repo!r})
 from pathlib import Path
-import ethos_state_repair
+import persistence.ethos_state_repair
 
 lock_cm = ethos_state_repair._cross_process_repair_lock(Path({db!r}))
 assert lock_cm.__enter__() is True
@@ -359,7 +359,7 @@ os._exit(1)
         grandchild = int(proc.stdout.readline().strip().split()[1])
         proc.wait(timeout=10)
         try:
-            import ethos_state_repair
+            import persistence.ethos_state_repair
 
             with ethos_state_repair._cross_process_repair_lock(db_path) as holding:
                 assert holding is True
@@ -392,7 +392,7 @@ class TestNonContentionErrnoFailsFast:
         self, tmp_path, monkeypatch
     ):
         """Gateway-shaped: same SessionDB stays open and retries after deferral."""
-        import ethos_state_schema
+        import persistence.ethos_state_schema
 
         monkeypatch.setattr(ethos_state_schema, "_FTS_STALE_RETRY_SECONDS", 0.0)
         db_path = tmp_path / "state.db"
@@ -463,8 +463,8 @@ class TestNonContentionErrnoFailsFast:
         """Sibling site: the state.db repair lock shares the errno filter."""
         import fcntl
 
-        import ethos_state
-        import ethos_state_repair
+        import persistence.ethos_state
+        import persistence.ethos_state_repair
 
         monkeypatch.setattr(ethos_state, "_REPAIR_LOCK_TIMEOUT_SECONDS", 30.0)
 
@@ -514,7 +514,7 @@ class TestDeferredFtsRetryInProcess:
     def test_retry_is_non_blocking_while_live_holder_and_backs_off(
         self, tmp_path, fast_timeout, monkeypatch
     ):
-        import ethos_state_schema
+        import persistence.ethos_state_schema
 
         db_path = tmp_path / "state.db"
         d = SessionDB(db_path=db_path)
@@ -571,8 +571,8 @@ class TestDeferredFtsRetryInProcess:
         and reaches shared-registry instances."""
         import threading
 
-        import ethos_state_registry
-        import ethos_state_schema
+        import persistence.ethos_state_registry
+        import persistence.ethos_state_schema
         import gateway.run as grun
 
         monkeypatch.setattr(ethos_state_schema, "_FTS_STALE_RETRY_SECONDS", 0.0)

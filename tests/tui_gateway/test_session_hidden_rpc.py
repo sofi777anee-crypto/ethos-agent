@@ -15,7 +15,7 @@ import pytest
 
 import tui_gateway.server as srv
 import tui_gateway.methods_session  # noqa: F401  (registers the RPC methods)
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 @pytest.fixture

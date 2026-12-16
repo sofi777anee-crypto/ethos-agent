@@ -16,9 +16,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterator, Optional
 
-from ethos_state import SessionDB
-from ethos_state_common import FTS_STORAGE_VERSION, SCHEMA_VERSION
-from ethos_state_repair import _db_opens_cleanly
+from persistence.ethos_state import SessionDB
+from persistence.ethos_state_common import FTS_STORAGE_VERSION, SCHEMA_VERSION
+from persistence.ethos_state_repair import _db_opens_cleanly
 
 
 ProgressCallback = Callable[[dict[str, Any]], None]

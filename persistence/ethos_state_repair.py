@@ -1,4 +1,4 @@
-"""state.db repair, backup and writability preflight (split from ethos_state).
+"""state.db repair, backup and writability preflight (split from persistence.ethos_state).
 
 Patchable helpers are looked up as module globals at call time, so tests patch ``ethos_state_repair.<name>``.
 """
@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from ethos_constants import get_ethos_home
 from ethos_startup_watchdog import report_startup_progress
-from ethos_state_common import (
+from persistence.ethos_state_common import (
     _acquire_db_flock, _clear_lock_holder_record, _describe_lock_holder, _read_lock_holder_record,
     is_advisory_lock_contention,
 )
@@ -93,7 +93,7 @@ def _read_offline(db_path: Path, what: str, reader) -> Optional[str]:
 def _claim_repair_attempt(db_path: Path) -> bool:
     """Claim the one-shot per-process repair attempt for *db_path*: True for the first caller, False
     afterwards (bounds the repair/reopen loop and stops concurrent callers racing surgery on one file)."""
-    from ethos_state import _repair_attempt_lock, _repair_attempted_paths
+    from persistence.ethos_state import _repair_attempt_lock, _repair_attempted_paths
     with _repair_attempt_lock:
         if str(db_path) in _repair_attempted_paths:
             return False
@@ -120,7 +120,7 @@ def _msvcrt_lock(handle, flag_name: str) -> None:
 
 def _try_lock_nonblocking(handle) -> None:
     """Take the advisory lock on *handle* without waiting (raises on contention)."""
-    from ethos_state import _IS_WINDOWS
+    from persistence.ethos_state import _IS_WINDOWS
     if _IS_WINDOWS:
         _msvcrt_lock(handle, "LK_NBLCK")
     else:
@@ -130,7 +130,7 @@ def _try_lock_nonblocking(handle) -> None:
 
 def _release_lock_handle(handle, *, clear_record: bool = False) -> None:
     """Drop the advisory lock on *handle* (best effort) and close it."""
-    from ethos_state import _IS_WINDOWS
+    from persistence.ethos_state import _IS_WINDOWS
     with contextlib.closing(handle), contextlib.suppress(OSError):  # best-effort release; always close
         if _IS_WINDOWS:
             _msvcrt_lock(handle, "LK_UNLCK")
@@ -174,7 +174,7 @@ def _cross_process_repair_lock(db_path: Path):
     a large DB, and an unbounded wait would hang the caller's open with no traceback (the failure shape of
     #36644).
     """
-    from ethos_state import _IS_WINDOWS, _REPAIR_LOCK_TIMEOUT_SECONDS
+    from persistence.ethos_state import _IS_WINDOWS, _REPAIR_LOCK_TIMEOUT_SECONDS
     lock_path, handle = _open_lock_file(
         db_path, ".repair.lock", "repair", "skipping schema surgery rather than running it without cross-process authority.")
     if handle is None:
@@ -290,7 +290,7 @@ def _backup_free_space_error(db_path: Path) -> Optional[str]:
 def _repair_snapshot_timeout_seconds(source_path: Path) -> float:
     """Bound one SQLite snapshot by source size incl. sidecars (a WAL can hold committed rows not yet in the
     main file), so a healthy large-database copy is not cut off by the repair-lock timeout."""
-    from ethos_state import _REPAIR_LOCK_TIMEOUT_SECONDS
+    from persistence.ethos_state import _REPAIR_LOCK_TIMEOUT_SECONDS
     source_bytes = 0
     for candidate in (source_path, *_sidecars(source_path)):
         with contextlib.suppress(FileNotFoundError):  # a sidecar may vanish mid-walk
@@ -590,7 +590,7 @@ def _reapply_durability_barriers(conn: sqlite3.Connection) -> bool:
     """Best-effort (re)application of the macOS write barriers; True if accepted.
     Call before ``VACUUM``/``REINDEX`` once the schema parses: a connection opened
     on a malformed schema could not take them at open time. Never raises."""
-    from ethos_state_wal import _apply_macos_checkpoint_barrier, _enforce_macos_synchronous_full
+    from persistence.ethos_state_wal import _apply_macos_checkpoint_barrier, _enforce_macos_synchronous_full
     try:
         _apply_macos_checkpoint_barrier(conn)
         _enforce_macos_synchronous_full(conn)
@@ -603,7 +603,7 @@ def apply_durability_barriers(conn: sqlite3.Connection) -> bool:
     """Durability barriers for guest users of ``state.db`` that must inherit its owner's journal mode. Also
     applies the configured ``database.synchronous`` level, a per-connection pragma that otherwise only
     rides on the journal-mode setup path guests must not run."""
-    from ethos_state_wal import _apply_synchronous_pragma
+    from persistence.ethos_state_wal import _apply_synchronous_pragma
     ok = _reapply_durability_barriers(conn)
     with contextlib.suppress(Exception):
         from ethos_cli.config import cfg_get, load_config_readonly  # local: avoids an import cycle
@@ -694,7 +694,7 @@ def _db_opens_cleanly(db_path: Path) -> Optional[str]:
 
     See #50502.
     """
-    from ethos_state import SessionDB, load_fts5_cjk_extension
+    from persistence.ethos_state import SessionDB, load_fts5_cjk_extension
     # ── Strategy 0.5: rebuild stale B-tree indexes (#63386) ── PRAGMA integrity_check can report "wrong #
     # of entries in index" when a B-tree index (e.g. idx_sessions_handoff_state) falls out of sync with its
     # base table. REINDEX rewrites the index b-tree from the canonical table rows using the existing index
@@ -761,7 +761,7 @@ def _live_writer_holds_db(db_path: Path) -> bool:
     the self-heal path. In ``journal_mode=DELETE`` a held reader takes only SHARED and this returns False;
     repair is then serialised only by the cross-process repairer lock. Before probing, the foreign-holder scan
     (``ethos_state_holders``) fails closed on deleted-WAL-generation, uninspectable, or unknown holders."""
-    import ethos_state_holders as _state_holders
+    import persistence.ethos_state_holders as _state_holders
     return _state_holders.live_writer_holds_db(db_path, connect_repair_durable=_connect_repair_durable)
 
 
@@ -850,7 +850,7 @@ def _probe_journal_mode_for_repair(db_path: Path) -> Optional[str]:
     """Best-effort journal-mode probe: ``wal``/``delete``, or ``None`` when the file cannot be opened or
     probed (malformed header, concurrent opener's locks — both expected on the repair path); callers then
     fall back to ``database.journal_mode``."""
-    from ethos_state_wal import _on_disk_journal_mode
+    from persistence.ethos_state_wal import _on_disk_journal_mode
     try:
         with _repair_conn(db_path) as conn:
             return _on_disk_journal_mode(conn)
@@ -877,7 +877,7 @@ def _restore_journal_mode_after_repair(db_path: Path, before_mode: Optional[str]
     The transactional promotion already leaves the destination in its pre-repair mode, so on that path this
     is mostly the WAL-companion re-assertion; the reopen is the hazard, not the mode. See #101064.
     """
-    from ethos_state_wal import apply_wal_with_fallback
+    from persistence.ethos_state_wal import apply_wal_with_fallback
     try:
         if conn is None:
             with _repair_conn(db_path) as owned:
@@ -973,7 +973,7 @@ def _repair_state_db_schema_locked(
 
 def _unlink_db_triple(path: Path) -> Optional[str]:
     """Remove *path* and every SQLite sidecar; return any cleanup failure."""
-    from ethos_state import _IS_WINDOWS
+    from persistence.ethos_state import _IS_WINDOWS
     failures: List[str] = []
     for victim in (path, *_sidecars(path)):
         for attempt in range(10):
@@ -1004,7 +1004,7 @@ def _edit_sqlite_master(conn: sqlite3.Connection, edit) -> None:
 def _strategy_rebuild_fts(conn: sqlite3.Connection) -> None:
     """FTS5 'rebuild' rewrites each index from the content table: the least-
     destructive fix for an index that rejects writes while reads work."""
-    from ethos_state import load_fts5_cjk_extension
+    from persistence.ethos_state import load_fts5_cjk_extension
     # The cjk index can only be rebuilt with its tokenizer loaded (best-effort).
     load_fts5_cjk_extension(conn)
     for table_name in _FTS_TABLES:

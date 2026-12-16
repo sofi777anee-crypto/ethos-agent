@@ -31,7 +31,7 @@ def home(tmp_path, monkeypatch):
 
 
 def _db(profile_dir):
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
 
     return SessionDB(db_path=profile_dir / "state.db")
 

@@ -13,7 +13,7 @@ import threading
 
 import pytest
 
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 @pytest.fixture()

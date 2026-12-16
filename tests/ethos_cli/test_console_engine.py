@@ -242,7 +242,7 @@ MUTATING_CONFIRMATION_SMOKE_COMMANDS = [
 
 
 def test_sessions_list_and_stats_use_isolated_session_store(_isolate_ethos_home):
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
 
     db = SessionDB()
     try:
@@ -267,8 +267,8 @@ def test_sessions_export_rejects_oversized_single_before_touching_output(
     monkeypatch,
     tmp_path,
 ):
-    import ethos_state
-    from ethos_state import SessionDB
+    import persistence.ethos_state
+    from persistence.ethos_state import SessionDB
 
     db = SessionDB()
     try:
@@ -317,8 +317,8 @@ def test_sessions_export_all_uses_per_session_budget(
     """
     import json
 
-    import ethos_state
-    from ethos_state import SessionDB
+    import persistence.ethos_state
+    from persistence.ethos_state import SessionDB
 
     db = SessionDB()
     try:
@@ -358,8 +358,8 @@ def test_sessions_export_all_rejects_single_oversized_session(
     monkeypatch,
     tmp_path,
 ):
-    import ethos_state
-    from ethos_state import SessionDB
+    import persistence.ethos_state
+    from persistence.ethos_state import SessionDB
 
     db = SessionDB()
     try:
@@ -405,8 +405,8 @@ def test_sessions_export_zero_limit_disables_guard(
     monkeypatch,
     tmp_path,
 ):
-    import ethos_state
-    from ethos_state import SessionDB
+    import persistence.ethos_state
+    from persistence.ethos_state import SessionDB
 
     db = SessionDB()
     try:

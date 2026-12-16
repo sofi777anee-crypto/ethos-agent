@@ -13,8 +13,8 @@ import sqlite3
 
 import pytest
 
-from ethos_state_common import DEFERRED_INDEX_SQL, SCHEMA_SQL
-from ethos_state_schema import SessionSchemaMixin, schema_read_probe_statements
+from persistence.ethos_state_common import DEFERRED_INDEX_SQL, SCHEMA_SQL
+from persistence.ethos_state_schema import SessionSchemaMixin, schema_read_probe_statements
 
 
 def _fresh_schema_conn() -> sqlite3.Connection:

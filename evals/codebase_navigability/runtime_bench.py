@@ -105,7 +105,7 @@ except Exception as e:
         out["prompt_builder_err"]=repr(e)[:120]+" cands="+",".join(cands)[:120]
     except Exception as e2: out["prompt_builder_err"]=repr(e2)[:160]
 try:
-    import ethos_state, tempfile, uuid
+    import persistence.ethos_state, tempfile, uuid
     from pathlib import Path
     db=ethos_state.SessionDB(Path(tempfile.mkdtemp())/"s.db") if hasattr(ethos_state,"SessionDB") else None
     if db:

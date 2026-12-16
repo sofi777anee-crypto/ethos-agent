@@ -23,7 +23,7 @@ from aiohttp import web
 from gateway.config import PlatformConfig
 from gateway.platforms.api_server import APIServerAdapter
 from ethos_cli.subcommands import peer as peer_cmd
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 API_KEY = "sk-peer-e2e-key-123456"
 

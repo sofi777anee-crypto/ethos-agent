@@ -10,10 +10,10 @@ import pytest
 
 from gateway import hosted_room_driver as driver
 from gateway import hosted_rooms as rooms
-import ethos_state
-import ethos_state_wal
+import persistence.ethos_state
+import persistence.ethos_state_wal
 from gateway.hosted_room_policy_checkpoint import HostedRoomPolicyCheckpoint
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 USER = {"kind": "user", "id": "desktop-user", "display_name": "User"}
 GATEWAY_A = {"kind": "gateway", "id": "gateway-a"}

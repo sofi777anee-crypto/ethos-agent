@@ -92,7 +92,7 @@ def _format_db_size(db_path: Path) -> str:
 def _report_database_journal_modes(ethos_home: Path | None = None, version_info: tuple[int, ...] | None = None) -> None:
     """List each database's journal mode; warn on WAL under a vulnerable SQLite."""
     from ethos_cli.doctor import ETHOS_HOME
-    from ethos_state_wal import _wal_reset_repair_hint, is_sqlite_wal_reset_vulnerable
+    from persistence.ethos_state_wal import _wal_reset_repair_hint, is_sqlite_wal_reset_vulnerable
     vulnerable = is_sqlite_wal_reset_vulnerable(version_info)
     try:
         databases = _ethos_database_paths(ethos_home if ethos_home is not None else ETHOS_HOME)
@@ -379,7 +379,7 @@ def _check_python_environment(should_fix: bool, f: Finding) -> None:
     # python-build-standalone can keep a vulnerable SQLite across upgrades).
     with warn_on_error("SQLite version probe failed: {e}", ""):
         import sqlite3
-        from ethos_state_wal import is_sqlite_wal_reset_vulnerable, sqlite_source_id
+        from persistence.ethos_state_wal import is_sqlite_wal_reset_vulnerable, sqlite_source_id
         src = sqlite_source_id()
         # Warn-only: Ethos already refuses WAL on fresh DBs and runtime repair is best-effort.
         check_bool(not is_sqlite_wal_reset_vulnerable(), f"SQLite {sqlite3.sqlite_version}",

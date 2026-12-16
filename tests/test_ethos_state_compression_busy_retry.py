@@ -22,8 +22,8 @@ from pathlib import Path
 
 import pytest
 
-from ethos_state import SessionCompressionInProgressError, SessionDB
-from ethos_state_errors import CompressionSessionBusyError
+from persistence.ethos_state import SessionCompressionInProgressError, SessionDB
+from persistence.ethos_state_errors import CompressionSessionBusyError
 
 
 @pytest.fixture

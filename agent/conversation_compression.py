@@ -1147,7 +1147,7 @@ def _lock_api_is_absent_on_session_db(lock_db: Any) -> bool:
     Only the exact old ``ethos_state.SessionDB`` class (hot-reload skew) may fail open; proxies, lookalikes,
     non-callables and descriptor failures fail closed."""
     try:
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
         missing = object()
         return (
             type(lock_db) is SessionDB
@@ -2886,7 +2886,7 @@ def _parent_deliberately_ended(session_db: Any, session_id: str) -> bool:
     if not callable(reader):
         return False
     try:
-        from ethos_state_common import is_automatic_end_reason
+        from persistence.ethos_state_common import is_automatic_end_reason
         row = reader(session_id) or {}
         return row.get("ended_at") is not None and not is_automatic_end_reason(row.get("end_reason"))
     except Exception:

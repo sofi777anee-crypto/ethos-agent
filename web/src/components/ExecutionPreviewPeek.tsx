@@ -29,7 +29,7 @@ export function ExecutionPreviewPeek({ preview, onOpen, language = "ar" }: Execu
   const dir = language === "ar" ? "rtl" : "ltr";
   const thumbnail = preview.liveFrame || preview.screenshotUrl;
   const rawDetail = preview.browserMetadata?.title || preview.filePath || preview.lines.at(-1) || "";
-  const step = localizedToolStep({ id: "preview", name: preview.title, preview: rawDetail, startedAt: 0, status: preview.live ? "running" : "complete" }, language);
+  const step = localizedToolStep({ id: "preview", name: preview.title, preview: rawDetail, startedAt: 0, status: preview.live ? "running" : "complete" });
   const toolLabel = preview.kind === "browser" ? t.browser : preview.kind === "file" ? t.file : t.tool;
   return <div className="ethos-execution-preview" dir="ltr">
     <div className="ethos-execution-tool-card" aria-label={`${t.detailsLabel}: ${step}`}>

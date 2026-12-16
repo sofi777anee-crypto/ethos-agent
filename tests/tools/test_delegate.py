@@ -31,7 +31,7 @@ from tools.delegate_tool import (
     _resolve_child_credential_pool,
     _resolve_delegation_credentials,
 )
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 def _make_mock_parent(depth=0):

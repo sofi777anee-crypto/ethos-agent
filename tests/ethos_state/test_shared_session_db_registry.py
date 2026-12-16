@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-import ethos_state_registry as registry
+import persistence.ethos_state_registry as registry
 
 
 @pytest.fixture(autouse=True)
@@ -79,7 +79,7 @@ class TestInodeReplacement:
         # a catchable, typed error, never a use-after-close segfault or
         # "Cannot operate on a closed database".
         assert a._conn is not None, "retired generation closed while holders live"
-        from ethos_state import StateDbReplacedError
+        from persistence.ethos_state import StateDbReplacedError
 
         with pytest.raises(StateDbReplacedError):
             a.create_session(
@@ -169,7 +169,7 @@ class TestInodeReplacement:
 
 
 def _make_session_db(path):
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
 
     return SessionDB(db_path=Path(path))
 

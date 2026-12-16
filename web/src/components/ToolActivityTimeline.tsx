@@ -51,7 +51,7 @@ export function ToolActivityTimeline({ tools, onRetryFailed, language }: ToolAct
   return <div className="flex flex-col" dir="ltr" aria-label={t.region}>
     {tools.map((tool) => {
       const failedStep = tool.status === "failed";
-      const step = localizedToolStep(tool, lang);
+      const step = localizedToolStep(tool);
       const expandable = Boolean((tool.status === "complete" || failedStep) && (tool.result || tool.diff || (failedStep && onRetryFailed)));
       const row = <>
         <StepIcon tool={tool} />

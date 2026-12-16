@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-import ethos_state_repair
+import persistence.ethos_state_repair
 
 import ethos_startup_watchdog as sw
 from ethos_startup_watchdog import (
@@ -444,7 +444,7 @@ class TestProgressLease:
         multi-GB migrations aren't misread as deadlocks (wiring contract)."""
         import inspect
 
-        import ethos_state_schema
+        import persistence.ethos_state_schema
 
         src = inspect.getsource(ethos_state_schema.SessionSchemaMixin._init_schema)
         assert "report_startup_progress" in src
@@ -453,7 +453,7 @@ class TestProgressLease:
         """repair_state_db_schema (I/O-bound, ~zero CPU) must hold a lease."""
         import inspect
 
-        import ethos_state
+        import persistence.ethos_state
 
         src = inspect.getsource(ethos_state_repair.repair_state_db_schema)
         assert "report_startup_progress" in src

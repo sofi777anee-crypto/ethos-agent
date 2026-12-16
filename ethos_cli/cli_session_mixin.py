@@ -111,7 +111,7 @@ def _reset_model_to_config_default(cli, silent: bool) -> None:
 def _apply_new_session_title(cli, title: str) -> Optional[str]:
     """Sanitize + persist a /new title; returns the stored title or None (untitled)."""
     from cli import _cprint
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
     try:
         sanitized = SessionDB.sanitize_title(title)
     except ValueError as e:
@@ -170,7 +170,7 @@ class CLISessionMixin:
         says so — the in-memory ``tools.approval._session_yolo`` set starts empty in a fresh
         process. No-op when already active or when the process was launched with ``--yolo``."""
         try:
-            from ethos_state import SessionDB
+            from persistence.ethos_state import SessionDB
             from tools.approval import (
                 _YOLO_MODE_FROZEN, enable_session_yolo, is_session_yolo_enabled)
         except Exception:

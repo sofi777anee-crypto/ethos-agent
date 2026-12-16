@@ -23,8 +23,8 @@ from ethos_cli.web_server_sessions import _maybe_auto_archive_for_profile, _sess
 from ethos_cli.web_models import (
     BulkDeleteSessions, SessionImport, SessionOwnerBackfill, SessionPrune, SessionRename)
 from ethos_cli.web_routers._common import log as _log, http_failure
-from ethos_state import is_malformed_db_error
-from ethos_state_errors import is_transient_sqlite_error
+from persistence.ethos_state import is_malformed_db_error
+from persistence.ethos_state_errors import is_transient_sqlite_error
 
 list_router = APIRouter()
 search_router = APIRouter()

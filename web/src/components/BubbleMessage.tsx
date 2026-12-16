@@ -38,7 +38,7 @@ export function visibleCheckpoints(
   language: StepLanguage,
 ): Array<{ afterTools: number; text: string }> {
   const labels = tools
-    .flatMap((tool) => [localizedToolStep(tool, language), tool.description, tool.preview])
+    .flatMap((tool) => [localizedToolStep(tool), tool.description, tool.preview])
     .map((label) => normalizeForMatch(label ?? ""))
     .filter((label) => label.length >= 8);
   const finalKey = normalizeForMatch(finalText);
@@ -64,7 +64,7 @@ export function BubbleMessage({ message, onCopy, onRetry, statusText, renderAssi
   const outputPaths = isAgent ? downloadablePaths(displayContent) : [];
   const hasFailedTool = (message.tools ?? []).some((tool) => tool.status === "failed");
   const runningTool = [...(message.tools ?? [])].reverse().find((tool) => tool.status === "running");
-  const rawLiveStep = (runningTool ? localizedToolStep(runningTool, toolLanguage) : "") || statusText?.trim() || "";
+  const rawLiveStep = (runningTool ? localizedToolStep(runningTool) : "") || statusText?.trim() || "";
   // Do not repeat in the live line what the message already says.
   const liveStep = rawLiveStep && !displayContent.includes(rawLiveStep) ? rawLiveStep : "";
   const hasSteps = isAgent && (message.tools?.length ?? 0) > 0;

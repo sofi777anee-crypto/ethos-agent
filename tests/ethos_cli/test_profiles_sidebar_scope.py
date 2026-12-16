@@ -41,7 +41,7 @@ def client(monkeypatch, profiles_on_disk):
     except ImportError:
         pytest.skip("fastapi/starlette not installed")
 
-    import ethos_state
+    import persistence.ethos_state
     from ethos_cli.web_server import _SESSION_HEADER_NAME, _SESSION_TOKEN, app
     from ethos_constants import get_ethos_home
 
@@ -61,7 +61,7 @@ def _seed_session(home, session_id, *, source, cwd=None, tokens=None, cost=None)
     """
     import sqlite3
 
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
 
     db = SessionDB(db_path=home / "state.db")
     try:

@@ -1,4 +1,4 @@
-"""state.db file-level health helpers, split out of ``ethos_state.py``.
+"""state.db file-level health helpers, split out of ``persistence/ethos_state.py``.
 
 Header probes (application_id / zeroed-file detection), deleted-WAL-sidecar
 holder scans, quarantine of zeroed databases, ``collect_state_db_stats`` and
@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from ethos_state_common import (
+from persistence.ethos_state_common import (
     FTS_REBUILD_DEFERRAL_KEY, stat_db_file_identity as _stat_db_file_identity
 )
 
@@ -46,7 +46,7 @@ def _pread_db_header(db_path: Path, length: int) -> "Optional[bytes]":
     """Lock-safe raw header read of a possibly-live SQLite database: POSIX preads from a cached,
     never-closed fd (rebound when the path names a new inode); Windows reads plainly, since
     advisory-lock cancellation is a POSIX-only hazard."""
-    from ethos_state import _IS_WINDOWS
+    from persistence.ethos_state import _IS_WINDOWS
     if _IS_WINDOWS:
         with contextlib.suppress(OSError), db_path.open("rb") as handle:
             return handle.read(length)
@@ -80,7 +80,7 @@ def _pread_db_header(db_path: Path, length: int) -> "Optional[bytes]":
 
 def _read_sqlite_application_id(db_path: Path) -> "Optional[int]":
     """application_id from the SQLite header, via the lock-safe :func:`_pread_db_header`."""
-    from ethos_state_errors import _STATE_DB_APPLICATION_ID_OFFSET
+    from persistence.ethos_state_errors import _STATE_DB_APPLICATION_ID_OFFSET
     end = _STATE_DB_APPLICATION_ID_OFFSET + 4
     header = _pread_db_header(db_path, end)
     if header is None or len(header) < end or header[:16] != b"SQLite format 3\x00":
@@ -141,8 +141,8 @@ def iter_deleted_sqlite_sidecar_holders(db_path) -> List[Tuple[int, str]]:
 def refuse_deleted_wal_generation(db_path) -> None:
     """Raise if any process holds a deleted WAL/SHM generation for *db_path*; called
     *before* ``sqlite3.connect`` so a second opener cannot mint a replacement WAL inode."""
-    from ethos_state import DeletedWalGenerationError
-    from ethos_state_errors import _DELETED_WAL_GENERATION_MSG
+    from persistence.ethos_state import DeletedWalGenerationError
+    from persistence.ethos_state_errors import _DELETED_WAL_GENERATION_MSG
     if not iter_deleted_sqlite_sidecar_holders(db_path):
         return
     logger.error(_DELETED_WAL_GENERATION_MSG)
@@ -289,7 +289,7 @@ def collect_state_db_stats(db_path: Path) -> Dict[str, Any]:
     Deliberately does NOT instantiate :class:`SessionDB` — its constructor runs DDL.
     ``wal_size_bytes`` is 0 when the sidecar is absent; ``fts_storage_version`` None means the
     legacy inline layout; ``fts_rebuild_deferral`` is the durable blocked-repair diagnostic."""
-    from ethos_state import _connect_tracked_db
+    from persistence.ethos_state import _connect_tracked_db
     stats: Dict[str, Any] = dict.fromkeys((
         "page_count", "page_size", "freelist_count", "logical_size_bytes", "wal_size_bytes", "journal_mode",
         "messages", "sessions", "fts_tables", "fts_storage_version", "fts_rebuild_pending",

@@ -19,10 +19,10 @@ from pathlib import Path
 
 import pytest
 
-import ethos_state
+import persistence.ethos_state
 from gateway.config import GatewayConfig
 from gateway.session import SessionStore
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 # Must match the root the guard itself computes.  Hardcoding ``~/.ethos``
 # silently disarmed every assertion below on Windows, where the real root is
@@ -161,7 +161,7 @@ class TestSubprocessChildCovered:
         env["PYTEST_CURRENT_TEST"] = "tests/fake.py::test_child (call)"
         env["PYTHONPATH"] = str(Path(__file__).resolve().parents[2])
         code = (
-            "from ethos_state import SessionDB\n"
+            "from persistence.ethos_state import SessionDB\n"
             "SessionDB()\n"
         )
         proc = subprocess.run(
@@ -185,7 +185,7 @@ class TestSubprocessChildCovered:
         env["ETHOS_HOME"] = str(tmp_path / "child-home")
         env["PYTHONPATH"] = str(Path(__file__).resolve().parents[2])
         code = (
-            "from ethos_state import SessionDB\n"
+            "from persistence.ethos_state import SessionDB\n"
             "db = SessionDB()\n"
             "db.close()\n"
             "print('OK', db.db_path)\n"

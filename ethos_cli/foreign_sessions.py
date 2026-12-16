@@ -220,7 +220,7 @@ def import_foreign_session(source: str, path, db=None) -> str:
     tool = _SOURCE_DB_NAMES[source]
     owns_db = db is None
     if owns_db:
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
         db = SessionDB()
     try:
         session_id = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"

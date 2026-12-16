@@ -12,7 +12,7 @@ import pytest
 
 from gateway.config import GatewayConfig, Platform, PlatformConfig
 from gateway.platforms.base import MessageEvent
-from ethos_state import AsyncSessionDB
+from persistence.ethos_state import AsyncSessionDB
 from gateway.session import (
     SessionContext,
     SessionEntry,

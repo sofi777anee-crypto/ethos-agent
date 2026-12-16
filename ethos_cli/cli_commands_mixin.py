@@ -355,7 +355,7 @@ def _without_session_meta(messages) -> list:
 
 
 def _db_unavailable_line() -> str:
-    from ethos_state import format_session_db_unavailable
+    from persistence.ethos_state import format_session_db_unavailable
     return f"  {format_session_db_unavailable()}"
 
 
@@ -1171,7 +1171,7 @@ class CLICommandsMixin:
             return _cp("  Agent is busy. Wait for the current turn to finish, then retry /handoff.")
         if not self._session_db:
             with suppress(Exception):
-                from ethos_state import SessionDB
+                from persistence.ethos_state import SessionDB
                 self._session_db = SessionDB()
         if not self._session_db:
             return _cp(_db_unavailable_line())

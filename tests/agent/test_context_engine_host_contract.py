@@ -29,7 +29,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 from agent.context_compressor import ContextCompressor
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 from run_agent import AIAgent
 
 

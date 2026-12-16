@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 STRANDED_ID = "20260823_043331_c93770"
 

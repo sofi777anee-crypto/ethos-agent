@@ -13,7 +13,7 @@ import logging
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Union
 
-from ethos_state_common import _RESET_END_REASONS
+from persistence.ethos_state_common import _RESET_END_REASONS
 
 # Hidden from browsing/searching — integrations (ETHOS_SESSION_SOURCE=tool), delegate
 # subagent runs, kanban workers are not the user's history.
@@ -331,7 +331,7 @@ def _resolve_profile_db(profile: str):
     if profile is None or not str(profile).strip():
         return None
     from ethos_cli import profiles as profiles_mod
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
     canon = profiles_mod.normalize_profile_name(profile)
     profiles_mod.validate_profile_name(canon)
     if not profiles_mod.profile_exists(canon):
@@ -345,7 +345,7 @@ def _locate_session_db(session_id: str):
     from pathlib import Path
     try:
         from ethos_cli import profiles as profiles_mod
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
     except Exception:
         return None, None
     targets = [("default", profiles_mod.get_profile_dir("default"))] + _quiet(
@@ -534,8 +534,8 @@ def session_search(query: str = "", role_filter: str = None, limit: int = 3, db=
                    current_session_id: str = None, session_id: str = None, around_message_id: int = None,
                    window: int = 5, sort: str = None, profile: str = None, detail: str = "adaptive") -> str:
     """Run session search, closing DBs opened here. Positional order is frozen for old callers."""
-    from ethos_state import format_session_db_unavailable
-    from ethos_state_registry import acquire, release_or_close
+    from persistence.ethos_state import format_session_db_unavailable
+    from persistence.ethos_state_registry import acquire, release_or_close
     owned_dbs: List[Any] = []
     if db is None:
         db = _quiet(acquire, None, "SessionDB unavailable for session_search")
@@ -553,7 +553,7 @@ def session_search(query: str = "", role_filter: str = None, limit: int = 3, db=
 def check_session_search_requirements() -> bool:
     """Requires the SQLite state database."""
     try:
-        from ethos_state import _default_db_path
+        from persistence.ethos_state import _default_db_path
         return _default_db_path().parent.exists()
     except ImportError:
         return False

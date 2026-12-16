@@ -15,7 +15,7 @@ from unittest.mock import patch
 import pytest
 
 from agent import background_review
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 @pytest.fixture

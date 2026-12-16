@@ -24,7 +24,7 @@ real connection count and make such assertions flaky.
 
 import pytest
 
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 def _live_count(path) -> int:

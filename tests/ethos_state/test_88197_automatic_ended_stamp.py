@@ -24,8 +24,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ethos_state import SessionDB
-from ethos_state_common import is_automatic_end_reason
+from persistence.ethos_state import SessionDB
+from persistence.ethos_state_common import is_automatic_end_reason
 
 
 @pytest.fixture

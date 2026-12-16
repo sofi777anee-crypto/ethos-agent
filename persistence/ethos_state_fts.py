@@ -8,7 +8,7 @@ import sqlite3
 from pathlib import Path
 
 from ethos_constants import get_ethos_home
-from ethos_state_common import FTS_CJK_STALE_KEY, FTS_STALE_KEY, _FTS_CJK_TRIGGERS, _FTS_TRIGGERS
+from persistence.ethos_state_common import FTS_CJK_STALE_KEY, FTS_STALE_KEY, _FTS_CJK_TRIGGERS, _FTS_TRIGGERS
 
 # caplog tests pin the "ethos_state" logger name.
 logger = logging.getLogger("ethos_state")

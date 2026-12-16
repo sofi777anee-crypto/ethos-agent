@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import pytest
 
-from ethos_state import SessionDB
-from ethos_state_common import SCHEMA_VERSION
-from ethos_state_common import FTS_TRIGRAM_EXCLUDED_SOURCES, fts_trigram_session_sql
+from persistence.ethos_state import SessionDB
+from persistence.ethos_state_common import SCHEMA_VERSION
+from persistence.ethos_state_common import FTS_TRIGRAM_EXCLUDED_SOURCES, fts_trigram_session_sql
 
 
 @pytest.fixture

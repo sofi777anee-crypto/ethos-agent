@@ -12,8 +12,8 @@ from agent.context_compressor import (
     _MERGED_SUMMARY_DELIMITER,
     _SUMMARY_END_MARKER,
 )
-from ethos_state import SessionCompressionInProgressError, SessionDB
-from ethos_state_errors import CompressionSessionClosedError, SessionTurnLeaseLostError
+from persistence.ethos_state import SessionCompressionInProgressError, SessionDB
+from persistence.ethos_state_errors import CompressionSessionClosedError, SessionTurnLeaseLostError
 
 
 def _carrier(ask: str = "REAL ASK") -> str:

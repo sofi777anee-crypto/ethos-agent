@@ -15,10 +15,10 @@ import sys
 
 import pytest
 
-import ethos_state
-import ethos_state_wal
-from ethos_state import apply_database_pragmas
-from ethos_state_wal import resolve_synchronous_level
+import persistence.ethos_state
+import persistence.ethos_state_wal
+from persistence.ethos_state import apply_database_pragmas
+from persistence.ethos_state_wal import resolve_synchronous_level
 
 
 def _wal_conn(tmp_path):

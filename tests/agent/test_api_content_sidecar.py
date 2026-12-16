@@ -31,7 +31,7 @@ import pytest
 
 from agent.memory_manager import build_memory_context_block
 from agent.turn_context import build_turn_context, compose_user_api_content
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 # ---------------------------------------------------------------------------

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import pytest
 
-import ethos_state_wal
+import persistence.ethos_state_wal
 
 from ethos_cli.gateway import (
     _ORPHAN_EXIT_GRACE_SECONDS,

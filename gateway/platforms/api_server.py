@@ -688,7 +688,7 @@ class ResponseStore:
             self._conn = sqlite3.connect(":memory:", check_same_thread=False)
             self._db_path = None
         # Shared WAL-fallback so response_store.db degrades gracefully on NFS/SMB/FUSE homes.
-        from ethos_state_wal import apply_wal_with_fallback
+        from persistence.ethos_state_wal import apply_wal_with_fallback
         apply_wal_with_fallback(self._conn, db_label="response_store.db")
         self._conn.execute(
             "CREATE TABLE IF NOT EXISTS responses ("
@@ -1640,7 +1640,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
     def _open_and_cache_session_db(self, home) -> Optional[Any]:
         """Cached SessionDB for ``home`` (shared by both ``_ensure_session_db*``). Never writes
         ``self._session_db`` (explicit override only), so no profile pins later requests."""
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
         key = str(home)
         with self._session_db_cache_lock:
             if self._session_db_cache_closed:
@@ -2509,7 +2509,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         except Exception:
             # Unscoped fallback (tests/manual wiring): controlled root under the Ethos home.
             try:
-                from ethos_state import get_ethos_home
+                from persistence.ethos_state import get_ethos_home
                 root = Path(get_ethos_home()) / "artifacts" / "browser-control"
             except Exception:
                 raise ArtifactError("no artifact root is resolvable") from None

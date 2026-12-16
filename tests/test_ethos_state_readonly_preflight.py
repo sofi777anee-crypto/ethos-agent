@@ -22,8 +22,8 @@ from pathlib import Path
 
 import pytest
 
-import ethos_state
-from ethos_state import SessionDB, preflight_db_writability
+import persistence.ethos_state
+from persistence.ethos_state import SessionDB, preflight_db_writability
 
 pytestmark = [
     pytest.mark.skipif(sys.platform == "win32", reason="POSIX chmod semantics"),

@@ -11,8 +11,8 @@ from unittest.mock import patch
 
 import pytest
 
-from ethos_state import SessionDB
-from ethos_state_errors import CompressionSessionBusyError
+from persistence.ethos_state import SessionDB
+from persistence.ethos_state_errors import CompressionSessionBusyError
 
 
 def _setup_db(tmp_path):

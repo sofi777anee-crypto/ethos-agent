@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import threading
 
-import ethos_state
+import persistence.ethos_state
 from gateway.config import GatewayConfig, Platform
 from gateway.session import SessionSource, SessionStore
 

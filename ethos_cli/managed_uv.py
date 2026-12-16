@@ -549,7 +549,7 @@ def _smoke_candidate_venv(venv_dir: Path) -> tuple[bool, str, SQLiteRuntimeInfo 
         return False, f"candidate still links vulnerable SQLite {info.sqlite_version_string}", info
     check = (
         "import dotenv, fastapi, openai, prompt_toolkit, pydantic, rich, uvicorn, yaml\n"
-        "import ethos_state\n")
+        "import persistence.ethos_state\n")
     try:
         result = subprocess.run(
             [str(python), "-I", "-c", check], cwd=venv_dir.parent, env=isolated_interpreter_env(),

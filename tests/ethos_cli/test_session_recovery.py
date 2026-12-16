@@ -11,9 +11,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import ethos_state
-from ethos_state import SessionDB
-from ethos_state_common import FTS_STORAGE_VERSION, SCHEMA_VERSION
+import persistence.ethos_state
+from persistence.ethos_state import SessionDB
+from persistence.ethos_state_common import FTS_STORAGE_VERSION, SCHEMA_VERSION
 from ethos_cli import session_recovery
 from ethos_cli.session_recovery import (
     SessionRecoverySafetyError,

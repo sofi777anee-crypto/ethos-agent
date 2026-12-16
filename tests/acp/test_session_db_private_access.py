@@ -15,7 +15,7 @@ from unittest.mock import MagicMock, patch, call
 
 import pytest
 
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 from acp_adapter.session import SessionManager
 
 

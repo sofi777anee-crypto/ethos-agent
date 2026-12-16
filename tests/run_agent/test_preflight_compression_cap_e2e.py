@@ -23,7 +23,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 from run_agent import AIAgent
 
 

@@ -375,7 +375,7 @@ _start_idle_reaper()
 def _get_db():
     global _db, _db_error
     if _db is None:
-        from ethos_state_registry import acquire
+        from persistence.ethos_state_registry import acquire
         try:
             _db, _db_error = acquire(), None
         except Exception as exc:
@@ -410,7 +410,7 @@ def _open_profile_session_db(profile_home):
     """Open a DEDICATED handle on ``profile_home``'s ``state.db`` — FAIL CLOSED: a silent fallback to the
     launch ``state.db`` would bleed rows into the wrong profile's store exactly when the profile store is
     briefly unopenable (locked, mid-restore); callers let the error abort the build (→ ``agent_error``)."""
-    from ethos_state_registry import acquire
+    from persistence.ethos_state_registry import acquire
     db_path = Path(profile_home) / "state.db"
     try:
         return acquire(db_path)
@@ -429,7 +429,7 @@ def _profile_db(params: dict | None = None):
         db, owns = _get_db(), False
     else:
         try:
-            from ethos_state_registry import acquire
+            from persistence.ethos_state_registry import acquire
             db, owns = acquire(Path(profile_home) / "state.db"), True
         except Exception as exc:
             logger.warning("TUI profile session store unavailable for %s: %s", profile, exc)
@@ -1422,7 +1422,7 @@ def _resolve_startup_runtime() -> tuple[str, str | None]:
 # routable provider with its own API key and base_url. Sessions that used OpenRouter store
 # ``billing_provider="openrouter"``; dropping it forces resume to the current global model (e.g. a custom
 # endpoint), which is the wrong provider for the stored model. See #57588.
-from ethos_state import _BARE_BILLING_PROVIDERS
+from persistence.ethos_state import _BARE_BILLING_PROVIDERS
 
 
 def _is_routable_provider(provider: str) -> bool:
@@ -2508,7 +2508,7 @@ def _schedule_agent_build(sid: str, delay: float = 0.05) -> None:
 def _load_resume_transcript(db, stored_id: str) -> tuple[list, list, list]:
     """(raw_history, display_history, ancestor_prefix) for a cold resume. The full lineage is materialized
     only while it fits sessions.max_resume_messages (the transcript is REST-paginated), else the tip alone."""
-    from ethos_state import SessionResumeTooLargeError
+    from persistence.ethos_state import SessionResumeTooLargeError
     prefix_fits = True
     guard = getattr(db, "assert_resume_safe", None)
     if callable(guard):

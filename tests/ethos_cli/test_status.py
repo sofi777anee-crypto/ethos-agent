@@ -217,7 +217,7 @@ def test_show_status_reports_gateway_session_last_activity(monkeypatch, capsys, 
     from ethos_cli import status as status_mod
     import ethos_cli.auth as auth_mod
     import ethos_cli.gateway as gateway_mod
-    import ethos_state
+    import persistence.ethos_state
     import time
 
     monkeypatch.setenv("ETHOS_HOME", str(tmp_path))

@@ -5,7 +5,7 @@ import pytest
 
 def test_sessions_delete_accepts_unique_id_prefix(monkeypatch, capsys):
     import ethos_cli.main as main_mod
-    import ethos_state
+    import persistence.ethos_state
 
     captured = {}
 
@@ -46,7 +46,7 @@ def _run_prune(monkeypatch, capsys, argv_tail, candidates=None, skipped_open=0):
     """Run `ethos sessions prune <argv_tail>` against a FakeDB, capturing
     the filter kwargs passed to list_prune_candidates. Auto-confirms."""
     import ethos_cli.main as main_mod
-    import ethos_state
+    import persistence.ethos_state
 
     seen = {}
     rows = candidates if candidates is not None else [

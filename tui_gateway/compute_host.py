@@ -310,7 +310,7 @@ class ComputeHost:
             if profile_home:
                 from ethos_constants import set_ethos_home_override
                 from agent.secret_scope import build_profile_secret_scope, set_secret_scope
-                from ethos_state_registry import acquire
+                from persistence.ethos_state_registry import acquire
                 home_token = set_ethos_home_override(profile_home)
                 secret_token = set_secret_scope(build_profile_secret_scope(Path(profile_home)))
                 # DEDICATED handle — ours only until _make_agent succeeds, then the agent owns
@@ -330,7 +330,7 @@ class ComputeHost:
         finally:
             if owns_db and session_db is not None:
                 with contextlib.suppress(Exception):
-                    from ethos_state_registry import release_or_close
+                    from persistence.ethos_state_registry import release_or_close
                     release_or_close(session_db)
             if home_token is not None:
                 with contextlib.suppress(Exception):

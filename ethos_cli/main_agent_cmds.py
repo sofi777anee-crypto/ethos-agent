@@ -105,7 +105,7 @@ def cmd_tools(args):
 def cmd_insights(args):
     db = None
     try:
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
         from agent.insights import InsightsEngine
         db = SessionDB()
         engine = InsightsEngine(db)

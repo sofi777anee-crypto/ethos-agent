@@ -41,7 +41,7 @@ class _FakeDB:
 
 def _run(monkeypatch, capsys, argv_tail, db):
     import ethos_cli.main as main_mod
-    import ethos_state
+    import persistence.ethos_state
 
     monkeypatch.setattr(ethos_state, "SessionDB", lambda: db)
     monkeypatch.setattr(sys, "argv", ["ethos", "sessions", *argv_tail])

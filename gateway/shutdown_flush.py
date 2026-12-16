@@ -209,7 +209,7 @@ def recover_pending_to_db(session_db=None) -> int:
         return 0
     own_db = session_db is None
     if own_db:
-        from ethos_state_registry import acquire
+        from persistence.ethos_state_registry import acquire
         session_db = acquire()
     recovered = 0
     try:
@@ -224,7 +224,7 @@ def recover_pending_to_db(session_db=None) -> int:
     finally:
         if own_db:  # shutdown cancellation/interrupt must not strand an owned DB
             with contextlib.suppress(Exception):
-                from ethos_state_registry import release_or_close
+                from persistence.ethos_state_registry import release_or_close
                 release_or_close(session_db)
     if recovered:
         logger.info("Recovered %d pending message(s) from shutdown flush", recovered)

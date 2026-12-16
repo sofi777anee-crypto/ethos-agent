@@ -1,4 +1,4 @@
-from ethos_state import AsyncSessionDB, SessionDB
+from persistence.ethos_state import AsyncSessionDB, SessionDB
 """Tests for gateway /status behavior and token persistence."""
 
 from datetime import datetime

@@ -301,7 +301,7 @@ class TestPreloadResumedSession:
         mock_db.reopen_session.assert_called_once_with("reopen_session")
 
     def test_rejects_runaway_transcript_before_history_load(self):
-        from ethos_state import SessionResumeTooLargeError
+        from persistence.ethos_state import SessionResumeTooLargeError
 
         cli = _make_cli(resume="runaway-session")
         mock_db = MagicMock()
@@ -326,7 +326,7 @@ class TestPreloadResumedSession:
     def test_tip_only_guard_goes_through_the_shared_resume_guard(self):
         """The mid-setup path loads only the tip, so it asks the ONE resume
         guard for a tip-only bound instead of borrowing the export guard."""
-        from ethos_state import SessionResumeTooLargeError
+        from persistence.ethos_state import SessionResumeTooLargeError
 
         cli = _make_cli(resume="deep-lineage")
         cli.session_id = "deep-lineage"

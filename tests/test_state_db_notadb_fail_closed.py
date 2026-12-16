@@ -14,8 +14,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ethos_state import SessionDB, StateDbCorruptError
-from ethos_state_wal import _on_disk_journal_mode
+from persistence.ethos_state import SessionDB, StateDbCorruptError
+from persistence.ethos_state_wal import _on_disk_journal_mode
 
 
 class _NotADbOnce:

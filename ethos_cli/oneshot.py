@@ -264,7 +264,7 @@ def _create_session_db_for_oneshot():
     """Best-effort SessionDB — oneshot bypasses ``EthosCLI._init_agent()``, so it must wire the
     SQLite store itself or ``session_search`` is advertised but always unavailable."""
     try:
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         return SessionDB()
     except Exception as exc:

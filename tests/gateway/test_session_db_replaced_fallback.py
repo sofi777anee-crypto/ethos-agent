@@ -8,7 +8,7 @@ import pytest
 
 from gateway.config import GatewayConfig
 from gateway.session import SessionStore
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 def _assert_diverted(tmp_path, sid, needle):
@@ -28,7 +28,7 @@ def _assert_diverted(tmp_path, sid, needle):
 
 
 def test_replaced_state_db_diverts_pending_without_fts_rebuild(tmp_path, monkeypatch):
-    import ethos_state
+    import persistence.ethos_state
 
     live = tmp_path / "state.db"
     other = tmp_path / "other.db"
@@ -67,7 +67,7 @@ def test_replaced_state_db_diverts_pending_without_fts_rebuild(tmp_path, monkeyp
 def test_copyfile_replaced_state_db_diverts_pending_without_fts_rebuild(
     tmp_path, monkeypatch
 ):
-    import ethos_state
+    import persistence.ethos_state
 
     live = tmp_path / "state.db"
     other = tmp_path / "other.db"

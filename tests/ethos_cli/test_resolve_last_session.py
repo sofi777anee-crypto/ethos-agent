@@ -29,7 +29,7 @@ def test_search_sessions_exposes_last_active_column(tmp_path, monkeypatch):
     monkeypatch.setenv("ETHOS_HOME", str(tmp_path))
     monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path)
 
-    import ethos_state
+    import persistence.ethos_state
 
     from pathlib import Path
 
@@ -106,7 +106,7 @@ def test_resolve_last_session_real_db_prefers_workspace(monkeypatch, tmp_path):
     monkeypatch.setenv("ETHOS_HOME", str(tmp_path))
     monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path)
 
-    import ethos_state
+    import persistence.ethos_state
     from pathlib import Path
 
     repo_a = tmp_path / "repo-a"

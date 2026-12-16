@@ -12,7 +12,7 @@ from agent.context_compressor import (
     SUMMARY_PREFIX,
     _SUMMARY_END_MARKER,
 )
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 from tui_gateway import server
 
 

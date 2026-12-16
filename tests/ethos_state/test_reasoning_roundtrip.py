@@ -10,7 +10,7 @@ and every isinstance(..., list) consumer silently drops them.
 """
 import pytest
 
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 REASONING_DETAILS = [

@@ -293,7 +293,7 @@ class TestNoProgressDeadLoopBreaker:
         from unittest.mock import MagicMock
         import os
 
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
         from run_agent import AIAgent
 
         with tempfile.TemporaryDirectory() as tmpdir:

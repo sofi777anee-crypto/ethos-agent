@@ -29,7 +29,7 @@ def store(tmp_path, monkeypatch):
     at ethos_state import time, before pytest's ETHOS_HOME monkeypatch
     fires — the autouse fixture's ETHOS_HOME override doesn't help here.)
     """
-    import ethos_state
+    import persistence.ethos_state
     monkeypatch.setattr(ethos_state, "DEFAULT_DB_PATH", tmp_path / "state.db")
     config = GatewayConfig()
     s = SessionStore(sessions_dir=tmp_path, config=config)

@@ -1,7 +1,7 @@
 """Session listing/rich rows, export, and import (portability) for SessionDB.
 
 Plain mixin for ``ethos_state.SessionDB`` (no ``__init__``/state of its own).
-Must never import ethos_state (cycle); shared constants live in ethos_state_common.
+Must never import persistence.ethos_state (cycle); shared constants live in ethos_state_common.
 """
 
 import logging
@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 
 from agent.skill_commands import SKILL_SCAFFOLD_SQL_LIKE
 from utils import safe_json_loads
-from ethos_state_common import SCHEMA_SQL, _PREVIEW_RAW_SUBQUERY_SQL, _shape_preview, _sql_session_last_active
+from persistence.ethos_state_common import SCHEMA_SQL, _PREVIEW_RAW_SUBQUERY_SQL, _shape_preview, _sql_session_last_active
 
 # Pre-split logger identity so log filtering/capture is unchanged.
 logger = logging.getLogger("ethos_state")

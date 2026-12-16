@@ -28,7 +28,7 @@ import time
 
 import pytest
 
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 @pytest.fixture
@@ -131,7 +131,7 @@ class TestConcurrentReadersDoNotRaceTheWriter:
         import ast
         import inspect
 
-        import ethos_state as hs
+        import persistence.ethos_state as hs
 
         src = inspect.getsource(hs)
         tree = ast.parse(src)

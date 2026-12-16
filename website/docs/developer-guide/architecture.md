@@ -41,7 +41,7 @@ This page is the top-level map of Ethos Agent internals. Use it to orient yourse
 ┌───────────────────┐              ┌──────────────────────┐
 │ Session Storage   │              │ Tool Backends         │
 │ (SQLite + FTS5)   │              │ Terminal (6 backends) │
-│ ethos_state.py   │              │ Browser (5 backends)  │
+│ persistence/ethos_state.py   │              │ Browser (5 backends)  │
 │ gateway/session.py│              │ Web (4 backends)      │
 └───────────────────┘              │ MCP (dynamic)         │
                                    │ File, Vision, etc.    │
@@ -56,7 +56,7 @@ ethos-agent/
 ├── cli.py                    # EthosCLI facade — mixins in ethos_cli/cli_*_mixin.py
 ├── model_tools.py            # Tool discovery, schema collection, dispatch
 ├── toolsets.py               # Tool groupings and platform presets
-├── ethos_state.py           # SQLite session/state database facade (+ ethos_state_*.py siblings)
+├── persistence/ethos_state.py           # SQLite session/state database facade (+ ethos_state_*.py siblings)
 ├── ethos_constants.py       # ETHOS_HOME, profile-aware paths
 ├── batch_runner.py           # Batch trajectory generation
 │

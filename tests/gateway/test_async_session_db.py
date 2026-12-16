@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-import ethos_state
-from ethos_state import AsyncSessionDB
+import persistence.ethos_state
+from persistence.ethos_state import AsyncSessionDB
 
 
 class _SpyDB:

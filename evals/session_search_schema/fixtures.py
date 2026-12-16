@@ -23,7 +23,7 @@ from pathlib import Path
 
 
 def seed(dbdir: Path) -> None:
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
 
     dbdir.mkdir(parents=True, exist_ok=True)
     now = int(time.time())

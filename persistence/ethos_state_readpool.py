@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Iterator, Optional
 
 if TYPE_CHECKING:  # pragma: no cover
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
 
 # caplog tests pin the "ethos_state" logger name.
 logger = logging.getLogger("ethos_state")

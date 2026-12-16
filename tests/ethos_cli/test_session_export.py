@@ -97,7 +97,7 @@ def test_export_record_count_switches_unit_for_prompt_only_exports():
 
 def test_sessions_export_cli_prompt_only_stdout(monkeypatch, capsys):
     import ethos_cli.main as main_mod
-    import ethos_state
+    import persistence.ethos_state
 
     captured = {}
 

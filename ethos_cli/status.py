@@ -264,7 +264,7 @@ def _render_sessions(ctx):
     # Gateway session count: state.db is the source of truth; fall back to sessions.json for
     # pre-migration installs.
     try:
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
         db = SessionDB()
         try:
             gateway_rows = db.list_gateway_sessions(active_only=True) or []

@@ -1,4 +1,4 @@
-"""Tests for ethos_state.py — SessionDB SQLite CRUD, FTS5 search, export."""
+"""Tests for persistence/ethos_state.py — SessionDB SQLite CRUD, FTS5 search, export."""
 
 import sqlite3
 import time
@@ -9,12 +9,12 @@ from unittest import mock
 
 import pytest
 
-import ethos_state
-import ethos_state_wal
-import ethos_state_common
+import persistence.ethos_state
+import persistence.ethos_state_wal
+import persistence.ethos_state_common
 from agent.session_activity import ActivityProvenance, build_activity_snapshot
-from ethos_state import SessionDB
-from ethos_state_common import FTS_SQL, FTS_STORAGE_VERSION, SCHEMA_SQL, SCHEMA_VERSION
+from persistence.ethos_state import SessionDB
+from persistence.ethos_state_common import FTS_SQL, FTS_STORAGE_VERSION, SCHEMA_SQL, SCHEMA_VERSION
 
 
 def _activity_snapshot(db, session_id):
@@ -945,7 +945,7 @@ class TestFTS5Search:
 
     def test_sanitize_fts5_query_strips_dangerous_chars(self):
         """Unit test for _sanitize_fts5_query static method."""
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
         s = SessionDB._sanitize_fts5_query
         assert s('hello world') == 'hello world'
         assert '+' not in s('C++')
@@ -997,7 +997,7 @@ class TestCJKSearchFallback:
     """
 
     def test_cjk_detection_covers_all_ranges(self):
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
         f = SessionDB._contains_cjk
         # Chinese (CJK Unified Ideographs)
         assert f("记忆断裂") is True
@@ -1748,7 +1748,7 @@ class TestSanitizeTitle:
 class TestSchemaInit:
     def test_wal_mode(self, db):
         """Prefer WAL on fixed SQLite; DELETE on WAL-reset-vulnerable builds (#69784)."""
-        from ethos_state_wal import is_sqlite_wal_reset_vulnerable
+        from persistence.ethos_state_wal import is_sqlite_wal_reset_vulnerable
 
         cursor = db._conn.execute("PRAGMA journal_mode")
         mode = cursor.fetchone()[0].lower()
@@ -1803,7 +1803,7 @@ class TestSchemaInit:
         This is the architectural invariant: SCHEMA_SQL declares the
         desired schema, _reconcile_columns ensures it matches reality.
         """
-        from ethos_state_common import SCHEMA_SQL
+        from persistence.ethos_state_common import SCHEMA_SQL
 
         expected = SessionDB._parse_schema_columns(SCHEMA_SQL)
         for table_name, declared_cols in expected.items():
@@ -2091,14 +2091,14 @@ class TestFtsRebuildLoopWithoutTrigram:
         that always works. Renaming a trigger without updating its DDL would
         otherwise silently reintroduce an unsatisfiable check.
         """
-        from ethos_state_common import (
+        from persistence.ethos_state_common import (
             FTS_SQL,
             FTS_TRIGRAM_SQL,
             LEGACY_FTS_SQL,
             LEGACY_FTS_TRIGRAM_SQL,
             _FTS_TRIGGERS,
         )
-        from ethos_state_schema import _FTS_BASE_TRIGGERS, _FTS_TRIGRAM_TRIGGERS
+        from persistence.ethos_state_schema import _FTS_BASE_TRIGGERS, _FTS_TRIGRAM_TRIGGERS
 
         # Exhaustive and disjoint: nothing may fall out of the classification.
         assert set(_FTS_BASE_TRIGGERS) | set(_FTS_TRIGRAM_TRIGGERS) == set(_FTS_TRIGGERS)
@@ -2541,7 +2541,7 @@ class TestListSessionsRich:
         ],
     )
     def test_rich_list_keeps_legacy_reset_children_visible(self, db, end_reason):
-        from ethos_state_common import _ephemeral_child_sql
+        from persistence.ethos_state_common import _ephemeral_child_sql
 
         lane_key = "agent:main:telegram:dm:lane"
         parent_id = f"parent_{end_reason}"
@@ -3115,7 +3115,7 @@ class TestVacuum:
 
     def test_auto_maintenance_freelist_ratio_exactly_at_threshold_skips(self, db, monkeypatch):
         """Gate is strictly greater-than: 25.0% reclaimable does not VACUUM."""
-        from ethos_state_common import AUTO_VACUUM_MIN_FREELIST_RATIO
+        from persistence.ethos_state_common import AUTO_VACUUM_MIN_FREELIST_RATIO
 
         monkeypatch.setattr(db, "prune_sessions", lambda **_kwargs: 1)
         monkeypatch.setattr(db, "_freelist_ratio", lambda: AUTO_VACUUM_MIN_FREELIST_RATIO)
@@ -3155,7 +3155,7 @@ class TestVacuum:
 
     def test_freelist_ratio_reads_real_pragmas(self, db):
         """Real-DB check: freeing most of the file pushes the ratio past the gate."""
-        from ethos_state_common import AUTO_VACUUM_MIN_FREELIST_RATIO
+        from persistence.ethos_state_common import AUTO_VACUUM_MIN_FREELIST_RATIO
 
         db.create_session(session_id="keep", source="cli")
         db.append_message(session_id="keep", role="user", content="hi")
@@ -3541,7 +3541,7 @@ class TestFTS5ToolCallMigration:
             assert len(session_db.search_messages("LEGACYARG")) == 1, \
                 "v23 optimize must index tool_calls JSON into FTS"
             # schema_version bumped once the FTS layer is v23
-            from ethos_state_common import SCHEMA_VERSION
+            from persistence.ethos_state_common import SCHEMA_VERSION
             row = session_db._conn.execute(
                 "SELECT version FROM schema_version LIMIT 1"
             ).fetchone()
@@ -3813,7 +3813,7 @@ class TestFTSExternalContentMigration:
         Mirrors what happened when ``_ensure_fts_schema`` ran inside
         ``_execute_write`` and the process died before the marker writes.
         """
-        from ethos_state_common import FTS_SQL, FTS_TRIGRAM_SQL
+        from persistence.ethos_state_common import FTS_SQL, FTS_TRIGRAM_SQL
 
         conn = db._conn
         db._drop_fts_triggers(conn)
@@ -4279,7 +4279,7 @@ class TestApplyWalProbe:
     @pytest.fixture(autouse=True)
     def _assume_fixed_sqlite(self, monkeypatch):
         """These cases cover the fixed-SQLite WAL path (not the #69784 gate)."""
-        import ethos_state
+        import persistence.ethos_state
 
         monkeypatch.setattr(
             ethos_state_wal, "is_sqlite_wal_reset_vulnerable", lambda version_info=None: False
@@ -4289,7 +4289,7 @@ class TestApplyWalProbe:
     def test_sets_wal_on_fresh_connection(self, tmp_path):
         """Probe sees 'delete', then set-pragma runs and returns 'wal'."""
         import sqlite3
-        from ethos_state_wal import apply_wal_with_fallback
+        from persistence.ethos_state_wal import apply_wal_with_fallback
 
         class _TracingConn(sqlite3.Connection):
             def __init__(self, *a, **kw):
@@ -4322,7 +4322,7 @@ class TestApplyWalProbe:
         import sys
         import threading
         import sqlite3
-        from ethos_state_wal import apply_wal_with_fallback
+        from persistence.ethos_state_wal import apply_wal_with_fallback
 
         db_path = tmp_path / "concurrent.db"
         errors = []
@@ -4368,7 +4368,7 @@ class TestApplyWalProbe:
     def test_returns_wal_not_delete_from_probe(self, tmp_path):
         """Early-return only on 'wal'; 'delete' or 'memory' must fall through to set-pragma."""
         import sqlite3
-        from ethos_state_wal import apply_wal_with_fallback
+        from persistence.ethos_state_wal import apply_wal_with_fallback
 
         class _TracingConn(sqlite3.Connection):
             def __init__(self, *a, **kw):
@@ -4654,7 +4654,7 @@ def test_peer_fallback_never_adopts_a_sibling_profiles_row(tmp_path, monkeypatch
     before the per-profile partition — must lose to the older own row, and
     with no own row recovery must return nothing rather than the sibling's.
     """
-    import ethos_state
+    import persistence.ethos_state
 
     root = tmp_path / "ethos"
     root.mkdir()
@@ -5375,7 +5375,7 @@ class TestApplyDatabasePragmas:
 
     def test_honors_wal_autocheckpoint_from_config(self, tmp_path, monkeypatch):
         import sqlite3
-        from ethos_state import apply_database_pragmas
+        from persistence.ethos_state import apply_database_pragmas
 
         conn = sqlite3.connect(str(tmp_path / "pragmas.db"))
         try:
@@ -5388,7 +5388,7 @@ class TestApplyDatabasePragmas:
 
     def test_honors_journal_size_limit_from_config(self, tmp_path, monkeypatch):
         import sqlite3
-        from ethos_state import apply_database_pragmas
+        from persistence.ethos_state import apply_database_pragmas
 
         conn = sqlite3.connect(str(tmp_path / "pragmas.db"))
         try:
@@ -5405,7 +5405,7 @@ class TestApplyDatabasePragmas:
 
     def test_noop_when_database_section_missing(self, tmp_path, monkeypatch):
         import sqlite3
-        from ethos_state import apply_database_pragmas
+        from persistence.ethos_state import apply_database_pragmas
 
         conn = sqlite3.connect(str(tmp_path / "pragmas.db"))
         try:
@@ -5420,7 +5420,7 @@ class TestApplyDatabasePragmas:
         """journal_mode is owned by apply_wal_with_fallback — a database:
         journal_mode entry must NOT cause a second, unguarded mode switch."""
         import sqlite3
-        from ethos_state import apply_database_pragmas
+        from persistence.ethos_state import apply_database_pragmas
 
         conn = sqlite3.connect(str(tmp_path / "pragmas.db"))
         try:
@@ -5433,7 +5433,7 @@ class TestApplyDatabasePragmas:
 
     def test_ignores_non_integer_values(self, tmp_path, monkeypatch):
         import sqlite3
-        from ethos_state import apply_database_pragmas
+        from persistence.ethos_state import apply_database_pragmas
 
         conn = sqlite3.connect(str(tmp_path / "pragmas.db"))
         try:
@@ -5450,7 +5450,7 @@ class TestApplyDatabasePragmas:
     def test_ignores_non_integer_performance_values(self, tmp_path, monkeypatch):
         """Garbage cache_size/mmap_size/temp_store values must be rejected."""
         import sqlite3
-        from ethos_state import apply_database_pragmas
+        from persistence.ethos_state import apply_database_pragmas
 
         conn = sqlite3.connect(str(tmp_path / "pragmas.db"))
         try:
@@ -5699,7 +5699,7 @@ class TestPerformancePragmasEndToEnd:
             conn.close()
 
     def _fresh_home(self, tmp_path, monkeypatch, config_text=None):
-        import ethos_state
+        import persistence.ethos_state
 
         # Local venvs may bundle a WAL-reset-vulnerable SQLite (e.g. 3.46.0),
         # which would silently disable WAL and skip the per-thread reader
@@ -5719,7 +5719,7 @@ class TestPerformancePragmasEndToEnd:
     def test_configured_pragmas_reach_all_connection_types(
         self, tmp_path, monkeypatch
     ):
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         home = self._fresh_home(
             tmp_path,
@@ -5750,7 +5750,7 @@ class TestPerformancePragmasEndToEnd:
 
     def test_defaults_unchanged_without_config(self, tmp_path, monkeypatch):
         """No database: keys in config.yaml → SQLite defaults untouched."""
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         defaults = self._sqlite_defaults(tmp_path)
         home = self._fresh_home(tmp_path, monkeypatch, config_text=None)
@@ -5793,7 +5793,7 @@ class TestFts5SanitizerCharacterClass:
 
     @staticmethod
     def _sanitize(query):
-        from ethos_state_search import SessionSearchMixin
+        from persistence.ethos_state_search import SessionSearchMixin
 
         return SessionSearchMixin._sanitize_fts5_query(query)
 

@@ -6,8 +6,8 @@ coarse workspace identity derived from fields already recorded on sessions
 NOT part of the key.
 """
 
-import ethos_state_sessions
-from ethos_state_sessions import workspace_key
+import persistence.ethos_state_sessions
+from persistence.ethos_state_sessions import workspace_key
 
 
 def test_repo_root_is_the_key_when_known():

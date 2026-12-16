@@ -61,7 +61,7 @@ async def test_insights_opens_session_db_under_the_routed_home(
     runner, profile_home, monkeypatch
 ):
     import agent.insights as insights_mod
-    import ethos_state
+    import persistence.ethos_state
     from gateway.run import _profile_runtime_scope
     from ethos_constants import get_ethos_home
 

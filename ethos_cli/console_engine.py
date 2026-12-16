@@ -586,7 +586,7 @@ def _logs(_engine: EthosConsoleEngine, args: list[str]) -> str:
 
 def _session_db():
     """``with _session_db() as db:`` — SessionDB closed on exit."""
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
     return closing(SessionDB())
 
 
@@ -644,7 +644,7 @@ def _config_migrate(_engine: EthosConsoleEngine, args: list[str]) -> None:
 
 def _guard_exports(db, session_ids: list[str]) -> None:
     """Per-session export budget: only an individual runaway transcript trips it; 0 disables."""
-    from ethos_state import SessionExportTooLargeError, resolved_max_export_messages
+    from persistence.ethos_state import SessionExportTooLargeError, resolved_max_export_messages
     limit = resolved_max_export_messages()
     if limit <= 0:
         return
@@ -709,8 +709,8 @@ def _sessions_repair(_engine: EthosConsoleEngine, args: list[str]) -> None:
     ns = _parse(
         "sessions repair", args, (("--check-only",), dict(action="store_true")),
         (("--no-backup",), dict(action="store_true")))
-    from ethos_state import DEFAULT_DB_PATH
-    from ethos_state_repair import _db_opens_cleanly, repair_state_db_schema
+    from persistence.ethos_state import DEFAULT_DB_PATH
+    from persistence.ethos_state_repair import _db_opens_cleanly, repair_state_db_schema
     db_path = DEFAULT_DB_PATH
     if not db_path.exists():
         print(f"No session database at {db_path} (nothing to repair).")

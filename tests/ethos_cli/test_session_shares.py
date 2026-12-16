@@ -20,7 +20,7 @@ def home(tmp_path, monkeypatch):
 
 def _make_session(owner_home, session_id="20260101_000000_abc123", title="Trip plan"):
     from ethos_constants import reset_ethos_home_override, set_ethos_home_override
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
 
     owner_home.mkdir(parents=True, exist_ok=True)
     token = set_ethos_home_override(str(owner_home))

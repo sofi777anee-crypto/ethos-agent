@@ -28,7 +28,7 @@ describe("Ethos chat UI contract", () => {
   });
 
   it("surfaces the current gateway step in the live status", () => {
-    expect(bubble).toContain('const rawLiveStep = (runningTool ? localizedToolStep(runningTool, toolLanguage) : "") || statusText?.trim() || "";');
+    expect(bubble).toContain('const rawLiveStep = (runningTool ? localizedToolStep(runningTool) : "") || statusText?.trim() || "";');
     expect(bubble).toContain("statusText?: string");
   });
 
@@ -189,7 +189,7 @@ describe("Ethos chat UI contract", () => {
   });
 
   it("exposes a measurable execution timeline with failed-step recovery", () => {
-    expect(timeline).toContain("localizedToolStep(tool, lang)");
+    expect(timeline).toContain("localizedToolStep(tool)");
     expect(timeline).toContain("truncate");
     expect(timeline).not.toContain("ethos-timeline-overview");
     expect(timeline).toContain("onRetryFailed");

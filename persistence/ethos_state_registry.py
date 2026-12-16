@@ -26,10 +26,10 @@ import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
-from ethos_state_common import stat_db_file_identity as _stat_db_file_identity
+from persistence.ethos_state_common import stat_db_file_identity as _stat_db_file_identity
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle guard, typed only
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +59,7 @@ _opening: Dict[Path, threading.Event] = {}
 
 def _open_session_db(path: Path) -> "SessionDB":
     """Construct the SessionDB for *path* (call-time import avoids cycles; tests patch this)."""
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
 
     return SessionDB(db_path=path)
 
@@ -96,7 +96,7 @@ def acquire(db_path: Optional[Path] = None) -> "SessionDB":
     but stays alive for its holders, and a fresh one is opened in its place. Raises
     whatever ``SessionDB.__init__`` raises; on a replacement-open failure the registry
     holds NO entry for the path."""
-    from ethos_state import _default_db_path
+    from persistence.ethos_state import _default_db_path
 
     raw_path = Path(db_path) if db_path is not None else Path(_default_db_path())
     try:

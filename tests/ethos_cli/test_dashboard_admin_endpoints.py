@@ -18,7 +18,7 @@ def _client():
         from starlette.testclient import TestClient
     except ImportError:
         pytest.skip("fastapi/starlette not installed")
-    import ethos_state
+    import persistence.ethos_state
     from ethos_constants import get_ethos_home
     from ethos_cli.web_server import app, _SESSION_HEADER_NAME, _SESSION_TOKEN
 
@@ -500,7 +500,7 @@ class TestSessionManagementEndpoints:
     @pytest.fixture(autouse=True)
     def _setup(self, _isolate_ethos_home):
         self.client, _ = _client()
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         db.create_session(session_id="sess-x", source="cli")
@@ -515,7 +515,7 @@ class TestSessionManagementEndpoints:
         instead of ``list_sessions_rich`` and build preview/last-active rows
         just to count source labels.
         """
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         def fail_list_sessions_rich(self, *args, **kwargs):
             raise AssertionError("stats should use grouped source counts, not list_sessions_rich")
@@ -534,7 +534,7 @@ class TestSessionManagementEndpoints:
         # ages (mirrors the CLI: any filter disables the implicit 90-day
         # default). dry_run so nothing is deleted; the seeded session is
         # recent + ended, so it would be invisible under a 90-day cutoff.
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         db.create_session(session_id="sess-recent-ended", source="cli")
@@ -554,7 +554,7 @@ class TestSessionManagementEndpoints:
         assert all("last_active" in session for session in body["sessions"])
 
     def test_prune_reports_open_sessions_excluded_by_safety_guard(self):
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         db.create_session(session_id="sess-old-open", source="skip-test")

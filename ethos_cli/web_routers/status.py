@@ -69,7 +69,7 @@ def _safe_call(mod, fn_name: str, default):
 def _count_status_active_sessions() -> int:
     """Best-effort status garnish. Opens read-only (via the shared stale-schema heal) so
     /api/status never routinely writes to state.db while another Ethos process uses it."""
-    from ethos_state import _default_db_path
+    from persistence.ethos_state import _default_db_path
     # The heal helper bootstraps a missing store; this garnish must not — on a fresh install
     # /api/status polls would otherwise create state.db before the user's first session.
     if not Path(_default_db_path()).exists():
@@ -359,7 +359,7 @@ async def _advisory_pressure(status: Dict[str, Any], home: Path) -> None:
             status[key] = {"pressure": "unknown"}
 
     try:
-        from ethos_state import SessionDB as _SDB
+        from persistence.ethos_state import SessionDB as _SDB
         from ethos_constants import get_ethos_home as _ghh
         _db_path = _ghh() / "state.db"
         if _db_path.exists():

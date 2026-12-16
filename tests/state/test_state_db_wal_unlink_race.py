@@ -11,9 +11,9 @@ import sqlite3
 
 import pytest
 
-import ethos_state
-import ethos_state_repair
-from ethos_state_repair import repair_state_db_schema
+import persistence.ethos_state
+import persistence.ethos_state_repair
+from persistence.ethos_state_repair import repair_state_db_schema
 
 
 def _make_db(path):

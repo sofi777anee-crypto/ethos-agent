@@ -415,7 +415,7 @@ class TestF6ExecutorSaturation:
         from unittest.mock import MagicMock, patch
         import tempfile
 
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         with tempfile.TemporaryDirectory() as td:
             db = SessionDB(db_path=Path(td) / "state.db")
@@ -506,7 +506,7 @@ class TestRound2MidCommitLeaseRelease:
     """
 
     def _db_with_lease(self, tmp_path):
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB(db_path=tmp_path / "state.db")
         session_id = "R2_MID_COMMIT_LEASE"

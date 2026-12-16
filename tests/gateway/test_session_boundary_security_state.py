@@ -1,4 +1,4 @@
-from ethos_state import AsyncSessionDB
+from persistence.ethos_state import AsyncSessionDB
 """Regression tests for approval-state cleanup on session boundaries."""
 
 from datetime import datetime

@@ -504,7 +504,7 @@ def _hermetic_environment(tmp_path, monkeypatch):
 
     # 3b. ethos_state computes ``DEFAULT_DB_PATH = get_ethos_home() / "state.db"``
     #     at import time. When the module is first imported at collection (any
-    #     test file with a top-level ``from ethos_state import ...``) that
+    #     test file with a top-level ``from persistence.ethos_state import ...``) that
     #     happens BEFORE this fixture ever runs, so every argless
     #     ``SessionDB()`` in every test opens the developer's REAL state.db —
     #     reading real sessions into assertions and writing test rows into the
@@ -753,7 +753,7 @@ def _kanban_write_guard(_hermetic_environment, monkeypatch):
 #     installs where ETHOS_HOME is not ~/.ethos) into the guard's
 #     deny-list, mirroring the kanban deny-list capture above.
 # The guard itself is env-activated (PYTEST_CURRENT_TEST / PYTEST_VERSION),
-# so subprocess children that import ethos_state directly are covered even
+# so subprocess children that import persistence.ethos_state directly are covered even
 # without this fixture.
 
 

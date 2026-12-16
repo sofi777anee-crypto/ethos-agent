@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from ethos_state import SessionDB
-from ethos_state_common import FTS_CJK_STALE_KEY
-from ethos_state_schema import SessionSchemaMixin
+from persistence.ethos_state import SessionDB
+from persistence.ethos_state_common import FTS_CJK_STALE_KEY
+from persistence.ethos_state_schema import SessionSchemaMixin
 
 
 def _trigger_sql(conn: sqlite3.Connection, name: str) -> str | None:

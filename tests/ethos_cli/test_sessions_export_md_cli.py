@@ -3,7 +3,7 @@ import sys
 
 def test_sessions_export_md_writes_single_session(monkeypatch, tmp_path, capsys):
     import ethos_cli.main as main_mod
-    import ethos_state
+    import persistence.ethos_state
 
     captured = {}
 
@@ -68,7 +68,7 @@ def test_sessions_export_md_writes_single_session(monkeypatch, tmp_path, capsys)
 def test_sessions_export_redact_scrubs_secrets(monkeypatch, tmp_path):
     """--redact runs exported content through force-mode secret redaction."""
     import ethos_cli.main as main_mod
-    import ethos_state
+    import persistence.ethos_state
 
     secret = "sk-proj-Zz12345678901234567890123456789012345678"
 

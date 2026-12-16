@@ -125,7 +125,7 @@ def resolve_breadcrumb_session() -> Optional[str]:
     if not session_id:
         return None
     try:
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
     except Exception:

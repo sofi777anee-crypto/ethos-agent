@@ -7,8 +7,8 @@ the delete wiring the picker's 'd' key relies on.
 
 import pytest
 
-from ethos_state import SessionDB
-from ethos_state_sessions import (
+from persistence.ethos_state import SessionDB
+from persistence.ethos_state_sessions import (
     SESSION_STATUS_COMPLETE,
     SESSION_STATUS_EMPTY,
     SESSION_STATUS_ERROR,

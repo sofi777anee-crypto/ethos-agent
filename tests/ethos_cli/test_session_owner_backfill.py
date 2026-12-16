@@ -21,7 +21,7 @@ def client(monkeypatch, _isolate_ethos_home):
     except ImportError:
         pytest.skip("fastapi/starlette not installed")
 
-    import ethos_state
+    import persistence.ethos_state
     from ethos_constants import get_ethos_home
     from ethos_cli.web_server import app, _SESSION_HEADER_NAME, _SESSION_TOKEN
 
@@ -34,7 +34,7 @@ def client(monkeypatch, _isolate_ethos_home):
 
 def _seed(db_path, rows):
     """Insert bare session rows the way a pre-ownership install left them."""
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
 
     db = SessionDB(db_path=db_path)
     try:

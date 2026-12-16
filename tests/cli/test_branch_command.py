@@ -22,7 +22,7 @@ def session_db(tmp_path):
     """Create a real SessionDB for testing."""
     os.environ["ETHOS_HOME"] = str(tmp_path / ".ethos")
     os.makedirs(tmp_path / ".ethos", exist_ok=True)
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
     db = SessionDB(db_path=tmp_path / ".ethos" / "test_sessions.db")
     yield db
     db.close()

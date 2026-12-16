@@ -295,7 +295,7 @@ class TurnExplainersMixin:
             )
             if persistence_cause == "corrupt":
                 # Copy-pasteable, so name the real store (profiles / ETHOS_HOME do not live under ~/.ethos).
-                from ethos_state import _default_db_path
+                from persistence.ethos_state import _default_db_path
 
                 body = body.replace("{db_path}", str(_default_db_path()))
         return _NO_REPLY + body if body else ""

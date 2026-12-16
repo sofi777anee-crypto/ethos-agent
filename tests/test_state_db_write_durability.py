@@ -34,9 +34,9 @@ import sqlite3
 import sys
 from pathlib import Path
 
-import ethos_state
-from ethos_state import repair_state_db_schema
-from ethos_state_repair import _connect_repair_durable
+import persistence.ethos_state
+from persistence.ethos_state import repair_state_db_schema
+from persistence.ethos_state_repair import _connect_repair_durable
 
 
 def _make_db(tmp_path: Path) -> Path:
@@ -102,7 +102,7 @@ def test_repair_path_has_no_bare_connects() -> None:
     """
     # The repair/probe helpers live in ethos_state_repair; ethos_state only
     # re-imports them.
-    import ethos_state_repair
+    import persistence.ethos_state_repair
 
     source = Path(ethos_state_repair.__file__).read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(ethos_state_repair.__file__))

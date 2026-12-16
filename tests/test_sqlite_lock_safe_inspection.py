@@ -267,7 +267,7 @@ def test_probe_and_connect_do_not_race(tmp_path, clean_registry, monkeypatch):
 def test_session_db_read_only_is_tracked(tmp_path, clean_registry, monkeypatch):
     """End-to-end: a real read-only SessionDB blocks byte-probes."""
     monkeypatch.setenv("ETHOS_HOME", str(tmp_path))
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
 
     db_path = tmp_path / "state.db"
     seed = SessionDB(db_path=db_path)

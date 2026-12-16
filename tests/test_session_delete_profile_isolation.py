@@ -11,7 +11,7 @@ temp ETHOS_HOME — two profile databases, no mocks — and shows:
 
 from __future__ import annotations
 
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 def _profile_db(home, name: str) -> SessionDB:

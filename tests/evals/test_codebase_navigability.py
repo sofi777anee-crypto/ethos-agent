@@ -34,9 +34,9 @@ def test_resolver_follows_reexport_to_defining_sibling(mods):
 
 def test_resolver_keeps_facade_defined_names_on_facade(mods):
     cache: dict = {}
-    src = (ROOT / "ethos_state.py").read_text(encoding="utf-8")
+    src = (ROOT / "persistence/ethos_state.py").read_text(encoding="utf-8")
     own = [n for n, (_, _, node) in bench.top_level_defs(src).items() if not bench._is_alias(node)]
-    assert own, "ethos_state.py should still define something at top level"
+    assert own, "persistence/ethos_state.py should still define something at top level"
     for name in own[:20]:
         assert bench.resolve_definer(mods, name, "ethos_state", cache) == "ethos_state", name
 

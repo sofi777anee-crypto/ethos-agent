@@ -28,8 +28,8 @@ import shutil
 
 from ethos_cli.sqlite_safe_read import LiveConnectionError, offline_file_access
 from ethos_cli.web_server_sessions import _open_session_db_at_path
-from ethos_state import SessionDB
-from ethos_state_repair import _db_fingerprint
+from persistence.ethos_state import SessionDB
+from persistence.ethos_state_repair import _db_fingerprint
 
 
 def _ids(db) -> list:

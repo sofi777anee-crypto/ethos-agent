@@ -94,14 +94,14 @@ def _make_agent_in_context(sid: str, key: str, **kwargs):
 def _profile_session_db(profile_home):
     """``(db, owns)``: a DEDICATED handle on ``profile_home``'s state.db, else the shared launch db."""
     if profile_home:
-        from ethos_state_registry import acquire
+        from persistence.ethos_state_registry import acquire
         return acquire(Path(profile_home) / "state.db"), True
     return _get_db(), False
 
 
 def _release_db(db) -> None:
     with contextlib.suppress(Exception):
-        from ethos_state_registry import release_or_close
+        from persistence.ethos_state_registry import release_or_close
         release_or_close(db)
 
 
@@ -249,7 +249,7 @@ def _persist_branch(db, new_key: str, parent_key: str, title: str, history: list
                        **{field: msg.get(field) for field in copy_fields}} for msg in history], chunk_rows=500)
         db.set_session_title(new_key, title)
     except Exception as exc:
-        from ethos_state_errors import is_disk_full_error
+        from persistence.ethos_state_errors import is_disk_full_error
         if compensate and not is_disk_full_error(exc):
             try:
                 db.delete_session(new_key)
@@ -621,7 +621,7 @@ def _resume_guard(ctx: _Resume) -> dict | None:
     """Refuse a runaway transcript before any history read (sessions.max_resume_messages). Deferred /
     omit_messages / lazy paths load the TIP segment only and are guarded tip-only (a lineage count rejected
     exactly the well-compressed chats). Metadata fallback for lightweight adaptor DBs; fails OPEN on errors."""
-    from ethos_state import SessionResumeTooLargeError, resolved_max_resume_messages
+    from persistence.ethos_state import SessionResumeTooLargeError, resolved_max_resume_messages
     tip_only = ctx.lazy or ctx.omit_messages or (ctx.defer_history and not ctx.eager_build)
     try:
         if callable(safety_check := getattr(ctx.db, "assert_resume_safe", None)):

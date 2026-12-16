@@ -25,8 +25,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import ethos_state
-from ethos_state import SessionDB
+import persistence.ethos_state
+from persistence.ethos_state import SessionDB
 
 
 @pytest.fixture

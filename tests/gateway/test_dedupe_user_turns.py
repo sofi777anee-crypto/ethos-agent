@@ -7,7 +7,7 @@ The dedupe guard checks has_platform_message_id before persisting.
 """
 
 from gateway.session import SessionStore
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 class TestHasPlatformMessageId:

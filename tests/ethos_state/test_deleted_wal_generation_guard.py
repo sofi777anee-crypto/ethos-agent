@@ -14,10 +14,10 @@ from pathlib import Path
 
 import pytest
 
-import ethos_state
-import ethos_state_wal
-from ethos_state import DeletedWalGenerationError, SessionDB, classify_persistence_error, refuse_deleted_wal_generation
-from ethos_state_dbfile import iter_deleted_sqlite_sidecar_holders
+import persistence.ethos_state
+import persistence.ethos_state_wal
+from persistence.ethos_state import DeletedWalGenerationError, SessionDB, classify_persistence_error, refuse_deleted_wal_generation
+from persistence.ethos_state_dbfile import iter_deleted_sqlite_sidecar_holders
 
 
 @pytest.fixture

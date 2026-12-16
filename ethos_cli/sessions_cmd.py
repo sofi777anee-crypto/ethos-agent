@@ -86,8 +86,8 @@ def _write_output(output, text, summary) -> None:
 # -- handlers that must run BEFORE SessionDB() is opened ----------------------
 
 def _cmd_repair(args):
-    from ethos_state import DEFAULT_DB_PATH as db_path, SessionDB
-    from ethos_state_repair import _db_opens_cleanly, repair_state_db_schema
+    from persistence.ethos_state import DEFAULT_DB_PATH as db_path, SessionDB
+    from persistence.ethos_state_repair import _db_opens_cleanly, repair_state_db_schema
     if not db_path.exists():
         print(f"No session database at {db_path} (nothing to repair).")
         return
@@ -249,7 +249,7 @@ def _default_exclude(args):
 
 
 def _cmd_list(db, args):
-    from ethos_state_sessions import workspace_key as _ws_key
+    from persistence.ethos_state_sessions import workspace_key as _ws_key
     sessions = db.list_sessions_rich(source=args.source, exclude_sources=_default_exclude(args), limit=args.limit)
 
     # Workspace filter: workspace key (git repo root, else cwd) — path substring or exact basename.
@@ -953,7 +953,7 @@ def cmd_sessions(args, sessions_parser=None):
     if pre is not None:
         return pre(args)
     try:
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
         db = SessionDB()
     except Exception as e:
         print(f"Error: Could not open session database: {e}")

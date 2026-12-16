@@ -19,7 +19,7 @@ from gateway.platforms.api_server import (
     APIServerAdapter,
     _is_compressed_summary_message,
 )
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 STANDALONE_SUMMARY = (

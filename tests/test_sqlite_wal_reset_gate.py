@@ -17,9 +17,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import ethos_state
-import ethos_state_wal
-from ethos_state_wal import apply_wal_with_fallback, is_sqlite_wal_reset_vulnerable, sqlite_source_id
+import persistence.ethos_state
+import persistence.ethos_state_wal
+from persistence.ethos_state_wal import apply_wal_with_fallback, is_sqlite_wal_reset_vulnerable, sqlite_source_id
 
 
 @pytest.fixture(autouse=True)

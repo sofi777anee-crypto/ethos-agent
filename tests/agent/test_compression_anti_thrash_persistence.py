@@ -23,7 +23,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from agent.context_compressor import ContextCompressor
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 def _compressor(db: SessionDB | None = None, session_id: str = "") -> ContextCompressor:

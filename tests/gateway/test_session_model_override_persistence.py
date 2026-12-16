@@ -53,7 +53,7 @@ def store_factory(tmp_path, monkeypatch):
     def _raise():
         raise RuntimeError("SQLite disabled in test")
 
-    import ethos_state
+    import persistence.ethos_state
 
     monkeypatch.setattr(ethos_state, "SessionDB", _raise)
 

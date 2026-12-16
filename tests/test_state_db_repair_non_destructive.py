@@ -65,9 +65,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import ethos_state
-import ethos_state_repair
-from ethos_state_repair import repair_state_db_schema
+import persistence.ethos_state
+import persistence.ethos_state_repair
+from persistence.ethos_state_repair import repair_state_db_schema
 
 PAGE_SIZE = 4096
 

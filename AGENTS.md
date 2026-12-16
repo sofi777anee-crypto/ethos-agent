@@ -188,7 +188,7 @@ ethos-agent/
 ├── model_tools.py        # Tool orchestration, discover_builtin_tools(), handle_function_call()
 ├── toolsets.py           # TOOLSETS dict, _ETHOS_CORE_TOOLS
 ├── cli.py                # EthosCLI (REPL, slash dispatch) + ethos_cli/cli_*_mixin.py
-├── ethos_state.py       # SessionDB facade; ethos_state_*.py siblings
+├── persistence/ethos_state.py       # SessionDB facade; ethos_state_*.py siblings
 ├── ethos_constants.py   # get_ethos_home(), display_ethos_home() — profile-aware paths
 ├── ethos_logging.py     # agent.log / errors.log / gateway.log (profile-aware)
 ├── batch_runner.py       # Parallel batch processing
@@ -223,7 +223,7 @@ profile-aware via `get_ethos_home()`. Browse logs with `ethos logs [--follow] [-
 
 Every former god file is a **facade** (public entry points + the names other packages import)
 plus **siblings** `<stem>_<topic>.py` in the same directory, each owning one topic. Largest
-families: `ethos_state.py` (21), `gateway/run.py` (15), `tools/mcp_tool.py` (15),
+families: `persistence/ethos_state.py` (21), `gateway/run.py` (15), `tools/mcp_tool.py` (15),
 `ethos_cli/kanban.py` (14), `ethos_cli/web_server.py` (13 + 24 routers), `ethos_cli/auth.py`
 (12), `tools/browser_tool.py` (11), `cli.py` (12 `ethos_cli/cli_*_mixin.py`), `run_agent.py`
 (`agent/turn_*.py`, `agent_init.py`, `conversation_loop.py`).

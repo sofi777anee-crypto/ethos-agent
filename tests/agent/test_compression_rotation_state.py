@@ -31,7 +31,7 @@ from agent.conversation_compression import (
     CompressionCommitFence,
     _is_real_user_message,
 )
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 def _build_agent_with_db(db: SessionDB, session_id: str, platform: str = "telegram"):

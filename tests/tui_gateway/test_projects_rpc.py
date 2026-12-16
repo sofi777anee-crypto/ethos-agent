@@ -688,7 +688,7 @@ def _create_project(home: Path, name: str, folder: Path, *, use: bool = False) -
 
 def _create_session(home: Path, session_id: str, cwd: Path) -> None:
     """Seed one message-bearing session in ``home``'s state.db."""
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
 
     db = SessionDB(db_path=home / "state.db")
     try:
@@ -701,7 +701,7 @@ def _create_session(home: Path, session_id: str, cwd: Path) -> None:
 @contextlib.contextmanager
 def _serving_launch_profile(launch_home: Path):
     """Run the handlers as a backend launched under ``launch_home``."""
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
 
     token = set_ethos_home_override(launch_home)
     prev_db, prev_error = server._db, server._db_error

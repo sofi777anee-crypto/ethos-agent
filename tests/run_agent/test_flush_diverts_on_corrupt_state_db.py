@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
-from ethos_state import SessionDB, StateDbCorruptError
+from persistence.ethos_state import SessionDB, StateDbCorruptError
 from run_agent import AIAgent
 
 

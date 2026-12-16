@@ -703,7 +703,7 @@ class TestCommandRegistry:
 
 class TestListMetaPrefix:
     def test_prefix_scan(self, ethos_home):
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         db.set_meta("lmp-test:aaa", "1")
@@ -713,7 +713,7 @@ class TestListMetaPrefix:
         assert rows == {"lmp-test:aaa": "1", "lmp-test:bbb": "2"}
 
     def test_wildcards_escaped(self, ethos_home):
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         db.set_meta("pre%fix:x", "1")
@@ -721,7 +721,7 @@ class TestListMetaPrefix:
         assert db.list_meta_prefix("pre%") == [("pre%fix:x", "1")]
 
     def test_empty_prefix(self, ethos_home):
-        from ethos_state import SessionDB
+        from persistence.ethos_state import SessionDB
 
         db = SessionDB()
         assert db.list_meta_prefix("") == []

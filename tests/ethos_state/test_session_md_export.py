@@ -1,7 +1,7 @@
 import time
 
-import ethos_state
-from ethos_state import SessionDB
+import persistence.ethos_state
+from persistence.ethos_state import SessionDB
 
 
 def test_export_candidates_via_prune_filters_ended_old_sessions(tmp_path, monkeypatch):

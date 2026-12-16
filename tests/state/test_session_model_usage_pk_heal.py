@@ -20,8 +20,8 @@ import sqlite3
 
 import pytest
 
-from ethos_state import SessionDB
-from ethos_state_common import SCHEMA_VERSION
+from persistence.ethos_state import SessionDB
+from persistence.ethos_state_common import SCHEMA_VERSION
 
 LEGACY_SQL = """
     CREATE TABLE session_model_usage (

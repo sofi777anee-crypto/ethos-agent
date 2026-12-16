@@ -21,7 +21,7 @@ class TestToggleToolsetInstallOnEnable:
         except ImportError:
             pytest.skip("fastapi/starlette not installed")
 
-        import ethos_state
+        import persistence.ethos_state
         from ethos_constants import get_ethos_home
         from ethos_cli.web_server import app, _SESSION_HEADER_NAME, _SESSION_TOKEN
 

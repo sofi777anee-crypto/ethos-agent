@@ -33,11 +33,11 @@ from pathlib import Path
 
 import pytest
 
-import ethos_state
-import ethos_state_repair
-import ethos_state_common
-from ethos_state import SessionDB
-from ethos_state_repair import repair_state_db_schema
+import persistence.ethos_state
+import persistence.ethos_state_repair
+import persistence.ethos_state_common
+from persistence.ethos_state import SessionDB
+from persistence.ethos_state_repair import repair_state_db_schema
 
 
 def _make_unopenable(lock_path: Path) -> None:

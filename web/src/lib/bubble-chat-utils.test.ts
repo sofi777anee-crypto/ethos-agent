@@ -43,14 +43,14 @@ describe("bubble chat utilities", () => {
 describe("localized execution steps", () => {
   it("never invents a step label from the tool name", () => {
     const tool = { id: "1", name: "read_file", preview: "src/app.ts", startedAt: 0, status: "running" as const };
-    expect(localizedToolStep(tool, "ar")).toBe("");
-    expect(localizedToolStep(tool, "en")).toBe("");
+    expect(localizedToolStep(tool)).toBe("");
+    expect(localizedToolStep(tool)).toBe("");
   });
 
   it("keeps the agent's own description only when it is in the user's language", () => {
     const tool = { id: "2", name: "terminal", description: "Running the test suite", startedAt: 0, status: "running" as const };
-    expect(localizedToolStep(tool, "en")).toBe("Running the test suite");
-    expect(localizedToolStep(tool, "ar")).toBe("Running the test suite");
+    expect(localizedToolStep(tool)).toBe("Running the test suite");
+    expect(localizedToolStep(tool)).toBe("Running the test suite");
   });
 
   it("detects the turn language from the user message", () => {

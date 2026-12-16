@@ -138,7 +138,7 @@ def test_corrupt_breadcrumb_returns_none(ethos_home, monkeypatch, no_terminal_en
 # ------------------------------------------------------------- resolution
 
 def _make_session(home: Path, session_id: str):
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
 
     db = SessionDB()
     db.create_session(session_id, "cli")
@@ -165,7 +165,7 @@ def test_resolve_projects_through_compression_chain(ethos_home, monkeypatch, no_
     _make_session(ethos_home, "20260815_100000_parent")
     tb.write_breadcrumb("20260815_100000_parent")
 
-    from ethos_state import SessionDB
+    from persistence.ethos_state import SessionDB
 
     monkeypatch.setattr(
         SessionDB,

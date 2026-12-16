@@ -1,7 +1,7 @@
 """Tests for CLI resume model restoration and /model session persistence.
 
 Covers _restore_session_model, _persist_model_switch_to_session (cli.py) and
-SessionDB.session_gateway_runtime (ethos_state.py) — the round trip that
+SessionDB.session_gateway_runtime (persistence/ethos_state.py) — the round trip that
 makes `ethos --resume` reopen a session on the model/provider it actually
 used instead of the ambient config default (#57588-class, #79536).
 """
@@ -11,7 +11,7 @@ import json
 import pytest
 
 import cli as cli_mod
-from ethos_state import SessionDB
+from persistence.ethos_state import SessionDB
 
 
 def _make_stub(**overrides):

@@ -722,7 +722,7 @@ class GatewayNotificationsMixin:
         error = getattr(self, "_session_db_init_error", None)
         if not error:
             return
-        from ethos_state import _default_db_path, classify_persistence_error, format_session_db_unavailable
+        from persistence.ethos_state import _default_db_path, classify_persistence_error, format_session_db_unavailable
         if classify_persistence_error(error) == "corrupt":
             # Copy-pasteable, so name the real store (profiles / ETHOS_HOME do not live under ~/.ethos).
             db_path = _default_db_path()

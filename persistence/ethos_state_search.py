@@ -1,7 +1,7 @@
 """Full-text / trigram / CJK message search and FTS maintenance for SessionDB.
 
 Plain mixin for ``ethos_state.SessionDB`` (no ``__init__``/state of its own).
-Must never import ethos_state (cycle); shared constants live in ethos_state_common.
+Must never import persistence.ethos_state (cycle); shared constants live in ethos_state_common.
 """
 
 import contextlib
@@ -13,7 +13,7 @@ from typing import Any, Callable, Collection, Dict, List, Optional, Tuple
 
 from agent.skill_commands import describe_skill_invocation
 from utils import env_float
-from ethos_state_common import (
+from persistence.ethos_state_common import (
     FTS_CJK_STALE_KEY, FTS_SQL, FTS_STALE_KEY, FTS_STORAGE_VERSION, FTS_TOOL_CONTENT_PREFIX_CHARS,
     FTS_TOOL_FULL_CONTENT_HIGH_WATER_KEY, FTS_TRIGRAM_EXCLUDED_SOURCES, FTS_TRIGRAM_SQL,
     MAX_FTS5_QUERY_CHARS, SCHEMA_VERSION, _FTS_CJK_TRIGGERS,
