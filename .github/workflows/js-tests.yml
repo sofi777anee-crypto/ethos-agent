@@ -68,7 +68,7 @@ jobs:
       #   * ``--ws`` is serial and stops at the first workspace that fails. A
       #     run then reports one failure, where the matrix this replaced
       #     reported every failure together.
-      #   * The unit of work is a CHECK, and not a workspace. apps/desktop is
+      #   * The unit of work is a CHECK, and not a workspace. apps/frontend is
       #     most of the payload, and its own ``check`` is a serial && chain.
       #     A spread across workspaces alone leaves that chain as the long
       #     pole. This expands the ``check:*`` sub-scripts of a package, so

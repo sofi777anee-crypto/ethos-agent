@@ -10,7 +10,7 @@
 - **Messaging Gateway (`gateway/`):** Connect Ethos AI to **Telegram, Discord, Slack, WhatsApp, and Signal**, plus automated background scheduling (`cron/`).
 - **7 Execution Environments:** Run tasks across **Local, Docker, SSH, Singularity, Modal, Daytona, and Vercel Sandbox** backends.
 - **Tools, Skills & MCP (`tools/`, `skills/`, `mcp_serve.py`):** Built-in code execution, browser automation (`browser_operator/`), extensible skills, and Model Context Protocol (MCP) server support.
-- **Desktop & Mobile (`apps/`, `apk_worker/`):** Desktop app support (`apps/desktop`) and Android client (`apps/ethos-android`) with a dedicated APK build/signing worker (`apk_worker/`).
+- **Android Client (`apps/ethos-android/`, `apk_worker/`):** Android client with a dedicated APK build/signing worker.
 - **Multi-Provider LLM Support (`.env.example`):** Configurable API keys and routing for Gemini, OpenRouter, Fireworks, NovitaAI, Ollama Cloud, z.ai/GLM, Kimi, Arcee AI, MiniMax, and OpenCode Zen.
 
 ## Requirements
@@ -63,5 +63,5 @@ npm install
 - `web/` & `ui-tui/` — Web dashboard and terminal UI workspaces
 - `gateway/` & `cron/` — Messaging platform integrations and scheduled jobs
 - `tools/`, `skills/`, `plugins/` — Agent tools, reusable skills, and platform plugins
-- `apps/` & `apk_worker/` — Desktop, Android client, and APK build worker
+- `apps/ethos-android/` & `apk_worker/` — Android client and APK build worker
 - `docs/` — Additional technical documentation

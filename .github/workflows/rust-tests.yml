@@ -9,10 +9,8 @@ name: Rust tests
 #
 # Linux runner on purpose. The pipe-drain tests in src/powershell.rs need a real
 # process tree whose grandchild inherits the parent's stdout, and their fixture
-# is `#[cfg(unix)]`; the Windows half of that same contract is covered by
-# `-SelfTestPipeDrain` in scripts/desktop-update/windows.ps1 on the Windows
-# lane. A Windows runner here would compile them out and report green over zero
-# coverage.
+# is `#[cfg(unix)]`; a Windows runner here would compile them out and report
+# green over zero coverage.
 
 on:
   workflow_call:
