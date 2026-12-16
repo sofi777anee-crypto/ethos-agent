@@ -278,7 +278,8 @@ def is_official_openai_host(base_url: str) -> bool:
 # Responses with prompt_cache_retention (chat/completions stays cache-cold); api.router.com (Ramp
 # Router) keeps reasoning validation/summaries and prompt caching on /v1/responses and serves
 # /v1/chat/completions as a minimal shim.
-_RESPONSES_NATIVE_HOSTS: frozenset[str] = frozenset({"api.meta.ai", "api.router.com"})
+# Jarvis rejects Chat Completions entirely, including auxiliary title requests.
+_RESPONSES_NATIVE_HOSTS: frozenset[str] = frozenset({"api.meta.ai", "api.router.com", "jarvisai.to"})
 
 
 def host_mandated_api_mode(base_url: str = "") -> Optional[str]:

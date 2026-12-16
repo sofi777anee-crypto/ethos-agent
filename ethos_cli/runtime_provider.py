@@ -93,6 +93,7 @@ def _config_base_url_trustworthy_for_bare_custom(cfg_base_url: str, cfg_provider
 _HOST_MANDATED_API_MODES = {
     "api.x.ai": "codex_responses", "api.meta.ai": "codex_responses", "api.actual.inc": "codex_responses",
     "api.router.com": "codex_responses", "api.anthropic.com": "anthropic_messages",
+    "jarvisai.to": "codex_responses",
 }
 
 # codex_app_server is opt-in: hand the whole turn to a `codex app-server` subprocess (Codex's own
