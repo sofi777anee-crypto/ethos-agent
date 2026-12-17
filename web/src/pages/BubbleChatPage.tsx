@@ -2125,9 +2125,12 @@ export default function BubbleChatPage() {
     if (!gateway || !id) throw new Error("لا توجد محادثة نشطة.");
     const previous = readFlexBaseRuntime(id);
     if (!previous?.model.trim()) throw new Error("لم يُحفظ نموذج افتراضي يمكن الرجوع إليه لهذه المحادثة.");
-    const value = previous.provider.trim() ? `${previous.model} --provider ${previous.provider}` : previous.model;
+    const value = previous.provider.trim()
+      ? `${previous.model} --provider ${previous.provider} --session`
+      : `${previous.model} --session`;
     const result = await gateway.request<{ confirm_required?: boolean }>("config.set", {
       session_id: id,
+      profile: scopedProfile || "default",
       key: "model",
       value,
       confirm_expensive_model: true,
@@ -2675,7 +2678,7 @@ export default function BubbleChatPage() {
       {modePickerOpen && <AgentModePicker currentMode={agentMode} flexActive={flexActive} disabled={turnRunning || intentRouting} onClose={() => setModePickerOpen(false)} onSelect={selectAgentMode} onOpenFlex={() => { setModePickerOpen(false); setFlexDialogOpen(true); }} />}
       {activityOpen && persistentSessionId && <TaskActivitySheet sessionId={persistentSessionId} profile={scopedProfile || undefined} onClose={() => setActivityOpen(false)} />}
       {shareSheetOpen && persistentSessionId && <SessionShareSheet sessionId={persistentSessionId} profile={scopedProfile || undefined} onClose={() => setShareSheetOpen(false)} />}
-      {flexDialogOpen && activeGateway && sessionId && <FlexBetaDialog gw={activeGateway} sessionId={sessionId} flexActive={flexActive} onClose={() => setFlexDialogOpen(false)} onApplied={markFlexApplied} onResetFlex={resetFlexRuntime} />}
+      {flexDialogOpen && activeGateway && sessionId && <FlexBetaDialog gw={activeGateway} sessionId={sessionId} profile={scopedProfile || "default"} flexActive={flexActive} onClose={() => setFlexDialogOpen(false)} onApplied={markFlexApplied} onResetFlex={resetFlexRuntime} />}
     </div>
   );
 }

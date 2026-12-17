@@ -44,14 +44,19 @@ describe("FlexBetaDialog", () => {
     const gw = { request } as unknown as GatewayClient;
 
     await act(async () => {
-      root.render(<FlexBetaDialog gw={gw} sessionId="session-1" flexActive={false} onClose={onClose} onApplied={onApplied} onResetFlex={async () => {}} />);
+      root.render(<FlexBetaDialog gw={gw} sessionId="session-1" profile="default" flexActive={false} onClose={onClose} onApplied={onApplied} onResetFlex={async () => {}} />);
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
+    expect(request).toHaveBeenCalledWith("model.options", {
+      session_id: "session-1",
+      profile: "default",
+      include_unconfigured: true,
+    });
     expect(container.textContent).toContain("Example API");
     const modelSelect = container.querySelectorAll("select")[1] as HTMLSelectElement;
     expect(modelSelect.value).toBe("example/fast");
-    const apply = Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.includes("تفعيل Flex لهذه المحادثة"));
+    const apply = Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.includes("Enable Flex for this chat"));
     expect(apply).toBeTruthy();
     expect(apply?.disabled).toBe(false);
 
@@ -62,8 +67,9 @@ describe("FlexBetaDialog", () => {
 
     expect(request).toHaveBeenCalledWith("config.set", expect.objectContaining({
       session_id: "session-1",
+      profile: "default",
       key: "model",
-      value: "example/fast --provider example",
+      value: "example/fast --provider example --session",
     }));
     expect(onApplied).toHaveBeenCalledWith({ model: "base/default-model", provider: "base-provider" });
     expect(onClose).toHaveBeenCalled();
@@ -91,7 +97,7 @@ describe("FlexBetaDialog", () => {
     const gw = { request } as unknown as GatewayClient;
 
     await act(async () => {
-      root.render(<FlexBetaDialog gw={gw} sessionId="session-custom" flexActive={false} onClose={onClose} onApplied={onApplied} onResetFlex={async () => {}} />);
+      root.render(<FlexBetaDialog gw={gw} sessionId="session-custom" profile="default" flexActive={false} onClose={onClose} onApplied={onApplied} onResetFlex={async () => {}} />);
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
@@ -100,8 +106,8 @@ describe("FlexBetaDialog", () => {
       providerSelect.value = "__add_custom__";
       providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    const urlInput = container.querySelector('[aria-label="عنوان API للمزوّد المخصص"]') as HTMLInputElement;
-    const keyInput = container.querySelector('[aria-label="مفتاح API للمزوّد المخصص"]') as HTMLInputElement;
+    const urlInput = container.querySelector('[aria-label="API URL for the custom provider"]') as HTMLInputElement;
+    const keyInput = container.querySelector('[aria-label="API key for the custom provider"]') as HTMLInputElement;
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
       setter?.call(urlInput, "https://api.example.com/v1");
@@ -110,7 +116,7 @@ describe("FlexBetaDialog", () => {
       keyInput.dispatchEvent(new Event("input", { bubbles: true }));
     });
 
-    const add = Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.includes("إضافة والتحقق"));
+    const add = Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.includes("Add and verify"));
     expect(add?.disabled).toBe(false);
     await act(async () => {
       add?.click();
@@ -119,6 +125,7 @@ describe("FlexBetaDialog", () => {
 
     expect(request).toHaveBeenCalledWith("model.add_custom_provider", {
       session_id: "session-custom",
+      profile: "default",
       base_url: "https://api.example.com/v1",
       api_key: "test-secret-key",
     });
@@ -126,7 +133,7 @@ describe("FlexBetaDialog", () => {
     const modelSelect = container.querySelectorAll("select")[1] as HTMLSelectElement;
     expect(modelSelect.value).toBe("vendor/model-a");
 
-    const apply = Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.includes("تفعيل Flex لهذه المحادثة"));
+    const apply = Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.includes("Enable Flex for this chat"));
     expect(apply?.disabled).toBe(false);
     await act(async () => {
       apply?.click();
@@ -134,8 +141,9 @@ describe("FlexBetaDialog", () => {
     });
     expect(request).toHaveBeenCalledWith("config.set", expect.objectContaining({
       session_id: "session-custom",
+      profile: "default",
       key: "model",
-      value: "vendor/model-a --provider custom:example-api",
+      value: "vendor/model-a --provider custom:example-api --session",
     }));
     expect(onApplied).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();

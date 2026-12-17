@@ -43,6 +43,7 @@ type PendingConfirm = { message: string; model: string; provider: string };
 interface Props {
   gw: GatewayClient;
   sessionId: string;
+  profile: string;
   flexActive: boolean;
   onClose(): void;
   onApplied(previous: PreviousRuntime): void;
@@ -60,7 +61,7 @@ function betaMessage(raw: string, fallback: string): string {
   return hideInternalProviderName(raw || fallback);
 }
 
-export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, onResetFlex }: Props) {
+export function FlexBetaDialog({ gw, sessionId, profile, flexActive, onClose, onApplied, onResetFlex }: Props) {
   const [providers, setProviders] = useState<FlexProvider[]>([]);
   const [currentModel, setCurrentModel] = useState("");
   const [currentProvider, setCurrentProvider] = useState("");
@@ -83,7 +84,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
 
   useEffect(() => {
     let active = true;
-    void gw.request<ModelOptionsResponse>("model.options", { session_id: sessionId, include_unconfigured: true })
+    void gw.request<ModelOptionsResponse>("model.options", { session_id: sessionId, profile, include_unconfigured: true })
       .then((response) => {
         if (!active) return;
         const rows = Array.isArray(response.providers) ? response.providers : [];
@@ -105,7 +106,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [gw, sessionId]);
+  }, [gw, profile, sessionId]);
 
   function selectProvider(nextSlug: string) {
     if (nextSlug === "__add_custom__") {
@@ -136,11 +137,13 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
       const response = provider.api_url
         ? await gw.request<CustomProviderSaveResponse>("model.add_custom_provider", {
           session_id: sessionId,
+          profile,
           base_url: provider.api_url,
           api_key: secret,
         })
         : await gw.request<CustomProviderSaveResponse>("model.save_key", {
           session_id: sessionId,
+          profile,
           slug: provider.slug,
           api_key: secret,
         });
@@ -156,6 +159,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
       } else {
         const refreshed = await gw.request<ModelOptionsResponse>("model.options", {
           session_id: sessionId,
+          profile,
           include_unconfigured: true,
           refresh: true,
         });
@@ -178,6 +182,7 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
     try {
       const response = await gw.request<CustomProviderSaveResponse>("model.add_custom_provider", {
         session_id: sessionId,
+        profile,
         base_url: customBaseUrl.trim(),
         api_key: secret,
       });
@@ -207,8 +212,9 @@ export function FlexBetaDialog({ gw, sessionId, flexActive, onClose, onApplied, 
     try {
       const response = await gw.request<ConfigSetResponse>("config.set", {
         session_id: sessionId,
+        profile,
         key: "model",
-        value: `${targetModel} --provider ${targetProvider}`,
+        value: `${targetModel} --provider ${targetProvider} --session`,
         confirm_expensive_model: confirmExpensiveModel,
       });
       if (response.confirm_required) {
