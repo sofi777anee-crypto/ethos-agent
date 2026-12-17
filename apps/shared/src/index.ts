@@ -102,11 +102,11 @@ export {
 } from './translucency'
 export {
   buildEthosWebSocketUrl,
+  type EthosWebSocketUrlOptions,
   type GatewayAuthMode,
   GatewayReauthRequiredError,
   type GatewayWsConnection,
   type GatewayWsUrlResult,
-  type EthosWebSocketUrlOptions,
   isGatewayReauthRequired,
   resolveGatewayWsUrl,
   type ResolveGatewayWsUrlDeps,
